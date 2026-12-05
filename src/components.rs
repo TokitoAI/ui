@@ -5276,8 +5276,8 @@ pub enum SuggestionCardAction {
 /// returns [`SuggestionCardAction::HoverOp`] with `Some(i)`; when hover
 /// leaves every row, the variant carries `None`. Host surfaces use this
 /// to flash the affected refdes / net on the canvas (a cheap V1
-/// substitute for full ghost-preview rendering, which is deferred per
-/// `docs/AI_ROADMAP.md` §B in the tokito repo).
+/// substitute for full ghost-preview rendering; the desktop's ghost
+/// preview is tokito-brain `topics/ai/harness.md` §B).
 pub fn suggestion_card(
     ui: &mut Ui,
     t: &Tokens,
