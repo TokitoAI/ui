@@ -5277,7 +5277,7 @@ pub enum SuggestionCardAction {
 /// leaves every row, the variant carries `None`. Host surfaces use this
 /// to flash the affected refdes / net on the canvas (a cheap V1
 /// substitute for full ghost-preview rendering; the desktop's ghost
-/// preview is tokito-brain `topics/ai/harness.md` §B).
+/// preview is tokito-brain `topics/product/ai/harness.md` §B).
 pub fn suggestion_card(
     ui: &mut Ui,
     t: &Tokens,
