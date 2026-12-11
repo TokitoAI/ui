@@ -419,13 +419,41 @@ pub fn popup_menu(
     id_source: impl Hash + std::fmt::Debug,
     add_items: impl FnOnce(&mut Ui),
 ) {
-    egui::Popup::from_toggle_button_response(trigger)
-        .id(egui::Id::new(id_source))
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .show(|ui| {
-            ui.set_min_width(184.0);
-            add_items(ui);
-        });
+    toggle_popup(trigger, egui::Id::new(id_source), |ui| {
+        ui.set_min_width(184.0);
+        add_items(ui);
+    });
+}
+
+/// A click-to-toggle popup under `trigger` that closes on any click, Escape,
+/// or when an item asks to close.
+///
+/// egui opens popups in `Order::Foreground`, which loses to a [`modal`]
+/// (`Order::Tooltip`): the dialog would paint over the menu and swallow
+/// clicks on its rows. When the trigger lives in a `Tooltip` layer, open the
+/// popup in that order too and pin it as a sublayer of the trigger's layer, so
+/// it always sits directly above the dialog that owns it.
+fn toggle_popup(trigger: &Response, popup_id: egui::Id, add_contents: impl FnOnce(&mut Ui)) {
+    let parent = trigger.layer_id;
+    let above_modal = parent.order == egui::Order::Tooltip;
+    let mut popup = egui::Popup::from_toggle_button_response(trigger)
+        .id(popup_id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+    if above_modal {
+        popup = popup.kind(egui::PopupKind::Tooltip).info(
+            egui::UiStackInfo::new(egui::UiKind::Popup).with_tag_value(
+                egui::containers::menu::MenuConfig::MENU_CONFIG_TAG,
+                egui::containers::menu::MenuConfig::new()
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClick),
+            ),
+        );
+    }
+    let shown = popup.show(add_contents);
+    if above_modal && shown.is_some() {
+        trigger
+            .ctx
+            .set_sublayer(parent, egui::LayerId::new(egui::Order::Tooltip, popup_id));
+    }
 }
 
 /// One row of a [`menu_button`] popup: a leading icon + a label.
@@ -1090,13 +1118,10 @@ pub fn select(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    egui::Popup::from_toggle_button_response(&response)
-        .id(popup_id)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .show(|ui| {
-            ui.set_min_width(width);
-            add_options(ui);
-        });
+    toggle_popup(&response, popup_id, |ui| {
+        ui.set_min_width(width);
+        add_options(ui);
+    });
     response
 }
 
@@ -3811,6 +3836,112 @@ mod modal_tests {
             1,
             "closed modal swallowed workspace input"
         );
+    }
+
+    struct SelectInModalApp {
+        open: bool,
+        picked: Option<usize>,
+        trigger: Option<Rect>,
+        rows: Vec<Rect>,
+    }
+
+    const NETS: [&str; 4] = ["GND", "+3V3", "+5V", "VBUS"];
+
+    impl eframe::App for SelectInModalApp {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let ctx = ui.ctx().clone();
+            let tokens = Tokens::dark();
+            crate::theme::apply(&ctx, &tokens);
+            let current = self.picked.map_or("Choose a net", |i| NETS[i]);
+            let mut rows = Vec::new();
+            let mut picked = None;
+            let mut trigger = None;
+            modal(&ctx, &tokens, &mut self.open, "Create zone", 320.0, |ui| {
+                let response = select(ui, &tokens, "zone_net", current, 288.0, |ui| {
+                    for (i, net) in NETS.iter().enumerate() {
+                        let before = ui.cursor().min;
+                        if select_option(ui, &tokens, net, self.picked == Some(i)) {
+                            picked = Some(i);
+                        }
+                        rows.push(Rect::from_min_max(
+                            before,
+                            pos2(ui.min_rect().right(), ui.cursor().min.y),
+                        ));
+                    }
+                });
+                trigger = Some(response.rect);
+                // Priority / connection fields sit under the net picker in
+                // the real Create Zone dialog; the open list overlaps them.
+                ui.add_space(160.0);
+            });
+            self.rows = rows;
+            self.trigger = trigger;
+            if picked.is_some() {
+                self.picked = picked;
+            }
+        }
+    }
+
+    fn click_at(harness: &mut Harness<'_, SelectInModalApp>, pos: egui::Pos2) {
+        harness.event(egui::Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run();
+    }
+
+    /// TokitoAI/tokito#1026: a select inside a modal must open above the
+    /// dialog, so its option labels are visible and clickable across the
+    /// whole row instead of being painted over by the modal body.
+    #[test]
+    fn select_options_open_above_modal() {
+        let mut harness = Harness::builder()
+            .with_size(vec2(640.0, 480.0))
+            .build_eframe(|cc| {
+                let mut fonts = egui::FontDefinitions::default();
+                crate::theme::add_phosphor(&mut fonts);
+                cc.egui_ctx.set_fonts(fonts);
+                SelectInModalApp {
+                    open: true,
+                    picked: None,
+                    trigger: None,
+                    rows: Vec::new(),
+                }
+            });
+        harness.run();
+        let trigger = harness.state().trigger.expect("select drawn").center();
+        click_at(&mut harness, trigger);
+
+        let rows = harness.state().rows.clone();
+        assert_eq!(rows.len(), NETS.len(), "select did not open");
+        let popup = egui::Id::new("zone_net");
+        // Probe the label text and the middle of each row, not only an edge
+        // that happens to stick out past the dialog.
+        let probes = |row: &Rect| [row.left_center() + vec2(28.0, 0.0), row.center()];
+        for (row, net) in rows.iter().zip(NETS) {
+            for point in probes(row) {
+                assert_eq!(
+                    harness.ctx.layer_id_at(point).map(|layer| layer.id),
+                    Some(popup),
+                    "modal covers the {net} option at {point:?}"
+                );
+            }
+        }
+
+        click_at(&mut harness, rows[2].center());
+        assert_eq!(harness.state().picked, Some(2));
+        assert!(harness.state().open, "picking a net closed the modal");
+        assert!(harness.state().rows.is_empty(), "select stayed open");
+
+        // Escape still dismisses the modal after the popup closed.
+        harness.key_press(egui::Key::Escape);
+        harness.run();
+        assert!(!harness.state().open);
     }
 }
 
