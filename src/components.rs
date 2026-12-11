@@ -1019,12 +1019,21 @@ pub fn segmented(
     selected: &mut usize,
     width: f32,
 ) -> Response {
+    // Painter-drawn control: must honor `ui.is_enabled()` itself. Otherwise a
+    // disabled parent (`add_enabled_ui`) still paints full accent and looks
+    // clickable while clicks are ignored.
+    let enabled = ui.is_enabled();
     let (rect, mut response) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
-    ui.painter().rect_filled(rect, t.rounding_sm(), t.card);
+    let fill = if enabled {
+        t.card
+    } else {
+        t.card.gamma_multiply(0.72)
+    };
+    ui.painter().rect_filled(rect, t.rounding_sm(), fill);
     ui.painter().rect_stroke(
         rect.shrink(0.5),
         t.rounding_sm(),
-        Stroke::new(1.0, t.border),
+        Stroke::new(1.0, if enabled { t.border } else { t.border.gamma_multiply(0.7) }),
         egui::StrokeKind::Outside,
     );
 
@@ -1037,16 +1046,30 @@ pub fn segmented(
             vec2(seg_w, rect.height()),
         );
         let id = response.id.with(i);
-        let seg_resp = ui.interact(seg, id, Sense::click());
+        let sense = if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let seg_resp = ui.interact(seg, id, sense);
         let active = i == *selected;
-        if seg_resp.clicked() && !active {
+        if enabled && seg_resp.clicked() && !active {
             *selected = i;
             response.mark_changed();
         }
-        let hv = hover_t(ui, id, seg_resp.hovered());
+        let hv = if enabled {
+            hover_t(ui, id, seg_resp.hovered())
+        } else {
+            0.0
+        };
         if active {
+            let accent = if enabled {
+                t.accent
+            } else {
+                t.accent.gamma_multiply(0.55)
+            };
             ui.painter()
-                .rect_filled(seg.shrink(3.0), t.rounding_sm(), t.accent);
+                .rect_filled(seg.shrink(3.0), t.rounding_sm(), accent);
         } else if hv > 0.001 {
             ui.painter().rect_filled(
                 seg.shrink(3.0),
@@ -1055,9 +1078,15 @@ pub fn segmented(
             );
         }
         let ink = if active {
-            t.accent_ink
-        } else {
+            if enabled {
+                t.accent_ink
+            } else {
+                t.text_disabled
+            }
+        } else if enabled {
             lerp_color(t.text_2, t.text, hv)
+        } else {
+            t.text_disabled
         };
         ui.painter().text(
             seg.center(),
