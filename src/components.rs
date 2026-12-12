@@ -23,11 +23,13 @@ use egui::{
 };
 use std::{hash::Hash, time::Duration};
 
+pub use crate::account::*;
+
 /// How long a hover transition takes, in seconds.
 const HOVER_TIME: f32 = 0.11;
 
 /// Eased hover factor for `id`, `0.0` (rest) … `1.0` (hovered).
-fn hover_t(ui: &Ui, id: egui::Id, hovered: bool) -> f32 {
+pub(crate) fn hover_t(ui: &Ui, id: egui::Id, hovered: bool) -> f32 {
     ui.ctx().animate_bool_with_time(id, hovered, HOVER_TIME)
 }
 
@@ -331,6 +333,9 @@ pub fn icon_text_button(
     );
     let width = icon_size + gap + galley.size().x + t.space_4 * 2.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+    });
     let hv = hover_t(ui, response.id, response.hovered());
 
     let (fill, ink, border) = button_visuals(t, kind, hv);
@@ -515,6 +520,14 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     let height = 32.0;
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            selected,
+            job.text.trim(),
+        )
+    });
     let hv = hover_t(ui, response.id, response.hovered());
     let bg = if selected {
         t.accent_soft
@@ -787,6 +800,19 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
 // modal
 // ---------------------------------------------------------------------------
 
+fn modal_seen_id() -> egui::Id {
+    egui::Id::new("tokito_ui_modal_seen_pass")
+}
+
+/// Whether any [`modal`] was on screen in the previous frame. A global
+/// shortcut asks this before acting, so it never fires underneath a dialog
+/// it does not know about. Call it before this frame's modals are drawn.
+pub fn any_modal_open(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(modal_seen_id()))
+        .is_some_and(|seen| now.saturating_sub(seen) <= 2)
+}
+
 /// A centred modal dialog over a dimmed backdrop.
 ///
 /// Renders only while `*open` is `true`. Sets `*open = false` when the user
@@ -804,13 +830,31 @@ pub fn modal(
     width: f32,
     add_contents: impl FnOnce(&mut Ui),
 ) {
+    modal_closable(ctx, t, open, title, width, true, add_contents);
+}
+
+/// [`modal`] that can be told not to close: with `closable` false, Escape
+/// (still consumed), a click on the backdrop and the close button do nothing
+/// (the button is not drawn), and `*open` is never cleared. For a dialog that
+/// is in the middle of something that must not be abandoned.
+pub fn modal_closable(
+    ctx: &egui::Context,
+    t: &Tokens,
+    open: &mut bool,
+    title: &str,
+    width: f32,
+    closable: bool,
+    add_contents: impl FnOnce(&mut Ui),
+) {
     if !*open {
         return;
     }
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) && closable {
         *open = false;
         return;
     }
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(modal_seen_id(), pass));
 
     let screen = ctx.content_rect();
     // Dimmed backdrop — a full-screen click target that closes the modal.
@@ -823,7 +867,7 @@ pub fn modal(
                 .rect_filled(screen, 0.0, Color32::from_black_alpha(150));
             resp
         });
-    if backdrop.inner.clicked() {
+    if backdrop.inner.clicked() && closable {
         *open = false;
     }
 
@@ -853,11 +897,21 @@ pub fn modal(
                                 .strong()
                                 .color(t.text),
                         );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if icon_button(ui, t, icons::ph::X, 26.0, t.text_2).clicked() {
-                                *open = false;
-                            }
-                        });
+                        if closable {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let x = icon_button(ui, t, icons::ph::X, 26.0, t.text_2);
+                                x.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        "Close",
+                                    )
+                                });
+                                if x.clicked() {
+                                    *open = false;
+                                }
+                            });
+                        }
                     });
                     ui.add_space(t.space_3);
                     add_contents(ui);
@@ -920,6 +974,9 @@ pub fn section_header(
 /// paints a solid `accent` pill for the active item. Returns its [`Response`].
 pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, label)
+    });
     let hv = hover_t(ui, response.id, response.hovered());
     let bg = if selected {
         t.accent
@@ -4564,8 +4621,9 @@ pub fn save_status(
 pub struct AppHeaderActions {
     /// User clicked the back chevron.
     pub back: bool,
-    /// User clicked the settings gear.
-    pub settings: bool,
+    /// The person chose something in the header's account slot (the gear
+    /// reports [`AccountAction::OpenSettings`]).
+    pub account: Option<AccountAction>,
     /// User committed an inline rename (Enter on a non-empty trimmed string).
     /// The new name is already written into the `project_name` buffer the
     /// caller passed in; this is just the signal to persist.
@@ -4576,8 +4634,11 @@ pub struct AppHeaderActions {
     pub status_response: Option<Response>,
 }
 
+/// Room kept free for the account slot when sizing the project name.
+const ACCOUNT_RESERVE: f32 = 150.0;
+
 /// The top studio header: back chevron · brand · `|` · project name · save
-/// status · gear.
+/// status · account slot.
 ///
 /// The project name is **inline-editable**: pass `&mut project_name` and a
 /// `&mut is_editing` flag. Click the name to enter edit mode, Enter to commit
@@ -4585,6 +4646,11 @@ pub struct AppHeaderActions {
 /// name from its own copy if needed).
 /// `status` optionally renders a [`save_status`] beside the name (its
 /// response comes back in [`AppHeaderActions::status_response`]).
+///
+/// `account` is the top-right slot: [`AccountSlot::SignedIn`] shows the avatar
+/// and org chip with its menu, [`AccountSlot::SignedOut`] a "Sign in" button,
+/// and [`AccountSlot::Gear`] the plain settings gear for a host with no
+/// account. `account_id` keys the account menu's open state.
 ///
 /// The brand block paints the Tokito mark (via [`crate::brand_mark`]); the
 /// mark itself carries the wordmark, so no system-font label is rendered.
@@ -4594,6 +4660,8 @@ pub fn app_header(
     project_name: &mut String,
     is_editing: &mut bool,
     status: Option<&SaveStatusView<'_>>,
+    account_id: impl Hash + std::fmt::Debug,
+    account: &AccountSlot<'_>,
 ) -> AppHeaderActions {
     let mut actions = AppHeaderActions::default();
     let height = 52.0;
@@ -4624,11 +4692,13 @@ pub fn app_header(
                 );
                 ui.add_space(t.space_3);
 
-                // Project name — display or inline-edit.
+                // Project name — display or inline-edit. It never takes the
+                // room the account slot needs: capped, and elided with "…".
+                let name_cap = (ui.available_width() - ACCOUNT_RESERVE).clamp(80.0, 420.0);
                 if *is_editing {
                     let resp = ui.add(
                         egui::TextEdit::singleline(project_name)
-                            .desired_width(260.0)
+                            .desired_width(name_cap.min(260.0))
                             .margin(egui::Margin::symmetric((8.0) as i8, (4.0) as i8)),
                     );
                     if resp.lost_focus() {
@@ -4642,8 +4712,22 @@ pub fn app_header(
                         resp.request_focus();
                     }
                 } else {
-                    let label = RichText::new(project_name.as_str()).color(t.text_2);
-                    let resp = ui.add(egui::Label::new(label).sense(Sense::click()));
+                    let galley = crate::account::elided_galley(
+                        ui,
+                        project_name.as_str(),
+                        TextStyle::Body.resolve(ui.style()),
+                        t.text_2,
+                        name_cap,
+                    );
+                    let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::click());
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            true,
+                            project_name.as_str(),
+                        )
+                    });
+                    ui.painter().galley(rect.min, galley, t.text_2);
                     if resp.clicked() {
                         *is_editing = true;
                     }
@@ -4654,11 +4738,9 @@ pub fn app_header(
                     actions.status_response = Some(save_status(ui, t, "app_header_status", view));
                 }
 
-                // Right side: settings gear.
+                // Right side: the account slot.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2).clicked() {
-                        actions.settings = true;
-                    }
+                    actions.account = account_slot(ui, t, account_id, account);
                 });
             });
         });
@@ -7991,13 +8073,228 @@ mod save_status_tests {
                 }
                 crate::theme::apply(ui.ctx(), &t);
                 let v = view(Some("Saved"), SaveTone::Neutral);
-                let a = app_header(ui, &t, &mut name, &mut editing, Some(&v));
+                let a = app_header(
+                    ui,
+                    &t,
+                    &mut name,
+                    &mut editing,
+                    Some(&v),
+                    "acct",
+                    &AccountSlot::Gear,
+                );
                 got = a.status_response.is_some();
-                let none = app_header(ui, &t, &mut name, &mut editing, None);
+                let none = app_header(
+                    ui,
+                    &t,
+                    &mut name,
+                    &mut editing,
+                    None,
+                    "acct",
+                    &AccountSlot::Gear,
+                );
                 assert!(none.status_response.is_none());
             });
         h.run_steps(3);
         drop(h);
         assert!(got);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// inline_gate
+// ---------------------------------------------------------------------------
+
+/// A compact card that asks for something before an action can go ahead,
+/// without covering the surface it sits on: an icon and bold `title`, a
+/// muted `body`, an optional `note` line, and one primary button.
+///
+/// Dock it above the control the action came from (a chat composer): what
+/// the person typed stays visible below it, and ignoring the card leaves
+/// everything as it was. Returns `true` on the frame the button is clicked.
+pub fn inline_gate(
+    ui: &mut Ui,
+    t: &Tokens,
+    glyph: &str,
+    title: &str,
+    body: &str,
+    note: Option<&str>,
+    button_label: &str,
+) -> bool {
+    let mut clicked = false;
+    content_card(ui, t, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(icons::icon(glyph, 16.0, t.accent));
+            ui.label(RichText::new(title).strong().color(t.text));
+        });
+        ui.add_space(t.space_1);
+        ui.label(RichText::new(body).size(12.5).color(t.text_2));
+        if let Some(note) = note {
+            ui.add_space(t.space_1);
+            ui.label(RichText::new(note).size(12.0).color(t.text_3));
+        }
+        ui.add_space(t.space_2);
+        clicked = text_button(ui, t, ButtonKind::Primary, button_label, 32.0).clicked();
+    });
+    clicked
+}
+
+#[cfg(test)]
+mod inline_gate_tests {
+    use super::*;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    struct App {
+        clicks: usize,
+    }
+
+    impl eframe::App for App {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            if inline_gate(
+                ui,
+                &t,
+                icons::ph::LOCK_KEY,
+                "Sign in to send this",
+                "The AI assistant needs an account.",
+                Some("Kept. This sends right after you sign in."),
+                "Sign in or create an account",
+            ) {
+                self.clicks += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn the_card_shows_its_note_and_reports_the_button() {
+        let mut h = Harness::builder().build_eframe(|cc| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            cc.egui_ctx.set_fonts(fonts);
+            App { clicks: 0 }
+        });
+        h.run();
+        assert!(h
+            .query_by_label_contains("Kept. This sends right after you sign in.")
+            .is_some());
+        h.get_by_label("Sign in or create an account").click();
+        h.run();
+        assert_eq!(h.state().clicks, 1);
+    }
+}
+
+#[cfg(test)]
+mod any_modal_tests {
+    use super::*;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    struct App {
+        show: bool,
+        seen: bool,
+    }
+
+    impl eframe::App for App {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            self.seen = any_modal_open(ui.ctx());
+            let mut open = self.show;
+            modal(ui.ctx(), &t, &mut open, "Anything", 200.0, |_| {});
+        }
+    }
+
+    #[test]
+    fn a_modal_shown_last_frame_is_reported_and_forgotten_after_it_closes() {
+        let mut h = Harness::builder().build_eframe(|cc| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            cc.egui_ctx.set_fonts(fonts);
+            App {
+                show: true,
+                seen: false,
+            }
+        });
+        h.step();
+        h.step();
+        assert!(h.state().seen, "shown last frame");
+        h.state_mut().show = false;
+        for _ in 0..6 {
+            h.step();
+        }
+        assert!(!h.state().seen, "forgotten once it has been closed a while");
+    }
+
+    struct Locked {
+        open: bool,
+    }
+
+    impl eframe::App for Locked {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            modal_closable(ui.ctx(), &t, &mut self.open, "Busy", 240.0, false, |ui| {
+                ui.label("Saving");
+            });
+        }
+    }
+
+    /// An ordinary modal does draw its close button (so the locked test above
+    /// proves the button's absence, not a missing label).
+    #[test]
+    fn an_ordinary_modal_has_a_close_button() {
+        struct Plain;
+        impl eframe::App for Plain {
+            fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+                let t = Tokens::dark();
+                crate::theme::apply(ui.ctx(), &t);
+                let mut open = true;
+                modal(ui.ctx(), &t, &mut open, "Plain", 240.0, |_| {});
+            }
+        }
+        let mut h = Harness::builder().build_eframe(|cc| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            cc.egui_ctx.set_fonts(fonts);
+            Plain
+        });
+        h.run();
+        assert!(h.query_by_label("Close").is_some());
+    }
+
+    /// A modal that is not closable ignores Escape and a scrim click and
+    /// stays open, without a flicker frame.
+    #[test]
+    fn a_locked_modal_ignores_escape_and_the_scrim() {
+        let mut h = Harness::builder().build_eframe(|cc| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            cc.egui_ctx.set_fonts(fonts);
+            Locked { open: true }
+        });
+        h.run();
+        h.key_press(egui::Key::Escape);
+        h.run();
+        assert!(h.state().open, "Escape did nothing");
+        assert!(
+            h.query_by_label("Close").is_none(),
+            "no close button when locked"
+        );
+        assert!(h.query_by_label("Saving").is_some(), "still on screen");
+        h.get_by_label("Saving").click(); // inside the dialog
+        h.run();
+        // A click on the scrim, far from the dialog.
+        let pos = egui::pos2(5.0, 5.0);
+        h.event(egui::Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            });
+            h.run();
+        }
+        h.run();
+        assert!(h.state().open);
     }
 }
