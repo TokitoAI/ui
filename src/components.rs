@@ -419,32 +419,41 @@ pub fn popup_menu(
     id_source: impl Hash + std::fmt::Debug,
     add_items: impl FnOnce(&mut Ui),
 ) {
-    toggle_popup(trigger, egui::Id::new(id_source), |ui| {
-        ui.set_min_width(184.0);
-        add_items(ui);
-    });
+    toggle_popup(
+        trigger,
+        egui::Id::new(id_source),
+        egui::PopupCloseBehavior::CloseOnClick,
+        |ui| {
+            ui.set_min_width(184.0);
+            add_items(ui);
+        },
+    );
 }
 
-/// A click-to-toggle popup under `trigger` that closes on any click, Escape,
-/// or when an item asks to close.
+/// A click-to-toggle popup under `trigger`, closing per `close` (and on
+/// Escape, or when an item asks to close).
 ///
 /// egui opens popups in `Order::Foreground`, which loses to a [`modal`]
 /// (`Order::Tooltip`): the dialog would paint over the menu and swallow
 /// clicks on its rows. When the trigger lives in a `Tooltip` layer, open the
 /// popup in that order too and pin it as a sublayer of the trigger's layer, so
 /// it always sits directly above the dialog that owns it.
-fn toggle_popup(trigger: &Response, popup_id: egui::Id, add_contents: impl FnOnce(&mut Ui)) {
+fn toggle_popup(
+    trigger: &Response,
+    popup_id: egui::Id,
+    close: egui::PopupCloseBehavior,
+    add_contents: impl FnOnce(&mut Ui),
+) {
     let parent = trigger.layer_id;
     let above_modal = parent.order == egui::Order::Tooltip;
     let mut popup = egui::Popup::from_toggle_button_response(trigger)
         .id(popup_id)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+        .close_behavior(close);
     if above_modal {
         popup = popup.kind(egui::PopupKind::Tooltip).info(
             egui::UiStackInfo::new(egui::UiKind::Popup).with_tag_value(
                 egui::containers::menu::MenuConfig::MENU_CONFIG_TAG,
-                egui::containers::menu::MenuConfig::new()
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClick),
+                egui::containers::menu::MenuConfig::new().close_behavior(close),
             ),
         );
     }
@@ -454,6 +463,31 @@ fn toggle_popup(trigger: &Response, popup_id: egui::Id, add_contents: impl FnOnc
             .ctx
             .set_sublayer(parent, egui::LayerId::new(egui::Order::Tooltip, popup_id));
     }
+}
+
+/// A click-to-toggle popover under `trigger` that **stays open** while its
+/// contents are clicked — for a small panel of buttons and text (the save
+/// status popover), unlike [`popup_menu`], which closes on any click.
+///
+/// It closes on a click outside it, on Escape, or when the trigger is
+/// clicked again. `width` fixes the panel width; `id_source` keys the open
+/// state — stable and unique, as for [`popup_menu`]. It shares
+/// [`popup_menu`]'s modal-aware layering, so it works inside a [`modal`].
+pub fn popover(
+    trigger: &Response,
+    id_source: impl Hash + std::fmt::Debug,
+    width: f32,
+    add_contents: impl FnOnce(&mut Ui),
+) {
+    toggle_popup(
+        trigger,
+        egui::Id::new(id_source),
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            ui.set_width(width);
+            add_contents(ui);
+        },
+    );
 }
 
 /// One row of a [`menu_button`] popup: a leading icon + a label.
@@ -1118,10 +1152,15 @@ pub fn select(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    toggle_popup(&response, popup_id, |ui| {
-        ui.set_min_width(width);
-        add_options(ui);
-    });
+    toggle_popup(
+        &response,
+        popup_id,
+        egui::PopupCloseBehavior::CloseOnClick,
+        |ui| {
+            ui.set_min_width(width);
+            add_options(ui);
+        },
+    );
     response
 }
 
@@ -2897,7 +2936,7 @@ pub enum ToastKind {
 }
 
 impl ToastKind {
-    /// Leading Phosphor glyph painted in the toast header.
+    /// Leading Phosphor glyph painted beside the message.
     fn icon(self) -> &'static str {
         match self {
             ToastKind::Info => icons::ph::INFO,
@@ -2907,17 +2946,7 @@ impl ToastKind {
         }
     }
 
-    /// Short header label.
-    fn title(self) -> &'static str {
-        match self {
-            ToastKind::Info => "Info",
-            ToastKind::Success => "Success",
-            ToastKind::Warning => "Warning",
-            ToastKind::Error => "Error",
-        }
-    }
-
-    /// The kind's accent colour (icon, title, border).
+    /// The kind's accent colour (icon, border).
     fn accent(self, t: &Tokens) -> Color32 {
         match self {
             ToastKind::Info => t.accent,
@@ -2958,12 +2987,16 @@ pub struct Toast {
     action: Option<(String, String)>,
     /// How [`toast_overlay`] lays it out.
     style: ToastStyle,
+    /// For a keyed toast: how long its key stays quiet after the toast goes
+    /// away (dismissed, expired, cleared) — see
+    /// [`ToastStack::set_keyed_with_cooldown`]. `Duration::ZERO` for none.
+    cooldown: Duration,
 }
 
 /// How [`toast_overlay`] lays a toast out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum ToastStyle {
-    /// A 300 px card: kind icon + title + ✕, the wrapped message, then the
+    /// A 300 px card: kind icon, the wrapped message and a ✕, then the
     /// action button (if any) on its own row.
     #[default]
     Card,
@@ -2994,6 +3027,10 @@ pub struct ToastActionClick {
 pub struct ToastStack {
     items: Vec<Toast>,
     next_id: u64,
+    /// Keys that may not re-show yet, with the instant they may again. Fed
+    /// when a keyed toast with a cooldown goes away; bounded by
+    /// [`ToastStack::MAX_RETAINED`].
+    quiet: std::collections::HashMap<String, std::time::Instant>,
 }
 
 impl ToastStack {
@@ -3043,6 +3080,7 @@ impl ToastStack {
             until: Self::expiry(kind),
             action: None,
             style: ToastStyle::Card,
+            cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
     }
@@ -3070,6 +3108,7 @@ impl ToastStack {
             until: (!kind.sticky()).then(|| std::time::Instant::now() + Self::ACTION_TTL),
             action: Some((action_label.into(), action_tag.into())),
             style: ToastStyle::Card,
+            cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
         id
@@ -3122,6 +3161,7 @@ impl ToastStack {
             until,
             action,
             style: ToastStyle::Line,
+            cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
         id
@@ -3151,6 +3191,25 @@ impl ToastStack {
         message: impl Into<String>,
         kind: ToastKind,
     ) {
+        self.set_keyed_with_cooldown(key, message, kind, Duration::ZERO);
+    }
+
+    /// [`Self::set_keyed`] with a **cooldown**: once the keyed toast goes
+    /// away (the user dismissed it, it was cleared), the same `key` is
+    /// ignored for `cooldown`, so a failure that recurs every few seconds
+    /// can't re-show the toast the user just closed. While the toast is
+    /// still showing, a re-push updates it in place and never stacks.
+    ///
+    /// Returns `true` if the toast is showing afterwards, `false` if the
+    /// push was suppressed by the cooldown. A zero `cooldown` never
+    /// suppresses.
+    pub fn set_keyed_with_cooldown(
+        &mut self,
+        key: impl Into<String>,
+        message: impl Into<String>,
+        kind: ToastKind,
+        cooldown: Duration,
+    ) -> bool {
         let key = key.into();
         let message = message.into();
         if let Some(existing) = self
@@ -3163,8 +3222,14 @@ impl ToastStack {
             existing.until = None;
             existing.action = None;
             existing.style = ToastStyle::Card;
-            return;
+            existing.cooldown = cooldown;
+            return true;
         }
+        let now = std::time::Instant::now();
+        if self.quiet.get(&key).is_some_and(|&until| until > now) {
+            return false;
+        }
+        self.quiet.remove(&key);
         let id = self.alloc_id();
         self.items.push(Toast {
             id,
@@ -3174,13 +3239,16 @@ impl ToastStack {
             until: None,
             action: None,
             style: ToastStyle::Card,
+            cooldown,
         });
         self.enforce_capacity();
+        true
     }
 
-    /// Remove the keyed toast with `key`, if present. No-op otherwise.
+    /// Remove the keyed toast with `key`, if present. No-op otherwise. The
+    /// key's cooldown (if it had one) starts now.
     pub fn clear_keyed(&mut self, key: &str) {
-        self.items.retain(|t| t.key.as_deref() != Some(key));
+        self.retire(|t| t.key.as_deref() == Some(key));
     }
 
     /// Push an [`ToastKind::Info`] toast.
@@ -3208,9 +3276,58 @@ impl ToastStack {
         self.items.is_empty()
     }
 
+    /// How many toasts are retained (showing or queued behind the visible
+    /// window). A timed toast past its expiry still counts until the next
+    /// [`toast_overlay`] frame prunes it. For tests: "the status code
+    /// raised no toast" is `stack.count() == 0`.
+    pub fn count(&self) -> usize {
+        self.items.len()
+    }
+
+    /// How many retained toasts have a key starting with `prefix` — e.g.
+    /// `count_for_prefix("sync:")` for a test asserting that sync code
+    /// raised none.
+    pub fn count_for_prefix(&self, prefix: &str) -> usize {
+        self.items
+            .iter()
+            .filter(|t| t.key.as_deref().is_some_and(|k| k.starts_with(prefix)))
+            .count()
+    }
+
     fn prune(&mut self) {
         let now = std::time::Instant::now();
-        self.items.retain(|t| t.until.is_none_or(|u| u > now));
+        self.retire(|t| t.until.is_some_and(|u| u <= now));
+    }
+
+    /// Remove every toast matching `gone`, starting the cooldown of each
+    /// keyed one that has a cooldown. The one removal path, so a key can't
+    /// leave the stack without its quiet period being recorded.
+    fn retire(&mut self, gone: impl Fn(&Toast) -> bool) {
+        let now = std::time::Instant::now();
+        let quiet = &mut self.quiet;
+        self.items.retain(|t| {
+            if !gone(t) {
+                return true;
+            }
+            if let (Some(key), false) = (&t.key, t.cooldown.is_zero()) {
+                quiet.insert(key.clone(), now + t.cooldown);
+            }
+            false
+        });
+        if self.quiet.len() > Self::MAX_RETAINED {
+            self.quiet.retain(|_, until| *until > now);
+            while self.quiet.len() > Self::MAX_RETAINED {
+                let Some(soonest) = self
+                    .quiet
+                    .iter()
+                    .min_by_key(|(_, until)| **until)
+                    .map(|(k, _)| k.clone())
+                else {
+                    break;
+                };
+                self.quiet.remove(&soonest);
+            }
+        }
     }
 
     /// Bound `items` to [`Self::MAX_RETAINED`] after an insert.
@@ -3250,8 +3367,9 @@ impl ToastStack {
 /// Call once per frame. The stack is mutated in place: expired (non-sticky)
 /// toasts are pruned, toasts the user dismisses via the ✕ button are removed,
 /// and egui is asked to repaint while a timed toast is still live so its
-/// auto-dismissal happens on time. Each toast shows a kind icon + title, the
-/// message, and a dismiss button.
+/// auto-dismissal happens on time. Each toast shows a kind icon, the message
+/// (there is no "Error"/"Warning" header: the message is the title) and a
+/// dismiss button.
 pub fn toast_overlay(
     ctx: &egui::Context,
     t: &Tokens,
@@ -3308,25 +3426,36 @@ pub fn toast_overlay(
                         .inner_margin(egui::Margin::symmetric((12.0) as i8, (10.0) as i8))
                         .show(ui, |ui| {
                             ui.set_width(300.0);
-                            ui.horizontal(|ui| {
+                            // The message is the title: icon · message · ✕ on
+                            // one row (the message wraps in the space between).
+                            let icon_w = 15.0;
+                            let close_w = 20.0;
+                            let message_w = 300.0 - icon_w - close_w - t.space_2 * 2.0;
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
                                 ui.label(
                                     RichText::new(toast.kind.icon())
                                         .color(accent)
-                                        .font(icons::font(15.0)),
+                                        .font(icons::font(icon_w)),
                                 );
-                                ui.add_space(t.space_1);
-                                ui.label(RichText::new(toast.kind.title()).strong().color(accent));
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if icon_button(ui, t, icons::ph::X, 20.0, t.text_3).clicked() {
-                                        dismiss = Some(toast.id);
-                                    }
-                                });
+                                ui.add_space(t.space_2);
+                                ui.allocate_ui_with_layout(
+                                    vec2(message_w, 0.0),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&toast.message).color(t.text),
+                                            )
+                                            .wrap(),
+                                        );
+                                    },
+                                );
+                                ui.add_space(t.space_2);
+                                if icon_button(ui, t, icons::ph::X, close_w, t.text_3).clicked() {
+                                    dismiss = Some(toast.id);
+                                }
                             });
-                            ui.add_space(t.space_1);
-                            ui.add(
-                                egui::Label::new(RichText::new(&toast.message).color(t.text))
-                                    .wrap(),
-                            );
                             if let Some((label, tag)) = &toast.action {
                                 ui.add_space(t.space_1);
                                 // A row of exactly the button's height. A bare
@@ -3363,7 +3492,7 @@ pub fn toast_overlay(
         });
 
     if let Some(id) = dismiss {
-        stack.items.retain(|toast| toast.id != id);
+        stack.retire(|toast| toast.id == id);
     }
     acted
 }
@@ -4210,6 +4339,196 @@ pub fn gate_overlay(
 }
 
 // ---------------------------------------------------------------------------
+// save_status
+// ---------------------------------------------------------------------------
+
+/// Whether a [`SaveStatusView`] wants the person's attention.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SaveTone {
+    /// Calm: nothing to do.
+    #[default]
+    Neutral,
+    /// Something needs a look: a small `warning` dot leads the glyph. The
+    /// text itself stays calm — it never turns red or amber.
+    Attention,
+}
+
+/// What [`save_status`] shows. The app derives one of these from its sync
+/// state; the widget holds none of that state itself.
+#[derive(Clone, Copy, Debug)]
+pub struct SaveStatusView<'a> {
+    /// A Phosphor glyph (`icons::ph::CLOUD_CHECK`, …).
+    pub glyph: &'a str,
+    /// A short label beside the glyph, or `None` for the glyph alone.
+    pub label: Option<&'a str>,
+    /// Whether to flag the status with an attention dot.
+    pub tone: SaveTone,
+    /// Spin the glyph (1 revolution per second) while work is in flight.
+    pub busy: bool,
+}
+
+/// How long the label cross-fade (and the width easing with it) takes.
+const SAVE_STATUS_FADE: f64 = 0.3;
+/// The same, when the label appears or disappears entirely.
+const SAVE_STATUS_COLLAPSE: f64 = 0.2;
+
+/// Per-widget animation memory for [`save_status`], kept in egui's temp data.
+#[derive(Clone, Debug, PartialEq)]
+struct SaveStatusAnim {
+    /// The label currently targeted.
+    shown: Option<String>,
+    /// The label fading out.
+    prev: Option<String>,
+    /// Label-slot width when the current fade started.
+    from_w: f32,
+    /// `ui.input(|i| i.time)` when the current fade started.
+    start: f64,
+    /// Label-slot width drawn last frame.
+    last_w: f32,
+}
+
+impl SaveStatusAnim {
+    /// A settled state showing `label` with no fade in flight.
+    fn settled(label: Option<&str>, width: f32, now: f64) -> Self {
+        Self {
+            shown: label.map(str::to_owned),
+            prev: label.map(str::to_owned),
+            from_w: width,
+            start: now - SAVE_STATUS_FADE,
+            last_w: width,
+        }
+    }
+
+    /// Advance to `now` showing `label`: when the label changed, start a new
+    /// fade from whatever width was last drawn. Returns the eased progress
+    /// `0.0..=1.0` of the fade.
+    fn advance(&mut self, label: Option<&str>, now: f64) -> f32 {
+        if self.shown.as_deref() != label {
+            self.prev = self.shown.take();
+            self.shown = label.map(str::to_owned);
+            self.from_w = self.last_w;
+            self.start = now;
+        }
+        let duration = if self.prev.is_none() || self.shown.is_none() {
+            SAVE_STATUS_COLLAPSE
+        } else {
+            SAVE_STATUS_FADE
+        };
+        let p = ((now - self.start) / duration).clamp(0.0, 1.0) as f32;
+        p * p * (3.0 - 2.0 * p)
+    }
+}
+
+/// The header's save status: a glyph, an optional short label and an
+/// optional attention dot, in calm `text_2` ink.
+///
+/// A pure view — the app derives a [`SaveStatusView`] from its own state
+/// (with whatever debounce it wants) and passes it in each frame; nothing
+/// here times or decides anything. When the label changes it cross-fades
+/// over 300 ms while the widget's width eases to fit, so the neighbours
+/// don't jump; a `None` label collapses to the glyph alone over 200 ms.
+/// Hover paints a `card_hover` pill. `busy` spins the glyph.
+///
+/// The returned [`Response`] is the trigger: `response.clicked()` is the
+/// "popover requested" signal — pair it with [`popover`]. `id_source` must
+/// be stable and unique (it keys the fade state).
+pub fn save_status(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    view: &SaveStatusView<'_>,
+) -> Response {
+    const HEIGHT: f32 = 28.0;
+    const GLYPH: f32 = 14.0;
+    const DOT: f32 = 6.0;
+    let id = ui.make_persistent_id(id_source);
+    let now = ui.input(|i| i.time);
+    let font = egui::FontId::proportional(12.5);
+    let ink = t.text_2;
+
+    let measure = ui.painter().clone();
+    let galley_of = |text: &str, alpha: f32| {
+        measure.layout_no_wrap(text.to_owned(), font.clone(), ink.gamma_multiply(alpha))
+    };
+    let target_w = view.label.map_or(0.0, |l| galley_of(l, 1.0).size().x);
+    let mut anim = ui
+        .data(|d| d.get_temp::<SaveStatusAnim>(id))
+        .unwrap_or_else(|| SaveStatusAnim::settled(view.label, target_w, now));
+    let e = anim.advance(view.label, now);
+    // The fade starts from the width actually on screen, not the old target,
+    // so a change mid-fade doesn't jump.
+    let label_w = anim.from_w + (target_w - anim.from_w) * e;
+    anim.last_w = label_w;
+    let had = f32::from(u8::from(anim.prev.is_some()));
+    let has = f32::from(u8::from(anim.shown.is_some()));
+    let gap = t.space_2 * (had + (has - had) * e);
+
+    let dot_w = if view.tone == SaveTone::Attention {
+        DOT + t.space_2
+    } else {
+        0.0
+    };
+    let width = t.space_2 + dot_w + GLYPH + gap + label_w + t.space_2;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, view.label.unwrap_or(""))
+    });
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+
+    if ui.is_rect_visible(rect) {
+        let hv = hover_t(ui, response.id, response.hovered());
+        let painter = ui.painter();
+        if hv > 0.0 {
+            painter.rect_filled(rect, t.rounding_sm(), t.card_hover.gamma_multiply(hv));
+        }
+        let cy = rect.center().y;
+        let mut x = rect.left() + t.space_2;
+        if view.tone == SaveTone::Attention {
+            painter.circle_filled(pos2(x + DOT / 2.0, cy), DOT / 2.0, t.warning);
+            x += DOT + t.space_2;
+        }
+        let glyph = painter.layout_no_wrap(view.glyph.to_owned(), icons::font(GLYPH), ink);
+        let at = pos2(x + GLYPH / 2.0, cy) - glyph.size() / 2.0;
+        let mut shape = egui::epaint::TextShape::new(at, glyph, ink);
+        if view.busy {
+            let angle = (now.fract() as f32) * std::f32::consts::TAU;
+            shape = shape.with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER);
+            // ~30 fps is plenty for a slow spin and keeps an idle-looking
+            // header cheap.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(33));
+        }
+        painter.add(shape);
+        x += GLYPH + gap;
+
+        // Label slot, clipped to its eased width; old fades out as new fades in.
+        let slot = Rect::from_min_max(
+            pos2(x, rect.top()),
+            pos2((x + label_w).min(rect.right() - t.space_2), rect.bottom()),
+        );
+        let clipped = painter.with_clip_rect(slot);
+        if let Some(prev) = anim.prev.as_deref() {
+            if e < 1.0 {
+                let g = galley_of(prev, 1.0 - e);
+                clipped.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+            }
+        }
+        if let Some(cur) = anim.shown.as_deref() {
+            let g = galley_of(cur, e);
+            clipped.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+        }
+    }
+
+    if e < 1.0 {
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| d.insert_temp(id, anim));
+    response
+}
+
+// ---------------------------------------------------------------------------
 // app_header
 // ---------------------------------------------------------------------------
 
@@ -4224,16 +4543,21 @@ pub struct AppHeaderActions {
     /// The new name is already written into the `project_name` buffer the
     /// caller passed in; this is just the signal to persist.
     pub renamed: bool,
+    /// The [`save_status`] widget's response when a status was passed —
+    /// `status_response.clicked()` is the "popover requested" signal, and
+    /// the response is the trigger to hand to [`popover`].
+    pub status_response: Option<Response>,
 }
 
-/// The top studio header: back chevron · brand · `|` · project name · gear.
+/// The top studio header: back chevron · brand · `|` · project name · save
+/// status · gear.
 ///
 /// The project name is **inline-editable**: pass `&mut project_name` and a
 /// `&mut is_editing` flag. Click the name to enter edit mode, Enter to commit
 /// (returns `renamed: true`), Esc to cancel (caller restores the previous
 /// name from its own copy if needed).
-/// `status` optionally renders a shared chip beside the name; the boolean
-/// selects its active/accent treatment.
+/// `status` optionally renders a [`save_status`] beside the name (its
+/// response comes back in [`AppHeaderActions::status_response`]).
 ///
 /// The brand block paints the Tokito mark (via [`crate::brand_mark`]); the
 /// mark itself carries the wordmark, so no system-font label is rendered.
@@ -4242,7 +4566,7 @@ pub fn app_header(
     t: &Tokens,
     project_name: &mut String,
     is_editing: &mut bool,
-    status: Option<(&str, bool)>,
+    status: Option<&SaveStatusView<'_>>,
 ) -> AppHeaderActions {
     let mut actions = AppHeaderActions::default();
     let height = 52.0;
@@ -4298,9 +4622,9 @@ pub fn app_header(
                     }
                 }
 
-                if let Some((label, active)) = status {
-                    ui.add_space(t.space_3);
-                    let _ = chip(ui, t, label, active);
+                if let Some(view) = status {
+                    ui.add_space(t.space_2);
+                    actions.status_response = Some(save_status(ui, t, "app_header_status", view));
                 }
 
                 // Right side: settings gear.
@@ -7307,5 +7631,308 @@ mod tier_slider_tests {
         h.key_press(egui::Key::ArrowRight);
         h.run_steps(2);
         assert_eq!(h.state().commits, Vec::<usize>::new());
+    }
+}
+
+#[cfg(test)]
+mod keyed_toast_tests {
+    use super::*;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    fn install_phosphor(ctx: &egui::Context) {
+        let mut fonts = egui::FontDefinitions::default();
+        crate::theme::add_phosphor(&mut fonts);
+        ctx.set_fonts(fonts);
+    }
+
+    const COOLDOWN: Duration = Duration::from_secs(30);
+
+    /// A re-push of a showing key updates it in place; it never stacks.
+    #[test]
+    fn a_showing_key_updates_in_place() {
+        let mut stack = ToastStack::default();
+        assert!(stack.set_keyed_with_cooldown("sync:a", "one", ToastKind::Warning, COOLDOWN));
+        assert!(stack.set_keyed_with_cooldown("sync:a", "two", ToastKind::Error, COOLDOWN));
+        assert_eq!(stack.count(), 1);
+        assert_eq!(stack.items[0].message, "two");
+        assert_eq!(stack.items[0].kind, ToastKind::Error);
+    }
+
+    /// Dismissing a keyed toast silences its key for the cooldown; other
+    /// keys are unaffected.
+    #[test]
+    fn a_dismissed_key_cannot_reshow_within_its_cooldown() {
+        let mut stack = ToastStack::default();
+        stack.set_keyed_with_cooldown("k", "m", ToastKind::Warning, COOLDOWN);
+        stack.clear_keyed("k");
+        assert_eq!(stack.count(), 0);
+        assert!(!stack.set_keyed_with_cooldown("k", "again", ToastKind::Warning, COOLDOWN));
+        assert_eq!(stack.count(), 0, "the cooldown let a re-push through");
+        assert!(stack.set_keyed_with_cooldown("other", "m", ToastKind::Warning, COOLDOWN));
+        assert_eq!(stack.count(), 1);
+    }
+
+    /// Once the cooldown has elapsed the key shows again.
+    #[test]
+    fn a_key_shows_again_after_its_cooldown() {
+        let mut stack = ToastStack::default();
+        stack.set_keyed_with_cooldown("k", "m", ToastKind::Warning, COOLDOWN);
+        stack.clear_keyed("k");
+        *stack.quiet.get_mut("k").expect("cooldown recorded") =
+            std::time::Instant::now() - Duration::from_millis(1);
+        assert!(stack.set_keyed_with_cooldown("k", "again", ToastKind::Warning, COOLDOWN));
+        assert_eq!(stack.count(), 1);
+        assert!(stack.quiet.is_empty(), "an elapsed cooldown lingered");
+    }
+
+    /// The overlay's ✕ goes through the same removal path as `clear_keyed`.
+    #[test]
+    fn the_overlay_dismiss_starts_the_cooldown() {
+        let mut stack = ToastStack::default();
+        stack.set_keyed_with_cooldown("k", "m", ToastKind::Warning, COOLDOWN);
+        let id = stack.items[0].id;
+        stack.retire(|t| t.id == id);
+        assert!(!stack.set_keyed_with_cooldown("k", "m", ToastKind::Warning, COOLDOWN));
+    }
+
+    /// A plain `set_keyed` has no cooldown, as before.
+    #[test]
+    fn set_keyed_has_no_cooldown() {
+        let mut stack = ToastStack::default();
+        stack.set_keyed("k", "m", ToastKind::Info);
+        stack.clear_keyed("k");
+        stack.set_keyed("k", "m", ToastKind::Info);
+        assert_eq!(stack.count(), 1);
+    }
+
+    /// The cooldown table is bounded even when every key is distinct.
+    #[test]
+    fn the_cooldown_table_is_bounded() {
+        let mut stack = ToastStack::default();
+        for i in 0..1_000 {
+            let key = format!("k{i}");
+            stack.set_keyed_with_cooldown(key.clone(), "m", ToastKind::Warning, COOLDOWN);
+            stack.clear_keyed(&key);
+        }
+        assert!(stack.quiet.len() <= ToastStack::MAX_RETAINED);
+    }
+
+    #[test]
+    fn count_helpers_see_keys_by_prefix() {
+        let mut stack = ToastStack::default();
+        stack.set_keyed("sync:a", "m", ToastKind::Warning);
+        stack.set_keyed("sync:b", "m", ToastKind::Warning);
+        stack.set_keyed("history:restore", "m", ToastKind::Info);
+        stack.push_info("plain");
+        assert_eq!(stack.count(), 4);
+        assert_eq!(stack.count_for_prefix("sync:"), 2);
+        assert_eq!(stack.count_for_prefix("nope:"), 0);
+    }
+
+    /// The card has no "Error"/"Warning" header: the message is the title.
+    #[test]
+    fn a_card_toast_shows_the_message_without_a_header_word() {
+        let mut stack = ToastStack::default();
+        stack.push_error("Couldn't save the part");
+        stack.push_warning("Heads up");
+        let mut fonts_ready = false;
+        let mut h = Harness::builder()
+            .with_size(vec2(800.0, 600.0))
+            .build_ui_state(
+                |ui, stack: &mut ToastStack| {
+                    if !fonts_ready {
+                        // Fonts apply from the next frame.
+                        install_phosphor(ui.ctx());
+                        fonts_ready = true;
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let t = Tokens::dark();
+                    crate::theme::apply(ui.ctx(), &t);
+                    toast_overlay(&ui.ctx().clone(), &t, stack);
+                },
+                stack,
+            );
+        h.run_steps(3);
+        h.get_by_label("Couldn't save the part");
+        h.get_by_label("Heads up");
+        for word in ["Error", "Warning", "Info", "Success"] {
+            assert!(h.query_by_label(word).is_none(), "header word {word:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod save_status_tests {
+    use super::*;
+    use crate::icons::ph;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    fn install_phosphor(ctx: &egui::Context) {
+        let mut fonts = egui::FontDefinitions::default();
+        crate::theme::add_phosphor(&mut fonts);
+        ctx.set_fonts(fonts);
+    }
+
+    #[test]
+    fn a_label_change_fades_over_300ms_and_settles() {
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 10.0);
+        assert_eq!(a.advance(Some("Saved"), 10.0), 1.0, "settled starts done");
+        let start = a.advance(Some("Saving"), 11.0);
+        assert_eq!(start, 0.0);
+        assert_eq!(a.from_w, a.last_w);
+        let mid = a.advance(Some("Saving"), 11.15);
+        assert!(mid > 0.3 && mid < 0.7, "mid-fade progress was {mid}");
+        assert_eq!(a.advance(Some("Saving"), 11.3), 1.0);
+        assert_eq!(a.prev.as_deref(), Some("Saved"));
+    }
+
+    #[test]
+    fn collapsing_the_label_is_faster_than_a_cross_fade() {
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        a.advance(None, 1.0);
+        assert_eq!(a.advance(None, 1.2), 1.0, "collapse takes 200 ms");
+        let mut b = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        b.advance(Some("Saving"), 1.0);
+        assert!(b.advance(Some("Saving"), 1.2) < 1.0);
+    }
+
+    #[test]
+    fn a_change_mid_fade_starts_from_the_width_on_screen() {
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        a.advance(Some("Saving"), 1.0);
+        a.last_w = 55.0;
+        a.advance(Some("Offline"), 1.1);
+        assert_eq!(a.from_w, 55.0);
+        assert_eq!(a.prev.as_deref(), Some("Saving"));
+    }
+
+    fn view<'a>(label: Option<&'a str>, tone: SaveTone) -> SaveStatusView<'a> {
+        SaveStatusView {
+            glyph: ph::CLOUD_CHECK,
+            label,
+            tone,
+            busy: false,
+        }
+    }
+
+    struct App {
+        label: Option<&'static str>,
+        tone: SaveTone,
+        width: f32,
+        clicks: u32,
+        popover_clicks: u32,
+    }
+
+    fn harness(label: Option<&'static str>, tone: SaveTone) -> Harness<'static, App> {
+        Harness::builder()
+            .with_size(vec2(600.0, 300.0))
+            .build_eframe(move |cc| {
+                let mut fonts = egui::FontDefinitions::default();
+                crate::theme::add_phosphor(&mut fonts);
+                cc.egui_ctx.set_fonts(fonts);
+                App {
+                    label,
+                    tone,
+                    width: 0.0,
+                    clicks: 0,
+                    popover_clicks: 0,
+                }
+            })
+    }
+
+    impl eframe::App for App {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            ui.horizontal(|ui| {
+                let r = save_status(ui, &t, "s", &view(self.label, self.tone));
+                self.width = r.rect.width();
+                if r.clicked() {
+                    self.clicks += 1;
+                }
+                popover(&r, "pop", 200.0, |ui| {
+                    if text_button(ui, &t, ButtonKind::Secondary, "Retry now", 28.0).clicked() {
+                        self.popover_clicks += 1;
+                    }
+                });
+            });
+        }
+    }
+
+    #[test]
+    fn width_eases_to_the_new_label_and_the_dot_adds_room() {
+        let mut h = harness(Some("Saved"), SaveTone::Neutral);
+        h.run_steps(3);
+        let saved = h.state().width;
+        h.state_mut().label = Some("Offline, your work is safe");
+        h.step();
+        let first = h.state().width;
+        assert!(
+            (first - saved).abs() < 4.0,
+            "width jumped from {saved} to {first}"
+        );
+        h.run();
+        let wide = h.state().width;
+        assert!(wide > saved + 40.0, "{wide} vs {saved}");
+        h.state_mut().label = None;
+        h.run();
+        let glyph_only = h.state().width;
+        assert!(glyph_only < saved, "{glyph_only} vs {saved}");
+        h.state_mut().tone = SaveTone::Attention;
+        h.run_steps(2);
+        assert!((h.state().width - glyph_only - 14.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn clicking_requests_the_popover_which_stays_open_for_inner_clicks() {
+        let mut h = harness(Some("Saved"), SaveTone::Neutral);
+        h.run_steps(3);
+        h.get_by_label("Saved").click();
+        h.run_steps(3);
+        assert_eq!(h.state().clicks, 1);
+        h.get_by_label("Retry now").click();
+        h.run_steps(3);
+        assert_eq!(h.state().popover_clicks, 1);
+        assert!(
+            h.query_by_label("Retry now").is_some(),
+            "popover closed on an inner click"
+        );
+        h.get_by_label("Retry now").click();
+        h.run_steps(3);
+        assert_eq!(h.state().popover_clicks, 2);
+        // The trigger toggles it closed.
+        h.get_by_label("Saved").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Retry now").is_none());
+    }
+
+    #[test]
+    fn app_header_hands_back_the_status_response() {
+        let t = Tokens::dark();
+        let mut name = String::from("Board");
+        let mut editing = false;
+        let mut got = false;
+        let mut fonts_ready = false;
+        let mut h = Harness::builder()
+            .with_size(vec2(800.0, 200.0))
+            .build_ui(|ui| {
+                if !fonts_ready {
+                    // Fonts apply from the next frame.
+                    install_phosphor(ui.ctx());
+                    fonts_ready = true;
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                crate::theme::apply(ui.ctx(), &t);
+                let v = view(Some("Saved"), SaveTone::Neutral);
+                let a = app_header(ui, &t, &mut name, &mut editing, Some(&v));
+                got = a.status_response.is_some();
+                let none = app_header(ui, &t, &mut name, &mut editing, None);
+                assert!(none.status_response.is_none());
+            });
+        h.run_steps(3);
+        drop(h);
+        assert!(got);
     }
 }

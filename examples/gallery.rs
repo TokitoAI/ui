@@ -38,6 +38,7 @@ struct Gallery {
     // Chat-surface preview state.
     header_project_name: String,
     header_editing: bool,
+    save_state: usize,
     top_tab_selected: usize,
     composer: tokito_ui::components::ChatComposerState,
     rail_composer: tokito_ui::components::ChatComposerState,
@@ -56,6 +57,7 @@ impl Gallery {
             notify: true,
             header_project_name: "USB-C PD Breakout".to_string(),
             header_editing: false,
+            save_state: 0,
             top_tab_selected: 0,
             composer: tokito_ui::components::ChatComposerState::default(),
             rail_composer: tokito_ui::components::ChatComposerState::default(),
@@ -237,13 +239,55 @@ impl Gallery {
         ui.add_space(10.0);
 
         // App header.
-        c::app_header(
+        // Header save status: the app owns the state; the widget only draws it.
+        // Click it for the popover; its buttons step through the states.
+        let states = [
+            c::SaveStatusView {
+                glyph: icons::ph::CLOUD_CHECK,
+                label: Some("Saved"),
+                tone: c::SaveTone::Neutral,
+                busy: false,
+            },
+            c::SaveStatusView {
+                glyph: icons::ph::CLOUD_ARROW_UP,
+                label: Some("Saving"),
+                tone: c::SaveTone::Neutral,
+                busy: true,
+            },
+            c::SaveStatusView {
+                glyph: icons::ph::CLOUD_SLASH,
+                label: Some("Offline, your work is safe"),
+                tone: c::SaveTone::Neutral,
+                busy: false,
+            },
+            c::SaveStatusView {
+                glyph: icons::ph::CLOUD_WARNING,
+                label: Some("A change wasn't added"),
+                tone: c::SaveTone::Attention,
+                busy: false,
+            },
+            c::SaveStatusView {
+                glyph: icons::ph::CLOUD_CHECK,
+                label: None,
+                tone: c::SaveTone::Neutral,
+                busy: false,
+            },
+        ];
+        let view = states[self.save_state % states.len()];
+        let header = c::app_header(
             ui,
             t,
             &mut self.header_project_name,
             &mut self.header_editing,
-            Some(("Sync live", true)),
+            Some(&view),
         );
+        if let Some(trigger) = &header.status_response {
+            c::popover(trigger, "gallery_save_status", 220.0, |ui| {
+                if c::text_button(ui, t, c::ButtonKind::Secondary, "Next state", 30.0).clicked() {
+                    self.save_state += 1;
+                }
+            });
+        }
         ui.add_space(2.0);
 
         // Top tab bar.
