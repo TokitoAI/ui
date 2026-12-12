@@ -470,7 +470,9 @@ fn toggle_popup(
 /// status popover), unlike [`popup_menu`], which closes on any click.
 ///
 /// It closes on a click outside it, on Escape, or when the trigger is
-/// clicked again. `width` fixes the panel width; `id_source` keys the open
+/// clicked again. A popup opened from inside it (a [`select`] or
+/// [`menu_button`]) lives in another layer, so using it counts as a click
+/// outside and closes the popover; keep nested menus out of it. `width` fixes the panel width; `id_source` keys the open
 /// state — stable and unique, as for [`popup_menu`]. It shares
 /// [`popup_menu`]'s modal-aware layering, so it works inside a [`modal`].
 pub fn popover(
@@ -2988,7 +2990,7 @@ pub struct Toast {
     /// How [`toast_overlay`] lays it out.
     style: ToastStyle,
     /// For a keyed toast: how long its key stays quiet after the toast goes
-    /// away (dismissed, expired, cleared) — see
+    /// away (dismissed or cleared) — see
     /// [`ToastStack::set_keyed_with_cooldown`]. `Duration::ZERO` for none.
     cooldown: Duration,
 }
@@ -3200,7 +3202,7 @@ impl ToastStack {
     /// can't re-show the toast the user just closed. While the toast is
     /// still showing, a re-push updates it in place and never stacks.
     ///
-    /// Returns `true` if the toast is showing afterwards, `false` if the
+    /// Returns `true` if the toast is retained afterwards, `false` if the
     /// push was suppressed by the cooldown. A zero `cooldown` never
     /// suppresses.
     pub fn set_keyed_with_cooldown(
@@ -3246,7 +3248,8 @@ impl ToastStack {
     }
 
     /// Remove the keyed toast with `key`, if present. No-op otherwise. The
-    /// key's cooldown (if it had one) starts now.
+    /// key's cooldown (if it had one) starts now, so clearing on recovery
+    /// also silences a failure that comes straight back.
     pub fn clear_keyed(&mut self, key: &str) {
         self.retire(|t| t.key.as_deref() == Some(key));
     }
@@ -3300,8 +3303,9 @@ impl ToastStack {
     }
 
     /// Remove every toast matching `gone`, starting the cooldown of each
-    /// keyed one that has a cooldown. The one removal path, so a key can't
-    /// leave the stack without its quiet period being recorded.
+    /// keyed one that has a cooldown. The path for every removal the user or
+    /// the caller causes (dismiss, clear, expiry); capacity eviction of
+    /// off-screen entries deliberately records no quiet period.
     fn retire(&mut self, gone: impl Fn(&Toast) -> bool) {
         let now = std::time::Instant::now();
         let quiet = &mut self.quiet;
@@ -3443,6 +3447,8 @@ pub fn toast_overlay(
                                     vec2(message_w, 0.0),
                                     Layout::top_down(Align::Min),
                                     |ui| {
+                                        // Keep the slot full width so the ✕ stays flush right.
+                                        ui.set_min_width(message_w);
                                         ui.add(
                                             egui::Label::new(
                                                 RichText::new(&toast.message).color(t.text),
@@ -4385,28 +4391,43 @@ struct SaveStatusAnim {
     start: f64,
     /// Label-slot width drawn last frame.
     last_w: f32,
+    /// Gap between glyph and label when the current fade started.
+    from_gap: f32,
+    /// Gap drawn last frame.
+    last_gap: f32,
+    /// Opacity the outgoing label had when the current fade started (it
+    /// fades out from there, not from full).
+    prev_alpha: f32,
+    /// Opacity the incoming label was drawn at last frame.
+    last_alpha: f32,
 }
 
 impl SaveStatusAnim {
     /// A settled state showing `label` with no fade in flight.
-    fn settled(label: Option<&str>, width: f32, now: f64) -> Self {
+    fn settled(label: Option<&str>, width: f32, gap: f32, now: f64) -> Self {
         Self {
             shown: label.map(str::to_owned),
             prev: label.map(str::to_owned),
             from_w: width,
             start: now - SAVE_STATUS_FADE,
             last_w: width,
+            from_gap: gap,
+            last_gap: gap,
+            prev_alpha: 1.0,
+            last_alpha: 1.0,
         }
     }
 
     /// Advance to `now` showing `label`: when the label changed, start a new
-    /// fade from whatever width was last drawn. Returns the eased progress
+    /// fade from whatever width, gap and opacity were last drawn. Returns the eased progress
     /// `0.0..=1.0` of the fade.
     fn advance(&mut self, label: Option<&str>, now: f64) -> f32 {
         if self.shown.as_deref() != label {
             self.prev = self.shown.take();
             self.shown = label.map(str::to_owned);
             self.from_w = self.last_w;
+            self.from_gap = self.last_gap;
+            self.prev_alpha = self.last_alpha;
             self.start = now;
         }
         let duration = if self.prev.is_none() || self.shown.is_none() {
@@ -4427,6 +4448,8 @@ impl SaveStatusAnim {
 /// here times or decides anything. When the label changes it cross-fades
 /// over 300 ms while the widget's width eases to fit, so the neighbours
 /// don't jump; a `None` label collapses to the glyph alone over 200 ms.
+/// Pass stable text: a label that changes every frame never finishes
+/// fading in. A `tone` change (the attention dot) is not eased.
 /// Hover paints a `card_hover` pill. `busy` spins the glyph.
 ///
 /// The returned [`Response`] is the trigger: `response.clicked()` is the
@@ -4451,17 +4474,18 @@ pub fn save_status(
         measure.layout_no_wrap(text.to_owned(), font.clone(), ink.gamma_multiply(alpha))
     };
     let target_w = view.label.map_or(0.0, |l| galley_of(l, 1.0).size().x);
+    let target_gap = if view.label.is_some() { t.space_2 } else { 0.0 };
     let mut anim = ui
         .data(|d| d.get_temp::<SaveStatusAnim>(id))
-        .unwrap_or_else(|| SaveStatusAnim::settled(view.label, target_w, now));
+        .unwrap_or_else(|| SaveStatusAnim::settled(view.label, target_w, target_gap, now));
     let e = anim.advance(view.label, now);
     // The fade starts from the width actually on screen, not the old target,
     // so a change mid-fade doesn't jump.
     let label_w = anim.from_w + (target_w - anim.from_w) * e;
     anim.last_w = label_w;
-    let had = f32::from(u8::from(anim.prev.is_some()));
-    let has = f32::from(u8::from(anim.shown.is_some()));
-    let gap = t.space_2 * (had + (has - had) * e);
+    let gap = anim.from_gap + (target_gap - anim.from_gap) * e;
+    anim.last_gap = gap;
+    anim.last_alpha = if anim.shown.is_some() { e } else { 0.0 };
 
     let dot_w = if view.tone == SaveTone::Attention {
         DOT + t.space_2
@@ -4469,7 +4493,10 @@ pub fn save_status(
         0.0
     };
     let width = t.space_2 + dot_w + GLYPH + gap + label_w + t.space_2;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+    // The click target gets an id from `id_source`, not the next automatic
+    // one, so it doesn't shift when widgets before it come and go.
+    let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
+    let response = ui.interact(rect, id.with("hit"), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, view.label.unwrap_or(""))
     });
@@ -4511,7 +4538,7 @@ pub fn save_status(
         let clipped = painter.with_clip_rect(slot);
         if let Some(prev) = anim.prev.as_deref() {
             if e < 1.0 {
-                let g = galley_of(prev, 1.0 - e);
+                let g = galley_of(prev, anim.prev_alpha * (1.0 - e));
                 clipped.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
             }
         }
@@ -7685,9 +7712,9 @@ mod keyed_toast_tests {
         assert!(stack.quiet.is_empty(), "an elapsed cooldown lingered");
     }
 
-    /// The overlay's ✕ goes through the same removal path as `clear_keyed`.
+    /// The overlay's ✕ retires by id, the same path `clear_keyed` takes.
     #[test]
-    fn the_overlay_dismiss_starts_the_cooldown() {
+    fn retiring_a_toast_by_id_starts_the_cooldown() {
         let mut stack = ToastStack::default();
         stack.set_keyed_with_cooldown("k", "m", ToastKind::Warning, COOLDOWN);
         let id = stack.items[0].id;
@@ -7756,6 +7783,30 @@ mod keyed_toast_tests {
         h.run_steps(3);
         h.get_by_label("Couldn't save the part");
         h.get_by_label("Heads up");
+        // The ✕ stays flush right even for a one-word message: a click on
+        // the card's top-right corner dismisses the top (newest) toast.
+        let area = h
+            .ctx
+            .memory(|m| m.area_rect(egui::Id::new("tokito_ui_toasts")))
+            .expect("toast area");
+        let pos = egui::pos2(area.right() - 12.0 - 10.0, area.top() + 10.0 + 10.0);
+        h.hover_at(pos);
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+        assert!(
+            h.query_by_label("Heads up").is_none(),
+            "the ✕ was not at the card's right edge"
+        );
+        assert!(h.query_by_label("Couldn't save the part").is_some());
         for word in ["Error", "Warning", "Info", "Success"] {
             assert!(h.query_by_label(word).is_none(), "header word {word:?}");
         }
@@ -7776,7 +7827,7 @@ mod save_status_tests {
 
     #[test]
     fn a_label_change_fades_over_300ms_and_settles() {
-        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 10.0);
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 8.0, 10.0);
         assert_eq!(a.advance(Some("Saved"), 10.0), 1.0, "settled starts done");
         let start = a.advance(Some("Saving"), 11.0);
         assert_eq!(start, 0.0);
@@ -7788,18 +7839,32 @@ mod save_status_tests {
     }
 
     #[test]
+    fn reversing_a_collapse_keeps_gap_and_opacity_continuous() {
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 8.0, 0.0);
+        a.advance(None, 1.0);
+        // Halfway through the collapse, as the widget would have drawn it.
+        a.last_gap = 4.0;
+        a.last_alpha = 0.0;
+        a.advance(Some("Saved"), 1.1);
+        assert_eq!(a.from_gap, 4.0, "the gap restarted instead of continuing");
+        a.last_alpha = 0.4;
+        a.advance(Some("Other"), 1.2);
+        assert_eq!(a.prev_alpha, 0.4, "the outgoing label popped to full");
+    }
+
+    #[test]
     fn collapsing_the_label_is_faster_than_a_cross_fade() {
-        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 8.0, 0.0);
         a.advance(None, 1.0);
         assert_eq!(a.advance(None, 1.2), 1.0, "collapse takes 200 ms");
-        let mut b = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        let mut b = SaveStatusAnim::settled(Some("Saved"), 40.0, 8.0, 0.0);
         b.advance(Some("Saving"), 1.0);
         assert!(b.advance(Some("Saving"), 1.2) < 1.0);
     }
 
     #[test]
     fn a_change_mid_fade_starts_from_the_width_on_screen() {
-        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 0.0);
+        let mut a = SaveStatusAnim::settled(Some("Saved"), 40.0, 8.0, 0.0);
         a.advance(Some("Saving"), 1.0);
         a.last_w = 55.0;
         a.advance(Some("Offline"), 1.1);
@@ -7869,7 +7934,7 @@ mod save_status_tests {
         h.step();
         let first = h.state().width;
         assert!(
-            (first - saved).abs() < 4.0,
+            (first - saved).abs() < 0.5,
             "width jumped from {saved} to {first}"
         );
         h.run();
