@@ -169,6 +169,19 @@ pub fn account_slot(
     id_source: impl Hash + std::fmt::Debug,
     slot: &AccountSlot<'_>,
 ) -> Option<AccountAction> {
+    account_slot_limited(ui, t, id_source, slot, f32::INFINITY)
+}
+
+/// [`account_slot`] whose chip is no wider than `max_w`, however much room is
+/// left. A header budgets the slot's width ahead of drawing, so the chip must
+/// not grow into room another part is about to take.
+pub fn account_slot_limited(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    slot: &AccountSlot<'_>,
+    max_w: f32,
+) -> Option<AccountAction> {
     match slot {
         AccountSlot::Gear => {
             crate::components::icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2)
@@ -197,7 +210,7 @@ pub fn account_slot(
             action
         }
         AccountSlot::SignedIn(info) => {
-            let chip = account_chip(ui, t, info);
+            let chip = account_chip_limited(ui, t, info, max_w);
             account_menu(&chip, t, id_source, info)
         }
     }
@@ -331,6 +344,16 @@ pub(crate) fn elided_galley(
 /// name with "…", then drops the org, then the name, down to the avatar alone
 /// (see [`chip_layout`]).
 pub fn account_chip(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) -> Response {
+    account_chip_limited(ui, t, info, f32::INFINITY)
+}
+
+/// [`account_chip`] no wider than `max_w`.
+pub fn account_chip_limited(
+    ui: &mut Ui,
+    t: &Tokens,
+    info: &AccountInfo<'_>,
+    max_w: f32,
+) -> Response {
     let label = info.label();
     let org = info.active_org().map(|o| format!("· {}", o.name));
     let name_g =
@@ -342,7 +365,7 @@ pub fn account_chip(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) -> Response
     });
     let av = CHIP_H - 12.0;
     let layout = chip_layout(
-        ui.available_width(),
+        ui.available_width().min(max_w),
         av,
         name_g.size().x,
         org_g.as_ref().map_or(0.0, |g| g.size().x),
@@ -938,12 +961,19 @@ mod tests {
         assert_eq!(h.state().last, None, "an org row does nothing");
     }
 
+    /// A header with a save status whose label the test can change.
     struct StatusHeader {
         signed_in: bool,
+        with_status: bool,
+        label: &'static str,
         name: String,
         editing: bool,
         status_rect: Option<egui::Rect>,
     }
+
+    const LONG_STATUS: &str = "Offline, your work is safe";
+    const LONG_NAME: &str = "A very long project name for a schematic that keeps going";
+    const LONG_CHIP: &str = "Bartholomew Featherstonehaugh-Worthington";
 
     impl eframe::App for StatusHeader {
         fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -956,7 +986,7 @@ mod tests {
             }];
             let slot = if self.signed_in {
                 AccountSlot::SignedIn(AccountInfo {
-                    name: "Bartholomew Featherstonehaugh-Worthington",
+                    name: LONG_CHIP,
                     email: "b@x.dev",
                     orgs: &orgs,
                 })
@@ -965,7 +995,7 @@ mod tests {
             };
             let view = crate::components::SaveStatusView {
                 glyph: icons::ph::CLOUD_SLASH,
-                label: Some("Offline, your work is safe"),
+                label: Some(self.label),
                 tone: crate::components::SaveTone::Attention,
                 busy: false,
             };
@@ -974,7 +1004,7 @@ mod tests {
                 &t,
                 &mut self.name,
                 &mut self.editing,
-                Some(&view),
+                self.with_status.then_some(&view),
                 "hdr",
                 &slot,
             );
@@ -982,61 +1012,141 @@ mod tests {
         }
     }
 
-    /// B1 (round 5): with a save status AND the account slot, at narrow
-    /// widths, the name, the status and the slot never overlap and all of
-    /// them stay inside the window.
+    fn status_harness(
+        width: f32,
+        signed_in: bool,
+        with_status: bool,
+        dt: f32,
+    ) -> Harness<'static, StatusHeader> {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(width, 64.0))
+            .with_step_dt(dt)
+            .build_eframe(move |cc| {
+                let mut fonts = egui::FontDefinitions::default();
+                crate::theme::add_phosphor(&mut fonts);
+                cc.egui_ctx.set_fonts(fonts);
+                StatusHeader {
+                    signed_in,
+                    with_status,
+                    label: LONG_STATUS,
+                    name: LONG_NAME.into(),
+                    editing: false,
+                    status_rect: None,
+                }
+            });
+        for _ in 0..8 {
+            h.step();
+        }
+        h
+    }
+
+    /// The rects of what is on screen, by part. The project name and the
+    /// status may legitimately be absent when there is no room.
+    fn header_parts(
+        h: &Harness<'_, StatusHeader>,
+        signed_in: bool,
+    ) -> Vec<(&'static str, egui::Rect)> {
+        let mut parts = vec![];
+        if let Some(n) = h.query_by_label(LONG_NAME) {
+            parts.push(("name", n.rect()));
+        }
+        if let Some(r) = h.state().status_rect {
+            parts.push(("status", r));
+        }
+        if signed_in {
+            parts.push(("chip", h.get_by_label(LONG_CHIP).rect()));
+        } else {
+            parts.push(("sign in", h.get_by_label("Sign in").rect()));
+            parts.push(("gear", h.get_by_label("Settings").rect()));
+        }
+        parts
+    }
+
+    fn assert_clear(parts: &[(&'static str, egui::Rect)], width: f32, ctx: &str) {
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 64.0));
+        for (label, r) in parts {
+            assert!(
+                window.contains_rect(*r),
+                "{label} {r:?} leaves the window: {ctx}"
+            );
+        }
+        for (i, (la, a)) in parts.iter().enumerate() {
+            for (lb, b) in parts.iter().skip(i + 1) {
+                assert!(!a.intersects(*b), "{la} {a:?} overlaps {lb} {b:?}: {ctx}");
+            }
+        }
+    }
+
+    /// At every width, signed in or out, with or without a save status, the
+    /// parts that are shown never overlap and stay inside the window. The
+    /// signed-out Sign in and gear are never overlapped, even at 300 px.
     #[test]
-    fn name_status_and_account_slot_never_overlap_or_leave_the_window() {
-        for width in [480.0_f32, 640.0, 820.0] {
+    fn the_header_never_overlaps_or_leaves_the_window_at_any_width() {
+        for width in [300.0_f32, 360.0, 380.0, 480.0, 520.0, 640.0, 700.0, 820.0] {
             for signed_in in [true, false] {
-                let mut h = Harness::builder()
-                    .with_size(egui::vec2(width, 64.0))
-                    .build_eframe(move |cc| {
-                        let mut fonts = egui::FontDefinitions::default();
-                        crate::theme::add_phosphor(&mut fonts);
-                        cc.egui_ctx.set_fonts(fonts);
-                        StatusHeader {
-                            signed_in,
-                            name: "A very long project name for a schematic that keeps going"
-                                .into(),
-                            editing: false,
-                            status_rect: None,
-                        }
-                    });
-                for _ in 0..4 {
-                    h.run();
-                }
-                let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 64.0));
-                let name = h
-                    .get_by_label("A very long project name for a schematic that keeps going")
-                    .rect();
-                let status = h.state().status_rect.expect("status drawn");
-                let slot: Vec<egui::Rect> = if signed_in {
-                    vec![h
-                        .get_by_label("Bartholomew Featherstonehaugh-Worthington")
-                        .rect()]
-                } else {
-                    vec![
-                        h.get_by_label("Sign in").rect(),
-                        h.get_by_label("Settings").rect(),
-                    ]
-                };
-                let mut parts = vec![("name", name), ("status", status)];
-                for r in &slot {
-                    parts.push(("slot", *r));
-                }
-                for (label, r) in &parts {
-                    assert!(
-                        window.contains_rect(*r),
-                        "{label} {r:?} leaves the {width}px window (signed_in={signed_in})"
+                for with_status in [true, false] {
+                    let h = status_harness(width, signed_in, with_status, 1.0 / 60.0);
+                    let parts = header_parts(&h, signed_in);
+                    assert_clear(
+                        &parts,
+                        width,
+                        &format!("{width}px signed_in={signed_in} status={with_status}"),
                     );
                 }
-                for (i, (la, a)) in parts.iter().enumerate() {
-                    for (lb, b) in parts.iter().skip(i + 1) {
-                        assert!(
-                            !a.intersects(*b),
-                            "{la} {a:?} overlaps {lb} {b:?} at {width}px (signed_in={signed_in})"
-                        );
+            }
+        }
+    }
+
+    /// Shrink order: at 580 px signed in with a long label the chip gives way
+    /// first (it is narrower than at 900 px) and the status keeps its full
+    /// settled width.
+    #[test]
+    fn the_chip_shrinks_before_the_status_label_does() {
+        let wide = status_harness(900.0, true, true, 1.0 / 60.0);
+        let narrow = status_harness(580.0, true, true, 1.0 / 60.0);
+        let status_wide = wide.state().status_rect.unwrap().width();
+        let status_narrow = narrow.state().status_rect.unwrap().width();
+        let chip_wide = wide.get_by_label(LONG_CHIP).rect().width();
+        let chip_narrow = narrow.get_by_label(LONG_CHIP).rect().width();
+        assert!(
+            (status_wide - status_narrow).abs() < 0.5,
+            "the status keeps its full width: {status_wide} vs {status_narrow}"
+        );
+        assert!(
+            chip_narrow < chip_wide - 20.0,
+            "the chip is narrower: {chip_narrow} vs {chip_wide}"
+        );
+        // The full text stays the accessible label.
+        assert!(narrow.query_by_label(LONG_STATUS).is_some());
+    }
+
+    /// When the label shortens (long to "Saved"), the status fades to its new
+    /// width over ~300 ms. On every frame of the fade the parts stay clear of
+    /// each other, and the chip never gets narrower (no flicker).
+    #[test]
+    fn a_shortening_status_label_never_overlaps_the_slot_during_the_fade() {
+        for width in [520.0_f32, 560.0, 600.0, 640.0, 700.0] {
+            for signed_in in [true, false] {
+                let mut h = status_harness(width, signed_in, true, 1.0 / 60.0);
+                h.state_mut().label = "Saved";
+                let mut last_chip: Option<f32> = None;
+                for frame in 0..20 {
+                    h.step();
+                    let parts = header_parts(&h, signed_in);
+                    assert_clear(
+                        &parts,
+                        width,
+                        &format!("{width}px signed_in={signed_in} fade frame {frame}"),
+                    );
+                    if signed_in {
+                        let chip = parts.iter().find(|p| p.0 == "chip").unwrap().1.width();
+                        if let Some(prev) = last_chip {
+                            assert!(
+                                chip >= prev - 0.01,
+                                "the chip shrank during the fade ({prev} to {chip}) at {width}px"
+                            );
+                        }
+                        last_chip = Some(chip);
                     }
                 }
             }
