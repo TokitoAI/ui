@@ -1152,4 +1152,29 @@ mod tests {
             }
         }
     }
+
+    /// A sharp resize in the middle of a fade (the status still wide, the room
+    /// suddenly small) never overlaps the slot or leaves the window, on any
+    /// frame.
+    #[test]
+    fn a_resize_in_the_middle_of_a_fade_keeps_everything_clear_and_inside() {
+        for (from, to) in [(820.0_f32, 300.0_f32), (640.0, 420.0)] {
+            for signed_in in [true, false] {
+                let mut h = status_harness(from, signed_in, true, 1.0 / 60.0);
+                h.state_mut().label = "Saved";
+                h.step();
+                h.step(); // the fade is under way
+                h.set_size(egui::vec2(to, 64.0));
+                for frame in 0..16 {
+                    h.step();
+                    let parts = header_parts(&h, signed_in);
+                    assert_clear(
+                        &parts,
+                        to,
+                        &format!("{from} to {to}px signed_in={signed_in} frame {frame}"),
+                    );
+                }
+            }
+        }
+    }
 }

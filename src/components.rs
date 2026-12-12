@@ -4518,7 +4518,7 @@ pub fn save_status(
     id_source: impl Hash + std::fmt::Debug,
     view: &SaveStatusView<'_>,
 ) -> Response {
-    save_status_with(ui, t, id_source, view, view.label)
+    save_status_with(ui, t, id_source, view, view.label, f32::INFINITY)
 }
 
 /// The save status's own measurements, shared with the header's width budget
@@ -4580,6 +4580,7 @@ fn save_status_with(
     id_source: impl Hash + std::fmt::Debug,
     view: &SaveStatusView<'_>,
     a11y_label: Option<&str>,
+    max_w: f32,
 ) -> Response {
     const HEIGHT: f32 = SAVE_STATUS_HEIGHT;
     const GLYPH: f32 = SAVE_STATUS_GLYPH;
@@ -4607,7 +4608,8 @@ fn save_status_with(
     anim.last_gap = gap;
     anim.last_alpha = if anim.shown.is_some() { e } else { 0.0 };
 
-    let width = save_status_width(t, view.tone, gap, label_w);
+    // Never wider than the room it was given (a sharp resize mid-fade).
+    let width = save_status_width(t, view.tone, gap, label_w).min(max_w);
     // The click target gets an id from `id_source`, not the next automatic
     // one, so it doesn't shift when widgets before it come and go.
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
@@ -4698,14 +4700,17 @@ pub struct AppHeaderActions {
 const NAME_MIN: f32 = 80.0;
 const NAME_HIDE: f32 = 24.0;
 
-/// A shorter form of a status label, cut at its first natural break ("Offline,
-/// your work is safe" becomes "Offline"). Fixed per label, so a resize never
-/// changes the text mid-fade.
+/// A shorter form of a status label, cut only at an explicit break (a comma,
+/// a colon, an en or em dash): "Offline, your work is safe" becomes
+/// "Offline". With no break the short form is the label itself, because
+/// cutting at a space would change the meaning ("Saved on this computer"
+/// must not become "Saved"). Fixed per label, so a resize never changes the
+/// text mid-fade.
 fn short_status_label(label: &str) -> &str {
-    let cut = label
-        .find([',', ';', ':', '—', '–', '.'])
-        .unwrap_or_else(|| label.find(' ').unwrap_or(label.len()));
-    label[..cut].trim()
+    match label.find([',', ':', '–', '—']) {
+        Some(cut) if !label[..cut].trim().is_empty() => label[..cut].trim(),
+        _ => label,
+    }
 }
 
 /// How much of the save status the header shows.
@@ -4729,7 +4734,8 @@ struct HeaderBudget {
 /// Decide the header's shrink order for `avail` px: the project name is
 /// elided down to [`NAME_MIN`]; then the account chip collapses; then the
 /// status label shortens, then goes; then the name shrinks below its minimum
-/// down to hidden; then the status glyph goes. The account slot never moves.
+/// down to hidden; then the status glyph goes. The slot's room is reserved
+/// first, and every other part is clamped to what remains.
 fn header_budget(
     avail: f32,
     gap: f32,
@@ -4756,10 +4762,10 @@ fn header_budget(
         deficit = need(step, account_w) - avail;
     }
     while deficit > 0.0 && matches!(step, StatusStep::Full | StatusStep::Short) {
-        step = if step == StatusStep::Full {
-            StatusStep::Short
-        } else {
-            StatusStep::GlyphOnly
+        // A label with no short form goes straight from full to the glyph.
+        step = match (step, status_widths) {
+            (StatusStep::Full, Some(w)) if w[1] < w[0] => StatusStep::Short,
+            _ => StatusStep::GlyphOnly,
         };
         deficit = need(step, account_w) - avail;
     }
@@ -4788,7 +4794,8 @@ fn header_budget(
 /// account. `account_id` keys the account menu's open state.
 ///
 /// **Narrow windows.** The row is budgeted before it is drawn and the account
-/// slot never moves or overlaps. Order of giving way: the project name is
+/// slot's room is reserved first and every other part is clamped to what
+/// remains. Order of giving way: the project name is
 /// elided down to 80 px; then the account chip collapses (its name, then the
 /// org); then the status label shortens ("Offline, your work is safe" becomes
 /// "Offline") and then goes, leaving the glyph; then the project name shrinks
@@ -4914,13 +4921,21 @@ pub fn app_header(
 
                 if let Some(view) = shown.as_ref() {
                     ui.add_space(t.space_2);
-                    actions.status_response = Some(save_status_with(
-                        ui,
-                        t,
-                        "app_header_status",
-                        view,
-                        full_label,
-                    ));
+                    // What is left once the slot's room is kept: the status
+                    // is clamped to it, so a sharp resize mid-fade cannot push
+                    // it over the slot or out of the window. Under the glyph's
+                    // own width it is not drawn this frame.
+                    let room = ui.available_width() - budget.account_w - sp;
+                    if room >= save_status_width(t, view.tone, 0.0, 0.0) {
+                        actions.status_response = Some(save_status_with(
+                            ui,
+                            t,
+                            "app_header_status",
+                            view,
+                            full_label,
+                            room,
+                        ));
+                    }
                 }
 
                 // Right side: the account slot.
@@ -8487,5 +8502,32 @@ mod any_modal_tests {
         }
         h.run();
         assert!(h.state().open);
+    }
+}
+
+#[cfg(test)]
+mod short_status_label_tests {
+    use super::short_status_label;
+
+    /// Real labels: cut only at an explicit break; otherwise the full label
+    /// is the short form (a word cut must not change the meaning).
+    #[test]
+    fn only_an_explicit_break_shortens_a_label() {
+        for full in [
+            "Saved on this computer",
+            "Not saving to your account",
+            "A change wasn't added",
+            "Saved",
+        ] {
+            assert_eq!(short_status_label(full), full, "{full}");
+        }
+        assert_eq!(short_status_label("Offline, your work is safe"), "Offline");
+        assert_eq!(short_status_label("Sync paused: sign in"), "Sync paused");
+        assert_eq!(short_status_label("Offline — your work is safe"), "Offline");
+        assert_eq!(
+            short_status_label(", odd"),
+            ", odd",
+            "an empty head is no short form"
+        );
     }
 }
