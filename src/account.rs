@@ -203,6 +203,47 @@ pub fn account_slot(
     }
 }
 
+/// The widths a header must keep for `slot`: `(full, least)`. The signed-out
+/// button pair and the gear cannot shrink; the chip can, down to its avatar.
+pub(crate) fn slot_widths(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -> (f32, f32) {
+    match slot {
+        AccountSlot::Gear => (32.0, 32.0),
+        AccountSlot::SignedOut => {
+            let text = ui.painter().layout_no_wrap(
+                "Sign in".to_owned(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                Color32::PLACEHOLDER,
+            );
+            let button = CHIP_H * 0.46 + t.space_2 + text.size().x + t.space_4 * 2.0;
+            let w = button + spacing + 32.0;
+            (w, w)
+        }
+        AccountSlot::SignedIn(info) => {
+            let av = CHIP_H - 12.0;
+            let name = ui.painter().layout_no_wrap(
+                info.label(),
+                egui::FontId::proportional(13.0),
+                Color32::PLACEHOLDER,
+            );
+            let org = info.active_org().map(|o| {
+                ui.painter().layout_no_wrap(
+                    format!("· {}", o.name),
+                    egui::FontId::proportional(12.5),
+                    Color32::PLACEHOLDER,
+                )
+            });
+            let full = chip_layout(
+                CHIP_MAX_W,
+                av,
+                name.size().x,
+                org.as_ref().map_or(0.0, |g| g.size().x),
+            )
+            .width;
+            (full, CHIP_PAD * 2.0 + av)
+        }
+    }
+}
+
 /// The settings gear shown when there is no account menu to hold Settings.
 fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
     let r = crate::components::icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2)
@@ -895,5 +936,110 @@ mod tests {
         h.get_by_label("Personal").click();
         h.run();
         assert_eq!(h.state().last, None, "an org row does nothing");
+    }
+
+    struct StatusHeader {
+        signed_in: bool,
+        name: String,
+        editing: bool,
+        status_rect: Option<egui::Rect>,
+    }
+
+    impl eframe::App for StatusHeader {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            let orgs = [AccountOrg {
+                id: "o1",
+                name: "Personal",
+                active: true,
+            }];
+            let slot = if self.signed_in {
+                AccountSlot::SignedIn(AccountInfo {
+                    name: "Bartholomew Featherstonehaugh-Worthington",
+                    email: "b@x.dev",
+                    orgs: &orgs,
+                })
+            } else {
+                AccountSlot::SignedOut
+            };
+            let view = crate::components::SaveStatusView {
+                glyph: icons::ph::CLOUD_SLASH,
+                label: Some("Offline, your work is safe"),
+                tone: crate::components::SaveTone::Attention,
+                busy: false,
+            };
+            let a = crate::components::app_header(
+                ui,
+                &t,
+                &mut self.name,
+                &mut self.editing,
+                Some(&view),
+                "hdr",
+                &slot,
+            );
+            self.status_rect = a.status_response.map(|r| r.rect);
+        }
+    }
+
+    /// B1 (round 5): with a save status AND the account slot, at narrow
+    /// widths, the name, the status and the slot never overlap and all of
+    /// them stay inside the window.
+    #[test]
+    fn name_status_and_account_slot_never_overlap_or_leave_the_window() {
+        for width in [480.0_f32, 640.0, 820.0] {
+            for signed_in in [true, false] {
+                let mut h = Harness::builder()
+                    .with_size(egui::vec2(width, 64.0))
+                    .build_eframe(move |cc| {
+                        let mut fonts = egui::FontDefinitions::default();
+                        crate::theme::add_phosphor(&mut fonts);
+                        cc.egui_ctx.set_fonts(fonts);
+                        StatusHeader {
+                            signed_in,
+                            name: "A very long project name for a schematic that keeps going"
+                                .into(),
+                            editing: false,
+                            status_rect: None,
+                        }
+                    });
+                for _ in 0..4 {
+                    h.run();
+                }
+                let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 64.0));
+                let name = h
+                    .get_by_label("A very long project name for a schematic that keeps going")
+                    .rect();
+                let status = h.state().status_rect.expect("status drawn");
+                let slot: Vec<egui::Rect> = if signed_in {
+                    vec![h
+                        .get_by_label("Bartholomew Featherstonehaugh-Worthington")
+                        .rect()]
+                } else {
+                    vec![
+                        h.get_by_label("Sign in").rect(),
+                        h.get_by_label("Settings").rect(),
+                    ]
+                };
+                let mut parts = vec![("name", name), ("status", status)];
+                for r in &slot {
+                    parts.push(("slot", *r));
+                }
+                for (label, r) in &parts {
+                    assert!(
+                        window.contains_rect(*r),
+                        "{label} {r:?} leaves the {width}px window (signed_in={signed_in})"
+                    );
+                }
+                for (i, (la, a)) in parts.iter().enumerate() {
+                    for (lb, b) in parts.iter().skip(i + 1) {
+                        assert!(
+                            !a.intersects(*b),
+                            "{la} {a:?} overlaps {lb} {b:?} at {width}px (signed_in={signed_in})"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

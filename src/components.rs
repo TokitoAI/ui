@@ -4634,8 +4634,52 @@ pub struct AppHeaderActions {
     pub status_response: Option<Response>,
 }
 
-/// Room kept free for the account slot when sizing the project name.
-const ACCOUNT_RESERVE: f32 = 150.0;
+/// The least room the project name is given before anything else shrinks.
+const NAME_MIN: f32 = 80.0;
+
+/// The width [`save_status`] settles at for `view` (its eased width converges
+/// here), so a header can budget for it before drawing it.
+fn save_status_target_width(ui: &Ui, t: &Tokens, view: &SaveStatusView<'_>) -> f32 {
+    let label_w = view.label.map_or(0.0, |l| {
+        ui.painter()
+            .layout_no_wrap(l.to_owned(), egui::FontId::proportional(12.5), t.text_2)
+            .size()
+            .x
+    });
+    let gap = if view.label.is_some() { t.space_2 } else { 0.0 };
+    let dot = if view.tone == SaveTone::Attention {
+        6.0 + t.space_2
+    } else {
+        0.0
+    };
+    t.space_2 + dot + 14.0 + gap + label_w + t.space_2
+}
+
+/// `text` shortened with "…" to fit `max_w`.
+fn fit_text(ui: &Ui, text: &str, font: egui::FontId, max_w: f32) -> String {
+    let width = |s: &str| {
+        ui.painter()
+            .layout_no_wrap(s.to_owned(), font.clone(), Color32::PLACEHOLDER)
+            .size()
+            .x
+    };
+    if width(text) <= max_w {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for keep in (1..chars.len()).rev() {
+        let cut: String = chars[..keep]
+            .iter()
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+            + "…";
+        if width(&cut) <= max_w {
+            return cut;
+        }
+    }
+    "…".to_owned()
+}
 
 /// The top studio header: back chevron · brand · `|` · project name · save
 /// status · account slot.
@@ -4692,9 +4736,48 @@ pub fn app_header(
                 );
                 ui.add_space(t.space_3);
 
-                // Project name — display or inline-edit. It never takes the
-                // room the account slot needs: capped, and elided with "…".
-                let name_cap = (ui.available_width() - ACCOUNT_RESERVE).clamp(80.0, 420.0);
+                // Budget the row before drawing it: the account slot and the
+                // save status keep their room, and the project name gets the
+                // rest. If that is too little, shrink in order: the slot's chip
+                // (name, then org), then the status label; the project name is
+                // elided with "…" throughout. The slot always stays on screen.
+                let sp = ui.spacing().item_spacing.x;
+                let avail = ui.available_width();
+                let (acct_full, acct_least) = crate::account::slot_widths(ui, t, account, sp);
+                let status_extra = t.space_2 + sp;
+                let mut acct_w = acct_full;
+                let mut shown = status.copied();
+                let mut label_buf = String::new();
+                let status_w = |v: &Option<SaveStatusView<'_>>, ui: &Ui| {
+                    v.as_ref()
+                        .map_or(0.0, |v| save_status_target_width(ui, t, v) + status_extra)
+                };
+                let mut deficit = NAME_MIN + sp + status_w(&shown, ui) + acct_w - avail;
+                if deficit > 0.0 {
+                    let take = (acct_w - acct_least).min(deficit);
+                    acct_w -= take;
+                    deficit -= take;
+                }
+                if deficit > 0.0 {
+                    if let Some(v) = shown.as_mut() {
+                        if let Some(label) = v.label {
+                            let font = egui::FontId::proportional(12.5);
+                            let lw = ui
+                                .painter()
+                                .layout_no_wrap(label.to_owned(), font.clone(), t.text_2)
+                                .size()
+                                .x;
+                            let allowed = lw - deficit;
+                            if allowed < 16.0 {
+                                v.label = None;
+                            } else {
+                                label_buf.push_str(&fit_text(ui, label, font, allowed));
+                                v.label = Some(label_buf.as_str());
+                            }
+                        }
+                    }
+                }
+                let name_cap = (avail - status_w(&shown, ui) - acct_w - sp).clamp(40.0, 420.0);
                 if *is_editing {
                     let resp = ui.add(
                         egui::TextEdit::singleline(project_name)
@@ -4733,7 +4816,7 @@ pub fn app_header(
                     }
                 }
 
-                if let Some(view) = status {
+                if let Some(view) = shown.as_ref() {
                     ui.add_space(t.space_2);
                     actions.status_response = Some(save_status(ui, t, "app_header_status", view));
                 }
