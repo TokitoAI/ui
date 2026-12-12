@@ -280,6 +280,16 @@ impl Gallery {
             &mut self.header_project_name,
             &mut self.header_editing,
             Some(&view),
+            "gallery_account",
+            &c::AccountSlot::SignedIn(c::AccountInfo {
+                name: "Joel Libni",
+                email: "joel@example.com",
+                orgs: &[c::AccountOrg {
+                    id: "personal",
+                    name: "Personal",
+                    active: true,
+                }],
+            }),
         );
         if let Some(trigger) = &header.status_response {
             c::popover(trigger, "gallery_save_status", 220.0, |ui| {

@@ -25,6 +25,7 @@
 //! [`egui::Context::animate_bool`], so they are smooth without a retained
 //! scene graph.
 
+pub mod account;
 pub mod brand;
 pub mod components;
 pub mod icons;

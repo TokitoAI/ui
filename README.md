@@ -120,9 +120,17 @@ All live in `tokito_ui::components` (aliased `c` above). Each takes
 | `popup_menu` | `popup_menu(&trigger, id_source, \|ui\| …)` | Attach a `menu_button`-style popup of `menu_item`s to any trigger response. |
 | `popover` | `popover(&trigger, id_source, width, \|ui\| …)` | A click-to-toggle panel under a trigger that **stays open** while its contents are clicked; closes on click outside, Escape, or the trigger again. Modal-aware like `popup_menu`. |
 | `save_status` | `save_status(ui, t, id_source, &SaveStatusView { glyph, label, tone, busy }) -> Response` | The header save status: a glyph, optional short label and optional attention dot (`SaveTone::Attention`), always in calm `text_2` ink. Pure view: the app passes state in each frame. The label cross-fades over 300 ms with its width easing; `busy` spins the glyph. `response.clicked()` means "popover requested" — pair with `popover`. |
+| `avatar` | `avatar(ui, t, seed, diameter) -> Response` | A round avatar with the initials of a name or email on a colour derived from it (`initials`, `avatar_color`). |
+| `account_slot` | `account_slot(ui, t, id_source, &AccountSlot) -> Option<AccountAction>` | The header's top-right slot: a settings gear, "Sign in" + a gear, or the avatar + org chip (`account_chip`) opening the account menu (`account_menu`: identity, organizations, Account, Settings, Sign out). `app_header` takes one. |
+| `menu_item_with_hint` | `menu_item_with_hint(ui, t, glyph, label, hint) -> bool` | A `menu_item` with a right-aligned muted shortcut hint. |
+| `provider_button` | `provider_button(ui, t, ProviderMark, label, width, height, enabled) -> Response` | A full-width "Continue with Google / GitHub" button; dimmed and inert when not `enabled`. |
+| `or_divider` | `or_divider(ui, t, label, width)` | A rule with a centred "or". |
+| `code_input` | `code_input(ui, t, id_source, &mut String, width) -> CodeInputResponse` | One field for an 8-digit sign-in code; a paste with spaces or hyphens is normalised (`normalize_code`) and reports `complete` / `submitted`. |
 | `toolbar` | `toolbar(ui, t, height, \|ui\| left…, \|ui\| right…) -> Response` | One full-width row, every control on one centre line: a left group (chips, a filter field that shrinks first) and a right-to-left action group. |
 | `tab_bar` | `tab_bar(ui, t, items, selected) -> Option<usize>` | Labeled navigation with icons when there is room. Narrow strips preserve labels, omit decorative icons and dividers, and wrap as needed. |
 | `modal` | `modal(ctx, t, &mut bool, title, width, \|ui\| …)` | A centred dialog over a dimmed backdrop. |
+| `modal_closable` | `modal_closable(ctx, t, &mut bool, title, width, closable, \|ui\| …)` | `modal` that can be locked: with `closable` false, Escape, the scrim and the close button do nothing. |
+| `any_modal_open` | `any_modal_open(ctx) -> bool` | Whether a `modal` was on screen last frame; global shortcuts check it before acting. |
 | `page_header` | `page_header(ui, t, title, subtitle)` | A large title over a muted subtitle. |
 | `section_header` | `section_header(ui, t, title, action) -> Option<Response>` | An `h2` with an optional right-aligned action link. |
 | `nav_item` | `nav_item(ui, t, label, selected) -> Response` | A sidebar nav row — solid accent fill when selected. |
@@ -145,6 +153,7 @@ All live in `tokito_ui::components` (aliased `c` above). Each takes
 | `list_section_label` | `list_section_label(ui, t, label, count)` | "Symbols (24)" style group label for dense side-panel lists. |
 | `empty_state` | `empty_state(ui, t, message)` | Centred "nothing here" placeholder card. |
 | `gate_overlay` | `gate_overlay(ui, t, badge_icon, heading, body, button_icon, button_label) -> bool` | Full-bleed gated/locked state — heavy scrim, brand tile + corner badge, display heading, subline, primary CTA. Returns `true` when the CTA is clicked. |
+| `inline_gate` | `inline_gate(ui, t, glyph, title, body, note, button_label) -> bool` | A compact card asking for something (sign-in) above the control it came from, without covering it. |
 | `chat_activity` | `chat_activity(ui, t, id_source, label, detail)` | Assistant loading/activity bubble with subtle dots and status copy for slow background work. |
 | `suggestion_card` | `suggestion_card(ui, t, header, status, ops, state)` | Reviewable operations; `ApplyBlocked` is read-only without claiming document drift. Host recovery owns retry/correction. |
 
