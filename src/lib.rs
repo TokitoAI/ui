@@ -27,6 +27,7 @@
 
 pub mod account;
 pub mod brand;
+pub mod browser;
 pub mod components;
 pub mod icons;
 pub mod theme;

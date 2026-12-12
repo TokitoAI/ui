@@ -45,6 +45,8 @@ struct Gallery {
     rail_state: tokito_ui::components::AiHelperRailState,
     /// When set, screenshot to this path and quit.
     shot_path: Option<String>,
+    /// The theme's type scale is in place (it applies a frame late).
+    styled: bool,
     frame: u32,
 }
 
@@ -63,6 +65,7 @@ impl Gallery {
             rail_composer: tokito_ui::components::ChatComposerState::default(),
             rail_state: tokito_ui::components::AiHelperRailState::Expanded,
             shot_path,
+            styled: false,
             frame: 0,
         }
     }
@@ -77,6 +80,11 @@ impl eframe::App for Gallery {
             Tokens::light()
         };
         tokito_ui::theme::apply(&ctx, &t);
+        // The type scale applies from the next frame on.
+        if !std::mem::replace(&mut self.styled, true) {
+            ctx.request_repaint();
+            return;
+        }
 
         egui::CentralPanel::default()
             .frame(
@@ -149,6 +157,40 @@ impl Gallery {
                 .color(t.text_2),
         );
         ui.add_space(24.0);
+
+        // ---- file browser ----
+        c::section_header(ui, t, "File browser", None);
+        ui.add_space(10.0);
+        c::breadcrumb(ui, t, "gallery_crumbs", &["Projects", "Hardware", "Power"]);
+        ui.add_space(8.0);
+        ui.allocate_ui(egui::vec2(240.0, 0.0), |ui| {
+            for (depth, label, expanded, selected) in [
+                (0, "Hardware", Some(true), false),
+                (1, "Power", Some(false), true),
+                (1, "Sensors", None, false),
+            ] {
+                let view = c::TreeRowView {
+                    depth,
+                    glyph: icons::ph::FOLDER_SIMPLE,
+                    label,
+                    expanded,
+                    selected,
+                };
+                let row = c::tree_row(ui, t, ("gallery_tree", label), &view);
+                if label == "Sensors" {
+                    c::drop_highlight(ui, t, row.response.rect);
+                }
+            }
+        });
+        ui.add_space(8.0);
+        c::inline_notice(
+            ui,
+            t,
+            icons::ph::INFO,
+            "Can't move a folder inside itself.",
+            true,
+        );
+        ui.add_space(26.0);
 
         // ---- buttons ----
         c::section_header(ui, t, "Buttons", None);

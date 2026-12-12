@@ -24,6 +24,7 @@ use egui::{
 use std::{hash::Hash, time::Duration};
 
 pub use crate::account::*;
+pub use crate::browser::*;
 
 /// How long a hover transition takes, in seconds.
 const HOVER_TIME: f32 = 0.11;
@@ -6987,7 +6988,7 @@ pub fn tier_slider(
 }
 
 /// Lay `text` out on one line, eliding with `…` past `max_width`.
-fn elided(
+pub(crate) fn elided(
     ui: &Ui,
     text: &str,
     font: egui::FontId,
