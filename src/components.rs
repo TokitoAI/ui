@@ -4518,12 +4518,75 @@ pub fn save_status(
     id_source: impl Hash + std::fmt::Debug,
     view: &SaveStatusView<'_>,
 ) -> Response {
-    const HEIGHT: f32 = 28.0;
-    const GLYPH: f32 = 14.0;
-    const DOT: f32 = 6.0;
+    save_status_with(ui, t, id_source, view, view.label)
+}
+
+/// The save status's own measurements, shared with the header's width budget
+/// so a restyle cannot desynchronise them.
+const SAVE_STATUS_HEIGHT: f32 = 28.0;
+const SAVE_STATUS_GLYPH: f32 = 14.0;
+const SAVE_STATUS_DOT: f32 = 6.0;
+const SAVE_STATUS_FONT: f32 = 12.5;
+
+/// Total width of a save status with the given label slot width and gap.
+fn save_status_width(t: &Tokens, tone: SaveTone, gap: f32, label_w: f32) -> f32 {
+    let dot_w = if tone == SaveTone::Attention {
+        SAVE_STATUS_DOT + t.space_2
+    } else {
+        0.0
+    };
+    t.space_2 + dot_w + SAVE_STATUS_GLYPH + gap + label_w + t.space_2
+}
+
+/// Width of the label text at the save status's font.
+fn save_status_label_width(ui: &Ui, t: &Tokens, label: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            label.to_owned(),
+            egui::FontId::proportional(SAVE_STATUS_FONT),
+            t.text_2,
+        )
+        .size()
+        .x
+}
+
+/// The width a save status settles at for `view`.
+fn save_status_target_width(ui: &Ui, t: &Tokens, view: &SaveStatusView<'_>) -> f32 {
+    let label_w = view
+        .label
+        .map_or(0.0, |l| save_status_label_width(ui, t, l));
+    let gap = if view.label.is_some() { t.space_2 } else { 0.0 };
+    save_status_width(t, view.tone, gap, label_w)
+}
+
+/// The width the save status with `id_source` drew last frame (mid-fade it is
+/// wider or narrower than its settled width), if it has drawn at all.
+fn save_status_drawn_width(
+    ui: &Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    tone: SaveTone,
+) -> Option<f32> {
+    let id = ui.make_persistent_id(id_source);
+    ui.data(|d| d.get_temp::<SaveStatusAnim>(id))
+        .map(|a| save_status_width(t, tone, a.last_gap, a.last_w))
+}
+
+/// [`save_status`] with the accessible label given separately, for a header
+/// that shows a shortened label but keeps the full text for assistive tech.
+fn save_status_with(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    view: &SaveStatusView<'_>,
+    a11y_label: Option<&str>,
+) -> Response {
+    const HEIGHT: f32 = SAVE_STATUS_HEIGHT;
+    const GLYPH: f32 = SAVE_STATUS_GLYPH;
+    const DOT: f32 = SAVE_STATUS_DOT;
     let id = ui.make_persistent_id(id_source);
     let now = ui.input(|i| i.time);
-    let font = egui::FontId::proportional(12.5);
+    let font = egui::FontId::proportional(SAVE_STATUS_FONT);
     let ink = t.text_2;
 
     let measure = ui.painter().clone();
@@ -4544,18 +4607,13 @@ pub fn save_status(
     anim.last_gap = gap;
     anim.last_alpha = if anim.shown.is_some() { e } else { 0.0 };
 
-    let dot_w = if view.tone == SaveTone::Attention {
-        DOT + t.space_2
-    } else {
-        0.0
-    };
-    let width = t.space_2 + dot_w + GLYPH + gap + label_w + t.space_2;
+    let width = save_status_width(t, view.tone, gap, label_w);
     // The click target gets an id from `id_source`, not the next automatic
     // one, so it doesn't shift when widgets before it come and go.
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
     let response = ui.interact(rect, id.with("hit"), Sense::click());
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, view.label.unwrap_or(""))
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, a11y_label.unwrap_or(""))
     });
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -4634,51 +4692,84 @@ pub struct AppHeaderActions {
     pub status_response: Option<Response>,
 }
 
-/// The least room the project name is given before anything else shrinks.
+/// The room the project name is given before anything else shrinks. Below it
+/// the name keeps shrinking, but only after the chip and the status label
+/// have; under [`NAME_HIDE`] it is not drawn at all.
 const NAME_MIN: f32 = 80.0;
+const NAME_HIDE: f32 = 24.0;
 
-/// The width [`save_status`] settles at for `view` (its eased width converges
-/// here), so a header can budget for it before drawing it.
-fn save_status_target_width(ui: &Ui, t: &Tokens, view: &SaveStatusView<'_>) -> f32 {
-    let label_w = view.label.map_or(0.0, |l| {
-        ui.painter()
-            .layout_no_wrap(l.to_owned(), egui::FontId::proportional(12.5), t.text_2)
-            .size()
-            .x
-    });
-    let gap = if view.label.is_some() { t.space_2 } else { 0.0 };
-    let dot = if view.tone == SaveTone::Attention {
-        6.0 + t.space_2
-    } else {
-        0.0
-    };
-    t.space_2 + dot + 14.0 + gap + label_w + t.space_2
+/// A shorter form of a status label, cut at its first natural break ("Offline,
+/// your work is safe" becomes "Offline"). Fixed per label, so a resize never
+/// changes the text mid-fade.
+fn short_status_label(label: &str) -> &str {
+    let cut = label
+        .find([',', ';', ':', '—', '–', '.'])
+        .unwrap_or_else(|| label.find(' ').unwrap_or(label.len()));
+    label[..cut].trim()
 }
 
-/// `text` shortened with "…" to fit `max_w`.
-fn fit_text(ui: &Ui, text: &str, font: egui::FontId, max_w: f32) -> String {
-    let width = |s: &str| {
-        ui.painter()
-            .layout_no_wrap(s.to_owned(), font.clone(), Color32::PLACEHOLDER)
-            .size()
-            .x
+/// How much of the save status the header shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StatusStep {
+    Full,
+    Short,
+    GlyphOnly,
+    Hidden,
+}
+
+/// What the header gives each part, decided from settled widths only (so the
+/// choice is stable while a status fades).
+#[derive(Clone, Copy, Debug)]
+struct HeaderBudget {
+    step: StatusStep,
+    /// Width kept for the account slot.
+    account_w: f32,
+}
+
+/// Decide the header's shrink order for `avail` px: the project name is
+/// elided down to [`NAME_MIN`]; then the account chip collapses; then the
+/// status label shortens, then goes; then the name shrinks below its minimum
+/// down to hidden; then the status glyph goes. The account slot never moves.
+fn header_budget(
+    avail: f32,
+    gap: f32,
+    account_full: f32,
+    account_least: f32,
+    status_widths: Option<[f32; 3]>, // full, short, glyph-only
+) -> HeaderBudget {
+    let status_w = |step: StatusStep| match (step, status_widths) {
+        (StatusStep::Full, Some(w)) => w[0] + gap,
+        (StatusStep::Short, Some(w)) => w[1] + gap,
+        (StatusStep::GlyphOnly, Some(w)) => w[2] + gap,
+        _ => 0.0,
     };
-    if width(text) <= max_w {
-        return text.to_owned();
+    let need = |step: StatusStep, account: f32| NAME_MIN + gap + status_w(step) + account;
+    let mut step = if status_widths.is_some() {
+        StatusStep::Full
+    } else {
+        StatusStep::Hidden
+    };
+    let mut account_w = account_full;
+    let mut deficit = need(step, account_w) - avail;
+    if deficit > 0.0 {
+        account_w = (account_full - deficit).max(account_least);
+        deficit = need(step, account_w) - avail;
     }
-    let chars: Vec<char> = text.chars().collect();
-    for keep in (1..chars.len()).rev() {
-        let cut: String = chars[..keep]
-            .iter()
-            .collect::<String>()
-            .trim_end()
-            .to_owned()
-            + "…";
-        if width(&cut) <= max_w {
-            return cut;
-        }
+    while deficit > 0.0 && matches!(step, StatusStep::Full | StatusStep::Short) {
+        step = if step == StatusStep::Full {
+            StatusStep::Short
+        } else {
+            StatusStep::GlyphOnly
+        };
+        deficit = need(step, account_w) - avail;
     }
-    "…".to_owned()
+    // The name may now shrink below its minimum, down to nothing; only if
+    // that is still not enough does the status glyph go.
+    deficit -= NAME_MIN;
+    if deficit > 0.0 && step != StatusStep::Hidden {
+        step = StatusStep::Hidden;
+    }
+    HeaderBudget { step, account_w }
 }
 
 /// The top studio header: back chevron · brand · `|` · project name · save
@@ -4695,6 +4786,15 @@ fn fit_text(ui: &Ui, text: &str, font: egui::FontId, max_w: f32) -> String {
 /// and org chip with its menu, [`AccountSlot::SignedOut`] a "Sign in" button,
 /// and [`AccountSlot::Gear`] the plain settings gear for a host with no
 /// account. `account_id` keys the account menu's open state.
+///
+/// **Narrow windows.** The row is budgeted before it is drawn and the account
+/// slot never moves or overlaps. Order of giving way: the project name is
+/// elided down to 80 px; then the account chip collapses (its name, then the
+/// org); then the status label shortens ("Offline, your work is safe" becomes
+/// "Offline") and then goes, leaving the glyph; then the project name shrinks
+/// below 80 px, and is not drawn at all under 24 px; last, the status glyph
+/// goes. The label is cut at fixed steps from settled widths, so resizing
+/// never restarts its fade; the full text stays the accessible label.
 ///
 /// The brand block paints the Tokito mark (via [`crate::brand_mark`]); the
 /// mark itself carries the wordmark, so no system-font label is rendered.
@@ -4736,49 +4836,45 @@ pub fn app_header(
                 );
                 ui.add_space(t.space_3);
 
-                // Budget the row before drawing it: the account slot and the
-                // save status keep their room, and the project name gets the
-                // rest. If that is too little, shrink in order: the slot's chip
-                // (name, then org), then the status label; the project name is
-                // elided with "…" throughout. The slot always stays on screen.
+                // Budget the row before drawing it (see `header_budget` for the
+                // shrink order). The slot keeps its room, so it is never
+                // overlapped or pushed off; the name and status give way.
                 let sp = ui.spacing().item_spacing.x;
                 let avail = ui.available_width();
                 let (acct_full, acct_least) = crate::account::slot_widths(ui, t, account, sp);
-                let status_extra = t.space_2 + sp;
-                let mut acct_w = acct_full;
-                let mut shown = status.copied();
-                let mut label_buf = String::new();
-                let status_w = |v: &Option<SaveStatusView<'_>>, ui: &Ui| {
-                    v.as_ref()
-                        .map_or(0.0, |v| save_status_target_width(ui, t, v) + status_extra)
-                };
-                let mut deficit = NAME_MIN + sp + status_w(&shown, ui) + acct_w - avail;
-                if deficit > 0.0 {
-                    let take = (acct_w - acct_least).min(deficit);
-                    acct_w -= take;
-                    deficit -= take;
-                }
-                if deficit > 0.0 {
-                    if let Some(v) = shown.as_mut() {
-                        if let Some(label) = v.label {
-                            let font = egui::FontId::proportional(12.5);
-                            let lw = ui
-                                .painter()
-                                .layout_no_wrap(label.to_owned(), font.clone(), t.text_2)
-                                .size()
-                                .x;
-                            let allowed = lw - deficit;
-                            if allowed < 16.0 {
-                                v.label = None;
-                            } else {
-                                label_buf.push_str(&fit_text(ui, label, font, allowed));
-                                v.label = Some(label_buf.as_str());
-                            }
-                        }
-                    }
-                }
-                let name_cap = (avail - status_w(&shown, ui) - acct_w - sp).clamp(40.0, 420.0);
-                if *is_editing {
+                let status_gap = t.space_2 + sp;
+                let full_label = status.and_then(|v| v.label);
+                let short_label = full_label.map(short_status_label);
+                let status_widths = status.map(|v| {
+                    let w = |label: Option<&str>| {
+                        save_status_target_width(ui, t, &SaveStatusView { label, ..*v })
+                    };
+                    [w(full_label), w(short_label), w(None)]
+                });
+                let budget = header_budget(avail, status_gap, acct_full, acct_least, status_widths);
+                let shown: Option<SaveStatusView<'_>> = status.and_then(|v| match budget.step {
+                    StatusStep::Full => Some(*v),
+                    StatusStep::Short => Some(SaveStatusView {
+                        label: short_label,
+                        ..*v
+                    }),
+                    StatusStep::GlyphOnly => Some(SaveStatusView { label: None, ..*v }),
+                    StatusStep::Hidden => None,
+                });
+                // What the status will occupy this frame: the larger of its
+                // settled width and what it drew last frame (it fades).
+                let status_budget = shown.as_ref().map_or(0.0, |v| {
+                    let target = save_status_target_width(ui, t, v);
+                    let drawn = save_status_drawn_width(ui, t, "app_header_status", v.tone)
+                        .unwrap_or(target);
+                    target.max(drawn) + status_gap
+                });
+                let name_cap = (avail - status_budget - budget.account_w - sp).clamp(0.0, 420.0);
+                // Too little room for even "a…": the name is not drawn.
+                let show_name = name_cap >= NAME_HIDE;
+                if !show_name {
+                    // nothing to draw
+                } else if *is_editing {
                     let resp = ui.add(
                         egui::TextEdit::singleline(project_name)
                             .desired_width(name_cap.min(260.0))
@@ -4818,12 +4914,24 @@ pub fn app_header(
 
                 if let Some(view) = shown.as_ref() {
                     ui.add_space(t.space_2);
-                    actions.status_response = Some(save_status(ui, t, "app_header_status", view));
+                    actions.status_response = Some(save_status_with(
+                        ui,
+                        t,
+                        "app_header_status",
+                        view,
+                        full_label,
+                    ));
                 }
 
                 // Right side: the account slot.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    actions.account = account_slot(ui, t, account_id, account);
+                    actions.account = crate::account::account_slot_limited(
+                        ui,
+                        t,
+                        account_id,
+                        account,
+                        budget.account_w,
+                    );
                 });
             });
         });
