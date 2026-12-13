@@ -448,9 +448,10 @@ pub(crate) fn field_owns_escape(ctx: &egui::Context) -> bool {
 /// A single-line field that saves itself (no Save button): 32 tall,
 /// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `accent` border
 /// plus a 3 pt `accent_soft` ring; `Invalid` → a `danger` border and ring;
-/// `Failed` → a `warning` glyph in the field and no danger styling. `status` draws the
-/// trailing state inside the field; a message goes in the row
-/// ([`SettingsRow::error`]), not under the field. The *caller* decides when to
+/// `Failed` → a `warning` glyph in the field and no danger styling. `status`
+/// draws the trailing state inside the field; a message goes in the row
+/// ([`SettingsRow::error`] for `Invalid`, [`SettingsRow::warning`] for
+/// `Failed`), not under the field. The *caller* decides when to
 /// commit (Enter, or focus lost) and handles Escape: while the field has focus
 /// an enclosing modal does not close on Escape, so the caller reverts the text
 /// and calls `response.surrender_focus()`. Returns the text edit's response.
@@ -657,41 +658,39 @@ pub fn notices_view<'a>(
     notices: impl IntoIterator<Item = &'a crate::notices::Notice<'a>>,
 ) {
     let mut first = true;
-    {
-        for notice in notices {
-            if first {
-                settings_section_first(ui, t, notice.name);
-                first = false;
-            } else {
-                settings_section(ui, t, notice.name);
-            }
-            let g = fit_galley(
-                ui,
-                notice.summary,
-                text_format(12.0, t.text_2, W_REGULAR),
-                ui.available_width(),
-                usize::MAX,
-            );
-            let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.summary)
-            });
-            ui.painter().galley(rect.min, g, t.text_2);
-            ui.add_space(8.0);
-            settings_card(ui, t, |ui| {
-                let width = ui.available_width() - 32.0;
-                let mut fmt = text_format(10.5, t.text_2, W_REGULAR);
-                fmt.font_id = egui::FontId::monospace(10.5);
-                let g = fit_galley(ui, notice.text, fmt, width, usize::MAX);
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(width + 32.0, g.size().y + 32.0), Sense::hover());
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.name)
-                });
-                ui.painter()
-                    .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
-            });
+    for notice in notices {
+        if first {
+            settings_section_first(ui, t, notice.name);
+            first = false;
+        } else {
+            settings_section(ui, t, notice.name);
         }
+        let g = fit_galley(
+            ui,
+            notice.summary,
+            text_format(12.0, t.text_2, W_REGULAR),
+            ui.available_width(),
+            usize::MAX,
+        );
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.summary)
+        });
+        ui.painter().galley(rect.min, g, t.text_2);
+        ui.add_space(8.0);
+        settings_card(ui, t, |ui| {
+            let width = ui.available_width() - 32.0;
+            let mut fmt = text_format(10.5, t.text_2, W_REGULAR);
+            fmt.font_id = egui::FontId::monospace(10.5);
+            let g = fit_galley(ui, notice.text, fmt, width, usize::MAX);
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(width + 32.0, g.size().y + 32.0), Sense::hover());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.name)
+            });
+            ui.painter()
+                .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
+        });
     }
 }

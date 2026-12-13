@@ -30,6 +30,8 @@ pub struct MenuRow<'a> {
     pub icon: Option<&'a str>,
     /// An org-style initial drawn as an [`org_mark`] instead of an icon.
     pub mark: Option<&'a str>,
+    /// Leave an empty icon slot, so the label lines up with iconed rows.
+    pub indent: bool,
     pub label: &'a str,
     /// A muted keyboard-shortcut hint, right-aligned. Empty paints nothing.
     pub hint: &'a str,
@@ -45,6 +47,7 @@ impl Default for MenuRow<'_> {
         Self {
             icon: None,
             mark: None,
+            indent: false,
             label: "",
             hint: "",
             checked: false,
@@ -53,22 +56,73 @@ impl Default for MenuRow<'_> {
     }
 }
 
-/// The widest a growing menu row gets (see [`menu_grows`]).
+/// The widest a menu's content gets (a row's natural width, padding included);
+/// the menu around it is 10 pt wider ([`MENU_MAX_W`](crate::components::MENU_MAX_W)).
 const ROW_MAX_W: f32 = 420.0;
 
-fn menu_grow_id() -> egui::Id {
-    egui::Id::new("tokito_ui_menu_grows")
+/// What the rows of the menu being built measured, and the width it was built at.
+#[derive(Clone, Copy, Debug)]
+struct MenuMeasure {
+    /// The widest natural row width seen so far this frame.
+    widest: f32,
+    /// The content width this frame was laid out at.
+    used: f32,
 }
 
-/// Mark the menu being built as one that grows to its widest row, up to
-/// [`ROW_MAX_W`] (a `select` popup), instead of cutting labels at a fixed
-/// width. Call before adding rows; [`menu_grows_end`] after.
-pub(crate) fn menu_grows(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(menu_grow_id(), true));
+fn menu_measure_id() -> egui::Id {
+    egui::Id::new("tokito_ui_menu_measure")
 }
 
-pub(crate) fn menu_grows_end(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<bool>(menu_grow_id()));
+fn menu_widest_key(popup: egui::Id) -> egui::Id {
+    popup.with("tokito_ui_menu_widest")
+}
+
+/// Start the content of the popup `popup` whose least content width is
+/// `inner_w`. The menu is laid out at the widest row of the *previous* frame,
+/// clamped to `inner_w..=420`, so it grows for a long label, shrinks when the
+/// label goes, and is the same width from the first frame it is drawn (no
+/// frame at the old size). A width remembered from a popup that has since
+/// closed is dropped. Pair with [`menu_end`].
+pub(crate) fn menu_begin(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.cumulative_pass_nr();
+    let prev = ctx
+        .data(|d| d.get_temp::<(f32, u64)>(menu_widest_key(popup)))
+        .filter(|(_, pass)| now.saturating_sub(*pass) <= 2)
+        .map_or(0.0, |(w, _)| w);
+    let used = prev.clamp(inner_w, ROW_MAX_W.max(inner_w));
+    ui.set_width(used);
+    ctx.data_mut(|d| d.insert_temp(menu_measure_id(), MenuMeasure { widest: 0.0, used }));
+}
+
+/// Finish the popup `popup` started with [`menu_begin`]: remember the widest
+/// row for the next frame, and ask for one more frame only if the width it
+/// would now use differs from the width this frame used.
+pub(crate) fn menu_end(ui: &Ui, popup: egui::Id, inner_w: f32) {
+    let ctx = ui.ctx();
+    let Some(m) = ctx.data_mut(|d| {
+        let m = d.get_temp::<MenuMeasure>(menu_measure_id());
+        d.remove::<MenuMeasure>(menu_measure_id());
+        m
+    }) else {
+        return;
+    };
+    let want = m.widest.clamp(inner_w, ROW_MAX_W.max(inner_w));
+    let now = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(menu_widest_key(popup), (want, now)));
+    if (want - m.used).abs() > 0.5 {
+        ctx.request_repaint();
+    }
+}
+
+/// Record a row's natural width for the menu being built, if any.
+fn menu_measure(ctx: &egui::Context, natural: f32) {
+    ctx.data_mut(|d| {
+        if let Some(m) = d.get_temp::<MenuMeasure>(menu_measure_id()) {
+            let widest = m.widest.max(natural);
+            d.insert_temp(menu_measure_id(), MenuMeasure { widest, ..m });
+        }
+    });
 }
 
 /// A 30 pt menu row. Rest: no fill. Hover or keyboard focus: `row_hover`.
@@ -76,9 +130,9 @@ pub(crate) fn menu_grows_end(ctx: &egui::Context) {
 /// `text_disabled` and no hover. Returns the row's [`Response`]; test
 /// `.clicked()`.
 ///
-/// In a fixed-width menu a label longer than the room is cut with "…" and
-/// shown in full on hover. In a growing menu (a `select`) the row asks for
-/// its natural width, and the popup is that wide from the next frame.
+/// A row reports its natural width to the popup around it, which is that
+/// wide from the next frame (up to its cap); past the cap a label is cut with
+/// "…" and shown in full on hover.
 pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let sense = if row.interactive {
         Sense::click()
@@ -102,7 +156,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         })
     });
     // An icon and an org mark take the same slot.
-    let lead_w = if row.icon.is_some() || row.mark.is_some() {
+    let lead_w = if row.icon.is_some() || row.mark.is_some() || row.indent {
         ROW_ICON + ROW_GAP
     } else {
         0.0
@@ -112,16 +166,8 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         + label_g.size().x
         + hint_g.as_ref().map_or(0.0, |g| ROW_GAP + g.size().x)
         + if row.checked { ROW_GAP + ROW_ICON } else { 0.0 };
-    let grows = ui.ctx().data(|d| d.get_temp::<bool>(menu_grow_id())) == Some(true);
-    let avail = ui.available_width();
-    let width = if grows {
-        if natural > avail {
-            ui.ctx().request_repaint();
-        }
-        avail.max(natural.min(ROW_MAX_W))
-    } else {
-        avail
-    };
+    menu_measure(ui.ctx(), natural);
+    let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_H), sense);
     response.widget_info(|| {
         if row.checked {
@@ -174,6 +220,8 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
             Rect::from_center_size(pos2(x + ROW_ICON / 2.0, cy), vec2(18.0, 18.0)),
             &initial_of(initial),
         );
+        x += ROW_ICON + ROW_GAP;
+    } else if row.indent {
         x += ROW_ICON + ROW_GAP;
     }
     let mut right = rect.right() - ROW_PAD;
@@ -231,6 +279,7 @@ pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
     let g = weighted_galley(ui, text, 11.5, W_MEDIUM, Color32::PLACEHOLDER);
+    menu_measure(ui.ctx(), g.size().x + ROW_PAD * 2.0);
     ui.painter()
         .galley(pos2(rect.left() + ROW_PAD, rect.top() + 6.0), g, t.text_3);
 }
@@ -294,18 +343,33 @@ pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
 /// list reads as scrollable.
 pub const MENU_SCROLL_H: f32 = MENU_ROW_H * 7.5;
 
-/// A scrolling list of menu rows, [`MENU_SCROLL_H`] tall at most, with its
-/// scrollbar always visible. `id_source` keys the scroll position.
+/// A scrolling list of menu rows, [`MENU_SCROLL_H`] tall at most. Its
+/// scrollbar shows at rest (egui's floating bar is invisible until the pointer
+/// nears it): a thin `border_strong` handle on the menu's `card`, `text_3` on
+/// hover. `id_source` keys the scroll position.
 pub fn menu_scroll<R>(
     ui: &mut Ui,
+    t: &Tokens,
     id_source: impl Hash + std::fmt::Debug,
     add_rows: impl FnOnce(&mut Ui) -> R,
 ) -> R {
-    egui::ScrollArea::vertical()
-        .id_salt(id_source)
-        .max_height(MENU_SCROLL_H)
-        .auto_shrink([false, true])
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        .show(ui, add_rows)
-        .inner
+    ui.scope(|ui| {
+        ui.spacing_mut().scroll = egui::style::ScrollStyle {
+            dormant_handle_opacity: 0.8,
+            dormant_background_opacity: 0.0,
+            ..egui::style::ScrollStyle::thin()
+        };
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.bg_fill = t.border_strong;
+        w.hovered.bg_fill = t.text_3;
+        w.active.bg_fill = t.text_3;
+        egui::ScrollArea::vertical()
+            .id_salt(id_source)
+            .max_height(MENU_SCROLL_H)
+            .auto_shrink([false, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .show(ui, add_rows)
+            .inner
+    })
+    .inner
 }

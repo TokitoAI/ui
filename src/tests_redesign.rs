@@ -599,8 +599,9 @@ fn each_notice_is_its_vendored_upstream_file_byte_for_byte() {
         .all(|n| !n.summary.is_empty() && !n.text.is_empty()));
 }
 
-/// The avatar's colour and initials come from the email, so editing the
-/// display name does not change them.
+/// The avatar's colour is seeded from the email, so editing the display name
+/// does not change it (the initials come from the name, see
+/// `AccountInfo::initials_source`).
 #[test]
 fn the_avatar_seed_is_the_email_not_the_name() {
     let orgs: [AccountOrg<'_>; 0] = [];
@@ -898,4 +899,185 @@ fn a_cut_menu_label_shows_in_full_on_hover() {
     }
     let shown = painted_text(&h).iter().filter(|(s, ..)| s == label).count();
     assert!(shown >= 2, "the row and its tooltip: {shown}");
+}
+
+const LONG_FIT: &str = "Export the manufacturing package with BOM and CPL…";
+const LONG_CUT: &str = "Sync from schematic · 12 not on BOM and a good deal more words that go on and on and on and on";
+
+struct MenuSt {
+    long: bool,
+    open: bool,
+}
+
+/// A menu on a button at the left or right edge, whose first row's label and
+/// open state the test drives.
+fn driven_menu(right: bool, long: &'static str, short: &'static str) -> Harness<'static, MenuSt> {
+    let t = Tokens::dark();
+    let mut done = false;
+    Harness::builder()
+        .with_size(egui::vec2(900.0, 400.0))
+        .with_max_steps(30)
+        .build_ui_state(
+            move |ui, s: &mut MenuSt| {
+                if !themed(ui, &t, &mut done) {
+                    return;
+                }
+                let trigger = if right {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        ui.button("open")
+                    })
+                    .inner
+                } else {
+                    ui.button("open")
+                };
+                let id = egui::Id::new("m");
+                if s.open {
+                    egui::Popup::open_id(ui.ctx(), id);
+                } else {
+                    egui::Popup::close_id(ui.ctx(), id);
+                }
+                let label = if s.long { long } else { short };
+                popup_menu(&trigger, &t, "m", |ui| {
+                    menu_row(
+                        ui,
+                        &t,
+                        MenuRow {
+                            label,
+                            ..Default::default()
+                        },
+                    );
+                    menu_row(
+                        ui,
+                        &t,
+                        MenuRow {
+                            label: "Short",
+                            ..Default::default()
+                        },
+                    );
+                });
+            },
+            MenuSt {
+                long: true,
+                open: true,
+            },
+        )
+}
+
+/// A label past the cap is cut, and the page still comes to rest: the old
+/// code asked for a repaint on every frame while a row was wider than its room.
+#[test]
+fn a_cut_label_in_a_popup_menu_settles() {
+    let mut h = driven_menu(false, LONG_CUT, "Export");
+    assert!(h.try_run().is_ok(), "a cut label repaints forever");
+    let mut h = driven_menu(false, LONG_FIT, "Export");
+    assert!(h.try_run().is_ok());
+}
+
+#[test]
+fn a_cut_label_in_a_select_settles() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 400.0))
+        .with_max_steps(30)
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("sel"));
+            crate::components::select(ui, &t, "sel", "PDF", 160.0, |ui| {
+                crate::components::select_option(ui, &t, "PDF", true);
+                crate::components::select_option(ui, &t, LONG_CUT, false);
+            });
+        });
+    assert!(h.try_run().is_ok(), "a cut select option repaints forever");
+}
+
+/// A menu is as wide as its widest row now: once the long label is gone, a
+/// reopened menu is back to its least width, not the last frame's.
+#[test]
+fn a_reopened_menu_shrinks_back() {
+    let mut h = driven_menu(false, LONG_FIT, "Export");
+    for _ in 0..8 {
+        h.step();
+    }
+    let grown = h.get_by_label("Short").rect().width();
+    assert!(grown > MENU_W, "{grown}");
+    h.state_mut().open = false;
+    for _ in 0..4 {
+        h.step();
+    }
+    h.state_mut().long = false;
+    h.state_mut().open = true;
+    // Already on the first frame it is drawn: not last time's width.
+    h.step();
+    let first = h.get_by_label("Short").rect().width();
+    assert!(
+        first < MENU_W,
+        "first frame {first} wide with a short label"
+    );
+    assert!(h.try_run().is_ok());
+    let w = h.get_by_label("Short").rect().width();
+    assert!(w < MENU_W, "stayed {w} wide after the long label went");
+}
+
+/// A right-aligned menu reopened with a longer label stays on the trigger's
+/// right edge at rest, and never shows a row wider than the room it was given.
+#[test]
+fn a_right_aligned_menu_reopened_longer_stays_aligned() {
+    let mut h = driven_menu(true, LONG_FIT, "Export");
+    h.state_mut().long = false;
+    assert!(h.try_run().is_ok());
+    h.state_mut().open = false;
+    for _ in 0..4 {
+        h.step();
+    }
+    h.state_mut().long = true;
+    h.state_mut().open = true;
+    assert!(h.try_run().is_ok());
+    let trigger = h.get_by_label("open").rect();
+    let row = h.get_by_label("Short").rect();
+    // The menu's right edge is the trigger's: 4 padding + 1 border past the row.
+    assert!(
+        (row.right() + 5.0 - trigger.right()).abs() < 1.0,
+        "row {row:?} trigger {trigger:?}"
+    );
+    assert!(row.width() > MENU_W);
+}
+
+/// A section label asks for its natural width too, so a long count has the
+/// same padding as a row's label.
+#[test]
+fn a_long_menu_label_gets_equal_padding() {
+    let t = Tokens::dark();
+    let label = "1400 parts without a 3D model";
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(600.0, 400.0))
+        .with_max_steps(30)
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let trigger = ui.button("open");
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+            crate::components::popup_menu_w(&trigger, &t, 150.0, "m", |ui| {
+                menu_label(ui, &t, label);
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        label: "U1",
+                        interactive: false,
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+    assert!(h.try_run().is_ok());
+    let row = h.get_by_label("U1").rect();
+    let text = painted_text(&h);
+    let l = text.iter().find(|(s, ..)| s == label).unwrap();
+    let right_gap = row.right() - (l.1.x + l.2);
+    assert!((right_gap - 8.0).abs() < 1.0, "right gap {right_gap}");
 }
