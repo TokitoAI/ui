@@ -1562,7 +1562,7 @@ pub fn select(
         egui::StrokeKind::Outside,
     );
     ui.painter().text(
-        pos2(rect.left() + 11.0, rect.center().y),
+        pos2(rect.left() + 13.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         current,
         TextStyle::Body.resolve(ui.style()),
@@ -1593,7 +1593,9 @@ pub fn select(
         |ui| {
             ui.set_min_width(inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
+            crate::menu::menu_grows(ui.ctx());
             add_options(ui);
+            crate::menu::menu_grows_end(ui.ctx());
         },
     );
     response

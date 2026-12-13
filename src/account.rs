@@ -74,16 +74,35 @@ pub fn avatar_color(_t: &Tokens, seed: &str) -> Color32 {
 /// on a colour derived from it. There is no picture variant yet; a later
 /// change can add one without changing callers that don't have a picture.
 pub fn avatar(ui: &mut Ui, t: &Tokens, seed: &str, diameter: f32) -> Response {
+    avatar_named(ui, t, seed, seed, diameter)
+}
+
+/// An [`avatar`] whose colour comes from `colour_seed` (an email, which does
+/// not change when the name is edited) and whose initials come from
+/// `initials_of` (a display name, or the email when there is none).
+pub fn avatar_named(
+    ui: &mut Ui,
+    t: &Tokens,
+    colour_seed: &str,
+    initials_of: &str,
+    diameter: f32,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(diameter, diameter), Sense::hover());
-    paint_avatar(ui, t, rect, seed);
+    paint_avatar(ui, t, rect, colour_seed, initials_of);
     response
 }
 
-pub(crate) fn paint_avatar(ui: &Ui, t: &Tokens, rect: Rect, seed: &str) {
+pub(crate) fn paint_avatar(ui: &Ui, t: &Tokens, rect: Rect, colour_seed: &str, initials_of: &str) {
     let d = rect.width();
     ui.painter()
-        .circle_filled(rect.center(), d * 0.5, avatar_color(t, seed));
-    let g = weighted_galley(ui, &initials(seed), d * 0.40, W_SEMIBOLD, Color32::WHITE);
+        .circle_filled(rect.center(), d * 0.5, avatar_color(t, colour_seed));
+    let g = weighted_galley(
+        ui,
+        &initials(initials_of),
+        d * 0.40,
+        W_SEMIBOLD,
+        Color32::WHITE,
+    );
     ui.painter()
         .galley(rect.center() - g.size() / 2.0, g, Color32::WHITE);
 }
@@ -126,7 +145,18 @@ impl AccountInfo<'_> {
             .to_string()
     }
 
-    /// What the avatar's colour and initials come from. The email, so the
+    /// What the avatar's initials come from: the display name when there is
+    /// one, else the email.
+    pub(crate) fn initials_source(&self) -> &str {
+        let name = self.name.trim();
+        if name.is_empty() {
+            self.seed()
+        } else {
+            name
+        }
+    }
+
+    /// What the avatar's colour comes from. The email, so the
     /// avatar does not change when the display name is edited; the name only
     /// when there is no email.
     pub(crate) fn seed(&self) -> &str {
@@ -419,7 +449,7 @@ pub fn account_chip_open(
         pos2(rect.left() + CHIP_PAD_L + CHIP_AV / 2.0, rect.center().y),
         vec2(CHIP_AV, CHIP_AV),
     );
-    paint_avatar(ui, t, av_rect, info.seed());
+    paint_avatar(ui, t, av_rect, info.seed(), info.initials_source());
     let mut x = av_rect.right() + CHIP_GAP;
     if layout.show_name {
         let g = elided_weighted(ui, &label, 13.0, W_MEDIUM, t.text, layout.name_w);
@@ -451,6 +481,7 @@ fn paint_identity(
     avatar_d: f32,
     gap: f32,
     seed: &str,
+    initials_of: &str,
     lines: &[(&str, f32, f32, Color32)],
     line_gap: f32,
 ) {
@@ -458,7 +489,7 @@ fn paint_identity(
         pos2(rect.left() + pad_x + avatar_d / 2.0, rect.center().y),
         vec2(avatar_d, avatar_d),
     );
-    paint_avatar(ui, t, av, seed);
+    paint_avatar(ui, t, av, seed, initials_of);
     paint_identity_text(ui, rect, av.right() + gap, pad_x, lines, line_gap);
 }
 
@@ -511,6 +542,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             32.0,
             10.0,
             info.seed(),
+            info.initials_source(),
             &[(info.email, 13.0, W_MEDIUM, t.text)],
             0.0,
         );
@@ -523,6 +555,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             32.0,
             10.0,
             info.seed(),
+            info.initials_source(),
             &[
                 (name, 13.0, W_SEMIBOLD, t.text),
                 (info.email, 12.0, W_REGULAR, t.text_2),
@@ -565,6 +598,7 @@ pub fn nav_account_item(
             26.0,
             9.0,
             info.seed(),
+            info.initials_source(),
             &[
                 (&label, 13.0, W_MEDIUM, t.text),
                 (info.email, 11.5, W_REGULAR, t.text_2),
