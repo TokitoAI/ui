@@ -164,9 +164,13 @@ const FACT_MIN_H: f32 = 34.0;
 /// not edited; use [`settings_row`] for anything with a control.
 pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
     let card = ui.id();
-    let above = ui
-        .data(|d| d.get_temp::<usize>(card_count_id(card)))
-        .unwrap_or(0);
+    // The block counts as one row, so a row after it keeps its hairline.
+    let above = ui.data_mut(|d| {
+        let n = d.get_temp_mut_or_default::<usize>(card_count_id(card));
+        let before = *n;
+        *n += 1;
+        before
+    });
     if above > 0 {
         let w = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
@@ -200,10 +204,29 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             ),
             value.size(),
         );
-        // Named for assistive tech (and tests), like the label.
-        ui.interact(value_rect, response.id.with("value"), Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.value));
-        ui.painter().galley(value_rect.min, value, t.text);
+        if fact.mono {
+            // An identifier can be selected and copied.
+            // A child ui, so the row's cursor is not moved.
+            let mut child =
+                ui.new_child(UiBuilder::new().max_rect(value_rect.expand2(vec2(1.0, 0.0))));
+            child.add(
+                egui::Label::new(
+                    egui::RichText::new(fact.value)
+                        .monospace()
+                        .size(12.5)
+                        .color(t.text),
+                )
+                .selectable(true)
+                .wrap_mode(egui::TextWrapMode::Extend),
+            );
+        } else {
+            // Named for assistive tech (and tests), like the label.
+            ui.interact(value_rect, response.id.with("value"), Sense::hover())
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.value)
+                });
+            ui.painter().galley(value_rect.min, value, t.text);
+        }
         // The label sits on the value's first line.
         ui.painter()
             .galley(pos2(rect.left() + 16.0, value_rect.top()), label, t.text_2);
@@ -385,6 +408,7 @@ pub fn settings_row(
         (13.0, W_MEDIUM, 12.0)
     };
     let lg = fit_galley(ui, row.label, text_format(l_size, t.text, l_w), text_w, 1);
+    let described = row.description;
     let dg = row.description.map(|d| {
         fit_galley(
             ui,
@@ -417,6 +441,16 @@ pub fn settings_row(
     if let Some(dg) = dg {
         y += 2.0;
         let h = dg.size().y;
+        // Named for assistive tech (and tests), like the label.
+        let desc_rect = Rect::from_min_size(pos2(text_x, y), vec2(text_w, h));
+        ui.interact(desc_rect, id.with("description"), Sense::hover())
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Label,
+                    true,
+                    described.unwrap_or_default(),
+                )
+            });
         ui.painter().galley(pos2(text_x, y), dg, t.text_2);
         y += h;
     }
@@ -470,6 +504,16 @@ fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
             crate::brand_tile(&mut child, side);
         }
     }
+}
+
+/// A value shown in a settings row's control slot: 12.5 in `text_2`, named for
+/// assistive tech. For a date or a short status ("Last used today").
+pub fn settings_value(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let g = weighted_galley(ui, text, 12.5, W_REGULAR, t.text_2);
+    let (rect, response) = ui.allocate_exact_size(g.size(), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    ui.painter().galley(rect.min, g, t.text_2);
+    response
 }
 
 /// A neutral, round pill (22 tall): `row_hover` fill, 1 px `border`, 12 / 500
@@ -782,5 +826,45 @@ pub fn notices_view<'a>(
             ui.painter()
                 .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
         });
+    }
+}
+
+#[cfg(test)]
+mod facts_count_tests {
+    use super::*;
+
+    /// Facts count as a row of their card, so the row after them is not the
+    /// first row (it keeps its hairline).
+    #[test]
+    fn facts_count_as_a_row_of_their_card() {
+        let t = Tokens::dark();
+        let mut card_id = None;
+        let mut done = false;
+        let mut h = egui_kittest::Harness::builder().build_ui(move |ui| {
+            if !done {
+                done = true;
+                crate::theme::apply(ui.ctx(), &t);
+                return;
+            }
+            settings_card(ui, &t, |ui| {
+                card_id = Some(ui.id());
+                settings_facts(ui, &t, &[Fact::new("A", "1")]);
+                settings_row(
+                    ui,
+                    &t,
+                    SettingsRow {
+                        label: "Row",
+                        ..Default::default()
+                    },
+                    |_| {},
+                );
+            });
+            let card = card_id.unwrap();
+            let total = ui.data(|d| d.get_temp::<usize>(card_total_id(card)));
+            assert_eq!(total, Some(2), "facts and the row");
+        });
+        for _ in 0..4 {
+            h.step();
+        }
     }
 }

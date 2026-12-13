@@ -1565,6 +1565,10 @@ pub fn select(
     let popup_id = egui::Id::new(id_source);
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
     let hv = hover_t(ui, response.id, response.hovered() || open);
+    if !open {
+        // The next popup scrolls its checked option into view, once.
+        ui.data_mut(|d| d.insert_temp(select_scrolled_id(), false));
+    }
 
     ui.painter().rect_filled(rect, t.rounding_sm(), t.bg_chrome);
     let border = if open {
@@ -1611,7 +1615,12 @@ pub fn select(
             crate::menu::menu_begin(ui, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
             // A long list scrolls instead of growing past the window.
-            crate::menu::menu_scroll(ui, t, popup_id.with("select_scroll"), add_options);
+            crate::menu::menu_scroll_when_needed(
+                ui,
+                t,
+                popup_id.with("select_scroll"),
+                add_options,
+            );
             crate::menu::menu_end(ui, popup_id, inner_w);
         },
     );
@@ -1621,7 +1630,7 @@ pub fn select(
 /// One option row inside a [`select`] popup. Shows a tick when `selected`,
 /// and returns `true` on the frame it is clicked (which also closes the menu).
 pub fn select_option(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
-    menu_row(
+    let response = menu_row(
         ui,
         t,
         MenuRow {
@@ -1629,8 +1638,16 @@ pub fn select_option(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bo
             checked: selected,
             ..Default::default()
         },
-    )
-    .clicked()
+    );
+    if selected && !ui.data(|d| d.get_temp::<bool>(select_scrolled_id()).unwrap_or(false)) {
+        response.scroll_to_me(Some(egui::Align::Center));
+        ui.data_mut(|d| d.insert_temp(select_scrolled_id(), true));
+    }
+    response.clicked()
+}
+
+fn select_scrolled_id() -> egui::Id {
+    egui::Id::new("tokito_ui_select_scrolled_to_checked")
 }
 
 // ---------------------------------------------------------------------------
