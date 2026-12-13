@@ -9331,7 +9331,12 @@ pub fn inline_gate_with(ui: &mut Ui, t: &Tokens, gate: InlineGate<'_>) -> Inline
                 ));
             });
             ui.add_space(4.0);
-            ui.label(RichText::new(gate.body).size(12.5).color(t.text_2));
+            ui.label(
+                RichText::new(gate.body)
+                    .size(12.5)
+                    .line_height(Some(18.0))
+                    .color(t.text_2),
+            );
             if let Some(note) = gate.note {
                 ui.add_space(4.0);
                 ui.label(RichText::new(note).size(12.0).color(t.text_3));

@@ -21,6 +21,15 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Regular text for a wrapping paragraph (a row description, a gate's body):
+/// `size` on a 1.4 line, so two or three lines don't read cramped.
+pub(crate) fn para_format(size: f32, color: Color32) -> egui::text::TextFormat {
+    egui::text::TextFormat {
+        line_height: Some((size * 1.4).round()),
+        ..text_format(size, color, W_REGULAR)
+    }
+}
+
 /// A one-line-or-wrapped galley of `text` for the given format.
 fn fit_galley(
     ui: &Ui,
@@ -524,7 +533,7 @@ pub fn settings_row(
     let dg = described.map(|_| {
         let mut job = egui::text::LayoutJob::default();
         if let Some(lead) = row.description_lead {
-            job.append(lead, 0.0, text_format(d_size, t.warning, W_REGULAR));
+            job.append(lead, 0.0, para_format(d_size, t.warning));
         }
         if let Some(d) = row.description {
             let gap = if row.description_lead.is_some() {
@@ -532,7 +541,7 @@ pub fn settings_row(
             } else {
                 0.0
             };
-            job.append(d, gap, text_format(d_size, t.text_2, W_REGULAR));
+            job.append(d, gap, para_format(d_size, t.text_2));
         }
         job.wrap.max_width = text_w.max(1.0);
         ui.fonts_mut(|f| f.layout_job(job))

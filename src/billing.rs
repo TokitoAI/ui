@@ -481,7 +481,7 @@ pub struct PlanOption<'a> {
 /// One plan option, filling the width it is given. Returns the button's
 /// response. Lay out two side by side with [`plan_option_pair`].
 pub fn plan_option(ui: &mut Ui, t: &Tokens, opt: PlanOption<'_>) -> Response {
-    plan_option_inner(ui, t, opt, 0.0).0
+    plan_option_inner(ui, t, opt, 0.0, 0.0).0
 }
 
 /// Two plan options side by side at 0.8 : 1.2 with a 12 pt gap, their buttons
@@ -493,7 +493,11 @@ pub fn plan_option_pair(
     right: PlanOption<'_>,
 ) -> [Response; 2] {
     let id = ui.id().with("plan_option_pair");
-    let target = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    // Last frame's tallest top part and tallest card: both columns match them,
+    // so the buttons line up and the cards end together.
+    let target = ui
+        .data(|d| d.get_temp::<(f32, f32)>(id))
+        .unwrap_or((0.0, 0.0));
     let w = ui.available_width();
     let lw = ((w - 12.0) * 0.4).floor();
     let rw = w - 12.0 - lw;
@@ -503,7 +507,7 @@ pub fn plan_option_pair(
             .max_rect(Rect::from_min_size(top, vec2(lw, f32::INFINITY)))
             .id_salt("plan_option_left"),
     );
-    let (lr, lh) = plan_option_inner(&mut lc, t, left, target);
+    let (lr, lh) = plan_option_inner(&mut lc, t, left, target.0, target.1);
     let mut rc = ui.new_child(
         UiBuilder::new()
             .max_rect(Rect::from_min_size(
@@ -512,9 +516,9 @@ pub fn plan_option_pair(
             ))
             .id_salt("plan_option_right"),
     );
-    let (rr, rh) = plan_option_inner(&mut rc, t, right, target);
-    let want = lh.max(rh);
-    if (want - target).abs() > 0.5 {
+    let (rr, rh) = plan_option_inner(&mut rc, t, right, target.0, target.1);
+    let want = (lh.0.max(rh.0), lh.1.max(rh.1));
+    if (want.0 - target.0).abs() > 0.5 || (want.1 - target.1).abs() > 0.5 {
         ui.data_mut(|d| d.insert_temp(id, want));
         ui.ctx().request_repaint();
     }
@@ -523,20 +527,23 @@ pub fn plan_option_pair(
     [lr, rr]
 }
 
-/// Draw one option; the part above the button is at least `top_min_h` tall.
-/// Returns the button's response and that part's natural height.
+/// Draw one option; the part above the button is at least `top_min_h` tall
+/// and the whole content at least `total_min_h`. Returns the button's
+/// response and the natural heights of the top part and of the content.
 fn plan_option_inner(
     ui: &mut Ui,
     t: &Tokens,
     opt: PlanOption<'_>,
     top_min_h: f32,
-) -> (Response, f32) {
+    total_min_h: f32,
+) -> (Response, (f32, f32)) {
     let stroke = if opt.recommended {
         t.accent.gamma_multiply(0.45)
     } else {
         t.border
     };
     let mut natural = 0.0;
+    let mut natural_total = 0.0;
     let inner = egui::Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, stroke))
@@ -636,8 +643,23 @@ fn plan_option_inner(
             }
             ui.add_space(16.0);
 
-            // The button, full width.
+            // The button, full width; a subscribe error right under it, then
+            // the hint.
             let resp = plan_button(ui, t, opt.button, w);
+            if let Some(err) = opt.error {
+                ui.add_space(8.0);
+                let mut job = LayoutJob::single_section(
+                    err.to_owned(),
+                    crate::settings::para_format(12.0, t.warning),
+                );
+                job.wrap.max_width = w.max(1.0);
+                job.halign = egui::Align::Center;
+                let eg = ui.fonts_mut(|f| f.layout_job(job));
+                let (er, eresp) = ui.allocate_exact_size(vec2(w, eg.size().y), Sense::hover());
+                eresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, err));
+                ui.painter()
+                    .galley(pos2(er.center().x, er.top()), eg, t.warning);
+            }
             if let Some(hint) = opt.hint {
                 ui.add_space(8.0);
                 let hg =
@@ -651,17 +673,12 @@ fn plan_option_inner(
                     t.text_2,
                 );
             }
-            if let Some(err) = opt.error {
-                ui.add_space(8.0);
-                let mut job = LayoutJob::single_section(
-                    err.to_owned(),
-                    text_format(12.0, t.warning, W_REGULAR),
-                );
-                job.wrap.max_width = w.max(1.0);
-                let eg = ui.fonts_mut(|f| f.layout_job(job));
-                let (er, eresp) = ui.allocate_exact_size(vec2(w, eg.size().y), Sense::hover());
-                eresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, err));
-                ui.painter().galley(er.min, eg, t.warning);
+            // Measured without the padding added below, so the target can
+            // shrink again when the other column does.
+            natural_total = ui.cursor().top() - start - (top_min_h - natural).max(0.0);
+            let drawn = ui.cursor().top() - start;
+            if total_min_h > drawn {
+                ui.add_space(total_min_h - drawn);
             }
             resp
         });
@@ -675,7 +692,7 @@ fn plan_option_inner(
             StrokeKind::Inside,
         );
     }
-    (inner.inner, natural)
+    (inner.inner, (natural, natural_total))
 }
 
 /// A full-width Md (34) button with disabled and busy looks.
@@ -863,5 +880,190 @@ mod tests {
         assert!(UsageRing::for_window(100, false, true).full);
         assert!(UsageRing::for_window(100, true, false).full);
         assert!(!UsageRing::for_window(100, false, false).full);
+    }
+}
+
+#[cfg(test)]
+mod interaction_tests {
+    use super::*;
+    use crate::account::{account_slot_with, AccountExtras, AccountInfo, AccountOrg, AccountSlot};
+    use crate::components::{inline_gate_with, InlineGate, InlineGateResponse};
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    fn fonts(ctx: &egui::Context) {
+        let mut fonts = egui::FontDefinitions::default();
+        crate::theme::add_phosphor(&mut fonts);
+        ctx.set_fonts(fonts);
+    }
+
+    fn option<'a>(label: &'a str, enabled: bool) -> PlanOption<'a> {
+        PlanOption {
+            icon: crate::brand::PlanIcon::Bundled(crate::brand::Plan::Free),
+            name: "Plan",
+            badge: None,
+            price: "₹0",
+            unit: "forever",
+            tax_line: None,
+            features: &[],
+            button: PlanButton {
+                kind: ButtonKind::Primary,
+                label,
+                enabled,
+                busy: false,
+            },
+            hint: None,
+            error: None,
+            recommended: false,
+        }
+    }
+
+    #[test]
+    fn a_disabled_plan_button_never_reports_a_click() {
+        let mut clicks = [0usize; 2];
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(600.0, 400.0))
+            .build_ui_state(
+                |ui, clicks: &mut [usize; 2]| {
+                    fonts(ui.ctx());
+                    let t = Tokens::dark();
+                    let [l, r] = plan_option_pair(
+                        ui,
+                        &t,
+                        option("Current plan", false),
+                        option("Upgrade to Pro", true),
+                    );
+                    clicks[0] += l.clicked() as usize;
+                    clicks[1] += r.clicked() as usize;
+                },
+                clicks,
+            );
+        h.run();
+        h.get_by_label("Current plan").click();
+        h.run();
+        h.get_by_label("Upgrade to Pro").click();
+        h.run();
+        clicks = *h.state();
+        assert_eq!(clicks, [0, 1]);
+    }
+
+    #[test]
+    fn the_gate_reports_its_button_and_its_link_apart() {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(500.0, 300.0))
+            .build_ui_state(
+                |ui, got: &mut Vec<InlineGateResponse>| {
+                    fonts(ui.ctx());
+                    let t = Tokens::dark();
+                    let r = inline_gate_with(
+                        ui,
+                        &t,
+                        InlineGate {
+                            glyph: None,
+                            title: "You've used this week's 12 credits",
+                            body: "Your message is kept.",
+                            note: None,
+                            button: Some((ButtonKind::Primary, "Upgrade to Pro")),
+                            link: Some("See usage"),
+                        },
+                    );
+                    if r != InlineGateResponse::default() {
+                        got.push(r);
+                    }
+                },
+                Vec::new(),
+            );
+        h.run();
+        h.get_by_label("See usage").click();
+        h.run();
+        h.get_by_label("Upgrade to Pro").click();
+        h.run();
+        assert_eq!(
+            h.state().as_slice(),
+            &[
+                InlineGateResponse {
+                    button: false,
+                    link: true
+                },
+                InlineGateResponse {
+                    button: true,
+                    link: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pill_link_is_a_link_that_clicks() {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(300.0, 60.0))
+            .build_ui_state(
+                |ui, (ready, n): &mut (bool, usize)| {
+                    // Fonts apply from the next frame: draw nothing before.
+                    if !*ready {
+                        fonts(ui.ctx());
+                        *ready = true;
+                        return;
+                    }
+                    let t = Tokens::dark();
+                    let r = pill_link(
+                        ui,
+                        &t,
+                        PillLink {
+                            icon: Some(crate::brand::PlanIcon::Bundled(crate::brand::Plan::Pro)),
+                            text: "Pro plan",
+                            tone: PillTone::Neutral,
+                        },
+                    );
+                    *n += r.clicked() as usize;
+                },
+                (false, 0usize),
+            );
+        h.run();
+        h.get_by_label("Pro plan").click();
+        h.run();
+        assert_eq!(h.state().1, 1);
+    }
+
+    /// The header sheds the ring before the chip loses its name.
+    #[test]
+    fn a_narrow_slot_sheds_the_usage_ring() {
+        for (max_w, want_ring) in [(400.0, true), (60.0, false)] {
+            let mut h = Harness::builder()
+                .with_size(egui::vec2(500.0, 60.0))
+                .build_ui_state(
+                    move |ui, drawn: &mut Option<bool>| {
+                        fonts(ui.ctx());
+                        let t = Tokens::dark();
+                        let orgs = [AccountOrg {
+                            id: "o",
+                            name: "Personal",
+                            active: true,
+                        }];
+                        let info = AccountInfo {
+                            name: "Joel Libni",
+                            email: "joel@tokito.dev",
+                            orgs: &orgs,
+                        };
+                        let extras = AccountExtras {
+                            usage: Some(UsageRing::for_window(35, false, false)),
+                            ..Default::default()
+                        };
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let out = account_slot_with(
+                                ui,
+                                &t,
+                                "slot",
+                                &AccountSlot::SignedIn(info),
+                                max_w,
+                                &extras,
+                            );
+                            *drawn = Some(out.usage.is_some());
+                        });
+                    },
+                    None,
+                );
+            h.run();
+            assert_eq!(*h.state(), Some(want_ring), "max_w {max_w}");
+        }
     }
 }
