@@ -542,8 +542,12 @@ pub fn menu_button(
     trigger
 }
 
-/// Width of a menu opened by [`popup_menu`].
+/// The least outer width of a menu opened by [`popup_menu`].
 pub const MENU_W: f32 = 256.0;
+
+/// The widest outer width a menu grows to for a long label (a 420 pt row plus
+/// the menu's padding and border); past it a label is cut with "…".
+pub const MENU_MAX_W: f32 = 430.0;
 
 /// The least width of a [`select`] menu.
 const MENU_MIN_W: f32 = 120.0;
@@ -558,7 +562,7 @@ const MENU_PAD: f32 = 4.0;
 /// open state — stable and unique, as for [`menu_button`].
 ///
 /// The menu is at least [`MENU_W`] wide (wider only when a row's label needs it,
-/// up to 420 pt), on a `card` fill with a hairline border, a
+/// up to [`MENU_MAX_W`] (430 pt)), on a `card` fill with a hairline border, a
 /// shadow and 4 pt of padding, and its rows sit flush (no item spacing). Build
 /// it from [`menu_row`], [`menu_separator`] and [`menu_label`]. It opens
 /// below the trigger, right-aligned when the trigger is in the right half of
@@ -595,19 +599,19 @@ pub fn popup_menu_w(
         },
     };
     let inner_w = menu_inner_width(width, t);
+    let popup_id = egui::Id::new(id_source);
     toggle_popup(
         trigger,
-        egui::Id::new(id_source),
+        popup_id,
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
             // `width` is the least width: a row wider than it makes the menu
             // that wide (up to a cap) instead of cutting its label.
-            ui.set_min_width(inner_w);
+            crate::menu::menu_begin(ui, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
-            crate::menu::menu_grows(ui.ctx());
             add_items(ui);
-            crate::menu::menu_grows_end(ui.ctx());
+            crate::menu::menu_end(ui, popup_id, inner_w);
         },
     );
 }
@@ -1596,11 +1600,10 @@ pub fn select(
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
-            ui.set_min_width(inner_w);
+            crate::menu::menu_begin(ui, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
-            crate::menu::menu_grows(ui.ctx());
             add_options(ui);
-            crate::menu::menu_grows_end(ui.ctx());
+            crate::menu::menu_end(ui, popup_id, inner_w);
         },
     );
     response
