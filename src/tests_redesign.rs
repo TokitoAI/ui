@@ -1768,3 +1768,35 @@ fn a_mono_fact_value_is_selectable() {
         "dragging across the value selects text"
     );
 }
+
+/// Values end at the same right edge, wrapped or not.
+#[test]
+fn fact_values_share_a_right_edge() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let note = "A value long enough that it has to wrap onto a second line inside the card";
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(500.0, 500.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            settings_card(ui, &t, |ui| {
+                settings_facts(
+                    ui,
+                    &t,
+                    &[Fact::new("Short", "10.0.8"), Fact::new("Note", note)],
+                );
+            });
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    let short = h.get_by_label("10.0.8").rect();
+    let wrapped = h.get_by_label(note).rect();
+    assert!(
+        (short.right() - wrapped.right()).abs() < 0.6,
+        "{short:?} {wrapped:?}"
+    );
+}

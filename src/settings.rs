@@ -190,6 +190,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         }
         let mut job = egui::text::LayoutJob::single_section(fact.value.to_owned(), format);
         job.wrap.max_width = value_w;
+        job.halign = Align::RIGHT;
         let value = ui.fonts_mut(|f| f.layout_job(job));
         let h = (value.size().y + 14.0).max(FACT_MIN_H);
         let (rect, response) =
