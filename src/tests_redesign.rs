@@ -1662,3 +1662,109 @@ fn a_rows_description_is_named() {
     }
     h.get_by_label("A long description");
 }
+
+fn two_selects(second: bool) -> Harness<'static> {
+    let t = Tokens::dark();
+    let mut done = false;
+    Harness::builder()
+        .with_size(egui::vec2(500.0, 900.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("long"));
+            crate::components::select(ui, &t, "long", "x", 200.0, |ui| {
+                for i in 0..40 {
+                    crate::components::select_option(ui, &t, &format!("Option {i}"), i == 30);
+                }
+            });
+            if second {
+                crate::components::select(ui, &t, "other", "y", 200.0, |ui| {
+                    crate::components::select_option(ui, &t, "Z", true);
+                });
+            }
+        })
+}
+
+/// With another select closed on the page, an open long select settles and
+/// still scrolls with the wheel (the checked-option scroll runs once).
+#[test]
+fn an_open_select_settles_and_scrolls_beside_another_select() {
+    let mut h = two_selects(true);
+    for _ in 0..6 {
+        h.step();
+    }
+    h.try_run()
+        .expect("a second select keeps the page repainting");
+    let before = h.get_by_label("Option 30").rect().top();
+    let area = egui::AreaState::load(&h.ctx, egui::Id::new("long"))
+        .unwrap()
+        .rect();
+    h.event(egui::Event::PointerMoved(area.center()));
+    for _ in 0..3 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            modifiers: Default::default(),
+            phase: egui::TouchPhase::Move,
+        });
+        h.step();
+    }
+    for _ in 0..30 {
+        h.step();
+    }
+    let after = h.get_by_label("Option 30").rect().top();
+    assert!((after - before).abs() > 20.0, "{before} -> {after}");
+}
+
+/// A mono fact value is selectable text (a label that cannot select would
+/// not copy).
+#[test]
+fn a_mono_fact_value_is_selectable() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui(move |ui| {
+        if !themed(ui, &t, &mut done) {
+            return;
+        }
+        settings_card(ui, &t, |ui| {
+            settings_facts(ui, &t, &[Fact::mono("Id", "0c1f-8c3a")]);
+        });
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    // A selectable label is focusable text: egui exposes it as a text run
+    // with a value; a non-selectable one is named by its label only.
+    let node = h
+        .query_all_by_value("0c1f-8c3a")
+        .next()
+        .expect("a selectable text run");
+    let r = node.rect();
+    let drag = |h: &mut Harness<'_>, pressed: bool, at: egui::Pos2| {
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        h.step();
+    };
+    drag(&mut h, true, r.left_center() + egui::vec2(2.0, 0.0));
+    h.event(egui::Event::PointerMoved(
+        r.right_center() - egui::vec2(2.0, 0.0),
+    ));
+    h.step();
+    drag(&mut h, false, r.right_center() - egui::vec2(2.0, 0.0));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(
+        h.ctx
+            .plugin::<egui::text_selection::LabelSelectionState>()
+            .lock()
+            .has_selection(),
+        "dragging across the value selects text"
+    );
+}
