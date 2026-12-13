@@ -6173,8 +6173,14 @@ pub fn chat_composer(
                 let edit_id = ui.id().with("chat_composer_edit");
                 // Held: a plain Enter does nothing at all, so it neither sends
                 // nor piles blank lines into the kept draft.
+                // Shift+Enter still adds a line: `consume_key` ignores Shift
+                // when matching, so check it first.
                 if state.held && ui.memory(|m| m.has_focus(edit_id)) {
-                    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                    ui.input_mut(|i| {
+                        if !i.modifiers.shift {
+                            i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+                        }
+                    });
                 }
                 let (edit_rect, _) =
                     ui.allocate_exact_size(vec2(composer_w, editor_height), Sense::hover());

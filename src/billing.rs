@@ -1168,5 +1168,10 @@ mod interaction_tests {
         h.run();
         assert_eq!(h.state().2, 0);
         assert_eq!(h.state().1.text, "route the USB pair");
+        // Shift+Enter still adds a line to the kept draft.
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Enter);
+        h.run();
+        assert_eq!(h.state().2, 0);
+        assert!(h.state().1.text.contains('\n'), "{:?}", h.state().1.text);
     }
 }
