@@ -511,50 +511,60 @@ fn a_field_in_a_row_is_centred_on_the_row() {
     assert!((label.1.x - error.1.x).abs() < 0.6);
 }
 
-/// A menu row cuts a long label with "…" at the room left after its icon and
-/// hint, instead of running out of the menu.
+/// A menu grows for a row whose label needs more room (up to 420 pt) instead
+/// of cutting it; past that cap the label is cut with "…" inside the menu.
 #[test]
-fn a_long_menu_label_is_elided_inside_the_menu() {
+fn a_menu_grows_for_a_long_label_and_cuts_past_its_cap() {
     let t = Tokens::dark();
-    let mut done = false;
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(700.0, 300.0))
-        .build_ui(move |ui| {
-            if !themed(ui, &t, &mut done) {
-                return;
-            }
-            let trigger = ui.button("open");
-            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
-            popup_menu(&trigger, &t, "m", |ui| {
-                menu_row(
-                    ui,
-                    &t,
-                    MenuRow {
-                        icon: Some(crate::icons::ph::TREE_STRUCTURE),
-                        label: "Sync from schematic · 12 not on BOM and a good deal more words",
-                        ..Default::default()
-                    },
-                );
+    for (label, cut) in [
+        ("Review selected footprint’s 3D model…", false),
+        (
+            "Sync from schematic · 12 not on BOM and a good deal more words that go on and on and on and on",
+            true,
+        ),
+    ] {
+        let mut done = false;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(800.0, 300.0))
+            .build_ui(move |ui| {
+                if !themed(ui, &t, &mut done) {
+                    return;
+                }
+                let trigger = ui.button("open");
+                egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+                popup_menu(&trigger, &t, "m", |ui| {
+                    menu_row(
+                        ui,
+                        &t,
+                        MenuRow {
+                            icon: Some(crate::icons::ph::TREE_STRUCTURE),
+                            label,
+                            ..Default::default()
+                        },
+                    );
+                });
             });
-        });
-    for _ in 0..5 {
-        h.step();
+        for _ in 0..8 {
+            h.step();
+        }
+        let natural = {
+            let text = painted_text(&h);
+            let l = text.iter().find(|(s, ..)| s == label).expect("painted");
+            l.2
+        };
+        let row = h.get_by_label(label).rect();
+        // Icon 16 + gap 10 + padding 8 + 8, and the menu's 4 + 1 either side.
+        let room = row.width() - 8.0 - 26.0 - 8.0;
+        if cut {
+            assert!(natural <= room + 0.5, "cut label {natural} in room {room}");
+            assert!(row.width() <= 420.0 + 0.5, "{}", row.width());
+        } else {
+            assert!(row.width() > MENU_W - 10.0, "the menu grew: {}", row.width());
+            assert!(natural >= room - 0.5 && natural <= room + 0.5, "{natural} vs {room}");
+        }
     }
-    let text = painted_text(&h);
-    let label = text
-        .iter()
-        .find(|(s, ..)| s.starts_with("Sync"))
-        .expect("the label is painted");
-    // Menu is 246 wide inside; icon 16 + gap 10 + padding 8 both sides.
-    assert!(
-        label.2 <= MENU_W - 10.0 - 8.0 - 26.0 - 8.0 + 0.5,
-        "{}",
-        label.2
-    );
 }
 
-/// Every licence notice is an upstream file, byte for byte (a hand copy once
-/// lost the last letter of words ending in "t"), and reads as the licence it is.
 #[test]
 fn each_notice_is_its_vendored_upstream_file_byte_for_byte() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/licenses/");
@@ -856,7 +866,7 @@ fn a_checked_menu_row_reports_selected() {
 fn a_cut_menu_label_shows_in_full_on_hover() {
     let t = Tokens::dark();
     let mut done = false;
-    let label = "Sync from schematic · 12 not on BOM and a good deal more words";
+    let label = "Sync from schematic · 12 not on BOM and a good deal more words that go on and on and on and on";
     let mut h = Harness::builder()
         .with_size(egui::vec2(700.0, 300.0))
         .build_ui(move |ui| {
