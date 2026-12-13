@@ -25,6 +25,8 @@ use std::{hash::Hash, time::Duration};
 
 pub use crate::account::*;
 pub use crate::browser::*;
+pub use crate::menu::*;
+pub use crate::settings::*;
 
 /// How long a hover transition takes, in seconds.
 const HOVER_TIME: f32 = 0.11;
@@ -225,6 +227,36 @@ pub fn icon_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, ink: Color32
     response
 }
 
+/// A square, frameless icon button with a *ghost* hover: a `row_hover` fill,
+/// no border, and the glyph brightening from `ink` to `text`. For headers and
+/// dialog title bars (the settings gear, a modal's close button), where
+/// [`icon_button`]'s bordered card reads as too heavy. The glyph is 16 pt.
+pub fn ghost_icon_button(
+    ui: &mut Ui,
+    t: &Tokens,
+    glyph: &str,
+    side: f32,
+    ink: Color32,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+    let hv = hover_t(ui, response.id, response.hovered());
+    if hv > 0.001 {
+        ui.painter()
+            .rect_filled(rect, t.rounding_sm(), t.row_hover.gamma_multiply(hv));
+    }
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        icons::font(16.0),
+        lerp_color(ink, t.text, hv),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
 /// Visual weight of a [`text_button`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
@@ -267,6 +299,50 @@ fn paint_button_chrome(ui: &Ui, rect: Rect, t: &Tokens, fill: Color32, border: O
     }
 }
 
+/// How big a [`text_button_sized`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ButtonSize {
+    /// 30 pt tall, 12 pt side padding, 13 pt text at weight 500 (600 for a
+    /// primary button): a button that sits inside a settings row or a header.
+    Sm,
+    /// 34 pt tall, 16 pt side padding, the button text style: the default
+    /// size of a dialog's actions.
+    Md,
+}
+
+impl ButtonSize {
+    fn height(self) -> f32 {
+        match self {
+            ButtonSize::Sm => 30.0,
+            ButtonSize::Md => 34.0,
+        }
+    }
+}
+
+/// The text of a button at `size`: a galley with no baked colour.
+fn button_galley(
+    ui: &Ui,
+    kind: ButtonKind,
+    size: Option<ButtonSize>,
+    label: &str,
+) -> std::sync::Arc<egui::Galley> {
+    match size {
+        Some(ButtonSize::Sm) => {
+            let w = if kind == ButtonKind::Primary {
+                crate::theme::W_SEMIBOLD
+            } else {
+                crate::theme::W_MEDIUM
+            };
+            crate::theme::weighted_galley(ui, label, 13.0, w, Color32::PLACEHOLDER)
+        }
+        _ => ui.painter().layout_no_wrap(
+            label.to_owned(),
+            TextStyle::Button.resolve(ui.style()),
+            Color32::PLACEHOLDER,
+        ),
+    }
+}
+
 /// A text button. `height` fixes the row height; width fits the label.
 pub fn text_button(
     ui: &mut Ui,
@@ -275,14 +351,37 @@ pub fn text_button(
     label: &str,
     height: f32,
 ) -> Response {
+    text_button_impl(ui, t, kind, None, height, label)
+}
+
+/// A [`text_button`] at a named [`ButtonSize`].
+pub fn text_button_sized(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: ButtonSize,
+    label: &str,
+) -> Response {
+    text_button_impl(ui, t, kind, Some(size), size.height(), label)
+}
+
+fn text_button_impl(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: Option<ButtonSize>,
+    height: f32,
+    label: &str,
+) -> Response {
     // PLACEHOLDER so the galley has no baked colour — `Painter::galley`'s
     // fallback colour then applies, letting us colour by hover state.
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        TextStyle::Button.resolve(ui.style()),
-        Color32::PLACEHOLDER,
-    );
-    let width = galley.size().x + t.space_4 * 2.0;
+    let galley = button_galley(ui, kind, size, label);
+    let pad = if size == Some(ButtonSize::Sm) {
+        t.space_3
+    } else {
+        t.space_4
+    };
+    let width = galley.size().x + pad * 2.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     // Painted by hand, so name it for accessibility (and kittest queries).
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
@@ -311,7 +410,33 @@ pub fn icon_text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    let icon_size = height * 0.46;
+    icon_text_button_impl(ui, t, kind, None, icon, label, height)
+}
+
+/// An [`icon_text_button`] at a named [`ButtonSize`]. At [`ButtonSize::Sm`]
+/// the glyph is 16 pt, in `text_2` on a secondary button.
+pub fn icon_text_button_sized(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: ButtonSize,
+    icon: &str,
+    label: &str,
+) -> Response {
+    icon_text_button_impl(ui, t, kind, Some(size), icon, label, size.height())
+}
+
+fn icon_text_button_impl(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: Option<ButtonSize>,
+    icon: &str,
+    label: &str,
+    height: f32,
+) -> Response {
+    let compact = size == Some(ButtonSize::Sm);
+    let icon_size = if compact { 16.0 } else { height * 0.46 };
     if label.is_empty() {
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(height), Sense::click());
         let hv = hover_t(ui, response.id, response.hovered());
@@ -326,13 +451,10 @@ pub fn icon_text_button(
         );
         return response;
     }
-    let gap = t.space_2;
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        TextStyle::Button.resolve(ui.style()),
-        Color32::PLACEHOLDER,
-    );
-    let width = icon_size + gap + galley.size().x + t.space_4 * 2.0;
+    let gap = if compact { 6.0 } else { t.space_2 };
+    let pad = if compact { t.space_3 } else { t.space_4 };
+    let galley = button_galley(ui, kind, size, label);
+    let width = icon_size + gap + galley.size().x + pad * 2.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
@@ -341,6 +463,11 @@ pub fn icon_text_button(
 
     let (fill, ink, border) = button_visuals(t, kind, hv);
     paint_button_chrome(ui, rect, t, fill, border);
+    let icon_ink = if compact && kind == ButtonKind::Secondary {
+        lerp_color(t.text_2, t.text, hv)
+    } else {
+        ink
+    };
 
     let content_w = icon_size + gap + galley.size().x;
     let start_x = rect.center().x - content_w / 2.0;
@@ -350,7 +477,7 @@ pub fn icon_text_button(
         egui::Align2::LEFT_CENTER,
         icon,
         icons::font(icon_size),
-        ink,
+        icon_ink,
     );
     let label_pos = pos2(
         start_x + icon_size + gap,
@@ -411,33 +538,98 @@ pub fn menu_button(
     add_items: impl FnOnce(&mut Ui),
 ) -> Response {
     let trigger = icon_button(ui, t, glyph, side, t.text_2);
-    popup_menu(&trigger, id_source, add_items);
+    popup_menu(&trigger, t, id_source, add_items);
     trigger
 }
+
+/// Width of a menu opened by [`popup_menu`].
+pub const MENU_W: f32 = 256.0;
+
+/// Padding between a menu's edge and its rows.
+const MENU_PAD: f32 = 4.0;
 
 /// Attach a [`menu_button`]-style popup of [`menu_item`]s to any `trigger`
 /// (e.g. a bordered square [`icon_text_button`] with an empty label in a
 /// toolbar): clicking the trigger toggles the popup below it, and it closes
 /// when an item is clicked or the user clicks away. `id_source` keys the
 /// open state — stable and unique, as for [`menu_button`].
+///
+/// The menu is [`MENU_W`] wide, on a `card` fill with a hairline border, a
+/// shadow and 4 pt of padding, and its rows sit flush (no item spacing). Build
+/// it from [`menu_row`], [`menu_separator`] and [`menu_label`]. It opens
+/// below the trigger, right-aligned when the trigger is in the right half of
+/// the window. Use [`popup_menu_w`] for a different width.
 pub fn popup_menu(
     trigger: &Response,
+    t: &Tokens,
     id_source: impl Hash + std::fmt::Debug,
     add_items: impl FnOnce(&mut Ui),
 ) {
+    popup_menu_w(trigger, t, MENU_W, id_source, add_items);
+}
+
+/// [`popup_menu`] with an explicit outer `width`.
+///
+/// egui sizes a popup's `Area` at `Spacing::default_area_size` (600 x 400)
+/// unless told otherwise, so every row that fills `available_width()` would
+/// stretch across the window; the width is therefore always set.
+pub fn popup_menu_w(
+    trigger: &Response,
+    t: &Tokens,
+    width: f32,
+    id_source: impl Hash + std::fmt::Debug,
+    add_items: impl FnOnce(&mut Ui),
+) {
+    let in_right_half = trigger.rect.center().x > trigger.ctx.content_rect().center().x;
+    let look = MenuLook {
+        width,
+        frame: menu_frame(t),
+        align: if in_right_half {
+            egui::RectAlign::BOTTOM_END
+        } else {
+            egui::RectAlign::BOTTOM_START
+        },
+    };
+    let inner_w = menu_inner_width(width, t);
     toggle_popup(
         trigger,
         egui::Id::new(id_source),
         egui::PopupCloseBehavior::CloseOnClick,
+        Some(look),
         |ui| {
-            ui.set_min_width(184.0);
+            ui.set_width(inner_w);
+            ui.spacing_mut().item_spacing.y = 0.0;
             add_items(ui);
         },
     );
 }
 
+/// The frame of a popup menu: `card` fill, 1 px `border`, `radius_md`, 4 pt
+/// padding and the popup shadow.
+fn menu_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, t.border))
+        .corner_radius(t.rounding_md())
+        .inner_margin(egui::Margin::same(MENU_PAD as i8))
+        .shadow(t.popup_shadow())
+}
+
+/// Content width of a menu `width` wide overall: its padding and stroke come off.
+fn menu_inner_width(width: f32, _t: &Tokens) -> f32 {
+    width - MENU_PAD * 2.0 - 2.0
+}
+
+/// How a popup is sized and placed, for [`toggle_popup`].
+struct MenuLook {
+    width: f32,
+    frame: egui::Frame,
+    align: egui::RectAlign,
+}
+
 /// A click-to-toggle popup under `trigger`, closing per `close` (and on
-/// Escape, or when an item asks to close).
+/// Escape, or when an item asks to close). With a `look` it gets that width,
+/// frame and alignment.
 ///
 /// egui opens popups in `Order::Foreground`, which loses to a [`modal`]
 /// (`Order::Tooltip`): the dialog would paint over the menu and swallow
@@ -448,6 +640,7 @@ fn toggle_popup(
     trigger: &Response,
     popup_id: egui::Id,
     close: egui::PopupCloseBehavior,
+    look: Option<MenuLook>,
     add_contents: impl FnOnce(&mut Ui),
 ) {
     let parent = trigger.layer_id;
@@ -455,6 +648,13 @@ fn toggle_popup(
     let mut popup = egui::Popup::from_toggle_button_response(trigger)
         .id(popup_id)
         .close_behavior(close);
+    if let Some(look) = look {
+        popup = popup
+            .width(look.width)
+            .frame(look.frame)
+            .align(look.align)
+            .gap(6.0);
+    }
     if above_modal {
         popup = popup.kind(egui::PopupKind::Tooltip).info(
             egui::UiStackInfo::new(egui::UiKind::Popup).with_tag_value(
@@ -491,6 +691,7 @@ pub fn popover(
         trigger,
         egui::Id::new(id_source),
         egui::PopupCloseBehavior::CloseOnClickOutside,
+        None,
         |ui| {
             ui.set_width(width);
             add_contents(ui);
@@ -498,12 +699,21 @@ pub fn popover(
     );
 }
 
-/// One row of a [`menu_button`] popup: a leading icon + a label.
+/// One row of a [`menu_button`] popup: a leading icon + a label, as a
+/// [`menu_row`].
 ///
 /// Returns `true` on the frame it is clicked (which also closes the menu).
 pub fn menu_item(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str) -> bool {
-    let job = icons::icon_text(glyph, 14.0, label, 12.5, t.text);
-    list_row(ui, t, job, false).clicked()
+    menu_row(
+        ui,
+        t,
+        MenuRow {
+            icon: Some(glyph),
+            label,
+            ..Default::default()
+        },
+    )
+    .clicked()
 }
 
 // ---------------------------------------------------------------------------
@@ -797,6 +1007,38 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     response
 }
 
+/// A bare 32 x 18 switch for a settings row: `accent` track when on, a 14 pt
+/// knob, no label (the row carries it). Flips `*value` on click. Use
+/// [`toggle`] when the switch has its own trailing label.
+pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool) -> Response {
+    let (rect, mut response) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *value, "")
+    });
+    let on = ui
+        .ctx()
+        .animate_bool_with_time(response.id, *value, HOVER_TIME);
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(9),
+        lerp_color(t.border_strong, t.accent, on),
+    );
+    let knob_x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), on);
+    ui.painter().circle_filled(
+        pos2(knob_x, rect.center().y),
+        7.0,
+        Color32::from_rgb(0xfa, 0xfb, 0xfc),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
 // ---------------------------------------------------------------------------
 // modal
 // ---------------------------------------------------------------------------
@@ -818,8 +1060,10 @@ pub fn any_modal_open(ctx: &egui::Context) -> bool {
 ///
 /// Renders only while `*open` is `true`. Sets `*open = false` when the user
 /// presses Escape, clicks the backdrop, or clicks the close button. Escape is
-/// consumed so later workspace handlers cannot act on the same dismissal.
-/// `add_contents` runs inside the dialog body (16 px inset, `width` wide).
+/// consumed so later workspace handlers cannot act on the same dismissal
+/// (except while an [`inline_text_field`] has focus: it owns Escape, to revert
+/// its text). `add_contents` runs inside the dialog body (16 px inset,
+/// `width` wide).
 ///
 /// Call this at the top level of a frame (like a context-menu / overlay), not
 /// nested inside a panel.
@@ -847,10 +1091,50 @@ pub fn modal_closable(
     closable: bool,
     add_contents: impl FnOnce(&mut Ui),
 ) {
+    modal_with(
+        ctx,
+        t,
+        open,
+        title,
+        width,
+        closable,
+        ModalChrome::Padded,
+        add_contents,
+    );
+}
+
+/// How a [`modal_with`] dialog frames its content.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ModalChrome {
+    /// The classic dialog: the title and a close button on the first line,
+    /// then the content inside a 16 pt inset.
+    Padded,
+    /// A 48 pt title bar (title 14 / 600 inset 20, a 28 pt ghost close button
+    /// inset 12) over a `border_soft` hairline, then a body with **no**
+    /// padding, so a sidebar can run the full height. The content places
+    /// its own margins.
+    Bar,
+}
+
+/// [`modal_closable`] with a choice of [`ModalChrome`].
+#[allow(clippy::too_many_arguments)]
+pub fn modal_with(
+    ctx: &egui::Context,
+    t: &Tokens,
+    open: &mut bool,
+    title: &str,
+    width: f32,
+    closable: bool,
+    chrome: ModalChrome,
+    add_contents: impl FnOnce(&mut Ui),
+) {
     if !*open {
         return;
     }
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) && closable {
+    if !crate::settings::field_owns_escape(ctx)
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        && closable
+    {
         *open = false;
         return;
     }
@@ -884,40 +1168,86 @@ pub fn modal_closable(
         .order(egui::Order::Tooltip)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
         .show(ctx, |ui| {
+            let margin = if chrome == ModalChrome::Padded {
+                egui::Margin::same((t.space_4) as i8)
+            } else {
+                egui::Margin::ZERO
+            };
             egui::Frame::new()
                 .fill(t.bg_chrome)
                 .stroke(Stroke::new(1.0, t.border_strong))
                 .corner_radius(t.rounding_md())
-                .inner_margin(egui::Margin::same((t.space_4) as i8))
+                .inner_margin(margin)
+                .shadow(t.popup_shadow())
                 .show(ui, |ui| {
                     ui.set_width(width);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(title)
-                                .text_style(TextStyle::Name("h2".into()))
-                                .strong()
-                                .color(t.text),
-                        );
-                        if closable {
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let x = icon_button(ui, t, icons::ph::X, 26.0, t.text_2);
-                                x.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
-                                        true,
-                                        "Close",
-                                    )
-                                });
-                                if x.clicked() {
-                                    *open = false;
+                    match chrome {
+                        ModalChrome::Padded => {
+                            ui.horizontal(|ui| {
+                                ui.label(crate::theme::weight(
+                                    RichText::new(title)
+                                        .text_style(TextStyle::Name("h2".into()))
+                                        .color(t.text),
+                                    crate::theme::W_SEMIBOLD,
+                                ));
+                                if closable {
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        let x = icon_button(ui, t, icons::ph::X, 26.0, t.text_2);
+                                        x.widget_info(|| {
+                                            egui::WidgetInfo::labeled(
+                                                egui::WidgetType::Button,
+                                                true,
+                                                "Close",
+                                            )
+                                        });
+                                        if x.clicked() {
+                                            *open = false;
+                                        }
+                                    });
                                 }
                             });
+                            ui.add_space(t.space_3);
+                            add_contents(ui);
                         }
-                    });
-                    ui.add_space(t.space_3);
-                    add_contents(ui);
+                        ModalChrome::Bar => {
+                            let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+                            modal_title_bar(ui, t, title, closable, open);
+                            ui.spacing_mut().item_spacing.y = gap;
+                            add_contents(ui);
+                        }
+                    }
                 });
         });
+}
+
+/// The [`ModalChrome::Bar`] title bar.
+fn modal_title_bar(ui: &mut Ui, t: &Tokens, title: &str, closable: bool, open: &mut bool) {
+    const BAR_H: f32 = 48.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_H), Sense::hover());
+    let g = crate::theme::weighted_galley(ui, title, 14.0, crate::theme::W_SEMIBOLD, t.text);
+    ui.painter().galley(
+        pos2(rect.left() + 20.0, rect.center().y - g.size().y / 2.0),
+        g,
+        t.text,
+    );
+    let y = rect.bottom() - 0.5;
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        y,
+        Stroke::new(1.0, t.border_soft),
+    );
+    if closable {
+        let x_rect = Rect::from_center_size(
+            pos2(rect.right() - 12.0 - 14.0, rect.center().y),
+            Vec2::splat(28.0),
+        );
+        let mut x_ui = ui.new_child(UiBuilder::new().max_rect(x_rect));
+        let x = ghost_icon_button(&mut x_ui, t, icons::ph::X, 28.0, t.text_2);
+        x.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Close"));
+        if x.clicked() {
+            *open = false;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -926,12 +1256,12 @@ pub fn modal_closable(
 
 /// A page header: a large title over a muted subtitle.
 pub fn page_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: &str) {
-    ui.label(
+    ui.label(crate::theme::weight(
         RichText::new(title)
             .text_style(TextStyle::Heading)
-            .strong()
             .color(t.text),
-    );
+        crate::theme::W_SEMIBOLD,
+    ));
     ui.add_space(6.0);
     ui.label(RichText::new(subtitle).size(14.0).color(t.text_2));
 }
@@ -948,12 +1278,12 @@ pub fn section_header(
 ) -> Option<Response> {
     let mut action_resp = None;
     ui.horizontal(|ui| {
-        ui.label(
+        ui.label(crate::theme::weight(
             RichText::new(title)
                 .text_style(TextStyle::Name("h2".into()))
-                .strong()
                 .color(t.text),
-        );
+            crate::theme::W_SEMIBOLD,
+        ));
         if let Some(action) = action {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 action_resp = Some(link(ui, t, action));
@@ -967,38 +1297,67 @@ pub fn section_header(
 // vertical navigation
 // ---------------------------------------------------------------------------
 
-/// A vertical-navigation row — a full-width clickable item with a solid
-/// accent fill when `selected`.
+/// A vertical-navigation row — a full-width clickable item, 30 pt tall.
 ///
-/// For sidebars: a settings dialog's section list, a wizard's steps. Unlike
-/// [`list_row`] (a menu / list row with a *soft* selection wash), `nav_item`
-/// paints a solid `accent` pill for the active item. Returns its [`Response`].
+/// For sidebars: a settings dialog's section list, a wizard's steps. Selection
+/// is *quiet*: a `row_selected` fill and a `text` label at weight 500, not a
+/// saturated accent pill. Hover is `row_hover`. Returns its [`Response`].
+/// With a leading icon, use [`nav_item_icon`].
 pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    nav_item_inner(ui, t, None, label, selected)
+}
+
+/// A [`nav_item`] with a leading 15 pt Phosphor glyph (`glyph`, an
+/// [`icons::ph`] constant) in `text_3` (`text_2` when selected).
+pub fn nav_item_icon(
+    ui: &mut Ui,
+    t: &Tokens,
+    glyph: &str,
+    label: &str,
+    selected: bool,
+) -> Response {
+    nav_item_inner(ui, t, Some(glyph), label, selected)
+}
+
+fn nav_item_inner(
+    ui: &mut Ui,
+    t: &Tokens,
+    glyph: Option<&str>,
+    label: &str,
+    selected: bool,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, label)
     });
     let hv = hover_t(ui, response.id, response.hovered());
     let bg = if selected {
-        t.accent
+        t.row_selected
     } else {
-        t.card_hover.gamma_multiply(hv)
+        t.row_hover.gamma_multiply(hv)
     };
     if bg.a() > 0 {
         ui.painter().rect_filled(rect, t.rounding_sm(), bg);
     }
-    let ink = if selected {
-        t.accent_ink
+    let mut x = rect.left() + t.space_2;
+    if let Some(glyph) = glyph {
+        ui.painter().text(
+            pos2(x + 7.5, rect.center().y),
+            egui::Align2::CENTER_CENTER,
+            glyph,
+            icons::font(15.0),
+            if selected { t.text_2 } else { t.text_3 },
+        );
+        x += 15.0 + 9.0;
+    }
+    let (w, ink) = if selected {
+        (crate::theme::W_MEDIUM, t.text)
     } else {
-        lerp_color(t.text_2, t.text, hv)
+        (crate::theme::W_REGULAR, lerp_color(t.text_2, t.text, hv))
     };
-    ui.painter().text(
-        pos2(rect.left() + 12.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        label,
-        TextStyle::Body.resolve(ui.style()),
-        ink,
-    );
+    let g = crate::theme::weighted_galley(ui, label, 13.0, w, ink);
+    ui.painter()
+        .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
     if response.hovered() && !selected {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -1212,12 +1571,20 @@ pub fn select(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    let look = MenuLook {
+        width,
+        frame: menu_frame(t),
+        align: egui::RectAlign::BOTTOM_START,
+    };
+    let inner_w = menu_inner_width(look.width, t);
     toggle_popup(
         &response,
         popup_id,
         egui::PopupCloseBehavior::CloseOnClick,
+        Some(look),
         |ui| {
-            ui.set_min_width(width);
+            ui.set_width(inner_w);
+            ui.spacing_mut().item_spacing.y = 0.0;
             add_options(ui);
         },
     );
