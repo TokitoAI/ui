@@ -190,7 +190,6 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         }
         let mut job = egui::text::LayoutJob::single_section(fact.value.to_owned(), format);
         job.wrap.max_width = value_w;
-        job.halign = Align::RIGHT;
         let value = ui.fonts_mut(|f| f.layout_job(job));
         let h = (value.size().y + 14.0).max(FACT_MIN_H);
         let (rect, response) =
@@ -208,9 +207,16 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         if fact.mono {
             // An identifier can be selected and copied.
             // A child ui, so the row's cursor is not moved.
+            let wrap_rect = Rect::from_min_max(
+                pos2(rect.right() - 16.0 - value_w, value_rect.top()),
+                pos2(
+                    rect.right() - 16.0,
+                    value_rect.top() + value.size().y + 24.0,
+                ),
+            );
             let mut child = ui.new_child(
                 UiBuilder::new()
-                    .max_rect(value_rect)
+                    .max_rect(wrap_rect)
                     .layout(Layout::top_down(Align::Max)),
             );
             child.add(
