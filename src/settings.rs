@@ -157,6 +157,9 @@ impl<'a> Fact<'a> {
 
 const FACT_MIN_H: f32 = 34.0;
 
+/// A value column narrower than this goes under its label instead.
+const STACK_BELOW_W: f32 = 120.0;
+
 /// Compact key/value lines inside a [`settings_card`]: the label 13 in
 /// `text_2` on the left, the value 13 in `text` right-aligned (wrapping when
 /// long), at least 34 tall, 16 side padding and no hairline between facts. A
@@ -183,7 +186,15 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
     ui.add_space(6.0);
     for fact in facts {
         let label = weighted_galley(ui, fact.label, 13.0, W_REGULAR, t.text_2);
-        let value_w = (ui.available_width() - 32.0 - label.size().x - 16.0).max(40.0);
+        let side_w = ui.available_width() - 32.0 - label.size().x - 16.0;
+        // Under about 120 pt the value goes under its label, at full width.
+        let stacked = side_w < STACK_BELOW_W;
+        let value_w = if stacked {
+            ui.available_width() - 32.0
+        } else {
+            side_w
+        }
+        .max(40.0);
         let mut format = text_format(13.0, t.text, W_REGULAR);
         if fact.mono {
             format.font_id = egui::FontId::monospace(12.5);
@@ -191,33 +202,44 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         let mut job = egui::text::LayoutJob::single_section(fact.value.to_owned(), format);
         job.wrap.max_width = value_w;
         let value = ui.fonts_mut(|f| f.layout_job(job));
-        let h = (value.size().y + 14.0).max(FACT_MIN_H);
+        let h = if stacked {
+            (value.size().y + label.size().y + 2.0 + 14.0).max(FACT_MIN_H)
+        } else {
+            (value.size().y + 14.0).max(FACT_MIN_H)
+        };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.label));
 
-        let value_rect = Rect::from_min_size(
-            pos2(
-                rect.right() - 16.0 - value.size().x,
-                rect.center().y - value.size().y / 2.0,
-            ),
-            value.size(),
-        );
+        let (label_pos, value_min) = if stacked {
+            let top = rect.top() + 7.0;
+            (
+                pos2(rect.left() + 16.0, top),
+                pos2(rect.left() + 16.0, top + label.size().y + 2.0),
+            )
+        } else {
+            let top = rect.center().y - value.size().y / 2.0;
+            (
+                // The label sits on the value's first line.
+                pos2(rect.left() + 16.0, top),
+                pos2(rect.right() - 16.0 - value.size().x, top),
+            )
+        };
+        let value_rect = Rect::from_min_size(value_min, value.size());
         if fact.mono {
-            // An identifier can be selected and copied.
-            // A child ui, so the row's cursor is not moved.
+            // An identifier can be selected and copied. A child ui, so the
+            // row's cursor is not moved; its lines are left-aligned in the
+            // block, which sits flush right when the value is on the label's
+            // line.
             let wrap_rect = Rect::from_min_max(
-                pos2(rect.right() - 16.0 - value_w, value_rect.top()),
-                pos2(
-                    rect.right() - 16.0,
-                    value_rect.top() + value.size().y + 24.0,
-                ),
+                value_rect.min,
+                pos2(value_rect.max.x + 6.0, value_rect.max.y + 24.0),
             );
             let mut child = ui.new_child(
                 UiBuilder::new()
                     .max_rect(wrap_rect)
-                    .layout(Layout::top_down(Align::Max)),
+                    .layout(Layout::top_down(Align::Min)),
             );
             child.add(
                 egui::Label::new(
@@ -237,9 +259,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
                 });
             ui.painter().galley(value_rect.min, value, t.text);
         }
-        // The label sits on the value's first line.
-        ui.painter()
-            .galley(pos2(rect.left() + 16.0, value_rect.top()), label, t.text_2);
+        ui.painter().galley(label_pos, label, t.text_2);
     }
     ui.add_space(6.0);
 }

@@ -1768,3 +1768,72 @@ fn a_mono_fact_value_is_selectable() {
         "dragging across the value selects text"
     );
 }
+
+/// A short mono value ends where a plain one does.
+#[test]
+fn a_short_mono_value_is_flush_with_a_plain_one() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui(move |ui| {
+        if !themed(ui, &t, &mut done) {
+            return;
+        }
+        settings_card(ui, &t, |ui| {
+            settings_facts(
+                ui,
+                &t,
+                &[
+                    Fact::new("Plain", "plain-value"),
+                    Fact::mono("Id", "8975715167d1"),
+                ],
+            );
+        });
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    let plain = h.get_by_label("plain-value").rect();
+    let mono = h
+        .query_all_by_value("8975715167d1")
+        .next()
+        .expect("the mono value")
+        .rect();
+    assert!(
+        (plain.right() - mono.right()).abs() < 0.6,
+        "{plain:?} {mono:?}"
+    );
+}
+
+/// In a narrow card the value goes under its label and does not overlap it.
+#[test]
+fn facts_stack_in_a_narrow_card() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(200.0, 300.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.set_max_width(180.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            settings_card(ui, &t, |ui| {
+                settings_facts(
+                    ui,
+                    &t,
+                    &[Fact::new("Upstream revision", "a-longish-plain-value")],
+                );
+            });
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    let row = h.get_by_label("Upstream revision").rect();
+    let value = h.get_by_label("a-longish-plain-value").rect();
+    assert!(value.left() >= row.left() + 15.0, "{row:?} {value:?}");
+    assert!(
+        value.top() >= row.top() + 7.0 + 15.0,
+        "value under the label: {row:?} {value:?}"
+    );
+    assert!(value.bottom() <= row.bottom(), "{row:?} {value:?}");
+}
