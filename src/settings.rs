@@ -208,7 +208,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             // An identifier can be selected and copied.
             // A child ui, so the row's cursor is not moved.
             let mut child =
-                ui.new_child(UiBuilder::new().max_rect(value_rect.expand2(vec2(1.0, 0.0))));
+                ui.new_child(UiBuilder::new().max_rect(value_rect.expand2(vec2(2.0, 0.0))));
             child.add(
                 egui::Label::new(
                     egui::RichText::new(fact.value)
@@ -217,7 +217,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
                         .color(t.text),
                 )
                 .selectable(true)
-                .wrap_mode(egui::TextWrapMode::Extend),
+                .wrap_mode(egui::TextWrapMode::Wrap),
             );
         } else {
             // Named for assistive tech (and tests), like the label.
