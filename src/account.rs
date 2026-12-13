@@ -126,11 +126,14 @@ impl AccountInfo<'_> {
             .to_string()
     }
 
-    fn seed(&self) -> &str {
-        if self.name.trim().is_empty() {
-            self.email
-        } else {
+    /// What the avatar's colour and initials come from. The email, so the
+    /// avatar does not change when the display name is edited; the name only
+    /// when there is no email.
+    pub(crate) fn seed(&self) -> &str {
+        if self.email.trim().is_empty() {
             self.name
+        } else {
+            self.email
         }
     }
 
@@ -279,7 +282,7 @@ const CHIP_MIN_NAME_W: f32 = 48.0;
 const CHIP_PAD_L: f32 = 4.0;
 const CHIP_PAD_R: f32 = 9.0;
 const CHIP_GAP: f32 = 7.0;
-const CHIP_ORG_GAP: f32 = 7.0;
+const CHIP_ORG_GAP: f32 = 4.0;
 
 /// What an [`account_chip`] shows at a given width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -504,7 +507,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             ui,
             t,
             rect,
-            12.0,
+            8.0,
             32.0,
             10.0,
             info.seed(),
@@ -516,7 +519,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             ui,
             t,
             rect,
-            12.0,
+            8.0,
             32.0,
             10.0,
             info.seed(),
@@ -682,7 +685,7 @@ pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hi
 pub enum ProviderMark {
     /// The official multicolour Google "G".
     Google,
-    /// The GitHub mark, in theme ink.
+    /// The GitHub mark (Octicons), white on dark themes and near-black on light.
     Github,
 }
 
@@ -696,7 +699,7 @@ pub(crate) fn paint_provider_mark(
 ) {
     match mark {
         ProviderMark::Google => {
-            let tex = google_mark_texture(ui.ctx());
+            let tex = mark_texture(ui.ctx(), "google_mark", GOOGLE_MARK_PNG);
             ui.painter().image(
                 tex.id(),
                 Rect::from_center_size(center, vec2(size, size)),
@@ -705,34 +708,44 @@ pub(crate) fn paint_provider_mark(
             );
         }
         ProviderMark::Github => {
-            ui.painter().text(
-                center,
-                Align2::CENTER_CENTER,
-                icons::ph::GITHUB_LOGO,
-                icons::font(size + 1.0),
-                t.text,
+            let (name, png) = if t.dark {
+                ("github_mark_white", GITHUB_MARK_WHITE_PNG)
+            } else {
+                ("github_mark_dark", GITHUB_MARK_DARK_PNG)
+            };
+            let tex = mark_texture(ui.ctx(), name, png);
+            ui.painter().image(
+                tex.id(),
+                Rect::from_center_size(center, vec2(size, size)),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
             );
         }
     }
 }
 
 const GOOGLE_MARK_PNG: &[u8] = include_bytes!("assets/google-g.png");
+/// The GitHub mark (Octicons `mark-github`, MIT, GitHub Inc.), white for dark
+/// themes and near-black for light ones.
+const GITHUB_MARK_WHITE_PNG: &[u8] = include_bytes!("assets/github-mark-white.png");
+const GITHUB_MARK_DARK_PNG: &[u8] = include_bytes!("assets/github-mark-dark.png");
 
 #[derive(Clone)]
-struct CachedGoogleMark(egui::TextureHandle);
+struct CachedMark(egui::TextureHandle);
 
-fn google_mark_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new("tokito_ui::google_mark");
-    if let Some(cached) = ctx.data(|d| d.get_temp::<CachedGoogleMark>(id).map(|c| c.0)) {
+/// A bundled PNG as a cached texture, keyed by `name`.
+fn mark_texture(ctx: &egui::Context, name: &'static str, png: &[u8]) -> egui::TextureHandle {
+    let id = egui::Id::new(("tokito_ui::mark", name));
+    if let Some(cached) = ctx.data(|d| d.get_temp::<CachedMark>(id).map(|c| c.0)) {
         return cached;
     }
-    let image = image::load_from_memory(GOOGLE_MARK_PNG)
-        .expect("tokito_ui: google-g.png is invalid PNG")
+    let image = image::load_from_memory(png)
+        .expect("tokito_ui: a bundled mark is not a valid PNG")
         .to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    let handle = ctx.load_texture("google_mark", color, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(id, CachedGoogleMark(handle.clone())));
+    let handle = ctx.load_texture(name, color, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, CachedMark(handle.clone())));
     handle
 }
 
