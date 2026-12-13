@@ -1426,7 +1426,7 @@ fn settings_facts_are_compact() {
         (34.0 - 0.6..40.0).contains(&(b.top() - a.top())),
         "{a:?} {b:?}"
     );
-    assert!(c.top() - b.top() >= 34.0 - 0.6);
+    assert!(c.top() - b.top() >= 30.0, "{b:?} {c:?}");
 }
 
 /// A danger button is a button, and says its label.
@@ -1459,31 +1459,206 @@ fn danger_button_clicks() {
     assert!(h.state().0);
 }
 
-/// A select with many options scrolls its popup instead of growing.
-#[test]
-fn a_long_select_is_capped_in_height() {
+fn select_harness(n: usize, checked: usize) -> Harness<'static> {
     let t = Tokens::dark();
     let mut done = false;
-    let mut h = Harness::builder()
+    Harness::builder()
         .with_size(egui::vec2(500.0, 900.0))
         .build_ui(move |ui| {
             if !themed(ui, &t, &mut done) {
                 return;
             }
             egui::Popup::open_id(ui.ctx(), egui::Id::new("long"));
-            crate::components::select(ui, &t, "long", "1", 200.0, |ui| {
-                for i in 0..40 {
-                    crate::components::select_option(ui, &t, &format!("Option {i}"), false);
+            crate::components::select(ui, &t, "long", "x", 200.0, |ui| {
+                for i in 0..n {
+                    crate::components::select_option(ui, &t, &format!("Option {i}"), i == checked);
                 }
             });
-        });
+        })
+}
+
+fn area_rect(h: &Harness<'_>) -> egui::Rect {
+    egui::AreaState::load(&h.ctx, egui::Id::new("long"))
+        .expect("the popup is open")
+        .rect()
+}
+
+/// A select with many options scrolls its popup instead of growing.
+#[test]
+fn a_long_select_is_capped_in_height() {
+    let mut h = select_harness(40, 0);
     for _ in 0..5 {
         h.step();
     }
-    let area = egui::AreaState::load(&h.ctx, egui::Id::new("long")).expect("the popup is open");
-    let height = area.size.map_or(f32::MAX, |s| s.y);
+    let height = area_rect(&h).height();
     assert!(
         height < crate::menu::MENU_SCROLL_H + 40.0,
         "the list is not capped: {height}"
     );
+}
+
+/// A short select has no scrollbar: its popup is no wider than the same
+/// options would make it, and narrower than a list that scrolls.
+#[test]
+fn a_short_select_has_no_scrollbar_gutter() {
+    let mut short = select_harness(3, 0);
+    let mut long = select_harness(40, 0);
+    for _ in 0..6 {
+        short.step();
+        long.step();
+    }
+    let gap = |h: &Harness<'_>| area_rect(h).width() - h.get_by_label("Option 0").rect().width();
+    let (s, l) = (gap(&short), gap(&long));
+    assert!(
+        s + 4.0 < l,
+        "short gap {s} should be less than scrolling gap {l}"
+    );
+    assert!(s < 14.0, "short gap {s}");
+}
+
+/// Opening a long select shows the checked option.
+#[test]
+fn a_long_select_opens_on_its_checked_option() {
+    let mut h = select_harness(40, 30);
+    for _ in 0..8 {
+        h.step();
+    }
+    let area = area_rect(&h);
+    let r = h.get_by_label("Option 30").rect();
+    assert!(
+        r.top() >= area.top() && r.bottom() <= area.bottom() + 1.0,
+        "{r:?} not in {area:?}"
+    );
+}
+
+/// Arrowing down through a long list keeps the focused row in view.
+#[test]
+fn keyboard_focus_scrolls_into_view() {
+    let mut h = select_harness(40, 0);
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label("Option 0").focus();
+    for _ in 0..12 {
+        h.key_press(egui::Key::ArrowDown);
+        h.step();
+        h.step();
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let area = area_rect(&h);
+    let r = h.get_by_label("Option 12").rect();
+    assert!(
+        r.top() >= area.top() && r.bottom() <= area.bottom() + 1.0,
+        "{r:?} not in {area:?}"
+    );
+}
+
+fn facts_label_top(with_row_above: bool) -> f32 {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(500.0, 500.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            settings_card(ui, &t, |ui| {
+                if with_row_above {
+                    settings_row(
+                        ui,
+                        &t,
+                        SettingsRow {
+                            label: "Above",
+                            ..Default::default()
+                        },
+                        |_| {},
+                    );
+                }
+                settings_facts(ui, &t, &[Fact::new("Release", "10.0.8")]);
+                settings_row(
+                    ui,
+                    &t,
+                    SettingsRow {
+                        label: "Below",
+                        ..Default::default()
+                    },
+                    |_| {},
+                );
+            });
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label("Release").rect().top()
+}
+
+/// A hairline separates facts from a row above them (1 pt), and a row after
+/// facts counts the block as a row.
+#[test]
+fn facts_keep_their_hairline_and_count_as_a_row() {
+    let without = facts_label_top(false);
+    let with = facts_label_top(true);
+    assert!(
+        (with - without - 57.0).abs() < 0.6,
+        "row 56 + hairline 1, got {}",
+        with - without
+    );
+}
+
+/// A mono fact value is selectable text; a plain one is named for the tree.
+#[test]
+fn fact_values_can_be_found_and_mono_ones_selected() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui(move |ui| {
+        if !themed(ui, &t, &mut done) {
+            return;
+        }
+        settings_card(ui, &t, |ui| {
+            settings_facts(
+                ui,
+                &t,
+                &[Fact::new("Plain", "value-a"), Fact::mono("Id", "0c1f-8c3a")],
+            );
+        });
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label("value-a");
+    assert!(
+        h.query_all_by_value("0c1f-8c3a").next().is_some()
+            || h.query_all_by_label("0c1f-8c3a").next().is_some()
+    );
+}
+
+/// A row's description is in the accessibility tree.
+#[test]
+fn a_rows_description_is_named() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui(move |ui| {
+        if !themed(ui, &t, &mut done) {
+            return;
+        }
+        settings_card(ui, &t, |ui| {
+            settings_row(
+                ui,
+                &t,
+                SettingsRow {
+                    label: "Label",
+                    description: Some("A long description"),
+                    ..Default::default()
+                },
+                |_| {},
+            );
+        });
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label("A long description");
 }

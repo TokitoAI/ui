@@ -228,6 +228,16 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         }
     });
     let live = row.interactive && enabled;
+    // A row reached by the keyboard scrolls into view.
+    if live && response.has_focus() {
+        let key = egui::Id::new("tokito_ui_menu_row_focus_scrolled");
+        let now = ui.ctx().cumulative_pass_nr();
+        let last = ui.data(|d| d.get_temp::<(egui::Id, u64)>(key));
+        if last.is_none_or(|(id, pass)| id != response.id || now.saturating_sub(pass) > 2) {
+            response.scroll_to_me(None);
+        }
+        ui.data_mut(|d| d.insert_temp(key, (response.id, now)));
+    }
     let hv = hover_t(
         ui,
         response.id,
@@ -396,6 +406,39 @@ pub fn menu_scroll<R>(
     id_source: impl Hash + std::fmt::Debug,
     add_rows: impl FnOnce(&mut Ui) -> R,
 ) -> R {
+    menu_scroll_with(
+        ui,
+        t,
+        id_source,
+        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+        add_rows,
+    )
+}
+
+/// [`menu_scroll`] whose bar shows only when the rows do not fit, so a short
+/// list is as wide as its rows (a [`select`](crate::components::select)).
+pub(crate) fn menu_scroll_when_needed<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    add_rows: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    menu_scroll_with(
+        ui,
+        t,
+        id_source,
+        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+        add_rows,
+    )
+}
+
+fn menu_scroll_with<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    visibility: egui::scroll_area::ScrollBarVisibility,
+    add_rows: impl FnOnce(&mut Ui) -> R,
+) -> R {
     ui.scope(|ui| {
         ui.spacing_mut().scroll = egui::style::ScrollStyle {
             dormant_handle_opacity: 0.8,
@@ -410,7 +453,7 @@ pub fn menu_scroll<R>(
             .id_salt(id_source)
             .max_height(MENU_SCROLL_H)
             .auto_shrink([false, true])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .scroll_bar_visibility(visibility)
             .show(ui, add_rows)
             .inner
     })
