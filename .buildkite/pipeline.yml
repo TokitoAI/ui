@@ -4,6 +4,14 @@
 # command: the agents run with no-command-eval=true, which refuses anything
 # else. See tokito-brain topics/ops/ci/buildkite-agents-and-clusters.md.
 
+# Queues. The whole build is ~20 s, so its one step is on `linux-light`.
+# The pipeline-level `agents` below sends every step to the heavy
+# `linux` agent (one job at a time). The whole build is ~20 s, so ci overrides it with a
+# step-level `agents: queue: "linux-light"` (tokito-infra#126), so they stop
+# queueing behind builds. That needs the light agent's allowed-repositories to
+# include this repo (tokito-infra ci/agent/buildkite-agent-light.cfg.template),
+# installed on the host before this merges.
+#
 env:
   # The pinned CI image, built from tokito-infra/ci/runner/Dockerfile. Its Rust
   # version must match rust-toolchain.toml — if they drift, rustup honours the
@@ -17,3 +25,5 @@ agents:
 steps:
   - label: ":rust: ci"
     command: .buildkite/steps/ci.sh
+    agents:
+      queue: "linux-light"
