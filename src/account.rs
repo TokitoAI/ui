@@ -1304,7 +1304,7 @@ mod tests {
             "feather reaches r + 0.25, got {far}"
         );
         let ring = shapes.iter().find_map(|s| match s {
-            Shape::Circle(c) if c.stroke.width > 0.0 => Some(c.clone()),
+            Shape::Circle(c) if c.stroke.width > 0.0 => Some(*c),
             _ => None,
         });
         let ring = ring.expect("a hairline ring is painted over a picture");
