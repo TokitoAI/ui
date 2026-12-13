@@ -73,6 +73,10 @@ fn menu_measure_id() -> egui::Id {
     egui::Id::new("tokito_ui_menu_measure")
 }
 
+fn menu_changed_key(popup: egui::Id) -> egui::Id {
+    popup.with("tokito_ui_menu_changed")
+}
+
 fn menu_widest_key(popup: egui::Id) -> egui::Id {
     popup.with("tokito_ui_menu_widest")
 }
@@ -90,16 +94,29 @@ pub(crate) fn menu_begin(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
         .data(|d| d.get_temp::<(f32, u64)>(menu_widest_key(popup)))
         .filter(|(_, pass)| now.saturating_sub(*pass) <= 2)
         .map_or(0.0, |(w, _)| w);
-    let used = prev.clamp(inner_w, ROW_MAX_W.max(inner_w));
+    let used = prev.clamp(inner_w, row_cap(&ctx, inner_w));
     ui.set_width(used);
     ctx.data_mut(|d| d.insert_temp(menu_measure_id(), MenuMeasure { widest: 0.0, used }));
 }
 
+/// The widest a menu's content gets here: [`ROW_MAX_W`], and no wider than the
+/// window less an 8 pt margin each side and the menu's own 10 pt, but never
+/// below `inner_w`.
+fn row_cap(ctx: &egui::Context, inner_w: f32) -> f32 {
+    ROW_MAX_W
+        .min(ctx.content_rect().width() - 2.0 * 8.0 - 10.0)
+        .max(inner_w)
+}
+
 /// Finish the popup `popup` started with [`menu_begin`]: remember the widest
-/// row for the next frame, and ask for one more frame only if the width it
-/// would now use differs from the width this frame used.
-pub(crate) fn menu_end(ui: &Ui, popup: egui::Id, inner_w: f32) {
-    let ctx = ui.ctx();
+/// row for the next frame. When the width it would now use differs from the
+/// width this frame used, redo the pass at the new width (`request_discard`),
+/// so the first frame anyone sees is already right: a reopened popup is
+/// positioned from its stored size, and a frame drawn at the old width would
+/// show a cut label, or stick out past a right-aligned trigger. If egui will not
+/// redo the pass (its last allowed one), ask for another frame instead.
+pub(crate) fn menu_end(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
+    let ctx = ui.ctx().clone();
     let Some(m) = ctx.data_mut(|d| {
         let m = d.get_temp::<MenuMeasure>(menu_measure_id());
         d.remove::<MenuMeasure>(menu_measure_id());
@@ -107,11 +124,37 @@ pub(crate) fn menu_end(ui: &Ui, popup: egui::Id, inner_w: f32) {
     }) else {
         return;
     };
-    let want = m.widest.clamp(inner_w, ROW_MAX_W.max(inner_w));
+    let mut want = m.widest.clamp(inner_w, row_cap(&ctx, inner_w));
     let now = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| d.insert_temp(menu_widest_key(popup), (want, now)));
+    // Two menus sharing one id in one pass (two triggers) agree on the wider.
+    ctx.data_mut(|d| {
+        if let Some((w, pass)) = d.get_temp::<(f32, u64)>(menu_widest_key(popup)) {
+            if pass == now {
+                want = want.max(w);
+            }
+        }
+        d.insert_temp(menu_widest_key(popup), (want, now));
+    });
     if (want - m.used).abs() > 0.5 {
-        ctx.request_repaint();
+        // A width that flips back on the very next pass (a label that changes
+        // with every pass) would redo forever: change it at most once in two
+        // passes, and keep the width in use meanwhile.
+        let last = ctx
+            .data(|d| d.get_temp::<u64>(menu_changed_key(popup)))
+            .unwrap_or(0);
+        if last != 0 && now.saturating_sub(last) <= 1 {
+            ctx.data_mut(|d| d.insert_temp(menu_widest_key(popup), (m.used, now)));
+            return;
+        }
+        ctx.data_mut(|d| d.insert_temp(menu_changed_key(popup), now));
+        if want > m.used {
+            // Size the area at the new width now, so the redone pass is placed for it.
+            ui.set_min_width(want);
+        }
+        ctx.request_discard("menu width");
+        if !ctx.will_discard() {
+            ctx.request_repaint();
+        }
     }
 }
 
