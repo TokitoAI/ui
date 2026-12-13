@@ -6164,6 +6164,9 @@ pub fn chat_composer(
         ))
         .show(ui, |ui| {
             ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
+                // The gaps below are explicit; item spacing would push the
+                // send button past the frame's edge.
+                ui.spacing_mut().item_spacing.x = 0.0;
                 let send_side = 36.0;
                 let composer_w = (ui.available_width() - send_side - t.space_3).max(0.0);
                 let editor_height = chat_composer_editor_height(ui, &state.text, composer_w);
