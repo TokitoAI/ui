@@ -15,6 +15,13 @@ egui = "0.35"
 egui-phosphor = { version = "0.13", default-features = false, features = ["regular"] }
 egui_extras = "0.35"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Plan icons: SVG rasterised at runtime at fixed sizes. No text, no system
+# fonts, no embedded raster images: only paths, gradients and masks. The same
+# major as egui_extras' optional `svg` loader, so the tree builds it once.
+resvg = { version = "0.45", default-features = false }
+# A plan icon fetched by the app is rendered only when its bytes hash to the
+# sha256 the catalog names.
+sha2 = "0.10"
 
 [dev-dependencies]
 egui_kittest = { version = "0.35", features = ["eframe"] }

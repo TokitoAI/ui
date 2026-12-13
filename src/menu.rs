@@ -40,6 +40,13 @@ pub struct MenuRow<'a> {
     /// Whether the row reacts to the pointer. A display-only row (an org that
     /// cannot be switched to yet) has no hover and no click.
     pub interactive: bool,
+    /// A 16 pt plan icon in the icon slot (the account menu's plan line).
+    pub plan: Option<crate::brand::PlanIcon<'a>>,
+    /// The hint as a status, not a shortcut: 12 in this colour with no
+    /// tracking ("412 credits left" in `text_2`, "Payment failed" in `danger`).
+    pub hint_ink: Option<Color32>,
+    /// A 12 pt spinner before the hint ("Activating…").
+    pub hint_spinner: bool,
 }
 
 impl Default for MenuRow<'_> {
@@ -52,6 +59,9 @@ impl Default for MenuRow<'_> {
             hint: "",
             checked: false,
             interactive: true,
+            plan: None,
+            hint_ink: None,
+            hint_spinner: false,
         }
     }
 }
@@ -187,10 +197,16 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let hint_g = (!row.hint.is_empty()).then(|| {
         let mut fmt = text_format(
             12.0,
-            if enabled { t.text_3 } else { t.text_disabled },
+            match (enabled, row.hint_ink) {
+                (false, _) => t.text_disabled,
+                (true, Some(ink)) => ink,
+                (true, None) => t.text_3,
+            },
             W_REGULAR,
         );
-        fmt.extra_letter_spacing = 0.5;
+        if row.hint_ink.is_none() {
+            fmt.extra_letter_spacing = 0.5;
+        }
         ui.fonts_mut(|f| {
             f.layout_job(egui::text::LayoutJob::single_section(
                 row.hint.to_owned(),
@@ -199,15 +215,18 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         })
     });
     // An icon and an org mark take the same slot.
-    let lead_w = if row.icon.is_some() || row.mark.is_some() || row.indent {
+    let lead_w = if row.icon.is_some() || row.mark.is_some() || row.plan.is_some() || row.indent {
         ROW_ICON + ROW_GAP
     } else {
         0.0
     };
+    let spin_w = if row.hint_spinner { 12.0 + 6.0 } else { 0.0 };
     let natural = ROW_PAD * 2.0
         + lead_w
         + label_g.size().x
-        + hint_g.as_ref().map_or(0.0, |g| ROW_GAP + g.size().x)
+        + hint_g
+            .as_ref()
+            .map_or(0.0, |g| ROW_GAP + g.size().x + spin_w)
         + if row.checked { ROW_GAP + ROW_ICON } else { 0.0 };
     menu_measure(ui.ctx(), natural);
     let width = ui.available_width();
@@ -265,6 +284,14 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
             icon_ink,
         );
         x += ROW_ICON + ROW_GAP;
+    } else if let Some(plan) = row.plan {
+        crate::brand::paint_plan_icon(
+            ui,
+            t,
+            plan,
+            Rect::from_center_size(pos2(x + ROW_ICON / 2.0, cy), vec2(ROW_ICON, ROW_ICON)),
+        );
+        x += ROW_ICON + ROW_GAP;
     } else if let Some(initial) = row.mark {
         // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
         paint_org_mark(
@@ -290,9 +317,15 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     }
     if let Some(g) = hint_g {
         let w = g.size().x;
+        let ink = row.hint_ink.unwrap_or(t.text_3);
         ui.painter()
-            .galley(pos2(right - w, cy - g.size().y / 2.0), g, t.text_3);
-        right -= w + ROW_GAP;
+            .galley(pos2(right - w, cy - g.size().y / 2.0), g, ink);
+        right -= w;
+        if row.hint_spinner {
+            crate::components::paint_spinner(ui, pos2(right - 6.0 - 6.0, cy), 12.0, t.accent);
+            right -= spin_w;
+        }
+        right -= ROW_GAP;
     }
     // The label gets what is left of the row (it ends in "…" when cut).
     let room = right - x;

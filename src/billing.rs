@@ -1,0 +1,849 @@
+//! Plan and credits primitives: the usage level, the header usage ring, the
+//! credits meter and its popover summary, the composer's low-credits note,
+//! the plan picker's options, and the clickable plan pill.
+//!
+//! Every number is formatted by the caller from what the server sends; these
+//! only draw. A state that needs attention is said once, in its row; these
+//! primitives carry it as colour on a count, a bar or an arc, never as a
+//! tinted banner or a glyph tile.
+
+use crate::brand::{paint_plan_icon, plan_icon_width, PlanIcon};
+use crate::components::{button_visuals, hover_t, paint_button_chrome, paint_spinner, ButtonKind};
+use crate::settings::{badge_colors, next_card_row, row_badge, RowBadge};
+use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::{icons, lerp_color, Tokens};
+use egui::text::LayoutJob;
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, Pos2, Rect, Response, Sense, Shape, Stroke,
+    StrokeKind, Ui, UiBuilder,
+};
+
+// ---------------------------------------------------------------------------
+// usage level
+// ---------------------------------------------------------------------------
+
+/// How much of a credit window is used, as one of four looks. Red is only for
+/// a window with nothing left to spend: a used-up week with top-ups left is
+/// a warning, because the run still goes ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsageLevel {
+    /// Under 50 % used: `text_2`.
+    Quiet,
+    /// 50–74 %: `accent` (the count stays in `text`).
+    Accent,
+    /// 75 % or more, or running on top-up credits: `warning`.
+    Warning,
+    /// Nothing left to spend (`state: exhausted`): `danger`.
+    Danger,
+}
+
+impl UsageLevel {
+    /// The level for a window's `used_percent` and the credits `state`.
+    pub fn from(used_percent: u8, exhausted: bool, topup: bool) -> UsageLevel {
+        if exhausted {
+            UsageLevel::Danger
+        } else if topup || used_percent >= 75 {
+            UsageLevel::Warning
+        } else if used_percent >= 50 {
+            UsageLevel::Accent
+        } else {
+            UsageLevel::Quiet
+        }
+    }
+
+    /// The colour of a bar or an arc at this level.
+    pub fn ink(self, t: &Tokens) -> Color32 {
+        match self {
+            UsageLevel::Quiet => t.text_2,
+            UsageLevel::Accent => t.accent,
+            UsageLevel::Warning => t.warning,
+            UsageLevel::Danger => t.danger,
+        }
+    }
+
+    /// The colour of a count at this level: `text` until it needs attention.
+    pub fn count_ink(self, t: &Tokens) -> Color32 {
+        match self {
+            UsageLevel::Quiet | UsageLevel::Accent => t.text,
+            UsageLevel::Warning => t.warning,
+            UsageLevel::Danger => t.danger,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// usage ring
+// ---------------------------------------------------------------------------
+
+/// What a [`usage_ring`] shows.
+#[derive(Clone, Copy, Debug)]
+pub struct UsageRing<'a> {
+    /// The share of the window used, 0–100: the arc's length.
+    pub used_percent: u8,
+    pub level: UsageLevel,
+    /// Draw a closed circle in the level colour whatever `used_percent` is:
+    /// running on top-ups, or out of credits.
+    pub full: bool,
+    /// 18 in the header, 12 in the composer note.
+    pub diameter: f32,
+    /// A count 6 pt right of the ring, 12 / 500 in the level colour ("58
+    /// left", "372 top-up").
+    pub label: Option<&'a str>,
+}
+
+impl UsageRing<'_> {
+    /// The ring for a window: its level from [`UsageLevel::from`], and a full
+    /// circle when the window is used up (`exhausted` or `topup`).
+    pub fn for_window(used_percent: u8, exhausted: bool, topup: bool) -> UsageRing<'static> {
+        UsageRing {
+            used_percent,
+            level: UsageLevel::from(used_percent, exhausted, topup),
+            full: exhausted || topup,
+            diameter: 18.0,
+            label: None,
+        }
+    }
+}
+
+/// Paint a ring: a `border_strong` track, and the used arc from 12 o'clock
+/// clockwise with butt ends, so a part-filled ring never reads as a spinner.
+fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>) {
+    let stroke_w = if ring.diameter <= 12.0 { 2.0 } else { 2.5 };
+    let r = (ring.diameter - stroke_w) / 2.0;
+    let ink = ring.level.ink(t);
+    let frac = if ring.full {
+        1.0
+    } else {
+        (ring.used_percent.min(100) as f32 / 100.0).clamp(0.0, 1.0)
+    };
+    ui.painter()
+        .circle_stroke(center, r, Stroke::new(stroke_w, t.border_strong));
+    if frac >= 0.999 {
+        ui.painter()
+            .circle_stroke(center, r, Stroke::new(stroke_w, ink));
+    } else if frac > 0.0 {
+        let start = -std::f32::consts::FRAC_PI_2;
+        let sweep = frac * std::f32::consts::TAU;
+        let n = ((sweep / std::f32::consts::TAU) * 64.0).ceil().max(2.0) as usize;
+        let pts: Vec<Pos2> = (0..=n)
+            .map(|i| {
+                let a = start + sweep * i as f32 / n as f32;
+                center + vec2(a.cos(), a.sin()) * r
+            })
+            .collect();
+        ui.painter()
+            .add(Shape::line(pts, Stroke::new(stroke_w, ink)));
+    }
+}
+
+/// A usage ring on its own (no button): the ring, then its label if any.
+pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
+    let label_g = ring
+        .label
+        .map(|l| weighted_galley(ui, l, 12.0, W_MEDIUM, ring.level.ink(t)));
+    let w = ring.diameter + label_g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, ring.diameter), Sense::hover());
+    let center = pos2(rect.left() + ring.diameter / 2.0, rect.center().y);
+    paint_ring(ui, t, center, &ring);
+    if let Some(g) = label_g {
+        let ink = ring.level.ink(t);
+        ui.painter().galley(
+            pos2(
+                rect.left() + ring.diameter + 6.0,
+                rect.center().y - g.size().y / 2.0,
+            ),
+            g,
+            ink,
+        );
+    }
+    response
+}
+
+/// The width of a [`usage_ring_button`] for `ring`.
+pub(crate) fn usage_ring_button_width(ui: &Ui, ring: &UsageRing<'_>) -> f32 {
+    let label_w = ring.label.map_or(0.0, |l| {
+        6.0 + weighted_galley(ui, l, 12.0, W_MEDIUM, Color32::PLACEHOLDER)
+            .size()
+            .x
+    });
+    (ring.diameter + label_w + 12.0).max(30.0)
+}
+
+/// The header's usage button: a 30 pt ghost button holding the ring (and its
+/// count, when it has one). `row_hover` on hover and while its popover is
+/// `open`. The caller attaches the tooltip and the popover.
+pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: bool) -> Response {
+    let label_g = ring
+        .label
+        .map(|l| weighted_galley(ui, l, 12.0, W_MEDIUM, ring.level.ink(t)));
+    let content_w = ring.diameter + label_g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
+    let w = usage_ring_button_width(ui, &ring);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let name = match ring.label {
+        Some(l) => format!("Credits: {l}"),
+        None => "Credits".to_owned(),
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    let hv = hover_t(ui, response.id, response.hovered() || open);
+    if hv > 0.001 {
+        ui.painter()
+            .rect_filled(rect, t.rounding_sm(), t.row_hover.gamma_multiply(hv));
+    }
+    let x0 = rect.center().x - content_w / 2.0;
+    paint_ring(
+        ui,
+        t,
+        pos2(x0 + ring.diameter / 2.0, rect.center().y),
+        &ring,
+    );
+    if let Some(g) = label_g {
+        let ink = ring.level.ink(t);
+        ui.painter().galley(
+            pos2(x0 + ring.diameter + 6.0, rect.center().y - g.size().y / 2.0),
+            g,
+            ink,
+        );
+    }
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+// ---------------------------------------------------------------------------
+// usage bar, meter, summary, note
+// ---------------------------------------------------------------------------
+
+/// A 6 pt bar, radius 3, on a `row_selected` track. The fill eases to a new
+/// value over 300 ms.
+fn usage_bar(ui: &mut Ui, t: &Tokens, id: egui::Id, used_percent: u8, ink: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+    let target = (used_percent.min(100) as f32 / 100.0).clamp(0.0, 1.0);
+    let frac = ui.ctx().animate_value_with_time(id, target, 0.3);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(3), t.row_selected);
+    if frac > 0.0 {
+        let w = (rect.width() * frac).max(6.0).min(rect.width());
+        ui.painter().rect_filled(
+            Rect::from_min_size(rect.min, vec2(w, rect.height())),
+            CornerRadius::same(3),
+            ink,
+        );
+    }
+}
+
+/// The left/right line under a bar: 12 in `text_2`, with an optional 12 pt
+/// spinner before the right text.
+fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinner: bool) {
+    let lg = weighted_galley(ui, left, 12.0, W_REGULAR, t.text_2);
+    let rg = weighted_galley(ui, right, 12.0, W_REGULAR, t.text_2);
+    let h = lg.size().y.max(rg.size().y);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, left));
+    ui.painter().galley(rect.min, lg, t.text_2);
+    let rx = rect.right() - rg.size().x;
+    let rr = Rect::from_min_size(pos2(rx, rect.top()), rg.size());
+    ui.interact(rr, response.id.with("right"), Sense::hover())
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, right));
+    ui.painter().galley(rr.min, rg, t.text_2);
+    if spinner {
+        paint_spinner(ui, pos2(rx - 6.0 - 6.0, rect.center().y), 12.0, t.text_2);
+    }
+}
+
+/// What a [`usage_meter`] shows. Every string is formatted by the caller.
+#[derive(Clone, Copy, Debug)]
+pub struct UsageMeter<'a> {
+    /// "This week", or "Team credits this week" for an org pool.
+    pub label: &'a str,
+    /// Credits left, formatted ("412").
+    pub left: &'a str,
+    /// The window's allowance, formatted ("635").
+    pub total: &'a str,
+    pub used_percent: u8,
+    pub level: UsageLevel,
+    /// "Resets Mon 5:30 AM".
+    pub reset_text: &'a str,
+    /// "35% used", or "Updating…" while a refresh is failing.
+    pub right_text: &'a str,
+    /// A 12 pt spinner before `right_text`.
+    pub right_spinner: bool,
+    /// The last known value while the server can't be reached: the count in
+    /// `text_2`, the bar in `text_3`.
+    pub stale: bool,
+}
+
+/// The credits row of a settings card: "{label} … {left} left of {total}", a
+/// 6 pt bar, then the reset time and the used share. About 78 tall, padded 16
+/// at the sides and 14 above and below; a hairline above it when it isn't the
+/// card's first row.
+pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
+    let (card, idx, _) = next_card_row(ui);
+    let id = card.with(("usage_meter", idx));
+    let top = ui.cursor().top();
+    let full_w = ui.available_width();
+    if idx > 0 {
+        ui.painter().hline(
+            ui.max_rect().left()..=ui.max_rect().left() + full_w,
+            top + 0.5,
+            Stroke::new(1.0, t.border_soft),
+        );
+    }
+    let inner = Rect::from_min_max(
+        pos2(ui.max_rect().left() + 16.0, top + 14.0),
+        pos2(ui.max_rect().left() + full_w - 16.0, f32::INFINITY),
+    );
+    let mut child = ui.new_child(UiBuilder::new().max_rect(inner).id_salt(id));
+    child.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    let (count_ink, bar_ink) = if m.stale {
+        (t.text_2, t.text_3)
+    } else {
+        (m.level.count_ink(t), m.level.ink(t))
+    };
+
+    // Line 1: the label, and the count on the right.
+    let lg = weighted_galley(&child, m.label, 13.0, W_MEDIUM, t.text);
+    let mut job = LayoutJob::default();
+    job.append(
+        &format!("{} left", m.left),
+        0.0,
+        text_format(13.0, count_ink, W_SEMIBOLD),
+    );
+    job.append(
+        &format!(" of {}", m.total),
+        0.0,
+        text_format(12.0, t.text_2, W_REGULAR),
+    );
+    let cg = child.fonts_mut(|f| f.layout_job(job));
+    let h1 = lg.size().y.max(cg.size().y);
+    let (r1, resp) = child.allocate_exact_size(vec2(inner.width(), h1), Sense::hover());
+    let summary = format!("{}: {} left of {}", m.label, m.left, m.total);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &summary));
+    // Align the two on their baselines: both rows are one line, so their
+    // bottoms differ only by their descents, which scale with the size.
+    child
+        .painter()
+        .galley(pos2(r1.left(), r1.bottom() - lg.size().y), lg, t.text);
+    child.painter().galley(
+        pos2(r1.right() - cg.size().x, r1.bottom() - cg.size().y),
+        cg,
+        count_ink,
+    );
+    child.add_space(10.0);
+    usage_bar(&mut child, t, id.with("bar"), m.used_percent, bar_ink);
+    child.add_space(8.0);
+    bar_footer(&mut child, t, m.reset_text, m.right_text, m.right_spinner);
+    let bottom = child.min_rect().bottom() + 14.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(full_w, bottom - top), Sense::hover());
+    let _ = rect;
+    response
+}
+
+/// What a [`usage_summary`] shows: the body of the header ring's popover.
+#[derive(Clone, Copy, Debug)]
+pub struct UsageSummary<'a> {
+    /// "Pro · credits this week", 11.5 / 500 in `text_3`.
+    pub title: &'a str,
+    /// "412", 20 / 600.
+    pub left: &'a str,
+    /// " of 635 left", 12.5 in `text_2`.
+    pub of_total: &'a str,
+    pub used_percent: u8,
+    pub level: UsageLevel,
+    pub reset_text: &'a str,
+    pub right_text: &'a str,
+    pub stale: bool,
+}
+
+/// The header ring's popover body: a small title, the big count, a 6 pt bar,
+/// and the reset / used line. Sits in a 256 wide [`popover`](crate::components::popover)
+/// above a [`menu_separator`](crate::menu::menu_separator) and the "Plan &
+/// billing" [`menu_row`](crate::menu::menu_row).
+pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
+    let id = ui.id().with(("usage_summary", s.title));
+    let pad = 8.0;
+    let w = ui.available_width();
+    let top = ui.cursor().top();
+    let inner = Rect::from_min_max(
+        pos2(ui.max_rect().left() + pad, top + pad),
+        pos2(ui.max_rect().left() + w - pad, f32::INFINITY),
+    );
+    let mut c = ui.new_child(UiBuilder::new().max_rect(inner).id_salt(id));
+    c.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    let (count_ink, bar_ink) = if s.stale {
+        (t.text_2, t.text_3)
+    } else {
+        (s.level.count_ink(t), s.level.ink(t))
+    };
+    let tg = weighted_galley(&c, s.title, 11.5, W_MEDIUM, t.text_3);
+    let (tr, tresp) = c.allocate_exact_size(vec2(inner.width(), tg.size().y), Sense::hover());
+    tresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, s.title));
+    c.painter().galley(tr.min, tg, t.text_3);
+    c.add_space(6.0);
+    let mut job = LayoutJob::default();
+    job.append(s.left, 0.0, text_format(20.0, count_ink, W_SEMIBOLD));
+    job.append(s.of_total, 6.0, text_format(12.5, t.text_2, W_REGULAR));
+    let bg = c.fonts_mut(|f| f.layout_job(job));
+    let (br, bresp) = c.allocate_exact_size(vec2(inner.width(), bg.size().y), Sense::hover());
+    let said = format!("{}{}", s.left, s.of_total);
+    bresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    c.painter().galley(br.min, bg, count_ink);
+    c.add_space(10.0);
+    usage_bar(&mut c, t, id.with("bar"), s.used_percent, bar_ink);
+    c.add_space(8.0);
+    bar_footer(&mut c, t, s.reset_text, s.right_text, false);
+    let bottom = c.min_rect().bottom() + 8.0;
+    ui.allocate_exact_size(vec2(w, bottom - top), Sense::hover());
+}
+
+/// The quiet line above the chat composer when credits run low: a 12 pt ring,
+/// `lead` in the level colour, then `rest` in `text_2` ("58 credits left this
+/// week" + "· resets Mon 5:30 AM"). One line, never wrapped.
+pub fn usage_note(
+    ui: &mut Ui,
+    t: &Tokens,
+    ring: UsageRing<'_>,
+    lead: &str,
+    rest: &str,
+) -> Response {
+    let ring = UsageRing {
+        diameter: 12.0,
+        label: None,
+        ..ring
+    };
+    let ink = ring.level.ink(t);
+    let mut job = LayoutJob::default();
+    job.append(lead, 0.0, text_format(12.0, ink, W_REGULAR));
+    if !rest.is_empty() {
+        job.append(rest, 4.0, text_format(12.0, t.text_2, W_REGULAR));
+    }
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    let w = 4.0 + 12.0 + 6.0 + g.size().x + 4.0;
+    let h = g.size().y.max(12.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    let said = format!("{lead} {rest}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, said.trim()));
+    paint_ring(ui, t, pos2(rect.left() + 4.0 + 6.0, rect.center().y), &ring);
+    ui.painter().galley(
+        pos2(
+            rect.left() + 4.0 + 12.0 + 6.0,
+            rect.center().y - g.size().y / 2.0,
+        ),
+        g,
+        ink,
+    );
+    response
+}
+
+// ---------------------------------------------------------------------------
+// plan picker
+// ---------------------------------------------------------------------------
+
+/// A [`PlanOption`]'s button.
+#[derive(Clone, Copy, Debug)]
+pub struct PlanButton<'a> {
+    pub kind: ButtonKind,
+    pub label: &'a str,
+    /// A disabled button ("Current plan") has no hover and no click.
+    pub enabled: bool,
+    /// A spinner before the label while the action runs (it is disabled
+    /// meanwhile).
+    pub busy: bool,
+}
+
+/// One column of the plan picker.
+#[derive(Clone, Copy, Debug)]
+pub struct PlanOption<'a> {
+    pub icon: PlanIcon<'a>,
+    /// The plan's name, 14 / 600.
+    pub name: &'a str,
+    /// An Info pill at the right of the header ("Current plan").
+    pub badge: Option<&'a str>,
+    /// The headline price, 26 / 600 ("₹2,100", "$25", "₹0").
+    pub price: &'a str,
+    /// After the price, 12.5 in `text_2` ("a month + GST", "forever").
+    pub unit: &'a str,
+    /// Under the price, 12 in `text_2`. Its line is reserved even when empty,
+    /// so the columns align.
+    pub tax_line: Option<&'a str>,
+    pub features: &'a [&'a str],
+    pub button: PlanButton<'a>,
+    /// Under the button, centred, 11.5 in `text_2`.
+    pub hint: Option<&'a str>,
+    /// Under the button, 12 in `warning`: a problem the person didn't cause
+    /// ("Payments are unavailable right now. …").
+    pub error: Option<&'a str>,
+    /// The recommended option: a 1 px `accent` border at 45 % and accent
+    /// check marks.
+    pub recommended: bool,
+}
+
+/// One plan option, filling the width it is given. Returns the button's
+/// response. Lay out two side by side with [`plan_option_pair`].
+pub fn plan_option(ui: &mut Ui, t: &Tokens, opt: PlanOption<'_>) -> Response {
+    plan_option_inner(ui, t, opt, 0.0).0
+}
+
+/// Two plan options side by side at 0.8 : 1.2 with a 12 pt gap, their buttons
+/// aligned. Returns the two buttons' responses.
+pub fn plan_option_pair(
+    ui: &mut Ui,
+    t: &Tokens,
+    left: PlanOption<'_>,
+    right: PlanOption<'_>,
+) -> [Response; 2] {
+    let id = ui.id().with("plan_option_pair");
+    let target = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    let w = ui.available_width();
+    let lw = ((w - 12.0) * 0.4).floor();
+    let rw = w - 12.0 - lw;
+    let top = ui.cursor().min;
+    let mut lc = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(top, vec2(lw, f32::INFINITY)))
+            .id_salt("plan_option_left"),
+    );
+    let (lr, lh) = plan_option_inner(&mut lc, t, left, target);
+    let mut rc = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                pos2(top.x + lw + 12.0, top.y),
+                vec2(rw, f32::INFINITY),
+            ))
+            .id_salt("plan_option_right"),
+    );
+    let (rr, rh) = plan_option_inner(&mut rc, t, right, target);
+    let want = lh.max(rh);
+    if (want - target).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, want));
+        ui.ctx().request_repaint();
+    }
+    let bottom = lc.min_rect().bottom().max(rc.min_rect().bottom());
+    ui.allocate_exact_size(vec2(w, bottom - top.y), Sense::hover());
+    [lr, rr]
+}
+
+/// Draw one option; the part above the button is at least `top_min_h` tall.
+/// Returns the button's response and that part's natural height.
+fn plan_option_inner(
+    ui: &mut Ui,
+    t: &Tokens,
+    opt: PlanOption<'_>,
+    top_min_h: f32,
+) -> (Response, f32) {
+    let stroke = if opt.recommended {
+        t.accent.gamma_multiply(0.45)
+    } else {
+        t.border
+    };
+    let mut natural = 0.0;
+    let inner = egui::Frame::new()
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(t.rounding_md())
+        .inner_margin(egui::Margin::same(16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let w = ui.available_width();
+            let start = ui.cursor().top();
+
+            // Header: icon, name, badge on the right.
+            let ng = weighted_galley(ui, opt.name, 14.0, W_SEMIBOLD, t.text);
+            let (hr, hresp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
+            hresp
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, opt.name));
+            let iw = plan_icon_width(24.0);
+            paint_plan_icon(ui, t, opt.icon, Rect::from_min_size(hr.min, vec2(iw, 24.0)));
+            ui.painter().galley(
+                pos2(hr.left() + iw + 8.0, hr.center().y - ng.size().y / 2.0),
+                ng,
+                t.text,
+            );
+            if let Some(badge) = opt.badge {
+                let mut bc = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(hr)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                );
+                row_badge(
+                    &mut bc,
+                    t,
+                    RowBadge {
+                        kind: crate::components::BannerKind::Info,
+                        text: badge,
+                        spinner: false,
+                    },
+                );
+            }
+
+            // Price and unit on one baseline.
+            ui.add_space(12.0);
+            let pg = weighted_galley(ui, opt.price, 26.0, W_SEMIBOLD, t.text);
+            let ug = weighted_galley(ui, opt.unit, 12.5, W_REGULAR, t.text_2);
+            let (pr, presp) = ui.allocate_exact_size(vec2(w, pg.size().y), Sense::hover());
+            let said = format!("{} {}", opt.price, opt.unit);
+            presp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+            let px = pg.size().x;
+            ui.painter().galley(pr.min, pg.clone(), t.text);
+            // Baselines: the bottom of each row less its descent, which is a
+            // fixed share of the font size.
+            let base = pr.top() + pg.rows[0].row.height() - 26.0 * 0.24;
+            ui.painter().galley(
+                pos2(pr.left() + px + 6.0, base - (ug.size().y - 12.5 * 0.24)),
+                ug,
+                t.text_2,
+            );
+            ui.add_space(2.0);
+            let tax = opt.tax_line.unwrap_or("");
+            let tg = crate::theme::elided_weighted_galley(ui, tax, 12.0, W_REGULAR, t.text_2, w);
+            let (tr, tresp) =
+                ui.allocate_exact_size(vec2(w, tg.size().y.max(16.0)), Sense::hover());
+            if !tax.is_empty() {
+                tresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tax));
+                ui.painter().galley(tr.min, tg, t.text_2);
+            }
+
+            // Features.
+            ui.add_space(14.0);
+            let check_ink = if opt.recommended { t.accent } else { t.text_2 };
+            for (i, f) in opt.features.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(7.0);
+                }
+                let mut job = LayoutJob::single_section(
+                    (*f).to_owned(),
+                    text_format(12.5, t.text, W_REGULAR),
+                );
+                job.wrap.max_width = (w - 22.0).max(1.0);
+                let fg = ui.fonts_mut(|fo| fo.layout_job(job));
+                let (fr, fresp) = ui.allocate_exact_size(vec2(w, fg.size().y), Sense::hover());
+                fresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, *f));
+                let first_h = fg.rows.first().map_or(14.0, |r| r.row.height());
+                ui.painter().text(
+                    pos2(fr.left() + 7.0, fr.top() + first_h / 2.0),
+                    Align2::CENTER_CENTER,
+                    icons::ph::CHECK,
+                    icons::font(14.0),
+                    check_ink,
+                );
+                ui.painter()
+                    .galley(pos2(fr.left() + 22.0, fr.top()), fg, t.text);
+            }
+            natural = ui.cursor().top() - start;
+            if top_min_h > natural {
+                ui.add_space(top_min_h - natural);
+            }
+            ui.add_space(16.0);
+
+            // The button, full width.
+            let resp = plan_button(ui, t, opt.button, w);
+            if let Some(hint) = opt.hint {
+                ui.add_space(8.0);
+                let hg =
+                    crate::theme::elided_weighted_galley(ui, hint, 11.5, W_REGULAR, t.text_2, w);
+                let (hr, hresp) = ui.allocate_exact_size(vec2(w, hg.size().y), Sense::hover());
+                hresp
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, hint));
+                ui.painter().galley(
+                    pos2(hr.center().x - hg.size().x / 2.0, hr.top()),
+                    hg,
+                    t.text_2,
+                );
+            }
+            if let Some(err) = opt.error {
+                ui.add_space(8.0);
+                let mut job = LayoutJob::single_section(
+                    err.to_owned(),
+                    text_format(12.0, t.warning, W_REGULAR),
+                );
+                job.wrap.max_width = w.max(1.0);
+                let eg = ui.fonts_mut(|f| f.layout_job(job));
+                let (er, eresp) = ui.allocate_exact_size(vec2(w, eg.size().y), Sense::hover());
+                eresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, err));
+                ui.painter().galley(er.min, eg, t.warning);
+            }
+            resp
+        });
+    if opt.recommended {
+        // A faint inner ring under the accent border lifts the option without
+        // a tinted fill.
+        ui.painter().rect_stroke(
+            inner.response.rect.shrink(1.0),
+            CornerRadius::same((t.radius_md - 1.0) as u8),
+            Stroke::new(1.0, t.accent.gamma_multiply(0.10)),
+            StrokeKind::Inside,
+        );
+    }
+    (inner.inner, natural)
+}
+
+/// A full-width Md (34) button with disabled and busy looks.
+fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) -> Response {
+    let live = b.enabled && !b.busy;
+    let sense = if live { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(w, 34.0), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, b.label));
+    let hv = hover_t(ui, response.id, live && response.hovered());
+    let (fill, ink, border) = if b.enabled {
+        button_visuals(t, b.kind, hv)
+    } else {
+        (t.card_hover, t.text_disabled, None)
+    };
+    paint_button_chrome(ui, rect, t, fill, border);
+    let wgt = if b.kind == ButtonKind::Secondary || !b.enabled {
+        W_MEDIUM
+    } else {
+        W_SEMIBOLD
+    };
+    let g = crate::theme::elided_weighted_galley(ui, b.label, 13.0, wgt, ink, w - 24.0);
+    let spin_w = if b.busy { 14.0 + 7.0 } else { 0.0 };
+    let x = rect.center().x - (g.size().x + spin_w) / 2.0;
+    if b.busy {
+        paint_spinner(ui, pos2(x + 7.0, rect.center().y), 14.0, ink);
+    }
+    ui.painter()
+        .galley(pos2(x + spin_w, rect.center().y - g.size().y / 2.0), g, ink);
+    if live && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+// ---------------------------------------------------------------------------
+// pill link, quiet link
+// ---------------------------------------------------------------------------
+
+/// The tone of a [`pill_link`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PillTone {
+    /// `row_hover` fill, `border`, `text_2`.
+    Neutral,
+    /// The warning status tone ("Pro · ends Dec 28").
+    Warning,
+    /// The danger status tone ("Pro · payment failed").
+    Danger,
+}
+
+/// What a [`pill_link`] shows.
+#[derive(Clone, Copy, Debug)]
+pub struct PillLink<'a> {
+    /// A 14 pt plan icon before the text.
+    pub icon: Option<PlanIcon<'a>>,
+    pub text: &'a str,
+    pub tone: PillTone,
+}
+
+/// A clickable round pill: a 14 pt plan icon, the text (12 / 500) and a 12 pt
+/// caret. On hover the neutral pill takes `card_hover`, `border_strong` and
+/// `text`; the toned ones deepen their wash. "Pro plan ›" on the Account page,
+/// which opens Plan & billing.
+pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
+    let g = weighted_galley(ui, p.text, 12.0, W_MEDIUM, Color32::PLACEHOLDER);
+    let icon_w = p.icon.map_or(0.0, |_| plan_icon_width(14.0) + 4.0);
+    let left_pad = if p.icon.is_some() { 6.0 } else { 9.0 };
+    let w = left_pad + icon_w + g.size().x + 4.0 + 12.0 + 7.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(w, 22.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, p.text));
+    let hv = hover_t(ui, response.id, response.hovered());
+    let (fill, ink, stroke) = match p.tone {
+        PillTone::Neutral => (
+            lerp_color(t.row_hover, t.card_hover, hv),
+            lerp_color(t.text_2, t.text, hv),
+            Some(lerp_color(t.border, t.border_strong, hv)),
+        ),
+        PillTone::Warning | PillTone::Danger => {
+            let kind = if p.tone == PillTone::Warning {
+                crate::components::BannerKind::Warning
+            } else {
+                crate::components::BannerKind::Danger
+            };
+            let (fill, ink, _) = badge_colors(t, kind);
+            (fill.gamma_multiply(1.0 + 0.5 * hv), ink, None)
+        }
+    };
+    let r = CornerRadius::same(11);
+    ui.painter().rect_filled(rect, r, fill);
+    if let Some(s) = stroke {
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            r,
+            Stroke::new(1.0, s),
+            StrokeKind::Outside,
+        );
+    }
+    let mut x = rect.left() + left_pad;
+    if let Some(icon) = p.icon {
+        let iw = plan_icon_width(14.0);
+        paint_plan_icon(
+            ui,
+            t,
+            icon,
+            Rect::from_center_size(pos2(x + iw / 2.0, rect.center().y), vec2(iw, 14.0)),
+        );
+        x += iw + 4.0;
+    }
+    let gw = g.size().x;
+    ui.painter()
+        .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+    ui.painter().text(
+        pos2(x + gw + 4.0 + 6.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        icons::ph::CARET_RIGHT,
+        icons::font(12.0),
+        ink,
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+/// A quiet text link: 12.5 in `text_2` with a `border_strong` underline 3 pt
+/// below the baseline; `text` on hover. Beside a button in a row or a gate
+/// ("Reopen checkout", "See usage"), where an accent [`link`](crate::components::link)
+/// would compete with the button.
+pub fn quiet_link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
+    let g = weighted_galley(ui, label, 12.5, W_REGULAR, Color32::PLACEHOLDER);
+    let (rect, response) = ui.allocate_exact_size(g.size() + vec2(0.0, 2.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
+    let hv = hover_t(ui, response.id, response.hovered());
+    let ink = lerp_color(t.text_2, t.text, hv);
+    let base = rect.top() + g.rows.first().map_or(g.size().y, |r| r.row.height()) - 12.5 * 0.24;
+    ui.painter().galley(rect.min, g, ink);
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        (base + 3.0).round() + 0.5,
+        Stroke::new(1.0, lerp_color(t.border_strong, t.text_2, hv)),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn red_is_only_for_nothing_left() {
+        assert_eq!(UsageLevel::from(0, false, false), UsageLevel::Quiet);
+        assert_eq!(UsageLevel::from(49, false, false), UsageLevel::Quiet);
+        assert_eq!(UsageLevel::from(50, false, false), UsageLevel::Accent);
+        assert_eq!(UsageLevel::from(74, false, false), UsageLevel::Accent);
+        assert_eq!(UsageLevel::from(75, false, false), UsageLevel::Warning);
+        // A used-up week with top-ups left still runs: a warning.
+        assert_eq!(UsageLevel::from(100, false, true), UsageLevel::Warning);
+        assert_eq!(UsageLevel::from(10, false, true), UsageLevel::Warning);
+        assert_eq!(UsageLevel::from(100, true, false), UsageLevel::Danger);
+        assert_eq!(UsageLevel::from(3, true, false), UsageLevel::Danger);
+    }
+
+    #[test]
+    fn a_used_up_window_draws_a_closed_ring() {
+        assert!(UsageRing::for_window(100, false, true).full);
+        assert!(UsageRing::for_window(100, true, false).full);
+        assert!(!UsageRing::for_window(100, false, false).full);
+    }
+}
