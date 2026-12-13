@@ -41,7 +41,7 @@ pub struct MenuRow<'a> {
     /// cannot be switched to yet) has no hover and no click.
     pub interactive: bool,
     /// A 16 pt plan icon in the icon slot (the account menu's plan line).
-    pub plan: Option<crate::brand::PlanIcon<'a>>,
+    pub plan: Option<crate::brand::PlanIcon>,
     /// The hint as a status, not a shortcut: 12 in this colour with no
     /// tracking ("412 credits left" in `text_2`, "Payment failed" in `danger`).
     pub hint_ink: Option<Color32>,

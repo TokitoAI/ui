@@ -462,7 +462,7 @@ pub struct PlanButton<'a> {
 /// One column of the plan picker.
 #[derive(Clone, Copy, Debug)]
 pub struct PlanOption<'a> {
-    pub icon: PlanIcon<'a>,
+    pub icon: PlanIcon,
     /// The plan's name, 14 / 600.
     pub name: &'a str,
     /// An Info pill at the right of the header ("Current plan").
@@ -774,7 +774,7 @@ pub enum PillTone {
 #[derive(Clone, Copy, Debug)]
 pub struct PillLink<'a> {
     /// A 14 pt plan icon before the text.
-    pub icon: Option<PlanIcon<'a>>,
+    pub icon: Option<PlanIcon>,
     pub text: &'a str,
     pub tone: PillTone,
 }
