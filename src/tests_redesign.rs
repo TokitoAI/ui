@@ -1426,7 +1426,7 @@ fn settings_facts_are_compact() {
         (34.0 - 0.6..40.0).contains(&(b.top() - a.top())),
         "{a:?} {b:?}"
     );
-    assert!(c.top() - b.top() >= 30.0, "{b:?} {c:?}");
+    assert!(c.top() - b.top() >= 34.0 - 0.6, "{b:?} {c:?}");
 }
 
 /// A danger button is a button, and says its label.
@@ -1598,7 +1598,7 @@ fn facts_label_top(with_row_above: bool) -> f32 {
 /// A hairline separates facts from a row above them (1 pt), and a row after
 /// facts counts the block as a row.
 #[test]
-fn facts_keep_their_hairline_and_count_as_a_row() {
+fn a_row_above_facts_adds_a_row_and_a_one_point_hairline() {
     let without = facts_label_top(false);
     let with = facts_label_top(true);
     assert!(
