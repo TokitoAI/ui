@@ -1,0 +1,629 @@
+//! Settings-page building blocks: a page title, section labels, grouped
+//! cards of label-left / control-right rows, footnotes, a neutral pill and an
+//! autosaving inline text field.
+//!
+//! A page is `settings_page` → (`settings_section` → `settings_card` →
+//! `settings_row`…, `settings_footnote`)…. Every row carries real data or a
+//! real control; there is no explanatory filler paragraph.
+//!
+//! The primitives allocate exact sizes and add their own gaps, so they expect
+//! zero vertical item spacing; [`settings_page`] sets that up.
+
+use crate::account::{paint_avatar, paint_provider_mark, ProviderMark};
+use crate::components::hover_t;
+use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::{icons, Tokens};
+use egui::{
+    pos2, vec2, Align, Color32, CornerRadius, Layout, Rect, Response, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder,
+};
+use std::hash::Hash;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// A one-line-or-wrapped galley of `text` for the given format.
+fn fit_galley(
+    ui: &Ui,
+    text: &str,
+    fmt: egui::text::TextFormat,
+    max_w: f32,
+    max_rows: usize,
+) -> Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(text.to_owned(), fmt);
+    job.wrap.max_width = max_w.max(1.0);
+    job.wrap.max_rows = max_rows;
+    job.wrap.break_anywhere = max_rows == 1;
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
+/// A settings page: the title ("Account", 18 / 600, 20 below) and `add_contents`
+/// with vertical item spacing zeroed, so the primitives below set every gap.
+pub fn settings_page<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    title: &str,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let g = weighted_galley(ui, title, 18.0, W_SEMIBOLD, t.text);
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+        ui.painter().galley(rect.min, g, t.text);
+        ui.add_space(20.0);
+        add_contents(ui)
+    })
+    .inner
+}
+
+/// A section label, 13 / 600, with 8 below and **24 above**. Use
+/// [`settings_section_first`] for the first section under the page title.
+pub fn settings_section(ui: &mut Ui, t: &Tokens, title: &str) {
+    ui.add_space(24.0);
+    settings_section_first(ui, t, title);
+}
+
+/// [`settings_section`] with nothing above it.
+pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
+    let g = weighted_galley(ui, title, 13.0, W_SEMIBOLD, t.text);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+    ui.painter().galley(rect.min, g, t.text);
+    ui.add_space(8.0);
+}
+
+/// A small note under a card: 12 in `text_2`, wrapping, 8 above.
+pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
+    ui.add_space(8.0);
+    let g = fit_galley(
+        ui,
+        text,
+        text_format(12.0, t.text_2, W_REGULAR),
+        ui.available_width() - 4.0,
+        usize::MAX,
+    );
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    ui.painter().galley(rect.min + vec2(2.0, 0.0), g, t.text_2);
+}
+
+fn card_count_id(card: egui::Id) -> egui::Id {
+    card.with("settings_row_count")
+}
+
+fn card_total_id(card: egui::Id) -> egui::Id {
+    card.with("settings_row_total")
+}
+
+/// A card for rows: `card` fill, 1 px `border`, `radius_md`, no padding (each
+/// [`settings_row`] pads itself and draws the hairline above it). Rows must
+/// be direct children of `add_contents`' ui.
+pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, t.border))
+        .corner_radius(t.rounding_md())
+        .inner_margin(egui::Margin::ZERO)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let card = ui.id();
+            ui.data_mut(|d| d.insert_temp(card_count_id(card), 0usize));
+            let out = add_contents(ui);
+            let n = ui
+                .data(|d| d.get_temp::<usize>(card_count_id(card)))
+                .unwrap_or(0);
+            ui.data_mut(|d| d.insert_temp(card_total_id(card), n));
+            out
+        })
+        .inner
+}
+
+/// The leading visual of a [`SettingsRow`].
+#[derive(Clone, Copy, Debug)]
+pub enum Leading<'a> {
+    /// A round [`avatar`](crate::components::avatar) of `diameter`.
+    Avatar { seed: &'a str, diameter: f32 },
+    /// A 32 pt tile (radius 8, `bg` fill, 1 px `border`) holding a 16 pt
+    /// Phosphor glyph in `text_2`.
+    Glyph(&'a str),
+    /// A 32 pt tile holding a sign-in provider's mark.
+    Provider(ProviderMark),
+    /// The Tokito brand tile, `side` pt square.
+    Brand(f32),
+}
+
+impl Leading<'_> {
+    fn size(&self) -> f32 {
+        match self {
+            Leading::Avatar { diameter, .. } => *diameter,
+            Leading::Glyph(_) | Leading::Provider(_) => 32.0,
+            Leading::Brand(side) => *side,
+        }
+    }
+}
+
+/// What a [`settings_row`] shows on its left.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SettingsRow<'a> {
+    pub label: &'a str,
+    /// A wrapping description under the label, 12 in `text_2`.
+    pub description: Option<&'a str>,
+    /// The whole row is a button: `row_hover` on hover and a trailing caret.
+    pub clickable: bool,
+    pub leading: Option<Leading<'a>>,
+    /// An identity row: taller (68), the label at 14 / 600.
+    pub prominent: bool,
+}
+
+/// One row of a [`settings_card`]: leading visual, label and description on
+/// the left, the control `add_control` lays out right-aligned and vertically
+/// centred. At least 56 pt tall; a hairline above every row but the first.
+/// Returns the row's response (a click when `clickable`).
+///
+/// The row's height follows its content from the previous frame (immediate
+/// mode lays the control out after the row is sized), so a row that grows
+/// settles in one extra frame.
+pub fn settings_row(
+    ui: &mut Ui,
+    t: &Tokens,
+    row: SettingsRow<'_>,
+    add_control: impl FnOnce(&mut Ui),
+) -> Response {
+    let card = ui.id();
+    let idx = ui.data_mut(|d| {
+        let n = d.get_temp_mut_or_default::<usize>(card_count_id(card));
+        let i = *n;
+        *n += 1;
+        i
+    });
+    let is_last = ui
+        .data(|d| d.get_temp::<usize>(card_total_id(card)))
+        .is_some_and(|total| idx + 1 == total);
+
+    let min_h = if row.prominent { 68.0 } else { 56.0 };
+    let id = card.with(("settings_row", idx));
+    let prev_h = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(min_h);
+    let h = prev_h.max(min_h);
+    let sense = if row.clickable {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), sense);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            if row.clickable {
+                egui::WidgetType::Button
+            } else {
+                egui::WidgetType::Label
+            },
+            ui.is_enabled(),
+            row.label,
+        )
+    });
+
+    if idx > 0 {
+        ui.painter().hline(
+            rect.left()..=rect.right(),
+            rect.top() + 0.5,
+            Stroke::new(1.0, t.border_soft),
+        );
+    }
+    if row.clickable {
+        let hv = hover_t(ui, response.id, response.hovered());
+        if hv > 0.001 {
+            let inner_r = (t.radius_md - 1.0) as u8;
+            let radius = CornerRadius {
+                nw: if idx == 0 { inner_r } else { 0 },
+                ne: if idx == 0 { inner_r } else { 0 },
+                sw: if is_last { inner_r } else { 0 },
+                se: if is_last { inner_r } else { 0 },
+            };
+            ui.painter()
+                .rect_filled(rect, radius, t.row_hover.gamma_multiply(hv));
+        }
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+    }
+
+    let mut inner = rect.shrink2(vec2(16.0, 10.0));
+    if row.clickable {
+        ui.painter().text(
+            pos2(inner.right() - 7.0, rect.center().y),
+            egui::Align2::CENTER_CENTER,
+            icons::ph::CARET_RIGHT,
+            icons::font(14.0),
+            t.text_3,
+        );
+        inner.max.x -= 14.0 + 8.0;
+    }
+
+    // The control, from the right edge leftwards.
+    let mut ctl = ui.new_child(
+        UiBuilder::new()
+            .max_rect(inner)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    add_control(&mut ctl);
+    let ctl_rect = ctl.min_rect();
+    let left_limit = if ctl_rect.width() > 0.0 {
+        ctl_rect.left() - 12.0
+    } else {
+        inner.right()
+    };
+
+    // The leading visual, then the text stack.
+    let mut text_x = inner.left();
+    let mut lead_h = 0.0;
+    if let Some(lead) = row.leading {
+        let side = lead.size();
+        lead_h = side;
+        let lead_rect = Rect::from_center_size(
+            pos2(inner.left() + side / 2.0, rect.center().y),
+            vec2(side, side),
+        );
+        paint_leading(ui, t, lead, lead_rect);
+        text_x += side + 12.0;
+    }
+    let text_w = (left_limit - text_x).max(40.0);
+    let (l_size, l_w, d_size) = if row.prominent {
+        (14.0, W_SEMIBOLD, 12.5)
+    } else {
+        (13.0, W_MEDIUM, 12.0)
+    };
+    let lg = fit_galley(ui, row.label, text_format(l_size, t.text, l_w), text_w, 1);
+    let dg = row.description.map(|d| {
+        fit_galley(
+            ui,
+            d,
+            text_format(d_size, t.text_2, W_REGULAR),
+            text_w,
+            usize::MAX,
+        )
+    });
+    let stack_h = lg.size().y + dg.as_ref().map_or(0.0, |g| 2.0 + g.size().y);
+    let mut y = rect.center().y - stack_h / 2.0;
+    let lh = lg.size().y;
+    ui.painter().galley(pos2(text_x, y), lg, t.text);
+    y += lh + 2.0;
+    if let Some(dg) = dg {
+        ui.painter().galley(pos2(text_x, y), dg, t.text_2);
+    }
+
+    let needed = min_h
+        .max(stack_h + 20.0)
+        .max(ctl_rect.height() + 20.0)
+        .max(lead_h + 20.0);
+    if (needed - prev_h).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, needed));
+        ui.ctx().request_repaint();
+    }
+    response
+}
+
+fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
+    match lead {
+        Leading::Avatar { seed, .. } => paint_avatar(ui, t, rect, seed),
+        Leading::Glyph(_) | Leading::Provider(_) => {
+            ui.painter().rect_filled(rect, CornerRadius::same(8), t.bg);
+            ui.painter().rect_stroke(
+                rect.shrink(0.5),
+                CornerRadius::same(8),
+                Stroke::new(1.0, t.border),
+                StrokeKind::Outside,
+            );
+            match lead {
+                Leading::Glyph(glyph) => {
+                    ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        glyph,
+                        icons::font(16.0),
+                        t.text_2,
+                    );
+                }
+                Leading::Provider(mark) => paint_provider_mark(ui, t, mark, rect.center(), 16.0),
+                _ => {}
+            }
+        }
+        Leading::Brand(side) => {
+            let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+            crate::brand_tile(&mut child, side);
+        }
+    }
+}
+
+/// A neutral, round pill (22 tall): `row_hover` fill, 1 px `border`, 12 / 500
+/// in `text_2`. For a plan or a status ("Free plan"); [`badge`](crate::components::badge)
+/// stays for counts.
+pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let g = weighted_galley(ui, text, 12.0, W_MEDIUM, t.text_2);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 18.0, 22.0), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(11), t.row_hover);
+    ui.painter().rect_stroke(
+        rect.shrink(0.5),
+        CornerRadius::same(11),
+        Stroke::new(1.0, t.border),
+        StrokeKind::Outside,
+    );
+    ui.painter()
+        .galley(rect.center() - g.size() / 2.0, g, t.text_2);
+    response
+}
+
+/// What an [`inline_text_field`] says about its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldStatus<'a> {
+    Idle,
+    /// A trailing spinner and "Saving".
+    Saving,
+    /// A trailing check and "Saved", fading out two seconds after `Instant`.
+    Saved(Instant),
+    /// A `danger` border and ring, and the message under the field. The
+    /// value was not sent.
+    Invalid(&'a str),
+    /// Like `Invalid`, with a warning glyph: the value was kept, the save did
+    /// not go through.
+    Failed(&'a str),
+}
+
+const SAVED_VISIBLE: Duration = Duration::from_secs(2);
+
+fn esc_owner_id() -> egui::Id {
+    egui::Id::new("tokito_ui_field_owns_escape")
+}
+
+/// Whether an [`inline_text_field`] had focus a moment ago, and so owns
+/// Escape (to revert its text); a [`modal`](crate::components::modal) leaves
+/// the key to it instead of closing.
+pub(crate) fn field_owns_escape(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(esc_owner_id()))
+        .is_some_and(|seen| now.saturating_sub(seen) <= 1)
+}
+
+/// A single-line field that saves itself (no Save button): 32 tall,
+/// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `accent` border
+/// plus a 3 pt `accent_soft` ring. `status` draws the trailing state inside
+/// the field and any message under it. The *caller* decides when to commit
+/// (Enter, or focus lost) and handles Escape: while the field has focus an
+/// enclosing modal does not close on Escape, so the caller reverts the text
+/// and calls `response.surrender_focus()`. Returns the text edit's response.
+pub fn inline_text_field(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    value: &mut String,
+    hint: &str,
+    width: f32,
+    status: FieldStatus<'_>,
+) -> Response {
+    let id = egui::Id::new(id_source);
+    ui.with_layout(Layout::top_down(Align::Max), |ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+        let focused = ui.memory(|m| m.has_focus(id));
+        if focused {
+            let pass = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|d| d.insert_temp(esc_owner_id(), pass));
+        }
+        let hovered = ui.is_enabled() && ui.rect_contains_pointer(rect);
+        let bad = matches!(status, FieldStatus::Invalid(_) | FieldStatus::Failed(_));
+        let r = t.rounding_sm();
+        if bad || focused {
+            let ring = if bad {
+                t.danger.gamma_multiply(0.16)
+            } else {
+                t.accent_soft
+            };
+            ui.painter()
+                .rect_stroke(rect, r, Stroke::new(3.0, ring), StrokeKind::Outside);
+        }
+        ui.painter().rect_filled(rect, r, t.bg);
+        let border = if bad {
+            t.danger
+        } else if focused {
+            t.accent
+        } else if hovered {
+            t.border_strong
+        } else {
+            t.border
+        };
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            r,
+            Stroke::new(1.0, border),
+            StrokeKind::Outside,
+        );
+
+        // Trailing state, inside the field on the right.
+        let mut right = rect.right() - 10.0;
+        let trail =
+            |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
+                let g = weighted_galley(ui, text, 12.0, W_REGULAR, ink);
+                let tx = *right - g.size().x;
+                ui.painter()
+                    .galley(pos2(tx, rect.center().y - g.size().y / 2.0), g, ink);
+                *right = tx;
+                if let Some(glyph) = glyph {
+                    *right -= 4.0;
+                    ui.painter().text(
+                        pos2(*right, rect.center().y),
+                        egui::Align2::RIGHT_CENTER,
+                        glyph,
+                        icons::font(12.0),
+                        ink,
+                    );
+                    *right -= 12.0;
+                }
+            };
+        match status {
+            FieldStatus::Saving => {
+                trail(ui, &mut right, None, "Saving", t.text_2);
+                right -= 4.0;
+                let sp =
+                    Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(12.0, 12.0));
+                ui.put(sp, egui::Spinner::new().size(12.0).color(t.accent));
+                right -= 12.0;
+            }
+            FieldStatus::Saved(since) => {
+                let age = since.elapsed();
+                let visible = age < SAVED_VISIBLE;
+                let a = ui
+                    .ctx()
+                    .animate_bool_with_time(id.with("saved_fade"), visible, 0.3);
+                if visible {
+                    ui.ctx()
+                        .request_repaint_after(SAVED_VISIBLE - age + Duration::from_millis(20));
+                }
+                if a > 0.0 {
+                    trail(
+                        ui,
+                        &mut right,
+                        Some(icons::ph::CHECK),
+                        "Saved",
+                        t.success.gamma_multiply(a),
+                    );
+                }
+            }
+            FieldStatus::Failed(_) => {
+                ui.painter().text(
+                    pos2(right, rect.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    icons::ph::WARNING_CIRCLE,
+                    icons::font(14.0),
+                    t.danger,
+                );
+                right -= 14.0;
+            }
+            FieldStatus::Idle | FieldStatus::Invalid(_) => {}
+        }
+
+        let edit_right = if right < rect.right() - 10.0 {
+            right - 6.0
+        } else {
+            rect.right() - 10.0
+        };
+        let edit_rect = Rect::from_min_max(
+            pos2(rect.left() + 10.0, rect.top()),
+            pos2(edit_right.max(rect.left() + 40.0), rect.bottom()),
+        );
+        let mut edit_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(edit_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+        let response = edit_ui.add(
+            egui::TextEdit::singleline(value)
+                .id(id)
+                .font(egui::FontId::proportional(13.0))
+                .hint_text(egui::RichText::new(hint).size(13.0).color(t.text_3))
+                .frame(egui::Frame::NONE)
+                .desired_width(edit_rect.width()),
+        );
+
+        if let FieldStatus::Invalid(msg) | FieldStatus::Failed(msg) = status {
+            ui.add_space(4.0);
+            let g = fit_galley(
+                ui,
+                msg,
+                text_format(12.0, t.danger, W_REGULAR),
+                width.max(280.0),
+                usize::MAX,
+            );
+            let (r, resp) = ui.allocate_exact_size(g.size(), Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, msg));
+            ui.painter().galley(r.min, g, t.danger);
+        }
+        response
+    })
+    .inner
+}
+
+/// A group label in a settings sidebar: sentence case, 11.5 / 500 in `text_3`,
+/// 16 above and 6 below ("Organization · Personal", "App"). Pass `first` for
+/// the group at the top, which has nothing above it.
+pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
+    if !first {
+        ui.add_space(16.0);
+    }
+    let g = weighted_galley(ui, text, 11.5, W_MEDIUM, t.text_3);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    ui.painter()
+        .galley(pos2(rect.left() + 8.0, rect.top()), g, t.text_3);
+    ui.add_space(6.0);
+}
+
+/// The body of a settings dialog: a `sidebar_w` wide sidebar (12 / 10 pt
+/// padding, a `border_soft` hairline on its right edge, 2 pt between rows)
+/// beside a scrolling content area (24 pt above, 28 at the sides, 28 below),
+/// `body_h` tall in all. `content_id` keys the scroll position, so a new page
+/// starts at the top.
+pub fn settings_shell(
+    ui: &mut Ui,
+    t: &Tokens,
+    sidebar_w: f32,
+    body_h: f32,
+    content_id: impl Hash + std::fmt::Debug,
+    add_sidebar: impl FnOnce(&mut Ui),
+    add_content: impl FnOnce(&mut Ui),
+) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), body_h), Sense::hover());
+    let side = Rect::from_min_size(rect.min, vec2(sidebar_w, body_h));
+    ui.painter().vline(
+        side.right() - 0.5,
+        side.top()..=side.bottom(),
+        Stroke::new(1.0, t.border_soft),
+    );
+    let mut side_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(side.shrink2(vec2(10.0, 12.0)))
+            .layout(Layout::top_down(Align::Min)),
+    );
+    side_ui.spacing_mut().item_spacing.y = 2.0;
+    add_sidebar(&mut side_ui);
+
+    let main = Rect::from_min_max(pos2(side.right(), rect.top()), rect.max);
+    let mut main_ui = ui.new_child(UiBuilder::new().max_rect(main));
+    egui::ScrollArea::vertical()
+        .id_salt(egui::Id::new(content_id))
+        .auto_shrink([false, false])
+        .show(&mut main_ui, |ui| {
+            egui::Frame::new()
+                .inner_margin(egui::Margin {
+                    left: 28,
+                    right: 28,
+                    top: 24,
+                    bottom: 28,
+                })
+                .show(ui, add_content);
+        });
+}
+
+/// Pre-formatted notice text (licences) in a card, in a small monospace face
+/// in `text_2`, wrapping to the card. Put it inside a scroll area, as
+/// [`settings_shell`]'s content already is.
+pub fn notice_text(ui: &mut Ui, t: &Tokens, text: &str) {
+    settings_card(ui, t, |ui| {
+        let width = ui.available_width() - 32.0;
+        let mut fmt = text_format(11.5, t.text_2, W_REGULAR);
+        fmt.font_id = egui::FontId::monospace(10.5);
+        let g = fit_galley(ui, text, fmt, width, usize::MAX);
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(width + 32.0, g.size().y + 32.0), Sense::hover());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Open-source licenses")
+        });
+        ui.painter()
+            .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
+    });
+}

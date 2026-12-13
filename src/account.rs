@@ -6,9 +6,11 @@
 //! `id_source`, like the rest of [`crate::components`]; it is re-exported from
 //! there so callers write `c::avatar`, `c::account_slot`, ….
 
-use crate::components::{caption_label, hover_t, list_row, popup_menu, text_input};
-use crate::{icons, lerp_color, Tokens};
-use egui::{pos2, vec2, Align2, Color32, Rect, Response, RichText, Sense, Stroke, Ui};
+use crate::components::{hover_t, popup_menu, text_input};
+use crate::menu::{menu_label, menu_row, menu_separator, MenuRow};
+use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::{icons, Tokens};
+use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui};
 use std::hash::Hash;
 
 // ---------------------------------------------------------------------------
@@ -41,18 +43,31 @@ pub fn initials(name_or_email: &str) -> String {
     out.to_uppercase()
 }
 
-/// The fill an [`avatar`] uses for `seed`: one of eight hues picked by a
-/// stable hash, so the same person is the same colour on every launch.
-pub fn avatar_color(t: &Tokens, seed: &str) -> Color32 {
+/// The eight avatar fills. Each carries white initials at 4.5:1 contrast or
+/// better. Fixed sRGB values: building them from `Hsva` gives pastel, because
+/// egui reads HSV as linear light.
+const AVATAR_PALETTE: [Color32; 8] = [
+    Color32::from_rgb(0xB4, 0x52, 0x4E),
+    Color32::from_rgb(0xB0, 0x61, 0x2C),
+    Color32::from_rgb(0x8A, 0x74, 0x20),
+    Color32::from_rgb(0x3F, 0x84, 0x52),
+    Color32::from_rgb(0x1F, 0x80, 0x79),
+    Color32::from_rgb(0x3C, 0x72, 0xB0),
+    Color32::from_rgb(0x64, 0x61, 0xC4),
+    Color32::from_rgb(0xA0, 0x4F, 0x94),
+];
+
+/// The fill an [`avatar`] uses for `seed`: one of eight colours picked by a
+/// stable hash, so the same person is the same colour on every launch. The
+/// same palette serves both themes (the initials are white on a disc).
+pub fn avatar_color(_t: &Tokens, seed: &str) -> Color32 {
     // FNV-1a over the lower-cased seed.
     let mut h: u32 = 0x811c_9dc5;
     for b in seed.trim().to_lowercase().bytes() {
         h ^= u32::from(b);
         h = h.wrapping_mul(0x0100_0193);
     }
-    let hue = (h % 8) as f32 / 8.0;
-    let (sat, val) = if t.dark { (0.42, 0.62) } else { (0.50, 0.70) };
-    egui::ecolor::Hsva::new(hue, sat, val, 1.0).into()
+    AVATAR_PALETTE[(h % 8) as usize]
 }
 
 /// A round avatar showing the initials of `seed` (a display name or email)
@@ -64,17 +79,13 @@ pub fn avatar(ui: &mut Ui, t: &Tokens, seed: &str, diameter: f32) -> Response {
     response
 }
 
-fn paint_avatar(ui: &Ui, t: &Tokens, rect: Rect, seed: &str) {
+pub(crate) fn paint_avatar(ui: &Ui, t: &Tokens, rect: Rect, seed: &str) {
     let d = rect.width();
     ui.painter()
         .circle_filled(rect.center(), d * 0.5, avatar_color(t, seed));
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        initials(seed),
-        egui::FontId::proportional(d * 0.42),
-        Color32::WHITE,
-    );
+    let g = weighted_galley(ui, &initials(seed), d * 0.40, W_SEMIBOLD, Color32::WHITE);
+    ui.painter()
+        .galley(rect.center() - g.size() / 2.0, g, Color32::WHITE);
 }
 
 // ---------------------------------------------------------------------------
@@ -148,8 +159,10 @@ pub enum AccountAction {
     SignOut,
 }
 
-const CHIP_H: f32 = 34.0;
-const MENU_W: f32 = 264.0;
+const CHIP_H: f32 = 30.0;
+const CHIP_AV: f32 = 22.0;
+/// Height of the signed-out "Sign in" button and gear.
+const SLOT_BTN_H: f32 = 30.0;
 
 /// The settings shortcut as the menu prints it.
 pub fn settings_shortcut_hint() -> &'static str {
@@ -190,27 +203,28 @@ pub fn account_slot_limited(
                 .then_some(AccountAction::OpenSettings)
         }
         AccountSlot::SignedOut => {
-            // Right-to-left callers see the gear last, so it sits at the edge.
+            // Right-to-left callers draw "Sign in" first, so it sits at the
+            // edge where the signed-in chip appears; the gear is inside it.
             let mut action = None;
-            if settings_gear(ui, t).clicked() {
-                action = Some(AccountAction::OpenSettings);
-            }
-            if crate::components::icon_text_button(
+            if crate::components::text_button_sized(
                 ui,
                 t,
-                crate::components::ButtonKind::Secondary,
-                icons::ph::SIGN_IN,
+                crate::components::ButtonKind::Primary,
+                crate::components::ButtonSize::Sm,
                 "Sign in",
-                CHIP_H,
             )
             .clicked()
             {
                 action = Some(AccountAction::SignIn);
             }
+            if settings_gear(ui, t).clicked() {
+                action = Some(AccountAction::OpenSettings);
+            }
             action
         }
         AccountSlot::SignedIn(info) => {
-            let chip = account_chip_limited(ui, t, info, max_w);
+            let open = egui::Popup::is_id_open(ui.ctx(), egui::Id::new(&id_source));
+            let chip = account_chip_open(ui, t, info, max_w, open);
             account_menu(&chip, t, id_source, info)
         }
     }
@@ -222,45 +236,39 @@ pub(crate) fn slot_widths(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: 
     match slot {
         AccountSlot::Gear => (32.0, 32.0),
         AccountSlot::SignedOut => {
-            let text = ui.painter().layout_no_wrap(
-                "Sign in".to_owned(),
-                egui::TextStyle::Button.resolve(ui.style()),
-                Color32::PLACEHOLDER,
-            );
-            let button = CHIP_H * 0.46 + t.space_2 + text.size().x + t.space_4 * 2.0;
-            let w = button + spacing + 32.0;
+            let text = weighted_galley(ui, "Sign in", 13.0, W_SEMIBOLD, Color32::PLACEHOLDER);
+            let button = text.size().x + t.space_3 * 2.0;
+            let w = button + spacing + SLOT_BTN_H;
             (w, w)
         }
         AccountSlot::SignedIn(info) => {
-            let av = CHIP_H - 12.0;
-            let name = ui.painter().layout_no_wrap(
-                info.label(),
-                egui::FontId::proportional(13.0),
-                Color32::PLACEHOLDER,
-            );
+            let name = weighted_galley(ui, &info.label(), 13.0, W_MEDIUM, Color32::PLACEHOLDER);
             let org = info.active_org().map(|o| {
-                ui.painter().layout_no_wrap(
-                    format!("· {}", o.name),
-                    egui::FontId::proportional(12.5),
+                weighted_galley(
+                    ui,
+                    &format!("· {}", o.name),
+                    12.5,
+                    W_REGULAR,
                     Color32::PLACEHOLDER,
                 )
             });
             let full = chip_layout(
                 CHIP_MAX_W,
-                av,
+                CHIP_AV,
                 name.size().x,
                 org.as_ref().map_or(0.0, |g| g.size().x),
             )
             .width;
-            (full, CHIP_PAD * 2.0 + av)
+            (full, CHIP_PAD_L * 2.0 + CHIP_AV)
         }
     }
 }
 
-/// The settings gear shown when there is no account menu to hold Settings.
+/// The settings gear shown when there is no account menu to hold Settings:
+/// a 30 pt ghost button.
 fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
-    let r = crate::components::icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2)
-        .on_hover_text("Settings");
+    let r = crate::components::ghost_icon_button(ui, t, icons::ph::GEAR_SIX, SLOT_BTN_H, t.text_2)
+        .on_hover_text(format!("Settings ({})", settings_shortcut_hint()));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Settings"));
     r
 }
@@ -268,9 +276,10 @@ fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
 /// The widest an [`account_chip`] gets.
 pub const CHIP_MAX_W: f32 = 220.0;
 const CHIP_MIN_NAME_W: f32 = 48.0;
-const CHIP_PAD: f32 = 6.0;
-const CHIP_GAP: f32 = 8.0;
-const CHIP_ORG_GAP: f32 = 6.0;
+const CHIP_PAD_L: f32 = 4.0;
+const CHIP_PAD_R: f32 = 9.0;
+const CHIP_GAP: f32 = 7.0;
+const CHIP_ORG_GAP: f32 = 7.0;
 
 /// What an [`account_chip`] shows at a given width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -286,9 +295,9 @@ pub struct ChipLayout {
 /// Pick what fits in `max_w`: the whole chip, then the name shortened, then
 /// the name without "· org", then the avatar alone. Pure, so it is testable.
 pub fn chip_layout(max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayout {
-    let base = CHIP_PAD * 2.0 + avatar;
+    let base = CHIP_PAD_L + CHIP_PAD_R + avatar;
     let max_w = max_w.min(CHIP_MAX_W);
-    let with_name = base + CHIP_GAP + 4.0;
+    let with_name = base + CHIP_GAP;
     if with_name + name_w + CHIP_ORG_GAP + org_w <= max_w {
         return ChipLayout {
             show_name: true,
@@ -320,7 +329,7 @@ pub fn chip_layout(max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayo
         show_name: false,
         show_org: false,
         name_w: 0.0,
-        width: base,
+        width: CHIP_PAD_L * 2.0 + avatar,
     }
 }
 
@@ -339,12 +348,29 @@ pub(crate) fn elided_galley(
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
+/// [`elided_galley`] with a text weight.
+fn elided_weighted(
+    ui: &Ui,
+    text: &str,
+    size: f32,
+    w: f32,
+    color: Color32,
+    max_w: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::single_section(text.to_owned(), text_format(size, color, w));
+    job.wrap.max_width = max_w.max(1.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
 /// The signed-in trigger: avatar, the person's name, and "· " plus the active
 /// org name, at most [`CHIP_MAX_W`] wide. As room shrinks it first cuts the
 /// name with "…", then drops the org, then the name, down to the avatar alone
 /// (see [`chip_layout`]).
 pub fn account_chip(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) -> Response {
-    account_chip_limited(ui, t, info, f32::INFINITY)
+    account_chip_open(ui, t, info, f32::INFINITY, false)
 }
 
 /// [`account_chip`] no wider than `max_w`.
@@ -354,19 +380,26 @@ pub fn account_chip_limited(
     info: &AccountInfo<'_>,
     max_w: f32,
 ) -> Response {
+    account_chip_open(ui, t, info, max_w, false)
+}
+
+/// [`account_chip_limited`] that keeps its hover fill while `open` (its menu
+/// is showing). The chip is a ghost button: no border, a `row_hover` fill on
+/// hover and while open.
+pub fn account_chip_open(
+    ui: &mut Ui,
+    t: &Tokens,
+    info: &AccountInfo<'_>,
+    max_w: f32,
+    open: bool,
+) -> Response {
     let label = info.label();
     let org = info.active_org().map(|o| format!("· {}", o.name));
-    let name_g =
-        ui.painter()
-            .layout_no_wrap(label.clone(), egui::FontId::proportional(13.0), t.text);
-    let org_g = org.map(|s| {
-        ui.painter()
-            .layout_no_wrap(s, egui::FontId::proportional(12.5), t.text_3)
-    });
-    let av = CHIP_H - 12.0;
+    let name_g = weighted_galley(ui, &label, 13.0, W_MEDIUM, t.text);
+    let org_g = org.map(|s| weighted_galley(ui, &s, 12.5, W_REGULAR, t.text_2));
     let layout = chip_layout(
         ui.available_width().min(max_w),
-        av,
+        CHIP_AV,
         name_g.size().x,
         org_g.as_ref().map_or(0.0, |g| g.size().x),
     );
@@ -374,29 +407,19 @@ pub fn account_chip_limited(
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &label)
     });
-    let hv = hover_t(ui, response.id, response.hovered());
-    ui.painter()
-        .rect_filled(rect, t.rounding_sm(), t.card_hover.gamma_multiply(hv));
-    ui.painter().rect_stroke(
-        rect.shrink(0.5),
-        t.rounding_sm(),
-        Stroke::new(1.0, lerp_color(t.border_soft, t.border_strong, hv)),
-        egui::StrokeKind::Outside,
-    );
+    let hv = hover_t(ui, response.id, response.hovered() || open);
+    if hv > 0.001 {
+        ui.painter()
+            .rect_filled(rect, t.rounding_sm(), t.row_hover.gamma_multiply(hv));
+    }
     let av_rect = Rect::from_center_size(
-        pos2(rect.left() + CHIP_PAD + av / 2.0, rect.center().y),
-        vec2(av, av),
+        pos2(rect.left() + CHIP_PAD_L + CHIP_AV / 2.0, rect.center().y),
+        vec2(CHIP_AV, CHIP_AV),
     );
     paint_avatar(ui, t, av_rect, info.seed());
     let mut x = av_rect.right() + CHIP_GAP;
     if layout.show_name {
-        let g = elided_galley(
-            ui,
-            &label,
-            egui::FontId::proportional(13.0),
-            t.text,
-            layout.name_w,
-        );
+        let g = elided_weighted(ui, &label, 13.0, W_MEDIUM, t.text, layout.name_w);
         let w = g.size().x;
         ui.painter()
             .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, t.text);
@@ -406,7 +429,7 @@ pub fn account_chip_limited(
         if let Some(g) = org_g {
             x += CHIP_ORG_GAP;
             ui.painter()
-                .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, t.text_3);
+                .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, t.text_2);
         }
     }
     if response.hovered() {
@@ -415,7 +438,170 @@ pub fn account_chip_limited(
     response
 }
 
-/// The account menu under `trigger`: identity, organizations, Account,
+/// A person's lines of text beside an avatar, vertically centred on it:
+/// `(text, size, weight, colour)` per line, each elided to the room left.
+fn paint_identity(
+    ui: &Ui,
+    t: &Tokens,
+    rect: Rect,
+    pad_x: f32,
+    avatar_d: f32,
+    gap: f32,
+    seed: &str,
+    lines: &[(&str, f32, f32, Color32)],
+    line_gap: f32,
+) {
+    let av = Rect::from_center_size(
+        pos2(rect.left() + pad_x + avatar_d / 2.0, rect.center().y),
+        vec2(avatar_d, avatar_d),
+    );
+    paint_avatar(ui, t, av, seed);
+    paint_identity_text(ui, rect, av.right() + gap, pad_x, lines, line_gap);
+}
+
+fn paint_identity_text(
+    ui: &Ui,
+    rect: Rect,
+    x: f32,
+    pad_right: f32,
+    lines: &[(&str, f32, f32, Color32)],
+    line_gap: f32,
+) {
+    let max_w = rect.right() - pad_right - x;
+    let galleys: Vec<_> = lines
+        .iter()
+        .map(|(text, size, w, color)| (elided_weighted(ui, text, *size, *w, *color, max_w), *color))
+        .collect();
+    let total: f32 = galleys.iter().map(|(g, _)| g.size().y).sum::<f32>()
+        + line_gap * galleys.len().saturating_sub(1) as f32;
+    let mut y = rect.center().y - total / 2.0;
+    for (g, color) in galleys {
+        let h = g.size().y;
+        ui.painter().galley(pos2(x, y), g, color);
+        y += h + line_gap;
+    }
+}
+
+/// The top of the account menu: a 32 pt avatar beside the name over the
+/// email, the text stack centred on the avatar. With no display name the
+/// email stands alone on one centred line. 52 pt tall.
+fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+    let name = info.name.trim();
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Label,
+            true,
+            if name.is_empty() {
+                info.email.to_owned()
+            } else {
+                format!("{name}, {}", info.email)
+            },
+        )
+    });
+    if name.is_empty() {
+        paint_identity(
+            ui,
+            t,
+            rect,
+            12.0,
+            32.0,
+            10.0,
+            info.seed(),
+            &[(info.email, 13.0, W_MEDIUM, t.text)],
+            0.0,
+        );
+    } else {
+        paint_identity(
+            ui,
+            t,
+            rect,
+            12.0,
+            32.0,
+            10.0,
+            info.seed(),
+            &[
+                (name, 13.0, W_SEMIBOLD, t.text),
+                (info.email, 12.0, W_REGULAR, t.text_2),
+            ],
+            2.0,
+        );
+    }
+}
+
+/// The account entry at the top of a settings sidebar: a 46 pt row with a
+/// 26 pt avatar, the name (the email's local part when there is none) over
+/// the email. `selected` takes the quiet `row_selected` fill. `None` is the
+/// signed-out form: a neutral user glyph, "Not signed in" and "Sign in to sync".
+pub fn nav_account_item(
+    ui: &mut Ui,
+    t: &Tokens,
+    info: Option<&AccountInfo<'_>>,
+    selected: bool,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+    let label = info.map_or_else(|| "Not signed in".to_owned(), AccountInfo::label);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, &label)
+    });
+    let hv = hover_t(ui, response.id, response.hovered());
+    let bg = if selected {
+        t.row_selected
+    } else {
+        t.row_hover.gamma_multiply(hv)
+    };
+    if bg.a() > 0 {
+        ui.painter().rect_filled(rect, t.rounding_sm(), bg);
+    }
+    match info {
+        Some(info) => paint_identity(
+            ui,
+            t,
+            rect,
+            8.0,
+            26.0,
+            9.0,
+            info.seed(),
+            &[
+                (&label, 13.0, W_MEDIUM, t.text),
+                (info.email, 11.5, W_REGULAR, t.text_2),
+            ],
+            1.0,
+        ),
+        None => {
+            let disc = Rect::from_center_size(
+                pos2(rect.left() + 8.0 + 13.0, rect.center().y),
+                vec2(26.0, 26.0),
+            );
+            ui.painter()
+                .circle_filled(disc.center(), 13.0, t.card_hover);
+            ui.painter().text(
+                disc.center(),
+                Align2::CENTER_CENTER,
+                icons::ph::USER,
+                icons::font(15.0),
+                t.text_2,
+            );
+            paint_identity_text(
+                ui,
+                rect,
+                disc.right() + 9.0,
+                8.0,
+                &[
+                    ("Not signed in", 13.0, W_MEDIUM, t.text),
+                    ("Sign in to sync", 11.5, W_REGULAR, t.text_2),
+                ],
+                1.0,
+            );
+        }
+    }
+    if response.hovered() && !selected {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+/// The account menu under `trigger`: identity, organization(s), Account,
 /// Settings, Sign out. Returns the choice made this frame.
 pub fn account_menu(
     trigger: &Response,
@@ -424,37 +610,33 @@ pub fn account_menu(
     info: &AccountInfo<'_>,
 ) -> Option<AccountAction> {
     let mut action = None;
-    popup_menu(trigger, id_source, |ui| {
-        ui.set_min_width(MENU_W);
-        // Identity block.
-        ui.horizontal(|ui| {
-            ui.add_space(t.space_2);
-            avatar(ui, t, info.seed(), 36.0);
-            ui.add_space(t.space_2);
-            ui.vertical(|ui| {
-                let name = info.name.trim();
-                if name.is_empty() {
-                    ui.label(RichText::new(info.email).size(13.0).strong().color(t.text));
-                } else {
-                    ui.label(RichText::new(name).size(13.0).strong().color(t.text));
-                    ui.label(RichText::new(info.email).size(12.0).color(t.text_3));
-                }
-            });
-        });
-        ui.add_space(t.space_2);
-        ui.separator();
-
-        ui.add_space(t.space_1);
-        ui.horizontal(|ui| {
-            ui.add_space(t.space_2);
-            caption_label(ui, t, "Organizations");
-        });
+    popup_menu(trigger, t, id_source, |ui| {
+        identity_header(ui, t, info);
+        menu_separator(ui, t);
+        menu_label(
+            ui,
+            t,
+            if info.orgs.len() > 1 {
+                "Organizations"
+            } else {
+                "Organization"
+            },
+        );
         for org in info.orgs {
-            org_row(ui, t, org);
+            // Display only until the app can act in another org.
+            menu_row(
+                ui,
+                t,
+                MenuRow {
+                    mark: Some(org.name),
+                    label: org.name,
+                    checked: org.active,
+                    interactive: false,
+                    ..Default::default()
+                },
+            );
         }
-        ui.add_space(t.space_1);
-        ui.separator();
-        ui.add_space(t.space_1);
+        menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, "Account", "") {
             action = Some(AccountAction::OpenAccount);
         }
@@ -467,9 +649,7 @@ pub fn account_menu(
         ) {
             action = Some(AccountAction::OpenSettings);
         }
-        ui.add_space(t.space_1);
-        ui.separator();
-        ui.add_space(t.space_1);
+        menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::SIGN_OUT, "Sign out", "") {
             action = Some(AccountAction::SignOut);
         }
@@ -477,45 +657,20 @@ pub fn account_menu(
     action
 }
 
-/// One organization in the account menu: display only, with a check mark on
-/// the active one. Switching orgs is not offered until the app can act in
-/// another org.
-fn org_row(ui: &mut Ui, t: &Tokens, org: &AccountOrg<'_>) {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, org.name));
-    let job = icons::icon_text(icons::ph::BUILDINGS, 14.0, org.name, 12.5, t.text);
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
-    ui.painter().galley(
-        pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        t.text,
-    );
-    if org.active {
-        ui.painter().text(
-            pos2(rect.right() - 12.0, rect.center().y),
-            Align2::RIGHT_CENTER,
-            icons::ph::CHECK,
-            icons::font(14.0),
-            t.accent,
-        );
-    }
-}
-
 /// A [`crate::components::menu_item`] with a right-aligned muted `hint`
 /// (a keyboard shortcut). An empty hint paints nothing extra.
 pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hint: &str) -> bool {
-    let job = icons::icon_text(glyph, 14.0, label, 12.5, t.text);
-    let row = list_row(ui, t, job, false);
-    if !hint.is_empty() {
-        ui.painter().text(
-            pos2(row.rect.right() - 12.0, row.rect.center().y),
-            Align2::RIGHT_CENTER,
+    menu_row(
+        ui,
+        t,
+        MenuRow {
+            icon: Some(glyph),
+            label,
             hint,
-            egui::FontId::proportional(12.0),
-            t.text_3,
-        );
-    }
-    row.clicked()
+            ..Default::default()
+        },
+    )
+    .clicked()
 }
 
 // ---------------------------------------------------------------------------
@@ -529,6 +684,36 @@ pub enum ProviderMark {
     Google,
     /// The GitHub mark, in theme ink.
     Github,
+}
+
+/// Paint a provider's mark, `size` pt, centred on `center`.
+pub(crate) fn paint_provider_mark(
+    ui: &Ui,
+    t: &Tokens,
+    mark: ProviderMark,
+    center: Pos2,
+    size: f32,
+) {
+    match mark {
+        ProviderMark::Google => {
+            let tex = google_mark_texture(ui.ctx());
+            ui.painter().image(
+                tex.id(),
+                Rect::from_center_size(center, vec2(size, size)),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        ProviderMark::Github => {
+            ui.painter().text(
+                center,
+                Align2::CENTER_CENTER,
+                icons::ph::GITHUB_LOGO,
+                icons::font(size + 1.0),
+                t.text,
+            );
+        }
+    }
 }
 
 const GOOGLE_MARK_PNG: &[u8] = include_bytes!("assets/google-g.png");
@@ -590,26 +775,7 @@ fn provider_button_inner(
     let total = ICON + GAP + galley.size().x;
     let left = resp.rect.center().x - total / 2.0;
     let cy = resp.rect.center().y;
-    match mark {
-        ProviderMark::Google => {
-            let tex = google_mark_texture(ui.ctx());
-            ui.painter().image(
-                tex.id(),
-                Rect::from_center_size(pos2(left + ICON / 2.0, cy), vec2(ICON, ICON)),
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        }
-        ProviderMark::Github => {
-            ui.painter().text(
-                pos2(left + ICON / 2.0, cy),
-                Align2::CENTER_CENTER,
-                icons::ph::GITHUB_LOGO,
-                icons::font(ICON + 1.0),
-                t.text,
-            );
-        }
-    }
+    paint_provider_mark(ui, t, mark, pos2(left + ICON / 2.0, cy), ICON);
     ui.painter().galley(
         pos2(left + ICON + GAP, cy - galley.size().y / 2.0),
         galley,
