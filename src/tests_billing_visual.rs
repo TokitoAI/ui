@@ -183,7 +183,7 @@ fn billing_visual() {
                     None,
                     "Renews on Jan 13, 2027",
                     |ui| {
-                        price_value(ui, t, "₹2,478 a month", "· incl. GST");
+                        price_value(ui, t, "₹2,478", "a month · incl. GST");
                     },
                 );
                 settings_row(
@@ -213,6 +213,7 @@ fn billing_visual() {
                         ..Default::default()
                     },
                     |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
                         c::text_button_sized(ui, t, ButtonKind::Secondary, ButtonSize::Sm, "Keep Pro");
                         c::text_button_sized(ui, t, ButtonKind::Danger, ButtonSize::Sm, "Cancel plan");
                     },
@@ -232,14 +233,14 @@ fn billing_visual() {
                     }),
                     "Ends on Jan 13, 2027. Then you move to Free.",
                     |ui| {
-                        price_value(ui, t, "₹2,478 a month", "· incl. GST");
+                        price_value(ui, t, "₹2,478", "a month · incl. GST");
                     },
                 );
                 plan_row(
                     ui, t, Plan::Pro, "Pro",
                     Some(RowBadge { kind: BannerKind::Danger, text: "Payment failed", spinner: false }),
                     "Your Dec 13 payment didn't go through. Razorpay will retry and has emailed you a link to pay. Pro stays on until Jan 20.",
-                    |ui| { price_value(ui, t, "₹2,478 a month", "· incl. GST"); },
+                    |ui| { price_value(ui, t, "₹2,478", "a month · incl. GST"); },
                 );
                 plan_row(
                     ui, t, Plan::Pro, "Pro",
@@ -334,14 +335,19 @@ fn billing_visual() {
                         icon: PlanIcon::Bundled(Plan::Team),
                         size: 24.0,
                     }),
-                    badge: Some(RowBadge {
-                        kind: BannerKind::Info,
-                        text: "Coming soon",
-                        spinner: false,
-                    }),
                     ..Default::default()
                 },
-                |_| {},
+                |ui| {
+                    row_badge(
+                        ui,
+                        t,
+                        RowBadge {
+                            kind: BannerKind::Info,
+                            text: "Coming soon",
+                            spinner: false,
+                        },
+                    );
+                },
             );
         });
     });
@@ -487,6 +493,7 @@ fn billing_visual() {
                     ui,
                     t,
                     MenuRow {
+                        icon: Some(crate::icons::ph::CREDIT_CARD),
                         label: "Plan & billing",
                         hint: "›",
                         ..Default::default()
@@ -668,7 +675,7 @@ fn billing_visual() {
                 "icons-light.png"
             },
             dark,
-            vec2(W, 160.0),
+            vec2(W + 140.0, 160.0),
             |ui, t| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
