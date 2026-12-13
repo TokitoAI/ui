@@ -361,6 +361,92 @@ fn button_galley(
     }
 }
 
+/// The state of a [`text_button_state`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonState {
+    /// A disabled button has no hover and no click, and is drawn in
+    /// `card_hover` with `text_disabled`.
+    pub enabled: bool,
+    /// A 12 pt spinner before the label while the action runs ("Checking…").
+    /// A busy button doesn't click.
+    pub busy: bool,
+    /// The narrowest the button gets: two buttons offered as equals (a
+    /// confirm and its "Keep") share one width.
+    pub min_width: f32,
+}
+
+impl Default for ButtonState {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            busy: false,
+            min_width: 0.0,
+        }
+    }
+}
+
+/// A [`text_button_sized`] with a disabled look, a busy spinner and a minimum
+/// width. Returns a response that reports a click only when enabled and not
+/// busy.
+pub fn text_button_state(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: ButtonSize,
+    label: &str,
+    state: ButtonState,
+) -> Response {
+    let live = state.enabled && !state.busy;
+    let galley = button_galley(ui, kind, Some(size), label);
+    let pad = if size == ButtonSize::Sm {
+        t.space_3
+    } else {
+        t.space_4
+    };
+    let spin_w = if state.busy { 12.0 + 7.0 } else { 0.0 };
+    let width = (galley.size().x + spin_w + pad * 2.0).max(state.min_width);
+    let sense = if live { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, size.height()), sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, live, label));
+    let hv = hover_t(ui, response.id, live && response.hovered());
+    let (fill, ink, border) = if state.enabled {
+        button_visuals(t, kind, hv)
+    } else {
+        (t.card_hover, t.text_disabled, None)
+    };
+    paint_button_chrome(ui, rect, t, fill, border);
+    let x = rect.center().x - (galley.size().x + spin_w) / 2.0;
+    if state.busy {
+        paint_spinner(ui, pos2(x + 6.0, rect.center().y), 12.0, ink);
+    }
+    ui.painter().galley(
+        pos2(x + spin_w, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    if live && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}
+
+/// The width a [`text_button_sized`] with `label` takes: for giving two
+/// buttons one width ([`ButtonState::min_width`]).
+pub fn text_button_width(
+    ui: &Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    size: ButtonSize,
+    label: &str,
+) -> f32 {
+    let pad = if size == ButtonSize::Sm {
+        t.space_3
+    } else {
+        t.space_4
+    };
+    button_galley(ui, kind, Some(size), label).size().x + pad * 2.0
+}
+
 /// A text button. `height` fixes the row height; width fits the label.
 pub fn text_button(
     ui: &mut Ui,
@@ -5971,6 +6057,10 @@ pub struct ChatComposerState {
     /// `true` while the assistant is streaming — flips the send glyph to a
     /// Stop affordance and disables submit on Enter.
     pub streaming: bool,
+    /// Sending is held (out of credits): the draft stays editable, but Enter
+    /// and the Send button do nothing and Send is drawn disabled. A gate
+    /// above the composer says why.
+    pub held: bool,
 }
 
 /// Composer actions emitted in a single frame.
@@ -6071,6 +6161,7 @@ pub fn chat_composer(
                 if resp.has_focus()
                     && pressed_enter
                     && !state.streaming
+                    && !state.held
                     && !state.text.trim().is_empty()
                 {
                     let submitted = std::mem::take(&mut state.text);
@@ -6082,12 +6173,15 @@ pub fn chat_composer(
                 let (glyph, enabled) = if state.streaming {
                     (icons::ph::STOP, true)
                 } else {
-                    (icons::ph::PAPER_PLANE_RIGHT, !state.text.trim().is_empty())
+                    (
+                        icons::ph::PAPER_PLANE_RIGHT,
+                        !state.held && !state.text.trim().is_empty(),
+                    )
                 };
                 if send_button(ui, t, glyph, send_side, enabled).clicked() {
                     if state.streaming {
                         action = Some(ComposerAction::Stop);
-                    } else if !state.text.trim().is_empty() {
+                    } else if enabled {
                         let submitted = std::mem::take(&mut state.text);
                         action = Some(ComposerAction::Submit(submitted.trim().to_string()));
                     }
@@ -6150,6 +6244,12 @@ mod chat_composer_tests {
 
 fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+    let name = if glyph == icons::ph::STOP {
+        "Stop"
+    } else {
+        "Send"
+    };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
     let hv = if enabled {
         hover_t(ui, response.id, response.hovered())
     } else {

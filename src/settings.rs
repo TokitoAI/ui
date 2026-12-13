@@ -403,6 +403,11 @@ pub struct SettingsRow<'a> {
     /// For a time-bound fact the person should act on; a problem with the
     /// value goes in `error` or `warning`.
     pub description_lead: Option<&'a str>,
+    /// Keep the control centred in the row's resting height (56, or 68 when
+    /// `prominent`) however tall the row grows. For a confirm that replaces a
+    /// trigger: its buttons stay exactly where the trigger was, so a
+    /// double-click on the trigger lands on the button in its slot.
+    pub control_at_rest: bool,
 }
 
 /// One row of a [`settings_card`]: leading visual, label and description on
@@ -485,9 +490,17 @@ pub fn settings_row(
     }
 
     // The control, from the right edge leftwards.
+    let ctl_area = if row.control_at_rest {
+        Rect::from_min_max(
+            pos2(inner.left(), rect.top() + 10.0),
+            pos2(inner.right(), rect.top() + min_h - 10.0),
+        )
+    } else {
+        inner
+    };
     let mut ctl = ui.new_child(
         UiBuilder::new()
-            .max_rect(inner)
+            .max_rect(ctl_area)
             .layout(Layout::right_to_left(Align::Center)),
     );
     add_control(&mut ctl);

@@ -486,6 +486,7 @@ fn billing_visual() {
                         reset_text: "Resets Mon 5:30 AM",
                         right_text: "35% used",
                         stale: false,
+                        bar: true,
                     },
                 );
                 menu_separator(ui, t);

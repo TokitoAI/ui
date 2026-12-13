@@ -353,6 +353,9 @@ pub struct UsageSummary<'a> {
     pub reset_text: &'a str,
     pub right_text: &'a str,
     pub stale: bool,
+    /// Draw the bar and the footer line. Off for an org with no weekly
+    /// window, where there is nothing to fill.
+    pub bar: bool,
 }
 
 /// The header ring's popover body: a small title, the big count, a 6 pt bar,
@@ -388,10 +391,15 @@ pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
     let said = format!("{}{}", s.left, s.of_total);
     bresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
     c.painter().galley(br.min, bg, count_ink);
-    c.add_space(10.0);
-    usage_bar(&mut c, t, id.with("bar"), s.used_percent, bar_ink);
-    c.add_space(8.0);
-    bar_footer(&mut c, t, s.reset_text, s.right_text, false);
+    if s.bar {
+        c.add_space(10.0);
+        usage_bar(&mut c, t, id.with("bar"), s.used_percent, bar_ink);
+        c.add_space(8.0);
+        bar_footer(&mut c, t, s.reset_text, s.right_text, false);
+    } else if !s.reset_text.is_empty() {
+        c.add_space(6.0);
+        bar_footer(&mut c, t, s.reset_text, s.right_text, false);
+    }
     let bottom = c.min_rect().bottom() + 8.0;
     ui.allocate_exact_size(vec2(w, bottom - top), Sense::hover());
 }
@@ -662,16 +670,18 @@ fn plan_option_inner(
             }
             if let Some(hint) = opt.hint {
                 ui.add_space(8.0);
-                let hg =
-                    crate::theme::elided_weighted_galley(ui, hint, 11.5, W_REGULAR, t.text_2, w);
+                let mut job = LayoutJob::single_section(
+                    hint.to_owned(),
+                    crate::settings::para_format(11.5, t.text_2),
+                );
+                job.wrap.max_width = w.max(1.0);
+                job.halign = egui::Align::Center;
+                let hg = ui.fonts_mut(|f| f.layout_job(job));
                 let (hr, hresp) = ui.allocate_exact_size(vec2(w, hg.size().y), Sense::hover());
                 hresp
                     .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, hint));
-                ui.painter().galley(
-                    pos2(hr.center().x - hg.size().x / 2.0, hr.top()),
-                    hg,
-                    t.text_2,
-                );
+                ui.painter()
+                    .galley(pos2(hr.center().x, hr.top()), hg, t.text_2);
             }
             // Measured without the padding added below, so the target can
             // shrink again when the other column does.
@@ -1065,5 +1075,91 @@ mod interaction_tests {
             h.run();
             assert_eq!(*h.state(), Some(want_ring), "max_w {max_w}");
         }
+    }
+
+    #[test]
+    fn a_busy_or_disabled_button_never_clicks() {
+        use crate::components::{text_button_state, ButtonSize, ButtonState};
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(500.0, 80.0))
+            .build_ui_state(
+                |ui, n: &mut [usize; 3]| {
+                    fonts(ui.ctx());
+                    let t = Tokens::dark();
+                    ui.horizontal(|ui| {
+                        for (i, (label, state)) in [
+                            ("Live", ButtonState::default()),
+                            (
+                                "Busy",
+                                ButtonState {
+                                    busy: true,
+                                    ..Default::default()
+                                },
+                            ),
+                            (
+                                "Off",
+                                ButtonState {
+                                    enabled: false,
+                                    ..Default::default()
+                                },
+                            ),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            let r = text_button_state(
+                                ui,
+                                &t,
+                                ButtonKind::Secondary,
+                                ButtonSize::Sm,
+                                label,
+                                state,
+                            );
+                            n[i] += r.clicked() as usize;
+                        }
+                    });
+                },
+                [0usize; 3],
+            );
+        h.run_steps(3);
+        for label in ["Live", "Busy", "Off"] {
+            h.get_by_label(label).click();
+            h.run_steps(3);
+        }
+        assert_eq!(*h.state(), [1, 0, 0]);
+    }
+
+    #[test]
+    fn a_held_composer_keeps_the_draft_and_sends_nothing() {
+        use crate::components::{chat_composer, ChatComposerState};
+        let state = ChatComposerState {
+            text: "route the USB pair".into(),
+            held: true,
+            ..Default::default()
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(500.0, 120.0))
+            .build_ui_state(
+                |ui, (ready, st, sent): &mut (bool, ChatComposerState, usize)| {
+                    // Fonts apply from the next frame: draw nothing before.
+                    if !*ready {
+                        fonts(ui.ctx());
+                        *ready = true;
+                        return;
+                    }
+                    let t = Tokens::dark();
+                    if chat_composer(ui, &t, st, "Ask").is_some() {
+                        *sent += 1;
+                    }
+                },
+                (false, state, 0usize),
+            );
+        h.run();
+        h.get_by_label("Send").click();
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(h.state().2, 0);
+        assert_eq!(h.state().1.text, "route the USB pair");
     }
 }
