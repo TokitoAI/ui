@@ -358,7 +358,7 @@ fn account_info_without_a_name_falls_back_to_the_email_local_part() {
 }
 
 /// Every text the last frame painted: `(text, top-left, width)`.
-fn painted_text(h: &Harness<'_>) -> Vec<(String, egui::Pos2, f32)> {
+fn painted_text<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Pos2, f32)> {
     fn walk(s: &egui::epaint::Shape, out: &mut Vec<(String, egui::Pos2, f32)>) {
         match s {
             egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
@@ -1080,4 +1080,312 @@ fn a_long_menu_label_gets_equal_padding() {
     let l = text.iter().find(|(s, ..)| s == label).unwrap();
     let right_gap = row.right() - (l.1.x + l.2);
     assert!((right_gap - 8.0).abs() < 1.0, "right gap {right_gap}");
+}
+
+/// SHA-256 of `data`, as lower-case hex (to pin vendored files).
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7]
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(maj);
+            v = [
+                t1.wrapping_add(t2),
+                v[0],
+                v[1],
+                v[2],
+                v[3].wrapping_add(t1),
+                v[4],
+                v[5],
+                v[6],
+            ];
+        }
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+/// The vendored licence files are the upstream bytes: SHA-256 taken from the
+/// upstream files (Phosphor and Octicons fetched from their repositories,
+/// egui-phosphor's from its crate), so any edit, even a same-length one in the
+/// middle of a sentence, fails. What the page shows is those bytes too.
+#[test]
+fn the_vendored_licences_are_pinned_to_the_upstream_sha256() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/licenses/");
+    let pins: [(&str, usize, &str); 3] = [
+        (
+            "phosphor-icons.LICENSE",
+            1071,
+            "6918b72504641180600cbbd4a86b0dfa9dfccf788775694325b71b9a029f6eb4",
+        ),
+        (
+            "egui-phosphor.LICENSE-MIT",
+            1092,
+            "84babc5467307b56318bc7941383643d206a9278c8624600abd80a76a8aa9337",
+        ),
+        (
+            "octicons.LICENSE",
+            1068,
+            "da259c8bd0de62713ccdcf88910aebca810644f98c2c912bad814fc79ea778df",
+        ),
+    ];
+    for (file, len, sha) in pins {
+        let bytes = std::fs::read(format!("{dir}{file}")).unwrap();
+        assert_eq!(bytes.len(), len, "{file}: length");
+        assert_eq!(
+            sha256_hex(&bytes),
+            sha,
+            "{file}: bytes differ from upstream"
+        );
+    }
+    for n in crate::THIRD_PARTY_NOTICES.iter().take(3) {
+        let h = sha256_hex(n.text.as_bytes());
+        assert!(
+            pins.iter().any(|(_, _, sha)| *sha == h),
+            "{} is not a pinned file",
+            n.name
+        );
+    }
+}
+
+fn opacity_of(h: &Harness<'_, MenuSt>, text: &str) -> f32 {
+    fn walk(s: &egui::epaint::Shape, text: &str, out: &mut f32) {
+        match s {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, text, out)),
+            egui::epaint::Shape::Text(t) if t.galley.text() == text => *out = t.opacity_factor,
+            _ => {}
+        }
+    }
+    let mut out = 0.0;
+    for c in &h.output().shapes {
+        walk(&c.shape, text, &mut out);
+    }
+    out
+}
+
+/// Every step's visible right-aligned menu: `(overhang past the trigger, label shown cut?)`.
+fn trace_visible(h: &mut Harness<'_, MenuSt>, steps: usize) -> Vec<(f32, bool, f32)> {
+    let trigger_r = h.get_by_label("open").rect().right();
+    let mut out = Vec::new();
+    for _ in 0..steps {
+        h.step();
+        if let Some(node) = h.query_by_label("Short") {
+            let r = node.rect();
+            if opacity_of(h, "Short") > 0.0 {
+                // A menu drawn narrower than its long label is a cut label.
+                let cut = painted_text(h)
+                    .iter()
+                    .find(|(s, ..)| s == LONG_FIT)
+                    .is_some_and(|(_, _, w)| *w > r.width() - 16.0 + 0.5);
+                out.push((r.right() + 5.0 - trigger_r, cut, r.width()));
+            }
+        }
+    }
+    out
+}
+
+/// A right-aligned menu reopened with a longer label: on EVERY frame anyone
+/// sees, it is on the trigger's right edge and its label is whole. (egui places
+/// a reopened popup from its stored narrow size, so the width change redoes the
+/// pass instead of showing a frame at the old width.)
+#[test]
+fn every_visible_frame_of_a_reopened_right_aligned_menu_is_right() {
+    let mut h = driven_menu(true, LONG_FIT, "Export");
+    h.state_mut().long = false;
+    assert!(h.try_run().is_ok());
+    h.state_mut().open = false;
+    assert!(h.try_run().is_ok());
+    h.state_mut().long = true;
+    h.state_mut().open = true;
+    let frames = trace_visible(&mut h, 6);
+    assert!(!frames.is_empty());
+    for (overhang, cut, w) in &frames {
+        assert!(
+            overhang.abs() < 1.0,
+            "a visible frame sticks {overhang} past the trigger (row {w})"
+        );
+        assert!(!cut, "a visible frame shows the label cut (row {w})");
+    }
+    assert!(h.try_run().is_ok());
+}
+
+/// The first open, and a fast close-and-reopen within two passes, are right on
+/// the first visible frame too.
+#[test]
+fn the_first_visible_frame_of_a_menu_is_right_even_on_a_fast_reopen() {
+    let mut h = driven_menu(true, LONG_FIT, "Export");
+    let frames = trace_visible(&mut h, 6);
+    for (overhang, cut, _) in &frames {
+        assert!(overhang.abs() < 1.0 && !cut);
+    }
+    assert!(h.try_run().is_ok());
+    h.set_size(egui::vec2(500.0, 400.0));
+    assert!(h.try_run().is_ok());
+    let row = h.get_by_label("Short").rect();
+    assert!(row.right() <= 500.0, "{row:?}");
+    // Close and reopen at once with a short label: no frame at the old width.
+    h.state_mut().open = false;
+    h.step();
+    h.state_mut().long = false;
+    h.state_mut().open = true;
+    h.step();
+    if let Some(n) = h.query_by_label("Short") {
+        if opacity_of(&h, "Short") > 0.0 {
+            assert!(
+                n.rect().width() < MENU_W,
+                "stale width {}",
+                n.rect().width()
+            );
+        }
+    }
+    assert!(h.try_run().is_ok());
+}
+
+/// One popup id opened from two triggers in one frame, and a label that
+/// changes with every pass, both come to rest.
+#[test]
+fn a_shared_popup_id_and_an_oscillating_label_settle() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 400.0))
+        .with_max_steps(30)
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let a = ui.button("a");
+            let b = ui.button("b");
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+            popup_menu(&a, &t, "m", |ui| {
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        label: LONG_FIT,
+                        ..Default::default()
+                    },
+                );
+            });
+            popup_menu(&b, &t, "m", |ui| {
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        label: "Short",
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+    assert!(
+        h.try_run().is_ok(),
+        "one id from two triggers repaints forever"
+    );
+
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 400.0))
+        .with_max_steps(30)
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let a = ui.button("a");
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+            let odd = ui.ctx().cumulative_pass_nr() % 2 == 1;
+            let label = if odd { LONG_FIT } else { "Short label" };
+            popup_menu(&a, &t, "m", |ui| {
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        label,
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+    assert!(
+        h.try_run().is_ok(),
+        "a label that changes every pass repaints forever"
+    );
+}
+
+/// A menu is no wider than the window: a `select` in a 330 pt window with a
+/// long option stays on screen.
+#[test]
+fn a_select_in_a_narrow_window_stays_on_screen() {
+    for win_w in [900.0_f32, 330.0] {
+        let t = Tokens::dark();
+        let mut done = false;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(win_w, 400.0))
+            .with_max_steps(30)
+            .build_ui(move |ui| {
+                if !themed(ui, &t, &mut done) {
+                    return;
+                }
+                egui::Popup::open_id(ui.ctx(), egui::Id::new("sel"));
+                crate::components::select(ui, &t, "sel", "No net", 180.0, |ui| {
+                    crate::components::select_option(ui, &t, "No net", true);
+                    crate::components::select_option(ui, &t, LONG_FIT, false);
+                });
+            });
+        assert!(h.try_run().is_ok());
+        let row = h.get_by_label(LONG_FIT).rect();
+        assert!(
+            row.left() >= 0.0 && row.right() <= win_w,
+            "win {win_w}: {row:?}"
+        );
+    }
 }
