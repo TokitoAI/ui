@@ -1843,3 +1843,340 @@ fn facts_stack_in_a_narrow_card() {
     );
     assert!(value.bottom() <= row.bottom(), "{row:?} {value:?}");
 }
+
+fn many_notices(n: usize) -> &'static [crate::notices::Notice<'static>] {
+    let text: &'static str = Box::leak("licence text line\n".repeat(40).into_boxed_str());
+    Box::leak(
+        (0..n)
+            .map(|i| crate::notices::Notice {
+                name: Box::leak(format!("crate {i}").into_boxed_str()),
+                summary: Box::leak(
+                    format!("MIT · Copyright (c) 2020 Holder {i}\nUsed by:\ncrate{i} 1.0 https://example.com/{i}")
+                        .into_boxed_str(),
+                ),
+                text,
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    )
+}
+
+/// A scroll area at `offset` over `notices`, 700 x 400.
+fn notices_harness(
+    notices: &'static [crate::notices::Notice<'static>],
+    offset: f32,
+) -> Harness<'static> {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(700.0, 400.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            // an offset of 0 leaves the scroll area free, so a scroll the view
+            // asks for (a row gaining focus) is not undone
+            let mut area = egui::ScrollArea::vertical();
+            if offset > 0.0 {
+                area = area.vertical_scroll_offset(offset);
+            }
+            area.show(ui, |ui| crate::settings::notices_view(ui, &t, notices));
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    h
+}
+
+/// A page of hundreds of notices must lay out only the rows near the viewport:
+/// at the top, and scrolled deep into the list, a frame lays out a handful.
+#[test]
+fn the_notices_view_lays_out_only_what_is_near_the_viewport() {
+    let notices = many_notices(300);
+    for offset in [0.0, 6_000.0] {
+        let mut h = notices_harness(notices, offset);
+        let before = crate::settings::notices_laid_out(&h.ctx);
+        h.step();
+        h.step();
+        let per_frame = (crate::settings::notices_laid_out(&h.ctx) - before) / 2;
+        assert!(
+            per_frame > 0 && per_frame <= 20,
+            "offset {offset}: {per_frame} rows laid out per frame"
+        );
+    }
+}
+
+/// A row opens on click and shows its text, and closing hides it again.
+#[test]
+fn a_notice_row_expands_to_its_text() {
+    let notices = many_notices(30);
+    let mut h = notices_harness(notices, 0.0);
+    let shows_text = |h: &Harness<'_>| {
+        painted_text(h)
+            .iter()
+            .any(|(t, _, _)| t.contains("licence text line"))
+    };
+    assert!(!shows_text(&h), "collapsed rows show no licence text");
+    h.get_by_label("crate 2").click();
+    h.step();
+    h.step();
+    assert!(shows_text(&h), "the expanded row shows its text");
+    assert!(painted_text(&h)
+        .iter()
+        .any(|(t, _, _)| t.contains("https://example.com/2")));
+    h.get_by_label("crate 2").click();
+    h.step();
+    h.step();
+    assert!(!shows_text(&h));
+}
+
+/// The filter keeps the rows whose name or summary contains it, any case.
+#[test]
+fn the_notices_filter_matches_names_and_summaries() {
+    use crate::settings::matching_notices;
+    let notices = many_notices(300);
+    let refs: Vec<&crate::notices::Notice<'_>> = notices.iter().collect();
+    assert_eq!(matching_notices(&refs, "").len(), 300);
+    assert_eq!(
+        matching_notices(&refs, "CRATE 17"),
+        [vec![17], (170..180).collect()].concat()
+    );
+    assert_eq!(matching_notices(&refs, "holder 29").len(), 11);
+    assert_eq!(matching_notices(&refs, "example.com/299"), vec![299]);
+    assert!(matching_notices(&refs, "nonexistent").is_empty());
+}
+
+/// Typing in the filter field narrows the rows on screen.
+#[test]
+fn typing_in_the_notices_filter_narrows_the_list() {
+    let notices = many_notices(300);
+    let mut h = notices_harness(notices, 0.0);
+    assert!(h.query_by_label("crate 0").is_some());
+    let field = h.get_by_role(egui::accesskit::Role::TextInput);
+    field.click();
+    field.type_text("crate 17");
+    h.step();
+    h.step();
+    assert!(h.query_by_label("crate 17").is_some());
+    assert!(h.query_by_label("crate 0").is_none());
+    assert!(painted_text(&h)
+        .iter()
+        .any(|(t, _, _)| t.contains("1 of 300")));
+}
+
+/// A scroll area over `notices` whose offset the test can change.
+fn scrollable_notices(
+    notices: &'static [crate::notices::Notice<'static>],
+    offset: std::rc::Rc<std::cell::Cell<f32>>,
+) -> Harness<'static> {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(700.0, 400.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            egui::ScrollArea::vertical()
+                .vertical_scroll_offset(offset.get())
+                .show(ui, |ui| crate::settings::notices_view(ui, &t, notices));
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    h
+}
+
+/// A row's accessibility id is its own: it does not change when an expanded
+/// row above it is painted, scrolls out of view and becomes a gap.
+#[test]
+fn a_notice_rows_ids_survive_scrolling_an_expanded_row_away() {
+    use egui_kittest::kittest::NodeT;
+    let notices = many_notices(60);
+    let offset = std::rc::Rc::new(std::cell::Cell::new(0.0));
+    let mut h = scrollable_notices(notices, offset.clone());
+    h.get_by_label("crate 2").click();
+    for _ in 0..3 {
+        h.step();
+    }
+    let ids =
+        |h: &Harness<'_>| ["crate 5", "crate 30"].map(|l| h.get_by_label(l).accesskit_node().id());
+    let near = ids(&h);
+    offset.set(9_000.0);
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(
+        near,
+        ids(&h),
+        "ids moved when the expanded row left the viewport"
+    );
+}
+
+/// A row that gains focus is scrolled into view, even from far away.
+#[test]
+fn focusing_a_notice_row_scrolls_it_into_view() {
+    let notices = many_notices(300);
+    let mut h = notices_harness(notices, 0.0);
+    assert!(!painted_text(&h).iter().any(|(t, _, _)| t == "crate 120"));
+    h.get_by_label("crate 120").focus();
+    for _ in 0..4 {
+        h.step();
+    }
+    let texts = painted_text(&h);
+    let at = texts
+        .iter()
+        .find(|(t, _, _)| t == "crate 120")
+        .unwrap_or_else(|| {
+            panic!(
+                "not scrolled into view: {:?}",
+                texts.iter().take(6).collect::<Vec<_>>()
+            )
+        });
+    assert!(at.1.y >= 0.0 && at.1.y < 400.0, "painted at {:?}", at.1);
+}
+
+/// The focused row paints a focus state: an accent outline, and only on it.
+#[test]
+fn the_focused_notice_row_paints_a_focus_ring() {
+    fn accent_rects<S>(h: &Harness<'_, S>, accent: Color32) -> usize {
+        fn walk(s: &egui::epaint::Shape, accent: Color32, n: &mut usize) {
+            match s {
+                egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, accent, n)),
+                egui::epaint::Shape::Rect(r)
+                    if r.stroke.color == accent && r.stroke.width > 1.0 =>
+                {
+                    *n += 1
+                }
+                _ => {}
+            }
+        }
+        let mut n = 0;
+        for c in &h.output().shapes {
+            walk(&c.shape, accent, &mut n);
+        }
+        n
+    }
+    let accent = Tokens::dark().accent;
+    let notices = many_notices(30);
+    let mut h = notices_harness(notices, 0.0);
+    assert_eq!(accent_rects(&h, accent), 0);
+    h.get_by_label("crate 3").focus();
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(accent_rects(&h, accent), 1);
+}
+
+/// A collapsed row is 52 pt tall, and an expanded row that has not been laid
+/// out yet is assumed to be 240 pt, or its last height scaled by the width.
+#[test]
+fn notice_row_and_body_heights_are_pinned() {
+    use crate::settings::{expanded_body_estimate, NOTICE_BODY_GUESS, NOTICE_ROW_H};
+    use egui_kittest::kittest::NodeT;
+    assert_eq!(NOTICE_ROW_H, 52.0);
+    assert_eq!(NOTICE_BODY_GUESS, 240.0);
+    assert_eq!(expanded_body_estimate(None, 600.0), 240.0);
+    assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 600.0), 300.0);
+    assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 300.0), 600.0);
+    assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 1200.0), 150.0);
+    assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 100.0), 600.0);
+    let notices = many_notices(10);
+    let h = notices_harness(notices, 0.0);
+    let a = h
+        .get_by_label("crate 1")
+        .accesskit_node()
+        .raw_bounds()
+        .unwrap();
+    let b = h
+        .get_by_label("crate 2")
+        .accesskit_node()
+        .raw_bounds()
+        .unwrap();
+    assert!(
+        (b.y0 - a.y0 - 52.0).abs() < 0.5,
+        "row pitch {}",
+        b.y0 - a.y0
+    );
+}
+
+/// An expanded row's accessibility node carries the licence text and the
+/// sources.
+#[test]
+fn an_expanded_notice_exposes_its_text_and_sources() {
+    use egui_kittest::kittest::NodeT;
+    let notices = many_notices(10);
+    let mut h = notices_harness(notices, 0.0);
+    h.get_by_label("crate 2").click();
+    for _ in 0..3 {
+        h.step();
+    }
+    let body = h.get_by_label_contains("crate 2, licence text");
+    let node = body.accesskit_node();
+    let label = node.label().or_else(|| node.value()).unwrap();
+    assert!(label.contains("licence text line"));
+    assert!(label.contains("https://example.com/2"));
+}
+
+/// The node of the row labelled `label`: its top in content coordinates (the
+/// scroll offset added back) and its id.
+fn row_top_and_id(h: &Harness<'_>, label: &str, offset: f32) -> (f32, String) {
+    use egui_kittest::kittest::NodeT;
+    let n = h.get_by_label(label).accesskit_node();
+    (
+        n.raw_bounds().unwrap().y0 as f32 + offset,
+        format!("{:?}", n.id()),
+    )
+}
+
+/// A row sits where it sits whether the rows above it are painted or drawn as
+/// gaps, including an expanded row above it, and an expanded row that is
+/// off-screen keeps its accessibility node.
+#[test]
+fn gap_rows_take_the_space_and_nodes_of_painted_rows() {
+    use egui_kittest::kittest::NodeT;
+    let notices = many_notices(60);
+    let offset = std::rc::Rc::new(std::cell::Cell::new(0.0));
+    let mut h = scrollable_notices(notices, offset.clone());
+    h.get_by_label("crate 2").click();
+    for _ in 0..4 {
+        h.step();
+    }
+    // row 2 is painted (and expanded), rows 12 and 14 are gaps
+    let painted = ["crate 12", "crate 14"].map(|l| row_top_and_id(&h, l, 0.0).0);
+    offset.set(1_400.0);
+    for _ in 0..4 {
+        h.step();
+    }
+    // now row 2 and its body are gaps (far above the viewport) and 12 and 14 are painted
+    let gaps = ["crate 12", "crate 14"].map(|l| row_top_and_id(&h, l, 1_400.0).0);
+    for (a, b) in painted.iter().zip(gaps.iter()) {
+        assert!((a - b).abs() < 0.5, "row moved: {painted:?} vs {gaps:?}");
+    }
+    let body = h.get_by_label_contains("crate 2, licence text");
+    assert!(body
+        .accesskit_node()
+        .label()
+        .or_else(|| body.accesskit_node().value())
+        .is_some());
+}
+
+/// Filtering does not change a row's id: it comes from the row, not from its
+/// place in the list.
+#[test]
+fn a_notice_rows_id_is_the_same_after_filtering() {
+    let notices = many_notices(300);
+    let mut h = notices_harness(notices, 0.0);
+    let before = row_top_and_id(&h, "crate 3", 0.0).1;
+    let field = h.get_by_role(egui::accesskit::Role::TextInput);
+    field.click();
+    field.type_text("crate 3");
+    for _ in 0..3 {
+        h.step();
+    }
+    // "crate 3" matches 3, 30..39 and 300+: the row moved up the list, not its id
+    let after = row_top_and_id(&h, "crate 30", 0.0).1;
+    assert_ne!(before, after);
+    let again = row_top_and_id(&h, "crate 3", 0.0).1;
+    assert_eq!(before, again, "the id changed with the filter");
+}
