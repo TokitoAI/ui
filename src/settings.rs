@@ -192,8 +192,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.label));
-        ui.painter()
-            .galley(pos2(rect.left() + 16.0, rect.top() + 7.0), label, t.text_2);
+
         let value_rect = Rect::from_min_size(
             pos2(
                 rect.right() - 16.0 - value.size().x,
@@ -205,6 +204,9 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         ui.interact(value_rect, response.id.with("value"), Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.value));
         ui.painter().galley(value_rect.min, value, t.text);
+        // The label sits on the value's first line.
+        ui.painter()
+            .galley(pos2(rect.left() + 16.0, value_rect.top()), label, t.text_2);
     }
     ui.add_space(6.0);
 }
