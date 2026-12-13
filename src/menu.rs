@@ -52,28 +52,90 @@ impl Default for MenuRow<'_> {
     }
 }
 
+/// The widest a growing menu row gets (see [`menu_grows`]).
+const ROW_MAX_W: f32 = 420.0;
+
+fn menu_grow_id() -> egui::Id {
+    egui::Id::new("tokito_ui_menu_grows")
+}
+
+/// Mark the menu being built as one that grows to its widest row, up to
+/// [`ROW_MAX_W`] (a `select` popup), instead of cutting labels at a fixed
+/// width. Call before adding rows; [`menu_grows_end`] after.
+pub(crate) fn menu_grows(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(menu_grow_id(), true));
+}
+
+pub(crate) fn menu_grows_end(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<bool>(menu_grow_id()));
+}
+
 /// A 30 pt menu row. Rest: no fill. Hover or keyboard focus: `row_hover`.
 /// Pressed: `row_selected`. Disabled (inside `add_enabled_ui(false, …)`):
 /// `text_disabled` and no hover. Returns the row's [`Response`]; test
 /// `.clicked()`.
+///
+/// In a fixed-width menu a label longer than the room is cut with "…" and
+/// shown in full on hover. In a growing menu (a `select`) the row asks for
+/// its natural width, and the popup is that wide from the next frame.
 pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let sense = if row.interactive {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), MENU_ROW_H), sense);
     let enabled = ui.is_enabled();
+    let label_g = weighted_galley(ui, row.label, 13.0, W_REGULAR, Color32::PLACEHOLDER);
+    let hint_g = (!row.hint.is_empty()).then(|| {
+        let mut fmt = text_format(
+            12.0,
+            if enabled { t.text_3 } else { t.text_disabled },
+            W_REGULAR,
+        );
+        fmt.extra_letter_spacing = 0.5;
+        ui.fonts_mut(|f| {
+            f.layout_job(egui::text::LayoutJob::single_section(
+                row.hint.to_owned(),
+                fmt,
+            ))
+        })
+    });
+    // An icon and an org mark take the same slot.
+    let lead_w = if row.icon.is_some() || row.mark.is_some() {
+        ROW_ICON + ROW_GAP
+    } else {
+        0.0
+    };
+    let natural = ROW_PAD * 2.0
+        + lead_w
+        + label_g.size().x
+        + hint_g.as_ref().map_or(0.0, |g| ROW_GAP + g.size().x)
+        + if row.checked { ROW_GAP + ROW_ICON } else { 0.0 };
+    let grows = ui.ctx().data(|d| d.get_temp::<bool>(menu_grow_id())) == Some(true);
+    let avail = ui.available_width();
+    let width = if grows {
+        if natural > avail {
+            ui.ctx().request_repaint();
+        }
+        avail.max(natural.min(ROW_MAX_W))
+    } else {
+        avail
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_H), sense);
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            if row.interactive {
-                egui::WidgetType::Button
-            } else {
-                egui::WidgetType::Label
-            },
-            enabled,
-            row.label,
-        )
+        if row.checked {
+            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, true, row.label)
+        } else {
+            egui::WidgetInfo::labeled(
+                if row.interactive {
+                    egui::WidgetType::Button
+                } else {
+                    egui::WidgetType::Label
+                },
+                enabled,
+                row.label,
+            )
+        }
     });
     let live = row.interactive && enabled;
     let hv = hover_t(
@@ -104,13 +166,14 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         );
         x += ROW_ICON + ROW_GAP;
     } else if let Some(initial) = row.mark {
+        // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
         paint_org_mark(
             ui,
             t,
-            Rect::from_center_size(pos2(x + 9.0, cy), vec2(18.0, 18.0)),
+            Rect::from_center_size(pos2(x + ROW_ICON / 2.0, cy), vec2(18.0, 18.0)),
             &initial_of(initial),
         );
-        x += 18.0 + ROW_GAP;
+        x += ROW_ICON + ROW_GAP;
     }
     let mut right = rect.right() - ROW_PAD;
     if row.checked {
@@ -123,36 +186,26 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         );
         right -= ROW_ICON + ROW_GAP;
     }
-    if !row.hint.is_empty() {
-        let mut fmt = text_format(
-            12.0,
-            if enabled { t.text_3 } else { t.text_disabled },
-            W_REGULAR,
-        );
-        fmt.extra_letter_spacing = 0.5;
-        let g = ui.fonts_mut(|f| {
-            f.layout_job(egui::text::LayoutJob::single_section(
-                row.hint.to_owned(),
-                fmt,
-            ))
-        });
+    if let Some(g) = hint_g {
         let w = g.size().x;
         ui.painter()
             .galley(pos2(right - w, cy - g.size().y / 2.0), g, t.text_3);
         right -= w + ROW_GAP;
     }
     // The label gets what is left of the row (it ends in "…" when cut).
-    let g = elided_weighted_galley(
-        ui,
-        row.label,
-        13.0,
-        W_REGULAR,
-        Color32::PLACEHOLDER,
-        right - x,
-    );
+    let room = right - x;
+    let cut = label_g.size().x > room + 0.5;
+    let g = if cut {
+        elided_weighted_galley(ui, row.label, 13.0, W_REGULAR, Color32::PLACEHOLDER, room)
+    } else {
+        label_g
+    };
     ui.painter().galley(pos2(x, cy - g.size().y / 2.0), g, ink);
     if live && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if cut {
+        return response.on_hover_text(row.label);
     }
     response
 }

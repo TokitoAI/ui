@@ -131,8 +131,14 @@ pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut 
 /// The leading visual of a [`SettingsRow`].
 #[derive(Clone, Copy, Debug)]
 pub enum Leading<'a> {
-    /// A round [`avatar`](crate::components::avatar) of `diameter`.
-    Avatar { seed: &'a str, diameter: f32 },
+    /// A round [`avatar`](crate::components::avatar) of `diameter`: its colour
+    /// from `seed` (the email), its initials from `name` (the display name, or
+    /// the email when there is none).
+    Avatar {
+        seed: &'a str,
+        name: &'a str,
+        diameter: f32,
+    },
     /// A 32 pt tile (radius 8, `bg` fill, 1 px `border`) holding a 16 pt
     /// Phosphor glyph in `text_2`.
     Glyph(&'a str),
@@ -166,6 +172,9 @@ pub struct SettingsRow<'a> {
     /// A problem with the row's value, in `danger` under the description,
     /// left-aligned with the label (see [`FieldStatus::message`]).
     pub error: Option<&'a str>,
+    /// A problem that is not the person's doing (a failed save), in `warning`,
+    /// placed like `error`. `error` wins when both are set.
+    pub warning: Option<&'a str>,
 }
 
 /// One row of a [`settings_card`]: leading visual, label and description on
@@ -295,11 +304,15 @@ pub fn settings_row(
             usize::MAX,
         )
     });
-    let eg = row.error.map(|e| {
+    let (note, note_ink) = match (row.error, row.warning) {
+        (Some(e), _) => (Some(e), t.danger),
+        (None, w) => (w, t.warning),
+    };
+    let eg = note.map(|e| {
         fit_galley(
             ui,
             e,
-            text_format(12.0, t.danger, W_REGULAR),
+            text_format(12.0, note_ink, W_REGULAR),
             text_w,
             usize::MAX,
         )
@@ -320,10 +333,10 @@ pub fn settings_row(
     if let Some(eg) = eg {
         // Named for assistive tech (and tests), like the row's label.
         let err_rect = Rect::from_min_size(pos2(text_x, y + 4.0), eg.size());
-        let message = row.error.unwrap_or_default();
+        let message = note.unwrap_or_default();
         ui.interact(err_rect, id.with("error"), Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, message));
-        ui.painter().galley(err_rect.min, eg, t.danger);
+        ui.painter().galley(err_rect.min, eg, note_ink);
     }
 
     let needed = min_h
@@ -339,7 +352,7 @@ pub fn settings_row(
 
 fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
     match lead {
-        Leading::Avatar { seed, .. } => paint_avatar(ui, t, rect, seed),
+        Leading::Avatar { seed, name, .. } => paint_avatar(ui, t, rect, seed, name),
         Leading::Glyph(_) | Leading::Provider(_) => {
             ui.painter().rect_filled(rect, CornerRadius::same(8), t.bg);
             ui.painter().rect_stroke(
@@ -397,11 +410,13 @@ pub enum FieldStatus<'a> {
     Saving,
     /// A trailing check and "Saved", fading out two seconds after `Instant`.
     Saved(Instant),
-    /// A `danger` border and ring, and the message under the field. The
-    /// value was not sent.
+    /// A `danger` border and ring, and the message under the row. The value
+    /// was not sent.
     Invalid(&'a str),
-    /// Like `Invalid`, with a warning glyph: the value was kept, the save did
-    /// not go through.
+    /// The save did not go through (the network or the server, not the
+    /// person's doing): a normal border and a `warning` glyph in the field; the
+    /// message goes under the row in `warning` ([`SettingsRow::warning`]). The
+    /// typed value is kept.
     Failed(&'a str),
 }
 
@@ -433,7 +448,7 @@ pub(crate) fn field_owns_escape(ctx: &egui::Context) -> bool {
 /// A single-line field that saves itself (no Save button): 32 tall,
 /// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `accent` border
 /// plus a 3 pt `accent_soft` ring; `Invalid` → a `danger` border and ring;
-/// `Failed` → a `danger` border and a warning glyph. `status` draws the
+/// `Failed` → a `warning` glyph in the field and no danger styling. `status` draws the
 /// trailing state inside the field; a message goes in the row
 /// ([`SettingsRow::error`]), not under the field. The *caller* decides when to
 /// commit (Enter, or focus lost) and handles Escape: while the field has focus
@@ -457,7 +472,6 @@ pub fn inline_text_field(
     }
     let hovered = ui.is_enabled() && ui.rect_contains_pointer(rect);
     let invalid = matches!(status, FieldStatus::Invalid(_));
-    let failed = matches!(status, FieldStatus::Failed(_));
     let r = t.rounding_sm();
     if invalid || focused {
         let ring = if invalid {
@@ -469,7 +483,7 @@ pub fn inline_text_field(
             .rect_stroke(rect, r, Stroke::new(3.0, ring), StrokeKind::Outside);
     }
     ui.painter().rect_filled(rect, r, t.bg);
-    let border = if invalid || failed {
+    let border = if invalid {
         t.danger
     } else if focused {
         t.accent
@@ -539,7 +553,7 @@ pub fn inline_text_field(
                 egui::Align2::RIGHT_CENTER,
                 icons::ph::WARNING_CIRCLE,
                 icons::font(14.0),
-                t.danger,
+                t.warning,
             );
             right -= 14.0;
         }
@@ -633,61 +647,18 @@ pub fn settings_shell(
         });
 }
 
-/// One component's licence notice, parsed by [`parse_notices`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Notice<'a> {
-    /// The component, from the `## ` heading.
-    pub name: &'a str,
-    /// The first line under the heading: licence and copyright
-    /// ("MIT · Copyright (c) 2023 Phosphor Icons").
-    pub summary: &'a str,
-    /// The licence text, verbatim.
-    pub text: &'a str,
-}
-
-/// Split a notices file into its components. A component is a `## Name`
-/// heading, a one-line summary, a blank line, then the licence text. Anything
-/// before the first heading is ignored.
-pub fn parse_notices(markdown: &str) -> Vec<Notice<'_>> {
-    let mut out = Vec::new();
-    let rest = markdown;
-    // Find each "## " heading at the start of a line.
-    let mut starts: Vec<usize> = Vec::new();
-    let mut pos = 0;
-    for line in rest.split_inclusive('\n') {
-        if line.starts_with("## ") {
-            starts.push(pos);
-        }
-        pos += line.len();
-    }
-    starts.push(rest.len());
-    for w in starts.windows(2) {
-        let section = &rest[w[0]..w[1]];
-        let mut lines = section.splitn(2, '\n');
-        let name = lines.next().unwrap_or("").trim_start_matches("## ").trim();
-        let body = lines.next().unwrap_or("").trim_start_matches('\n');
-        let mut parts = body.splitn(2, '\n');
-        let summary = parts.next().unwrap_or("").trim();
-        let text = parts.next().unwrap_or("").trim_matches('\n');
-        if !name.is_empty() {
-            out.push(Notice {
-                name,
-                summary,
-                text,
-            });
-        }
-    }
-    out
-}
-
-/// The licence notices of `sources` (notices files, see [`parse_notices`]) as
+/// The licence `notices` (see [`crate::notices::THIRD_PARTY_NOTICES`]) as
 /// a settings page body: a [`settings_section`] per component, its licence
 /// and copyright line, then the text in a card. Put it inside a scroll area,
 /// as [`settings_shell`]'s content already is.
-pub fn notices_view(ui: &mut Ui, t: &Tokens, sources: &[&str]) {
+pub fn notices_view<'a>(
+    ui: &mut Ui,
+    t: &Tokens,
+    notices: impl IntoIterator<Item = &'a crate::notices::Notice<'a>>,
+) {
     let mut first = true;
-    for source in sources {
-        for notice in parse_notices(source) {
+    {
+        for notice in notices {
             if first {
                 settings_section_first(ui, t, notice.name);
                 first = false;

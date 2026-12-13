@@ -152,7 +152,7 @@ impl Gallery {
             });
         });
         ui.label(
-            egui::RichText::new("An egui 0.29 component library — the gallery.")
+            egui::RichText::new("An egui 0.35 component library — the gallery.")
                 .size(14.0)
                 .color(t.text_2),
         );

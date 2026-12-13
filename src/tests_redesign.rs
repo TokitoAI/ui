@@ -553,30 +553,38 @@ fn a_long_menu_label_is_elided_inside_the_menu() {
     );
 }
 
+/// Every licence notice is an upstream file, byte for byte (a hand copy once
+/// lost the last letter of words ending in "t"), and reads as the licence it is.
 #[test]
-fn notices_files_parse_into_sections() {
-    use crate::settings::parse_notices;
-    let src =
-        "ignored\n\n## A\n\nMIT · (c) 1\n\nLine one\nLine two\n\n## B\n\nOFL · (c) 2\n\nText\n";
-    let n = parse_notices(src);
-    assert_eq!(n.len(), 2);
-    assert_eq!(n[0].name, "A");
-    assert_eq!(n[0].summary, "MIT · (c) 1");
-    assert_eq!(n[0].text, "Line one\nLine two");
-    assert_eq!(n[1].name, "B");
-    let own = parse_notices(crate::THIRD_PARTY_NOTICES);
-    let names: Vec<_> = own.iter().map(|n| n.name).collect();
-    assert_eq!(
-        names,
-        [
-            "Phosphor Icons",
-            "egui-phosphor",
-            "GitHub mark (Octicons)",
-            "Google \"G\" and GitHub mark"
-        ]
-    );
-    assert!(own[0].text.contains("Permission is hereby granted"));
-    assert!(own
+fn each_notice_is_its_vendored_upstream_file_byte_for_byte() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/licenses/");
+    let files = [
+        ("Phosphor Icons", "phosphor-icons.LICENSE"),
+        ("egui-phosphor", "egui-phosphor.LICENSE-MIT"),
+        ("GitHub mark (Octicons)", "octicons.LICENSE"),
+    ];
+    for (name, file) in files {
+        let notice = crate::THIRD_PARTY_NOTICES
+            .iter()
+            .find(|n| n.name == name)
+            .unwrap_or_else(|| panic!("{name} is not listed"));
+        let on_disk = std::fs::read_to_string(format!("{dir}{file}")).unwrap();
+        assert_eq!(notice.text, on_disk, "{name} differs from {file}");
+        for needle in [
+            "MIT License",
+            "Copyright (c) ",
+            "Permission is hereby granted",
+            "WITHOUT WARRANTY OF ANY KIND",
+            "OUT OF OR IN CONNECTION WITH THE SOFTWARE",
+        ] {
+            assert!(notice.text.contains(needle), "{name}: {needle:?} missing");
+        }
+    }
+    let phosphor = &crate::THIRD_PARTY_NOTICES[0];
+    assert!(phosphor
+        .text
+        .starts_with("MIT License\n\nCopyright (c) 2020 Phosphor Icons"));
+    assert!(crate::THIRD_PARTY_NOTICES
         .iter()
         .all(|n| !n.summary.is_empty() && !n.text.is_empty()));
 }
@@ -604,4 +612,280 @@ fn the_avatar_seed_is_the_email_not_the_name() {
         orgs: &orgs,
     };
     assert_eq!(no_email.seed(), "Ada");
+}
+
+/// Every rect stroke colour the last frame painted.
+fn stroke_colours(h: &Harness<'_>) -> Vec<Color32> {
+    fn walk(s: &egui::epaint::Shape, out: &mut Vec<Color32>) {
+        match s {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::epaint::Shape::Rect(r) => out.push(r.stroke.color),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+fn field_with(status: FieldStatus<'static>, warning: Option<&'static str>) -> Harness<'static> {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut s = String::from("Ada");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(600.0, 200.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            settings_card(ui, &t, |ui| {
+                settings_row(
+                    ui,
+                    &t,
+                    SettingsRow {
+                        label: "Display name",
+                        error: status
+                            .message()
+                            .filter(|_| matches!(status, FieldStatus::Invalid(_))),
+                        warning,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        inline_text_field(ui, &t, "f", &mut s, "hint", 240.0, status);
+                    },
+                );
+            });
+        });
+    for _ in 0..6 {
+        h.step();
+    }
+    h
+}
+
+/// Invalid is the person's doing (danger border and ring); Failed is the
+/// network's (no danger styling, a warning note).
+#[test]
+fn a_failed_field_is_a_warning_not_an_error() {
+    let t = Tokens::dark();
+    let invalid = field_with(FieldStatus::Invalid("Too long."), None);
+    assert!(stroke_colours(&invalid).contains(&t.danger));
+    let failed = field_with(
+        FieldStatus::Failed("Couldn't save."),
+        Some("Couldn't save."),
+    );
+    assert!(
+        !stroke_colours(&failed).contains(&t.danger),
+        "a failed save draws no danger border"
+    );
+    let note = painted_text_colour(&failed, "Couldn't save.");
+    assert_eq!(note, Some(t.warning));
+    let bad = painted_text_colour(&invalid, "Too long.");
+    assert_eq!(bad, Some(t.danger));
+}
+
+fn painted_text_colour(h: &Harness<'_>, text: &str) -> Option<Color32> {
+    fn walk(s: &egui::epaint::Shape, text: &str, out: &mut Option<Color32>) {
+        match s {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, text, out)),
+            egui::epaint::Shape::Text(t) if t.galley.text() == text => {
+                *out = t.galley.job.sections.first().map(|s| s.format.color);
+            }
+            _ => {}
+        }
+    }
+    let mut out = None;
+    for c in &h.output().shapes {
+        walk(&c.shape, text, &mut out);
+    }
+    out
+}
+
+/// A named account paints its initials ("JL"), in the colour of its email.
+#[test]
+fn a_named_account_paints_its_initials_in_the_emails_colour() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let orgs = [AccountOrg {
+        id: "o",
+        name: "Personal",
+        active: true,
+    }];
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(400.0, 60.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let info = AccountInfo {
+                name: "Joel Libni",
+                email: "joel@x.dev",
+                orgs: &orgs,
+            };
+            crate::account::account_chip(ui, &t, &info);
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    let text = painted_text(&h);
+    assert!(text.iter().any(|(s, ..)| s == "JL"), "{text:?}");
+    assert!(!text.iter().any(|(s, ..)| s == "J"));
+    fn circles(s: &egui::epaint::Shape, out: &mut Vec<Color32>) {
+        match s {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| circles(s, out)),
+            egui::epaint::Shape::Circle(c) => out.push(c.fill),
+            _ => {}
+        }
+    }
+    let mut fills = Vec::new();
+    for c in &h.output().shapes {
+        circles(&c.shape, &mut fills);
+    }
+    assert!(fills.contains(&avatar_color(&Tokens::dark(), "joel@x.dev")));
+}
+
+/// A `select` popup grows to its longest option instead of cutting it.
+#[test]
+fn a_select_popup_grows_for_a_long_option() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let long = "A very long export option name that is wider than the box";
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(700.0, 300.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("sel"));
+            crate::components::select(ui, &t, "sel", "PDF", 160.0, |ui| {
+                crate::components::select_option(ui, &t, "PDF", true);
+                crate::components::select_option(ui, &t, long, false);
+            });
+        });
+    for _ in 0..8 {
+        h.step();
+    }
+    let row = h.get_by_label(long).rect();
+    let text = painted_text(&h);
+    let label = text.iter().find(|(s, ..)| s == long).expect("painted");
+    // The row holds the whole label plus its padding, and not much more.
+    assert!(
+        row.width() >= label.2 + 16.0 - 0.5,
+        "{row:?} vs {}",
+        label.2
+    );
+    assert!(row.width() <= 420.0 + 0.5);
+    assert!(
+        row.width() > 170.0,
+        "the popup grew past the 160 pt trigger"
+    );
+}
+
+/// "Personal" lines up with the action rows: the org mark takes an icon's slot.
+#[test]
+fn the_org_row_label_lines_up_with_the_action_rows() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let orgs = [AccountOrg {
+        id: "o",
+        name: "Personal",
+        active: true,
+    }];
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(500.0, 400.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let info = AccountInfo {
+                name: "Joel",
+                email: "joel@x.dev",
+                orgs: &orgs,
+            };
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("acct"));
+            crate::account::account_slot(
+                ui,
+                &t,
+                "acct",
+                &crate::account::AccountSlot::SignedIn(info),
+            );
+        });
+    for _ in 0..6 {
+        h.step();
+    }
+    let text = painted_text(&h);
+    let x = |s: &str| text.iter().find(|(t, ..)| t == s).unwrap().1.x;
+    assert!((x("Personal") - x("Account")).abs() < 0.5);
+}
+
+/// A checked row reports itself as selected to assistive tech.
+#[test]
+fn a_checked_menu_row_reports_selected() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui(move |ui| {
+        if !themed(ui, &t, &mut done) {
+            return;
+        }
+        menu_row(
+            ui,
+            &t,
+            MenuRow {
+                label: "0.1 mm",
+                checked: true,
+                ..Default::default()
+            },
+        );
+    });
+    for _ in 0..3 {
+        h.step();
+    }
+    let node = h.get_by_label("0.1 mm");
+    use egui_kittest::kittest::NodeT;
+    let n = node.accesskit_node();
+    assert!(
+        n.is_selected() == Some(true) || n.toggled() == Some(egui::accesskit::Toggled::True),
+        "{:?}",
+        n.data()
+    );
+}
+
+/// A label that had to be cut shows in full as a tooltip on hover.
+#[test]
+fn a_cut_menu_label_shows_in_full_on_hover() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let label = "Sync from schematic · 12 not on BOM and a good deal more words";
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(700.0, 300.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.ctx()
+                .all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+            let trigger = ui.button("open");
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+            popup_menu(&trigger, &t, "m", |ui| {
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        label,
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+    for _ in 0..4 {
+        h.step();
+    }
+    let at = h.get_by_label(label).rect().center();
+    h.hover_at(at);
+    for _ in 0..6 {
+        h.step();
+    }
+    let shown = painted_text(&h).iter().filter(|(s, ..)| s == label).count();
+    assert!(shown >= 2, "the row and its tooltip: {shown}");
 }

@@ -31,6 +31,7 @@ pub mod browser;
 pub mod components;
 pub mod icons;
 pub mod menu;
+pub mod notices;
 pub mod settings;
 #[cfg(test)]
 mod tests_redesign;
@@ -39,10 +40,7 @@ pub mod tokens;
 
 pub use brand::{brand_mark, brand_tile};
 
-/// The licence notices for the third-party work `tokito_ui` bundles (the
-/// Phosphor icon font), as Markdown. Show it in an "Open-source licenses"
-/// view.
-pub const THIRD_PARTY_NOTICES: &str = include_str!("../THIRD_PARTY_NOTICES.md");
+pub use notices::{Notice, THIRD_PARTY_NOTICES};
 pub use tokens::Tokens;
 
 /// Linear-interpolate between two colours (channel-wise, non-premultiplied).
