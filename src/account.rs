@@ -345,17 +345,74 @@ pub fn account_slot_limited(
     slot: &AccountSlot<'_>,
     max_w: f32,
 ) -> Option<AccountAction> {
+    account_slot_with(ui, t, id_source, slot, max_w, &AccountExtras::default()).action
+}
+
+/// The account menu's plan line: the plan icon, "{Plan} plan", and a status
+/// hint ("412 credits left", "Activating…", "Payment failed"). It sits under
+/// the active org row, since the plan belongs to the org.
+#[derive(Clone, Copy, Debug)]
+pub struct AccountPlanLine<'a> {
+    pub icon: crate::brand::PlanIcon<'a>,
+    pub label: &'a str,
+    pub hint: &'a str,
+    /// `text_2` by default; the usage level's colour from 75 %, `danger` for
+    /// a failed payment.
+    pub hint_ink: Option<Color32>,
+    pub hint_spinner: bool,
+}
+
+/// What a signed-in account slot shows besides the chip.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AccountExtras<'a> {
+    /// A plan line in the account menu; clicking it reports
+    /// [`SlotOutcome::open_billing`].
+    pub plan_line: Option<AccountPlanLine<'a>>,
+    /// A 7 pt `danger` dot on the chip's avatar (a failed payment).
+    pub attention: bool,
+    /// The header usage ring, 6 pt left of the chip. A narrow header sheds it
+    /// once the chip has dropped its org text.
+    pub usage: Option<crate::billing::UsageRing<'a>>,
+    /// The ring's popover is open: the ring keeps its hover fill.
+    pub usage_open: bool,
+}
+
+/// What happened in an [`account_slot_with`] this frame.
+#[derive(Clone, Debug, Default)]
+pub struct SlotOutcome {
+    pub action: Option<AccountAction>,
+    /// The menu's plan line was clicked: open Plan & billing.
+    pub open_billing: bool,
+    /// The usage ring's response, when it was drawn: attach its tooltip and
+    /// its [`popover`](crate::components::popover) to it.
+    pub usage: Option<Response>,
+}
+
+/// Gap between the usage ring and the chip.
+const RING_GAP: f32 = 6.0;
+
+/// [`account_slot_limited`] with the billing extras: the usage ring left of the
+/// chip, the plan line in the menu and the attention dot. Draws right to left
+/// (the chip at the edge), as the header lays it out.
+pub fn account_slot_with(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    slot: &AccountSlot<'_>,
+    max_w: f32,
+    extras: &AccountExtras<'_>,
+) -> SlotOutcome {
+    let mut out = SlotOutcome::default();
     match slot {
         AccountSlot::Gear => {
-            crate::components::icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2)
+            out.action = crate::components::icon_button(ui, t, icons::ph::GEAR_SIX, 32.0, t.text_2)
                 .on_hover_text("Settings")
                 .clicked()
-                .then_some(AccountAction::OpenSettings)
+                .then_some(AccountAction::OpenSettings);
         }
         AccountSlot::SignedOut => {
             // Right-to-left callers draw "Sign in" first, so it sits at the
             // edge where the signed-in chip appears; the gear is inside it.
-            let mut action = None;
             if crate::components::text_button_sized(
                 ui,
                 t,
@@ -365,24 +422,74 @@ pub fn account_slot_limited(
             )
             .clicked()
             {
-                action = Some(AccountAction::SignIn);
+                out.action = Some(AccountAction::SignIn);
             }
             if settings_gear(ui, t).clicked() {
-                action = Some(AccountAction::OpenSettings);
+                out.action = Some(AccountAction::OpenSettings);
             }
-            action
         }
         AccountSlot::SignedIn(info) => {
+            let ring_w = extras
+                .usage
+                .map(|r| crate::billing::usage_ring_button_width(ui, &r) + RING_GAP);
+            let name_only = chip_name_only_width(ui, info);
+            let show_ring = ring_w.is_some_and(|w| max_w >= w + name_only);
+            let chip_max = if show_ring {
+                max_w - ring_w.unwrap_or(0.0)
+            } else {
+                max_w
+            };
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Id::new(&id_source));
-            let chip = account_chip_open(ui, t, info, max_w, open);
-            account_menu(&chip, t, id_source, info)
+            let chip = account_chip_attention(ui, t, info, chip_max, open, extras.attention);
+            if show_ring {
+                if let Some(ring) = extras.usage {
+                    let sp = ui.spacing().item_spacing.x;
+                    ui.add_space((RING_GAP - sp).max(0.0));
+                    out.usage = Some(crate::billing::usage_ring_button(
+                        ui,
+                        t,
+                        ring,
+                        extras.usage_open,
+                    ));
+                }
+            }
+            let (action, billing) = account_menu_with(&chip, t, id_source, info, extras.plan_line);
+            out.action = action;
+            out.open_billing = billing;
         }
     }
+    out
+}
+
+/// The chip's width with its name but no org text: the width under which a
+/// header sheds the usage ring.
+fn chip_name_only_width(ui: &Ui, info: &AccountInfo<'_>) -> f32 {
+    let name = weighted_galley(ui, &info.label(), 13.0, W_MEDIUM, Color32::PLACEHOLDER);
+    chip_layout(CHIP_MAX_W, CHIP_AV, name.size().x, 0.0).width
 }
 
 /// The widths a header must keep for `slot`: `(full, least)`. The signed-out
 /// button pair and the gear cannot shrink; the chip can, down to its avatar.
-pub(crate) fn slot_widths(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -> (f32, f32) {
+/// With the usage ring it adds to the full width only, since the ring is shed
+/// before the chip shrinks to its avatar.
+pub(crate) fn slot_widths_with(
+    ui: &Ui,
+    t: &Tokens,
+    slot: &AccountSlot<'_>,
+    spacing: f32,
+    extras: &AccountExtras<'_>,
+) -> (f32, f32) {
+    let (full, least) = slot_widths_bare(ui, t, slot, spacing);
+    match (slot, extras.usage) {
+        (AccountSlot::SignedIn(_), Some(ring)) => (
+            full + crate::billing::usage_ring_button_width(ui, &ring) + RING_GAP,
+            least,
+        ),
+        _ => (full, least),
+    }
+}
+
+fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -> (f32, f32) {
     match slot {
         AccountSlot::Gear => (32.0, 32.0),
         AccountSlot::SignedOut => {
@@ -543,6 +650,20 @@ pub fn account_chip_open(
     max_w: f32,
     open: bool,
 ) -> Response {
+    account_chip_attention(ui, t, info, max_w, open, false)
+}
+
+/// [`account_chip_open`] with a 7 pt `danger` dot on the avatar's top right,
+/// ringed 2 pt in `bg_chrome`, while `attention` (a failed payment). The dot
+/// only points at the account; the plan row says what is wrong.
+pub fn account_chip_attention(
+    ui: &mut Ui,
+    t: &Tokens,
+    info: &AccountInfo<'_>,
+    max_w: f32,
+    open: bool,
+    attention: bool,
+) -> Response {
     let label = info.label();
     let org = info.active_org().map(|o| format!("· {}", o.name));
     let name_g = weighted_galley(ui, &label, 13.0, W_MEDIUM, t.text);
@@ -574,6 +695,11 @@ pub fn account_chip_open(
         info.initials_source(),
         info.picture,
     );
+    if attention {
+        let c = pos2(av_rect.right() - 2.5, av_rect.top() + 2.5);
+        ui.painter().circle_filled(c, 3.5 + 2.0, t.bg_chrome);
+        ui.painter().circle_filled(c, 3.5, t.danger);
+    }
     let mut x = av_rect.right() + CHIP_GAP;
     if layout.show_name {
         let g = elided_weighted(ui, &label, 13.0, W_MEDIUM, t.text, layout.name_w);
@@ -774,7 +900,20 @@ pub fn account_menu(
     id_source: impl Hash + std::fmt::Debug,
     info: &AccountInfo<'_>,
 ) -> Option<AccountAction> {
+    account_menu_with(trigger, t, id_source, info, None).0
+}
+
+/// [`account_menu`] with the org's plan line under the active org row.
+/// Returns the action and whether the plan line was clicked.
+pub fn account_menu_with(
+    trigger: &Response,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    info: &AccountInfo<'_>,
+    plan_line: Option<AccountPlanLine<'_>>,
+) -> (Option<AccountAction>, bool) {
     let mut action = None;
+    let mut billing = false;
     popup_menu(trigger, t, id_source, |ui| {
         identity_header(ui, t, info);
         menu_separator(ui, t);
@@ -801,6 +940,21 @@ pub fn account_menu(
                 },
             );
         }
+        if let Some(line) = plan_line {
+            billing = menu_row(
+                ui,
+                t,
+                MenuRow {
+                    plan: Some(line.icon),
+                    label: line.label,
+                    hint: line.hint,
+                    hint_ink: Some(line.hint_ink.unwrap_or(t.text_2)),
+                    hint_spinner: line.hint_spinner,
+                    ..Default::default()
+                },
+            )
+            .clicked();
+        }
         menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, "Account", "") {
             action = Some(AccountAction::OpenAccount);
@@ -819,7 +973,7 @@ pub fn account_menu(
             action = Some(AccountAction::SignOut);
         }
     });
-    action
+    (action, billing)
 }
 
 /// A [`crate::components::menu_item`] with a right-aligned muted `hint`

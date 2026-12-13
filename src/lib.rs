@@ -26,6 +26,7 @@
 //! scene graph.
 
 pub mod account;
+pub mod billing;
 pub mod brand;
 pub mod browser;
 pub mod components;
@@ -38,7 +39,7 @@ mod tests_redesign;
 pub mod theme;
 pub mod tokens;
 
-pub use brand::{brand_mark, brand_tile};
+pub use brand::{brand_mark, brand_tile, plan_icon, Plan, PlanIcon};
 
 pub use notices::{Notice, THIRD_PARTY_NOTICES};
 pub use tokens::Tokens;

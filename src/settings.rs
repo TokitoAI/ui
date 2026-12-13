@@ -74,6 +74,33 @@ pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
     ui.add_space(8.0);
 }
 
+/// [`settings_section`] with a quiet note on the right of the label row, 12
+/// in `text_2` ("Charged monthly in INR").
+pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
+    ui.add_space(24.0);
+    let g = weighted_galley(ui, title, 13.0, W_SEMIBOLD, t.text);
+    let ng = weighted_galley(ui, note, 12.0, W_REGULAR, t.text_2);
+    let h = g.size().y.max(ng.size().y).max(18.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+    ui.painter().galley(
+        pos2(rect.left(), rect.center().y - g.size().y / 2.0),
+        g,
+        t.text,
+    );
+    let nr = Rect::from_min_size(
+        pos2(
+            rect.right() - ng.size().x,
+            rect.center().y - ng.size().y / 2.0,
+        ),
+        ng.size(),
+    );
+    ui.interact(nr, response.id.with("note"), Sense::hover())
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, note));
+    ui.painter().galley(nr.min, ng, t.text_2);
+    ui.add_space(8.0);
+}
+
 /// A small note under a card: 12 in `text_2`, wrapping, 8 above.
 pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add_space(8.0);
@@ -96,6 +123,24 @@ fn card_count_id(card: egui::Id) -> egui::Id {
 
 fn card_total_id(card: egui::Id) -> egui::Id {
     card.with("settings_row_total")
+}
+
+/// Claim the next row slot of the [`settings_card`] `ui` is in: the card's
+/// id, the row's index, and whether it was the card's last row last frame.
+/// Every row-like primitive in a card calls this once, so hairlines and the
+/// hover corners stay right when rows of different kinds mix.
+pub(crate) fn next_card_row(ui: &Ui) -> (egui::Id, usize, bool) {
+    let card = ui.id();
+    let idx = ui.data_mut(|d| {
+        let n = d.get_temp_mut_or_default::<usize>(card_count_id(card));
+        let i = *n;
+        *n += 1;
+        i
+    });
+    let is_last = ui
+        .data(|d| d.get_temp::<usize>(card_total_id(card)))
+        .is_some_and(|total| idx + 1 == total);
+    (card, idx, is_last)
 }
 
 /// A card for rows: `card` fill, 1 px `border`, `radius_md`, no padding (each
@@ -284,16 +329,42 @@ pub enum Leading<'a> {
     Provider(ProviderMark),
     /// The Tokito brand tile, `side` pt square.
     Brand(f32),
+    /// A [`plan_icon`](crate::brand::plan_icon) `size` pt tall, no tile: 28 in
+    /// a plan row, 24 in the Team row.
+    Plan {
+        icon: crate::brand::PlanIcon<'a>,
+        size: f32,
+    },
 }
 
 impl Leading<'_> {
+    /// The leading visual's height.
     fn size(&self) -> f32 {
         match self {
             Leading::Avatar { diameter, .. } => *diameter,
             Leading::Glyph(_) | Leading::Provider(_) => 32.0,
             Leading::Brand(side) => *side,
+            Leading::Plan { size, .. } => *size,
         }
     }
+
+    /// The leading visual's width.
+    fn width(&self) -> f32 {
+        match self {
+            Leading::Plan { size, .. } => crate::brand::plan_icon_width(*size),
+            other => other.size(),
+        }
+    }
+}
+
+/// A status pill beside a [`SettingsRow`]'s label (see [`row_badge`]).
+#[derive(Clone, Copy, Debug)]
+pub struct RowBadge<'a> {
+    pub kind: crate::components::BannerKind,
+    pub text: &'a str,
+    /// A 10 pt spinner inside the pill, before the text: the one animated
+    /// thing on a row that is waiting for something ("Activating").
+    pub spinner: bool,
 }
 
 /// What a [`settings_row`] shows on its left.
@@ -316,6 +387,13 @@ pub struct SettingsRow<'a> {
     /// A clickable row that opens or closes what follows it: its caret points
     /// down while `Some(true)` and right while `Some(false)`.
     pub expanded: Option<bool>,
+    /// A status pill after the label, 8 pt to its right.
+    pub badge: Option<RowBadge<'a>>,
+    /// The start of the description in `warning`, the rest following in
+    /// `text_2` on the same line ("12 expire on Wed, Dec 16. The other …").
+    /// For a time-bound fact the person should act on; a problem with the
+    /// value goes in `error` or `warning`.
+    pub description_lead: Option<&'a str>,
 }
 
 /// One row of a [`settings_card`]: leading visual, label and description on
@@ -332,16 +410,7 @@ pub fn settings_row(
     row: SettingsRow<'_>,
     add_control: impl FnOnce(&mut Ui),
 ) -> Response {
-    let card = ui.id();
-    let idx = ui.data_mut(|d| {
-        let n = d.get_temp_mut_or_default::<usize>(card_count_id(card));
-        let i = *n;
-        *n += 1;
-        i
-    });
-    let is_last = ui
-        .data(|d| d.get_temp::<usize>(card_total_id(card)))
-        .is_some_and(|total| idx + 1 == total);
+    let (card, idx, is_last) = next_card_row(ui);
 
     let min_h = if row.prominent { 68.0 } else { 56.0 };
     let id = card.with(("settings_row", idx));
@@ -425,13 +494,12 @@ pub fn settings_row(
     let mut lead_h = 0.0;
     if let Some(lead) = row.leading {
         let side = lead.size();
+        let w = lead.width();
         lead_h = side;
-        let lead_rect = Rect::from_center_size(
-            pos2(inner.left() + side / 2.0, rect.center().y),
-            vec2(side, side),
-        );
+        let lead_rect =
+            Rect::from_center_size(pos2(inner.left() + w / 2.0, rect.center().y), vec2(w, side));
         paint_leading(ui, t, lead, lead_rect);
-        text_x += side + 12.0;
+        text_x += w + 12.0;
     }
     let text_w = (left_limit - text_x).max(40.0);
     let (l_size, l_w, d_size) = if row.prominent {
@@ -439,16 +507,35 @@ pub fn settings_row(
     } else {
         (13.0, W_MEDIUM, 12.0)
     };
-    let lg = fit_galley(ui, row.label, text_format(l_size, t.text, l_w), text_w, 1);
-    let described = row.description;
-    let dg = row.description.map(|d| {
-        fit_galley(
-            ui,
-            d,
-            text_format(d_size, t.text_2, W_REGULAR),
-            text_w,
-            usize::MAX,
-        )
+    let badge_w = row.badge.map_or(0.0, |b| 8.0 + row_badge_width(ui, b));
+    let lg = fit_galley(
+        ui,
+        row.label,
+        text_format(l_size, t.text, l_w),
+        (text_w - badge_w).max(40.0),
+        1,
+    );
+    let described_owned = match (row.description_lead, row.description) {
+        (Some(lead), Some(d)) => Some(format!("{lead} {d}")),
+        (Some(lead), None) => Some(lead.to_owned()),
+        (None, d) => d.map(str::to_owned),
+    };
+    let described = described_owned.as_deref();
+    let dg = described.map(|_| {
+        let mut job = egui::text::LayoutJob::default();
+        if let Some(lead) = row.description_lead {
+            job.append(lead, 0.0, text_format(d_size, t.warning, W_REGULAR));
+        }
+        if let Some(d) = row.description {
+            let gap = if row.description_lead.is_some() {
+                4.0
+            } else {
+                0.0
+            };
+            job.append(d, gap, text_format(d_size, t.text_2, W_REGULAR));
+        }
+        job.wrap.max_width = text_w.max(1.0);
+        ui.fonts_mut(|f| f.layout_job(job))
     });
     let (note, note_ink) = match (row.error, row.warning) {
         (Some(e), _) => (Some(e), t.danger),
@@ -468,7 +555,18 @@ pub fn settings_row(
         + eg.as_ref().map_or(0.0, |g| 4.0 + g.size().y);
     let mut y = rect.center().y - stack_h / 2.0;
     let lh = lg.size().y;
+    let lw = lg.size().x;
     ui.painter().galley(pos2(text_x, y), lg, t.text);
+    if let Some(b) = row.badge {
+        let bw = row_badge_width(ui, b);
+        let brect = Rect::from_min_size(
+            pos2(text_x + lw + 8.0, y + lh / 2.0 - ROW_BADGE_H / 2.0),
+            vec2(bw, ROW_BADGE_H),
+        );
+        paint_row_badge(ui, t, b, brect);
+        ui.interact(brect, id.with("badge"), Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, b.text));
+    }
     y += lh;
     if let Some(dg) = dg {
         y += 2.0;
@@ -540,7 +638,64 @@ fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
             let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
             crate::brand_tile(&mut child, side);
         }
+        Leading::Plan { icon, .. } => crate::brand::paint_plan_icon(ui, t, icon, rect),
     }
+}
+
+/// A [`RowBadge`]'s height.
+const ROW_BADGE_H: f32 = 20.0;
+
+fn row_badge_width(ui: &Ui, b: RowBadge<'_>) -> f32 {
+    let g = weighted_galley(ui, b.text, 11.5, W_MEDIUM, Color32::PLACEHOLDER);
+    g.size().x + 16.0 + if b.spinner { 10.0 + 5.0 } else { 0.0 }
+}
+
+/// Fill and ink of a status pill of `kind`.
+pub(crate) fn badge_colors(
+    t: &Tokens,
+    kind: crate::components::BannerKind,
+) -> (Color32, Color32, Option<Color32>) {
+    use crate::components::BannerKind as K;
+    let wash = |c: Color32| c.gamma_multiply(if t.dark { 0.18 } else { 0.12 });
+    match kind {
+        K::Info => (t.card, t.text_2, Some(t.border)),
+        K::Accent => (t.accent_soft, t.accent, None),
+        K::Warning => (wash(t.warning), t.warning, None),
+        K::Danger => (wash(t.danger), t.danger, None),
+        K::Success => (wash(t.success), t.success, None),
+    }
+}
+
+fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) {
+    let (fill, ink, stroke) = badge_colors(t, b.kind);
+    let r = CornerRadius::same((ROW_BADGE_H / 2.0) as u8);
+    ui.painter().rect_filled(rect, r, fill);
+    if let Some(s) = stroke {
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            r,
+            Stroke::new(1.0, s),
+            StrokeKind::Outside,
+        );
+    }
+    let mut x = rect.left() + 8.0;
+    if b.spinner {
+        crate::components::paint_spinner(ui, pos2(x + 5.0, rect.center().y), 10.0, ink);
+        x += 10.0 + 5.0;
+    }
+    let g = weighted_galley(ui, b.text, 11.5, W_MEDIUM, ink);
+    ui.painter()
+        .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+}
+
+/// A status pill on its own (20 tall, 11.5 / 500, no glyph): the same pill a
+/// [`SettingsRow::badge`] draws, for a header ("Current plan") or a value.
+pub fn row_badge(ui: &mut Ui, t: &Tokens, badge: RowBadge<'_>) -> Response {
+    let w = row_badge_width(ui, badge);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, ROW_BADGE_H), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, badge.text));
+    paint_row_badge(ui, t, badge, rect);
+    response
 }
 
 /// A value shown in a settings row's control slot: 12.5 in `text_2`, named for

@@ -258,7 +258,7 @@ pub fn ghost_icon_button(
 }
 
 /// Visual weight of a [`text_button`].
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ButtonKind {
     /// Accent fill — the one primary action on a surface.
     Primary,
@@ -272,7 +272,11 @@ pub enum ButtonKind {
 /// Fill / ink / border for a [`ButtonKind`] at hover factor `hv`. Shared by
 /// [`text_button`] and [`icon_text_button`] so the two stay visually
 /// identical — only the content laid out inside the rect differs.
-fn button_visuals(t: &Tokens, kind: ButtonKind, hv: f32) -> (Color32, Color32, Option<Color32>) {
+pub(crate) fn button_visuals(
+    t: &Tokens,
+    kind: ButtonKind,
+    hv: f32,
+) -> (Color32, Color32, Option<Color32>) {
     match kind {
         ButtonKind::Primary => (
             lerp_color(t.accent, lighten(t.accent, 0.12), hv),
@@ -295,7 +299,13 @@ fn button_visuals(t: &Tokens, kind: ButtonKind, hv: f32) -> (Color32, Color32, O
 /// Paint a button's rounded fill + optional border. Shared tail of
 /// [`text_button`] / [`icon_text_button`] after each lays out its own
 /// content (label-only vs. icon-plus-label).
-fn paint_button_chrome(ui: &Ui, rect: Rect, t: &Tokens, fill: Color32, border: Option<Color32>) {
+pub(crate) fn paint_button_chrome(
+    ui: &Ui,
+    rect: Rect,
+    t: &Tokens,
+    fill: Color32,
+    border: Option<Color32>,
+) {
     ui.painter().rect_filled(rect, t.rounding_sm(), fill);
     if let Some(b) = border {
         ui.painter().rect_stroke(
@@ -1346,7 +1356,7 @@ pub fn section_header(
 /// saturated accent pill. Hover is `row_hover`. Returns its [`Response`].
 /// With a leading icon, use [`nav_item_icon`].
 pub fn nav_item(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> Response {
-    nav_item_inner(ui, t, None, label, selected)
+    nav_item_inner(ui, t, None, label, selected, None)
 }
 
 /// A [`nav_item`] with a leading 15 pt Phosphor glyph (`glyph`, an
@@ -1358,7 +1368,21 @@ pub fn nav_item_icon(
     label: &str,
     selected: bool,
 ) -> Response {
-    nav_item_inner(ui, t, Some(glyph), label, selected)
+    nav_item_inner(ui, t, Some(glyph), label, selected, None)
+}
+
+/// A [`nav_item_icon`] with a 6 pt status dot at its right edge, in `dot`
+/// (`danger` for a failed payment on "Plan & billing"). The dot is the whole
+/// signal here; the page it opens says what is wrong.
+pub fn nav_item_icon_dot(
+    ui: &mut Ui,
+    t: &Tokens,
+    glyph: &str,
+    label: &str,
+    selected: bool,
+    dot: Option<Color32>,
+) -> Response {
+    nav_item_inner(ui, t, Some(glyph), label, selected, dot)
 }
 
 fn nav_item_inner(
@@ -1367,6 +1391,7 @@ fn nav_item_inner(
     glyph: Option<&str>,
     label: &str,
     selected: bool,
+    dot: Option<Color32>,
 ) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
     response.widget_info(|| {
@@ -1400,6 +1425,13 @@ fn nav_item_inner(
     let g = crate::theme::weighted_galley(ui, label, 13.0, w, ink);
     ui.painter()
         .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+    if let Some(dot) = dot {
+        ui.painter().circle_filled(
+            pos2(rect.right() - t.space_2 - 3.0, rect.center().y),
+            3.0,
+            dot,
+        );
+    }
     if response.hovered() && !selected {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -5116,6 +5148,10 @@ pub struct AppHeaderActions {
     /// `status_response.clicked()` is the "popover requested" signal, and
     /// the response is the trigger to hand to [`popover`].
     pub status_response: Option<Response>,
+    /// The account menu's plan line was clicked ([`app_header_with`]).
+    pub open_billing: bool,
+    /// The usage ring's response, when it was drawn ([`app_header_with`]).
+    pub usage_response: Option<Response>,
 }
 
 /// The room the project name is given before anything else shrinks. Below it
@@ -5238,6 +5274,30 @@ pub fn app_header(
     account_id: impl Hash + std::fmt::Debug,
     account: &AccountSlot<'_>,
 ) -> AppHeaderActions {
+    app_header_with(
+        ui,
+        t,
+        project_name,
+        is_editing,
+        status,
+        account_id,
+        account,
+        &crate::account::AccountExtras::default(),
+    )
+}
+
+/// [`app_header`] whose account slot carries the billing extras: the usage
+/// ring left of the chip, the plan line in the menu, the attention dot.
+pub fn app_header_with(
+    ui: &mut Ui,
+    t: &Tokens,
+    project_name: &mut String,
+    is_editing: &mut bool,
+    status: Option<&SaveStatusView<'_>>,
+    account_id: impl Hash + std::fmt::Debug,
+    account: &AccountSlot<'_>,
+    extras: &crate::account::AccountExtras<'_>,
+) -> AppHeaderActions {
     let mut actions = AppHeaderActions::default();
     let height = 52.0;
 
@@ -5272,7 +5332,8 @@ pub fn app_header(
                 // overlapped or pushed off; the name and status give way.
                 let sp = ui.spacing().item_spacing.x;
                 let avail = ui.available_width();
-                let (acct_full, acct_least) = crate::account::slot_widths(ui, t, account, sp);
+                let (acct_full, acct_least) =
+                    crate::account::slot_widths_with(ui, t, account, sp, extras);
                 let status_gap = t.space_2 + sp;
                 let full_label = status.and_then(|v| v.label);
                 let short_label = full_label.map(short_status_label);
@@ -5364,13 +5425,17 @@ pub fn app_header(
 
                 // Right side: the account slot.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    actions.account = crate::account::account_slot_limited(
+                    let out = crate::account::account_slot_with(
                         ui,
                         t,
                         account_id,
                         account,
                         budget.account_w,
+                        extras,
                     );
+                    actions.account = out.action;
+                    actions.open_billing = out.open_billing;
+                    actions.usage_response = out.usage;
                 });
             });
         });
@@ -7110,6 +7175,29 @@ pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
 /// An accent-tinted indeterminate spinner, `size` px square.
 pub fn spinner(ui: &mut Ui, t: &Tokens, size: f32) -> Response {
     ui.add(egui::Spinner::new().size(size).color(t.accent))
+}
+
+/// A small inline spinner painted at `center`: a faint ring with a turning
+/// quarter in `ink`. For a spinner inside another primitive (a pill, a
+/// button, a meter's status), where [`spinner`]'s own allocation doesn't fit.
+/// Schedules its own repaints.
+pub(crate) fn paint_spinner(ui: &Ui, center: egui::Pos2, size: f32, ink: Color32) {
+    let stroke_w = if size <= 12.0 { 1.8 } else { 2.0 };
+    let r = (size - stroke_w) / 2.0;
+    ui.painter()
+        .circle_stroke(center, r, Stroke::new(stroke_w, ink.gamma_multiply(0.25)));
+    let time = ui.input(|i| i.time) as f32;
+    let start = time * std::f32::consts::TAU * 1.1;
+    let n = 12;
+    let pts: Vec<egui::Pos2> = (0..=n)
+        .map(|i| {
+            let a = start + (i as f32 / n as f32) * std::f32::consts::FRAC_PI_2;
+            center + vec2(a.cos(), a.sin()) * r
+        })
+        .collect();
+    ui.painter()
+        .add(egui::Shape::line(pts, Stroke::new(stroke_w, ink)));
+    ui.ctx().request_repaint_after(Duration::from_millis(33));
 }
 
 /// Result of a [`number_input`] frame.
@@ -9180,22 +9268,89 @@ pub fn inline_gate(
     note: Option<&str>,
     button_label: &str,
 ) -> bool {
-    let mut clicked = false;
-    content_card(ui, t, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(icons::icon(glyph, 16.0, t.accent));
-            ui.label(RichText::new(title).strong().color(t.text));
+    inline_gate_with(
+        ui,
+        t,
+        InlineGate {
+            glyph: Some(glyph),
+            title,
+            body,
+            note,
+            button: Some((ButtonKind::Primary, button_label)),
+            link: None,
+        },
+    )
+    .button
+}
+
+/// What an [`inline_gate_with`] shows.
+#[derive(Clone, Copy, Debug)]
+pub struct InlineGate<'a> {
+    /// A 16 pt accent glyph before the title. `None` when the title says it
+    /// all (out of credits: "You've used this week's 12 credits").
+    pub glyph: Option<&'a str>,
+    /// 13 / 600.
+    pub title: &'a str,
+    /// 12.5 in `text_2`, wrapping.
+    pub body: &'a str,
+    /// A quieter line under the body, 12 in `text_3`.
+    pub note: Option<&'a str>,
+    /// The action, Sm (30).
+    pub button: Option<(ButtonKind, &'a str)>,
+    /// A [`quiet_link`](crate::billing::quiet_link) after the button (or alone).
+    pub link: Option<&'a str>,
+}
+
+/// What was clicked in an [`inline_gate_with`] this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InlineGateResponse {
+    pub button: bool,
+    pub link: bool,
+}
+
+/// [`inline_gate`] with its parts optional: a card (radius 12, padding 12 /
+/// 14) with the title, the body, an optional note, then a button and/or a
+/// quiet link 12 apart.
+pub fn inline_gate_with(ui: &mut Ui, t: &Tokens, gate: InlineGate<'_>) -> InlineGateResponse {
+    let mut out = InlineGateResponse::default();
+    egui::Frame::new()
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, t.border))
+        .corner_radius(t.rounding_md())
+        .inner_margin(egui::Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+            ui.horizontal(|ui| {
+                if let Some(glyph) = gate.glyph {
+                    ui.label(icons::icon(glyph, 16.0, t.accent));
+                }
+                ui.label(crate::theme::weight(
+                    RichText::new(gate.title).size(13.0).color(t.text),
+                    crate::theme::W_SEMIBOLD,
+                ));
+            });
+            ui.add_space(4.0);
+            ui.label(RichText::new(gate.body).size(12.5).color(t.text_2));
+            if let Some(note) = gate.note {
+                ui.add_space(4.0);
+                ui.label(RichText::new(note).size(12.0).color(t.text_3));
+            }
+            if gate.button.is_some() || gate.link.is_some() {
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    if let Some((kind, label)) = gate.button {
+                        out.button =
+                            text_button_sized(ui, t, kind, ButtonSize::Sm, label).clicked();
+                    }
+                    if let Some(label) = gate.link {
+                        out.link = crate::billing::quiet_link(ui, t, label).clicked();
+                    }
+                });
+            }
         });
-        ui.add_space(t.space_1);
-        ui.label(RichText::new(body).size(12.5).color(t.text_2));
-        if let Some(note) = note {
-            ui.add_space(t.space_1);
-            ui.label(RichText::new(note).size(12.0).color(t.text_3));
-        }
-        ui.add_space(t.space_2);
-        clicked = text_button(ui, t, ButtonKind::Primary, button_label, 32.0).clicked();
-    });
-    clicked
+    out
 }
 
 #[cfg(test)]
