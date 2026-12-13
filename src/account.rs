@@ -139,9 +139,10 @@ impl AvatarPicture {
 const PICTURE_SEGMENTS: usize = 64;
 
 /// The picture as a disc: a triangle fan with its edge feathered over one
-/// pixel (an outer ring of transparent vertices), so the rim is smooth
-/// without a border. The texture is cropped to a centred square.
-fn picture_mesh(rect: Rect, pic: AvatarPicture) -> Mesh {
+/// physical pixel (`feather` is half of it in points: an outer ring of
+/// transparent vertices), so the rim is smooth at any scale. The texture is
+/// cropped to a centred square.
+fn picture_mesh(rect: Rect, pic: AvatarPicture, feather: f32) -> Mesh {
     let (tw, th) = (pic.size.x.max(1.0), pic.size.y.max(1.0));
     let (half_u, half_v) = if tw > th {
         (th / tw / 2.0, 0.5)
@@ -159,7 +160,7 @@ fn picture_mesh(rect: Rect, pic: AvatarPicture) -> Mesh {
         uv: uv_at(rect.center()),
         color: Color32::WHITE,
     });
-    for ring in [r - 0.5, r + 0.5] {
+    for ring in [r - feather, r + feather] {
         for i in 0..PICTURE_SEGMENTS {
             let a = i as f32 / PICTURE_SEGMENTS as f32 * std::f32::consts::TAU;
             let pos = rect.center() + vec2(a.cos(), a.sin()) * ring;
@@ -195,7 +196,15 @@ pub(crate) fn paint_avatar(
     picture: Option<AvatarPicture>,
 ) {
     if let Some(pic) = picture {
-        ui.painter().add(Shape::mesh(picture_mesh(rect, pic)));
+        let ppp = ui.ctx().pixels_per_point().max(1.0);
+        ui.painter()
+            .add(Shape::mesh(picture_mesh(rect, pic, 0.5 / ppp)));
+        // A hairline so a pale picture does not dissolve into a light surface.
+        ui.painter().circle_stroke(
+            rect.center(),
+            rect.width() * 0.5 - 0.5 / ppp,
+            Stroke::new(1.0 / ppp, t.border.gamma_multiply(0.6)),
+        );
         return;
     }
     let d = rect.width();
@@ -1236,6 +1245,7 @@ mod tests {
         let mesh = picture_mesh(
             Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 40.0)),
             AvatarPicture::of(&tex),
+            0.5,
         );
         for v in &mesh.vertices {
             assert!(v.uv.x >= 0.23 && v.uv.x <= 0.77, "u {}", v.uv.x);
@@ -1249,6 +1259,22 @@ mod tests {
         // Everything stays within half a pixel of the circle.
         for v in &mesh.vertices {
             assert!((v.pos - pos2(20.0, 20.0)).length() <= 20.51);
+        }
+    }
+
+    #[test]
+    fn the_feather_is_half_a_physical_pixel_at_any_scale() {
+        let (ctx, _) = test_ctx();
+        let tex = test_texture(&ctx, 8, 8);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 40.0));
+        for ppp in [1.0_f32, 2.0, 3.0] {
+            let mesh = picture_mesh(rect, AvatarPicture::of(&tex), 0.5 / ppp);
+            let far = mesh
+                .vertices
+                .iter()
+                .map(|v| (v.pos - pos2(20.0, 20.0)).length())
+                .fold(0.0_f32, f32::max);
+            assert!((far - (20.0 + 0.5 / ppp)).abs() < 0.01, "ppp {ppp}: {far}");
         }
     }
 
