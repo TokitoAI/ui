@@ -12,6 +12,7 @@ use crate::theme::{
 };
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui};
+use std::hash::Hash;
 
 /// Height of a [`menu_row`].
 pub const MENU_ROW_H: f32 = 30.0;
@@ -287,4 +288,24 @@ pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
     ui.painter()
         .galley(pos2(rect.left() + ROW_PAD, rect.top() + 4.0), g, t.text_2);
+}
+
+/// How tall a [`menu_scroll`] list is: 7.5 rows, so a half row shows and the
+/// list reads as scrollable.
+pub const MENU_SCROLL_H: f32 = MENU_ROW_H * 7.5;
+
+/// A scrolling list of menu rows, [`MENU_SCROLL_H`] tall at most, with its
+/// scrollbar always visible. `id_source` keys the scroll position.
+pub fn menu_scroll<R>(
+    ui: &mut Ui,
+    id_source: impl Hash + std::fmt::Debug,
+    add_rows: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    egui::ScrollArea::vertical()
+        .id_salt(id_source)
+        .max_height(MENU_SCROLL_H)
+        .auto_shrink([false, true])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+        .show(ui, add_rows)
+        .inner
 }
