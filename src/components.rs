@@ -557,7 +557,8 @@ const MENU_PAD: f32 = 4.0;
 /// when an item is clicked or the user clicks away. `id_source` keys the
 /// open state — stable and unique, as for [`menu_button`].
 ///
-/// The menu is [`MENU_W`] wide, on a `card` fill with a hairline border, a
+/// The menu is at least [`MENU_W`] wide (wider only when a row's label needs it,
+/// up to 420 pt), on a `card` fill with a hairline border, a
 /// shadow and 4 pt of padding, and its rows sit flush (no item spacing). Build
 /// it from [`menu_row`], [`menu_separator`] and [`menu_label`]. It opens
 /// below the trigger, right-aligned when the trigger is in the right half of
@@ -600,9 +601,13 @@ pub fn popup_menu_w(
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
-            ui.set_width(inner_w);
+            // `width` is the least width: a row wider than it makes the menu
+            // that wide (up to a cap) instead of cutting its label.
+            ui.set_min_width(inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
+            crate::menu::menu_grows(ui.ctx());
             add_items(ui);
+            crate::menu::menu_grows_end(ui.ctx());
         },
     );
 }
