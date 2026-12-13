@@ -7,7 +7,8 @@ use crate::components::{
 };
 use crate::menu::{menu_label, menu_row, menu_separator, MenuRow, MENU_ROW_H};
 use crate::settings::{
-    inline_text_field, settings_card, settings_row, FieldStatus, Leading, SettingsRow,
+    inline_text_field, settings_card, settings_facts, settings_row, Fact, FieldStatus, Leading,
+    SettingsRow,
 };
 use crate::Tokens;
 use egui::{Color32, Ui};
@@ -1388,4 +1389,101 @@ fn a_select_in_a_narrow_window_stays_on_screen() {
             "win {win_w}: {row:?}"
         );
     }
+}
+
+/// Facts are compact: 34 pt a line, no hairline between them, and the label
+/// and value are both findable.
+#[test]
+fn settings_facts_are_compact() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(500.0, 500.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            settings_card(ui, &t, |ui| {
+                settings_facts(
+                    ui,
+                    &t,
+                    &[
+                        Fact::new("Release", "10.0.8"),
+                        Fact::mono("Revision", "8975715167d1"),
+                        Fact::new("Note", "A value long enough that it has to wrap onto a second line inside the card"),
+                    ],
+                );
+            });
+        });
+    for _ in 0..3 {
+        h.step();
+    }
+    let a = h.get_by_label("Release").rect();
+    let b = h.get_by_label("Revision").rect();
+    let c = h.get_by_label("Note").rect();
+    assert!(
+        (34.0 - 0.6..40.0).contains(&(b.top() - a.top())),
+        "{a:?} {b:?}"
+    );
+    assert!(c.top() - b.top() >= 34.0 - 0.6);
+}
+
+/// A danger button is a button, and says its label.
+#[test]
+fn danger_button_clicks() {
+    struct S(bool);
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder().build_ui_state(
+        move |ui: &mut Ui, s: &mut S| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            s.0 |= crate::components::text_button_sized(
+                ui,
+                &t,
+                crate::components::ButtonKind::Danger,
+                crate::components::ButtonSize::Sm,
+                "Uninstall now",
+            )
+            .clicked();
+        },
+        S(false),
+    );
+    for _ in 0..3 {
+        h.step();
+    }
+    h.get_by_label("Uninstall now").click();
+    h.run();
+    assert!(h.state().0);
+}
+
+/// A select with many options scrolls its popup instead of growing.
+#[test]
+fn a_long_select_is_capped_in_height() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(500.0, 900.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("long"));
+            crate::components::select(ui, &t, "long", "1", 200.0, |ui| {
+                for i in 0..40 {
+                    crate::components::select_option(ui, &t, &format!("Option {i}"), false);
+                }
+            });
+        });
+    for _ in 0..5 {
+        h.step();
+    }
+    let area = egui::AreaState::load(&h.ctx, egui::Id::new("long")).expect("the popup is open");
+    let height = area.size.map_or(f32::MAX, |s| s.y);
+    assert!(
+        height < crate::menu::MENU_SCROLL_H + 40.0,
+        "the list is not capped: {height}"
+    );
 }

@@ -264,6 +264,9 @@ pub enum ButtonKind {
     Primary,
     /// Card fill + border — a normal action.
     Secondary,
+    /// `danger` fill — the confirming step of an action that moves or removes
+    /// data ("Uninstall now", "Repair").
+    Danger,
 }
 
 /// Fill / ink / border for a [`ButtonKind`] at hover factor `hv`. Shared by
@@ -280,6 +283,11 @@ fn button_visuals(t: &Tokens, kind: ButtonKind, hv: f32) -> (Color32, Color32, O
             lerp_color(t.card, t.card_hover, hv),
             lerp_color(t.text_2, t.text, hv),
             Some(lerp_color(t.border, t.border_strong, hv)),
+        ),
+        ButtonKind::Danger => (
+            lerp_color(t.danger, lighten(t.danger, 0.12), hv),
+            Color32::WHITE,
+            None,
         ),
     }
 }
@@ -328,7 +336,7 @@ fn button_galley(
 ) -> std::sync::Arc<egui::Galley> {
     match size {
         Some(ButtonSize::Sm) => {
-            let w = if kind == ButtonKind::Primary {
+            let w = if kind != ButtonKind::Secondary {
                 crate::theme::W_SEMIBOLD
             } else {
                 crate::theme::W_MEDIUM
@@ -1602,7 +1610,8 @@ pub fn select(
         |ui| {
             crate::menu::menu_begin(ui, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
-            add_options(ui);
+            // A long list scrolls instead of growing past the window.
+            crate::menu::menu_scroll(ui, t, popup_id.with("select_scroll"), add_options);
             crate::menu::menu_end(ui, popup_id, inner_w);
         },
     );
