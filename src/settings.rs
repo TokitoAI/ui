@@ -194,14 +194,17 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.label));
         ui.painter()
             .galley(pos2(rect.left() + 16.0, rect.top() + 7.0), label, t.text_2);
-        ui.painter().galley(
+        let value_rect = Rect::from_min_size(
             pos2(
                 rect.right() - 16.0 - value.size().x,
                 rect.center().y - value.size().y / 2.0,
             ),
-            value,
-            t.text,
+            value.size(),
         );
+        // Named for assistive tech (and tests), like the label.
+        ui.interact(value_rect, response.id.with("value"), Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.value));
+        ui.painter().galley(value_rect.min, value, t.text);
     }
     ui.add_space(6.0);
 }
