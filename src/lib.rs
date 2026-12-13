@@ -35,6 +35,8 @@ pub mod menu;
 pub mod notices;
 pub mod settings;
 #[cfg(test)]
+mod tests_billing_visual;
+#[cfg(test)]
 mod tests_redesign;
 pub mod theme;
 pub mod tokens;

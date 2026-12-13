@@ -710,6 +710,24 @@ fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) -> Response {
     response
 }
 
+/// A price in a settings row's control slot: `main` at 13 / 500 in `text`,
+/// then `sub` at 12 in `text_2` ("₹2,478 a month" + "· incl. GST"). Either
+/// may be empty.
+pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
+    let mut job = LayoutJob::default();
+    job.append(main, 0.0, text_format(13.0, t.text, W_MEDIUM));
+    if !sub.is_empty() {
+        let gap = if main.is_empty() { 0.0 } else { 4.0 };
+        job.append(sub, gap, text_format(12.0, t.text_2, W_REGULAR));
+    }
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    let (rect, response) = ui.allocate_exact_size(g.size(), Sense::hover());
+    let said = format!("{main} {sub}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, said.trim()));
+    ui.painter().galley(rect.min, g, t.text);
+    response
+}
+
 // ---------------------------------------------------------------------------
 // pill link, quiet link
 // ---------------------------------------------------------------------------

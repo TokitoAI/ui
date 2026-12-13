@@ -24,7 +24,7 @@ resvg = { version = "0.45", default-features = false }
 sha2 = "0.10"
 
 [dev-dependencies]
-egui_kittest = { version = "0.35", features = ["eframe"] }
+egui_kittest = { version = "0.35", features = ["eframe", "wgpu", "snapshot"] }
 # default-features off: eframe 0.35 flipped its default renderer from glow to
 # wgpu; the gallery example renders on glow, matching the consuming app.
 eframe = { version = "0.35", default-features = false, features = [
