@@ -331,6 +331,7 @@ impl Gallery {
                     name: "Personal",
                     active: true,
                 }],
+                picture: None,
             }),
         );
         if let Some(trigger) = &header.status_response {

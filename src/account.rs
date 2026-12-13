@@ -10,7 +10,11 @@ use crate::components::{hover_t, popup_menu, text_input};
 use crate::menu::{menu_label, menu_row, menu_separator, MenuRow};
 use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
 use crate::{icons, Tokens};
-use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Response, Sense, Stroke, Ui};
+use egui::epaint::{Mesh, Vertex};
+use egui::{
+    pos2, vec2, Align2, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, TextureHandle,
+    TextureId, Ui,
+};
 use std::hash::Hash;
 
 // ---------------------------------------------------------------------------
@@ -71,8 +75,8 @@ pub fn avatar_color(_t: &Tokens, seed: &str) -> Color32 {
 }
 
 /// A round avatar showing the initials of `seed` (a display name or email)
-/// on a colour derived from it. There is no picture variant yet; a later
-/// change can add one without changing callers that don't have a picture.
+/// on a colour derived from it. For a person's picture see
+/// [`avatar_with_picture`].
 pub fn avatar(ui: &mut Ui, t: &Tokens, seed: &str, diameter: f32) -> Response {
     avatar_named(ui, t, seed, seed, diameter)
 }
@@ -87,12 +91,113 @@ pub fn avatar_named(
     initials_of: &str,
     diameter: f32,
 ) -> Response {
+    avatar_with_picture(ui, t, colour_seed, initials_of, None, diameter)
+}
+
+/// An [`avatar_named`] that shows `picture` clipped to the circle when there
+/// is one, and the initials otherwise (while the caller is still loading it,
+/// when loading failed, or when the person has none). The size and the hit
+/// target are the same either way, so a picture arriving moves nothing.
+///
+/// The library does no fetching: the caller owns loading and decoding and
+/// hands over the uploaded texture.
+pub fn avatar_with_picture(
+    ui: &mut Ui,
+    t: &Tokens,
+    colour_seed: &str,
+    initials_of: &str,
+    picture: Option<AvatarPicture>,
+    diameter: f32,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(diameter, diameter), Sense::hover());
-    paint_avatar(ui, t, rect, colour_seed, initials_of);
+    paint_avatar(ui, t, rect, colour_seed, initials_of, picture);
     response
 }
 
-pub(crate) fn paint_avatar(ui: &Ui, t: &Tokens, rect: Rect, colour_seed: &str, initials_of: &str) {
+/// A decoded picture the caller has uploaded as an egui texture, for an
+/// avatar to show. It borrows nothing: the caller keeps the
+/// [`TextureHandle`] alive for as long as it hands this out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AvatarPicture {
+    pub id: TextureId,
+    /// The texture's size in pixels; its aspect decides the centred square
+    /// crop.
+    pub size: egui::Vec2,
+}
+
+impl AvatarPicture {
+    pub fn of(texture: &TextureHandle) -> Self {
+        let [w, h] = texture.size();
+        Self {
+            id: texture.id(),
+            size: vec2(w as f32, h as f32),
+        }
+    }
+}
+
+/// Segments of the circle a picture is clipped to.
+const PICTURE_SEGMENTS: usize = 64;
+
+/// The picture as a disc: a triangle fan with its edge feathered over one
+/// pixel (an outer ring of transparent vertices), so the rim is smooth
+/// without a border. The texture is cropped to a centred square.
+fn picture_mesh(rect: Rect, pic: AvatarPicture) -> Mesh {
+    let (tw, th) = (pic.size.x.max(1.0), pic.size.y.max(1.0));
+    let (half_u, half_v) = if tw > th {
+        (th / tw / 2.0, 0.5)
+    } else {
+        (0.5, tw / th / 2.0)
+    };
+    let uv_at = |p: Pos2| {
+        let n = (p - rect.center()) / rect.width();
+        pos2(0.5 + n.x * 2.0 * half_u, 0.5 + n.y * 2.0 * half_v)
+    };
+    let r = rect.width() * 0.5;
+    let mut mesh = Mesh::with_texture(pic.id);
+    mesh.vertices.push(Vertex {
+        pos: rect.center(),
+        uv: uv_at(rect.center()),
+        color: Color32::WHITE,
+    });
+    for ring in [r - 0.5, r + 0.5] {
+        for i in 0..PICTURE_SEGMENTS {
+            let a = i as f32 / PICTURE_SEGMENTS as f32 * std::f32::consts::TAU;
+            let pos = rect.center() + vec2(a.cos(), a.sin()) * ring;
+            mesh.vertices.push(Vertex {
+                pos,
+                uv: uv_at(pos),
+                color: if ring < r {
+                    Color32::WHITE
+                } else {
+                    Color32::TRANSPARENT
+                },
+            });
+        }
+    }
+    let n = PICTURE_SEGMENTS as u32;
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (in_i, in_j) = (1 + i, 1 + j);
+        let (out_i, out_j) = (1 + n + i, 1 + n + j);
+        mesh.indices.extend_from_slice(&[0, in_i, in_j]);
+        mesh.indices
+            .extend_from_slice(&[in_i, out_i, out_j, in_i, out_j, in_j]);
+    }
+    mesh
+}
+
+pub(crate) fn paint_avatar(
+    ui: &Ui,
+    t: &Tokens,
+    rect: Rect,
+    colour_seed: &str,
+    initials_of: &str,
+    picture: Option<AvatarPicture>,
+) {
+    if let Some(pic) = picture {
+        ui.painter().add(Shape::mesh(picture_mesh(rect, pic)));
+        return;
+    }
     let d = rect.width();
     ui.painter()
         .circle_filled(rect.center(), d * 0.5, avatar_color(t, colour_seed));
@@ -128,6 +233,9 @@ pub struct AccountInfo<'a> {
     pub name: &'a str,
     pub email: &'a str,
     pub orgs: &'a [AccountOrg<'a>],
+    /// The person's picture, already decoded and uploaded by the caller.
+    /// `None` shows the initials.
+    pub picture: Option<AvatarPicture>,
 }
 
 impl AccountInfo<'_> {
@@ -449,7 +557,14 @@ pub fn account_chip_open(
         pos2(rect.left() + CHIP_PAD_L + CHIP_AV / 2.0, rect.center().y),
         vec2(CHIP_AV, CHIP_AV),
     );
-    paint_avatar(ui, t, av_rect, info.seed(), info.initials_source());
+    paint_avatar(
+        ui,
+        t,
+        av_rect,
+        info.seed(),
+        info.initials_source(),
+        info.picture,
+    );
     let mut x = av_rect.right() + CHIP_GAP;
     if layout.show_name {
         let g = elided_weighted(ui, &label, 13.0, W_MEDIUM, t.text, layout.name_w);
@@ -482,6 +597,7 @@ fn paint_identity(
     gap: f32,
     seed: &str,
     initials_of: &str,
+    picture: Option<AvatarPicture>,
     lines: &[(&str, f32, f32, Color32)],
     line_gap: f32,
 ) {
@@ -489,7 +605,7 @@ fn paint_identity(
         pos2(rect.left() + pad_x + avatar_d / 2.0, rect.center().y),
         vec2(avatar_d, avatar_d),
     );
-    paint_avatar(ui, t, av, seed, initials_of);
+    paint_avatar(ui, t, av, seed, initials_of, picture);
     paint_identity_text(ui, rect, av.right() + gap, pad_x, lines, line_gap);
 }
 
@@ -543,6 +659,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             10.0,
             info.seed(),
             info.initials_source(),
+            info.picture,
             &[(info.email, 13.0, W_MEDIUM, t.text)],
             0.0,
         );
@@ -556,6 +673,7 @@ fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             10.0,
             info.seed(),
             info.initials_source(),
+            info.picture,
             &[
                 (name, 13.0, W_SEMIBOLD, t.text),
                 (info.email, 12.0, W_REGULAR, t.text_2),
@@ -599,6 +717,7 @@ pub fn nav_account_item(
             9.0,
             info.seed(),
             info.initials_source(),
+            info.picture,
             &[
                 (&label, 13.0, W_MEDIUM, t.text),
                 (info.email, 11.5, W_REGULAR, t.text_2),
@@ -987,12 +1106,159 @@ mod tests {
         assert!(avatar.width <= 50.0 + 0.01);
     }
 
+    // ---- pictures ------------------------------------------------------
+
+    /// Every shape one frame of `add` paints, flattened, plus the rect it was
+    /// given back.
+    fn paint_frame(
+        ctx: &egui::Context,
+        mut add: impl FnMut(&mut Ui) -> Rect,
+    ) -> (Vec<Shape>, Rect) {
+        fn flatten(shape: &Shape, out: &mut Vec<Shape>) {
+            match shape {
+                Shape::Vec(v) => v.iter().for_each(|s| flatten(s, out)),
+                other => out.push(other.clone()),
+            }
+        }
+        let mut rect = Rect::NOTHING;
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            rect = add(ui);
+        });
+        let mut shapes = Vec::new();
+        for clipped in &output.shapes {
+            flatten(&clipped.shape, &mut shapes);
+        }
+        (shapes, rect)
+    }
+
+    fn has_texture_mesh(shapes: &[Shape], id: TextureId) -> bool {
+        shapes
+            .iter()
+            .any(|s| matches!(s, Shape::Mesh(m) if m.texture_id == id))
+    }
+
+    fn has_text(shapes: &[Shape]) -> bool {
+        shapes.iter().any(|s| matches!(s, Shape::Text(_)))
+    }
+
+    fn test_ctx() -> (egui::Context, Tokens) {
+        let ctx = egui::Context::default();
+        let t = Tokens::dark();
+        crate::theme::apply(&ctx, &t);
+        (ctx, t)
+    }
+
+    fn test_texture(ctx: &egui::Context, w: usize, h: usize) -> TextureHandle {
+        ctx.load_texture(
+            "test-avatar",
+            egui::ColorImage::filled([w, h], Color32::from_rgb(200, 30, 30)),
+            egui::TextureOptions::LINEAR,
+        )
+    }
+
+    #[test]
+    fn avatar_shows_initials_with_no_picture() {
+        let (ctx, t) = test_ctx();
+        let tex = test_texture(&ctx, 8, 8);
+        let (shapes, _) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada Lovelace", None, 40.0).rect
+        });
+        assert!(has_text(&shapes), "initials are drawn");
+        assert!(!has_texture_mesh(&shapes, tex.id()));
+    }
+
+    #[test]
+    fn avatar_draws_the_picture_instead_of_initials_once_loaded() {
+        let (ctx, t) = test_ctx();
+        let tex = test_texture(&ctx, 8, 8);
+        let pic = AvatarPicture::of(&tex);
+        let (shapes, _) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada Lovelace", Some(pic), 40.0).rect
+        });
+        assert!(has_texture_mesh(&shapes, tex.id()), "picture is drawn");
+        assert!(!has_text(&shapes), "no initials over a picture");
+    }
+
+    #[test]
+    fn a_picture_does_not_move_or_resize_anything() {
+        let (ctx, t) = test_ctx();
+        let tex = test_texture(&ctx, 96, 96);
+        let pic = AvatarPicture::of(&tex);
+        let (_, without) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada", None, 40.0).rect
+        });
+        let (_, with) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada", Some(pic), 40.0).rect
+        });
+        assert_eq!(without.size(), with.size());
+        let chip = |picture| {
+            let info = AccountInfo {
+                name: "Ada Lovelace",
+                email: "a@x.dev",
+                orgs: &[],
+                picture,
+            };
+            paint_frame(&ctx, |ui| account_chip(ui, &t, &info).rect).1
+        };
+        assert_eq!(chip(None).size(), chip(Some(pic)).size());
+        let nav = |picture| {
+            let info = AccountInfo {
+                name: "Ada Lovelace",
+                email: "a@x.dev",
+                orgs: &[],
+                picture,
+            };
+            paint_frame(&ctx, |ui| nav_account_item(ui, &t, Some(&info), false).rect).1
+        };
+        assert_eq!(nav(None).size(), nav(Some(pic)).size());
+    }
+
+    #[test]
+    fn the_chip_and_the_sidebar_row_draw_the_picture() {
+        let (ctx, t) = test_ctx();
+        let tex = test_texture(&ctx, 96, 96);
+        let info = AccountInfo {
+            name: "Ada Lovelace",
+            email: "a@x.dev",
+            orgs: &[],
+            picture: Some(AvatarPicture::of(&tex)),
+        };
+        let (chip, _) = paint_frame(&ctx, |ui| account_chip(ui, &t, &info).rect);
+        assert!(has_texture_mesh(&chip, tex.id()));
+        let (nav, _) = paint_frame(&ctx, |ui| nav_account_item(ui, &t, Some(&info), false).rect);
+        assert!(has_texture_mesh(&nav, tex.id()));
+    }
+
+    #[test]
+    fn a_wide_picture_is_cropped_to_a_centred_square() {
+        let (ctx, _) = test_ctx();
+        let tex = test_texture(&ctx, 200, 100);
+        let mesh = picture_mesh(
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 40.0)),
+            AvatarPicture::of(&tex),
+        );
+        for v in &mesh.vertices {
+            assert!(v.uv.x >= 0.23 && v.uv.x <= 0.77, "u {}", v.uv.x);
+            assert!(v.uv.y >= -0.03 && v.uv.y <= 1.03, "v {}", v.uv.y);
+        }
+        // The rim is feathered: the outermost ring is transparent.
+        assert!(mesh
+            .vertices
+            .iter()
+            .any(|v| v.color == Color32::TRANSPARENT));
+        // Everything stays within half a pixel of the circle.
+        for v in &mesh.vertices {
+            assert!((v.pos - pos2(20.0, 20.0)).length() <= 20.51);
+        }
+    }
+
     #[test]
     fn info_label_prefers_name_then_email_local_part() {
         let mut info = AccountInfo {
             name: "Joel Libni",
             email: "joel@x.dev",
             orgs: &[],
+            picture: None,
         };
         assert_eq!(info.label(), "Joel Libni");
         info.name = "  ";
@@ -1018,6 +1284,7 @@ mod tests {
                     name: "Joel Libni",
                     email: "joel@x.dev",
                     orgs: &orgs,
+                    picture: None,
                 })
             } else {
                 AccountSlot::SignedOut
@@ -1085,6 +1352,7 @@ mod tests {
                     name: "Bartholomew Featherstonehaugh-Worthington",
                     email: "b@x.dev",
                     orgs: &orgs,
+                    picture: None,
                 })
             } else {
                 AccountSlot::SignedOut
@@ -1202,6 +1470,7 @@ mod tests {
                     name: LONG_CHIP,
                     email: "b@x.dev",
                     orgs: &orgs,
+                    picture: None,
                 })
             } else {
                 AccountSlot::SignedOut

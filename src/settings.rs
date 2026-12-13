@@ -269,11 +269,13 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
 pub enum Leading<'a> {
     /// A round [`avatar`](crate::components::avatar) of `diameter`: its colour
     /// from `seed` (the email), its initials from `name` (the display name, or
-    /// the email when there is none).
+    /// the email when there is none). `picture`, when the caller has loaded
+    /// one, replaces the initials.
     Avatar {
         seed: &'a str,
         name: &'a str,
         diameter: f32,
+        picture: Option<crate::account::AvatarPicture>,
     },
     /// A 32 pt tile (radius 8, `bg` fill, 1 px `border`) holding a 16 pt
     /// Phosphor glyph in `text_2`.
@@ -506,7 +508,12 @@ pub fn settings_row(
 
 fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
     match lead {
-        Leading::Avatar { seed, name, .. } => paint_avatar(ui, t, rect, seed, name),
+        Leading::Avatar {
+            seed,
+            name,
+            picture,
+            ..
+        } => paint_avatar(ui, t, rect, seed, name, picture),
         Leading::Glyph(_) | Leading::Provider(_) => {
             ui.painter().rect_filled(rect, CornerRadius::same(8), t.bg);
             ui.painter().rect_stroke(

@@ -354,6 +354,7 @@ fn account_info_without_a_name_falls_back_to_the_email_local_part() {
         name: "",
         email: "ada@x.dev",
         orgs: &orgs,
+        picture: None,
     };
     assert_eq!(info.label(), "ada");
 }
@@ -610,11 +611,13 @@ fn the_avatar_seed_is_the_email_not_the_name() {
         name: "Ada Lovelace",
         email: "ada@x.dev",
         orgs: &orgs,
+        picture: None,
     };
     let unnamed = AccountInfo {
         name: "",
         email: "ada@x.dev",
         orgs: &orgs,
+        picture: None,
     };
     assert_eq!(named.seed(), unnamed.seed());
     assert_eq!(named.seed(), "ada@x.dev");
@@ -622,6 +625,7 @@ fn the_avatar_seed_is_the_email_not_the_name() {
         name: "Ada",
         email: "",
         orgs: &orgs,
+        picture: None,
     };
     assert_eq!(no_email.seed(), "Ada");
 }
@@ -734,6 +738,7 @@ fn a_named_account_paints_its_initials_in_the_emails_colour() {
                 name: "Joel Libni",
                 email: "joel@x.dev",
                 orgs: &orgs,
+                picture: None,
             };
             crate::account::account_chip(ui, &t, &info);
         });
@@ -814,6 +819,7 @@ fn the_org_row_label_lines_up_with_the_action_rows() {
                 name: "Joel",
                 email: "joel@x.dev",
                 orgs: &orgs,
+                picture: None,
             };
             egui::Popup::open_id(ui.ctx(), egui::Id::new("acct"));
             crate::account::account_slot(
