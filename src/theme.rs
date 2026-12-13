@@ -35,6 +35,45 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
     );
 }
 
+/// Text weight of regular body text.
+pub const W_REGULAR: f32 = 400.0;
+/// Text weight of labels and names (`wght` 500).
+pub const W_MEDIUM: f32 = 500.0;
+/// Text weight of titles (`wght` 600).
+pub const W_SEMIBOLD: f32 = 600.0;
+
+/// `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
+/// weight; this is how a title is actually bold. A font with no `wght` axis
+/// (egui's built-in fonts) ignores it and draws its regular face; the app
+/// bundles Inter Variable, which has one.
+pub fn weight(rt: egui::RichText, w: f32) -> egui::RichText {
+    rt.variation("wght", w)
+}
+
+/// A [`egui::text::TextFormat`] for a `LayoutJob`: proportional `size`,
+/// `color` and weight `w` (see [`weight`]).
+pub fn text_format(size: f32, color: egui::Color32, w: f32) -> egui::text::TextFormat {
+    egui::text::TextFormat {
+        font_id: FontId::proportional(size),
+        color,
+        coords: egui::epaint::text::VariationCoords::new([("wght", w)]),
+        ..Default::default()
+    }
+}
+
+/// A one-line galley of `text` at `size` and weight `w`, no wrapping. Pass
+/// `Color32::PLACEHOLDER` to colour it at paint time.
+pub(crate) fn weighted_galley(
+    ui: &egui::Ui,
+    text: &str,
+    size: f32,
+    w: f32,
+    color: egui::Color32,
+) -> Arc<egui::Galley> {
+    let job = egui::text::LayoutJob::single_section(text.to_owned(), text_format(size, color, w));
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
 /// Apply tokens to the context: visuals, the named type scale and spacing.
 ///
 /// The theme (light / dark) comes from [`Tokens::dark`] — one source of truth.
@@ -86,7 +125,7 @@ pub fn apply(ctx: &Context, t: &Tokens) {
     visuals.menu_corner_radius = t.rounding_sm();
     visuals.window_stroke = Stroke::new(1.0, t.border_strong);
     visuals.window_shadow = egui::epaint::Shadow::NONE;
-    visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    visuals.popup_shadow = t.popup_shadow();
 
     // egui 0.34+ keeps separate dark/light `Style`s on the `Context` instead
     // of one active `Style`. Pin the active theme to what `t` resolved to,

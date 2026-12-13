@@ -60,6 +60,14 @@ pub struct Tokens {
     /// Translucent secondary-accent wash.
     pub accent_2_soft: Color32,
 
+    /// Hover fill for a row on a flat surface (menu rows, nav items, ghost
+    /// buttons): white at 5.5 % on dark, ink at 5 % on light. Translucent, so
+    /// it works on `card` and on `bg_chrome` alike.
+    pub row_hover: Color32,
+    /// Pressed / selected fill for a row: white at 8.5 % on dark, ink at 7 %
+    /// on light. The quiet selection of a nav item or a pressed menu row.
+    pub row_selected: Color32,
+
     /// Danger / destructive.
     pub danger: Color32,
     /// Warning / caution.
@@ -174,6 +182,8 @@ impl Tokens {
             accent_soft: Color32::from_rgba_unmultiplied(0x08, 0xc9, 0xaa, 0x24),
             accent_2: Color32::from_rgb(0x54, 0x56, 0xf0),
             accent_2_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x29),
+            row_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+            row_selected: Color32::from_rgba_unmultiplied(255, 255, 255, 22),
             danger: Color32::from_rgb(0xef, 0x5c, 0x68),
             warning: Color32::from_rgb(0xe0, 0xa4, 0x3f),
             warning_soft: Color32::from_rgba_unmultiplied(0xe0, 0xa4, 0x3f, 0x0c),
@@ -237,6 +247,8 @@ impl Tokens {
             accent_soft: Color32::from_rgba_unmultiplied(0x08, 0xc9, 0xaa, 0x1f),
             accent_2: Color32::from_rgb(0x44, 0x47, 0xe2),
             accent_2_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x1f),
+            row_hover: Color32::from_rgba_unmultiplied(20, 23, 29, 13),
+            row_selected: Color32::from_rgba_unmultiplied(20, 23, 29, 18),
             danger: Color32::from_rgb(0xcf, 0x43, 0x4c),
             warning: Color32::from_rgb(0xb8, 0x7a, 0x18),
             warning_soft: Color32::from_rgba_unmultiplied(0xe0, 0xa4, 0x3f, 0x16),
@@ -286,6 +298,17 @@ impl Tokens {
             Self::light()
         } else {
             Self::dark()
+        }
+    }
+
+    /// The shadow under a popup (menu, popover): lifts it off the surface it
+    /// hangs from. Dark themes need a darker, wider one to show at all.
+    pub fn popup_shadow(&self) -> egui::epaint::Shadow {
+        egui::epaint::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: Color32::from_black_alpha(if self.dark { 115 } else { 30 }),
         }
     }
 
