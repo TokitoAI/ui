@@ -315,15 +315,15 @@ fn the_bar_modal_closes_from_its_x() {
     assert!(!h.state().open);
 }
 
-/// An invalid or failed field says why under itself; an idle one says nothing.
+/// Invalid and failed statuses carry a message for the row; idle ones do not.
 #[test]
-fn an_invalid_field_shows_its_message() {
-    let idle = field_modal(|_| FieldStatus::Idle);
-    assert!(idle.query_by_label("Too long.").is_none());
-    let bad = field_modal(|_| FieldStatus::Invalid("Too long."));
-    assert!(bad.query_by_label("Too long.").is_some());
-    let failed = field_modal(|_| FieldStatus::Failed("Couldn't save."));
-    assert!(failed.query_by_label("Couldn't save.").is_some());
+fn an_invalid_field_carries_its_message_for_the_row() {
+    assert_eq!(FieldStatus::Idle.message(), None);
+    assert_eq!(
+        FieldStatus::Invalid("Too long.").message(),
+        Some("Too long.")
+    );
+    assert_eq!(FieldStatus::Failed("Nope.").message(), Some("Nope."));
 }
 
 /// A small button is 30 pt tall with 12 pt of padding either side.
@@ -355,4 +355,253 @@ fn account_info_without_a_name_falls_back_to_the_email_local_part() {
         orgs: &orgs,
     };
     assert_eq!(info.label(), "ada");
+}
+
+/// Every text the last frame painted: `(text, top-left, width)`.
+fn painted_text(h: &Harness<'_>) -> Vec<(String, egui::Pos2, f32)> {
+    fn walk(s: &egui::epaint::Shape, out: &mut Vec<(String, egui::Pos2, f32)>) {
+        match s {
+            egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::epaint::Shape::Text(t) => {
+                out.push((t.galley.text().to_owned(), t.pos, t.galley.size().x));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// Two cards on one page keep their own rows: each row has its own height and
+/// nothing keeps asking for a repaint once the heights have settled. (They once
+/// shared one state, so the rows traded heights every frame.)
+#[test]
+fn two_cards_do_not_share_row_state_and_the_page_settles() {
+    use crate::settings::{settings_page, settings_section, settings_section_first};
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(600.0, 500.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            settings_page(ui, &t, "Page", |ui| {
+                settings_section_first(ui, &t, "First");
+                settings_card(ui, &t, |ui| {
+                    settings_row(
+                        ui,
+                        &t,
+                        SettingsRow {
+                            label: "A0",
+                            prominent: true,
+                            ..Default::default()
+                        },
+                        |_| {},
+                    );
+                    settings_row(
+                        ui,
+                        &t,
+                        SettingsRow {
+                            label: "A1",
+                            description: Some(
+                                "A description long enough to wrap onto a second and a third line \
+                                 inside the card, so this row needs more than 56 points. A description \
+                                 long enough to wrap onto a second and a third line inside the card.",
+                            ),
+                            ..Default::default()
+                        },
+                        |_| {},
+                    );
+                });
+                settings_section(ui, &t, "Second");
+                settings_card(ui, &t, |ui| {
+                    settings_row(
+                        ui,
+                        &t,
+                        SettingsRow {
+                            label: "B0",
+                            ..Default::default()
+                        },
+                        |_| {},
+                    );
+                    settings_row(
+                        ui,
+                        &t,
+                        SettingsRow {
+                            label: "B1",
+                            ..Default::default()
+                        },
+                        |_| {},
+                    );
+                });
+            });
+        });
+    for _ in 0..10 {
+        h.step();
+    }
+    assert!((h.get_by_label("A0").rect().height() - 68.0).abs() < 0.6);
+    assert!(h.get_by_label("A1").rect().height() > 60.0);
+    assert!((h.get_by_label("B1").rect().height() - 56.0).abs() < 0.6);
+    assert!((h.get_by_label("B0").rect().height() - 56.0).abs() < 0.6);
+    assert!(
+        !h.ctx.has_requested_repaint(),
+        "rows keep resizing: the page never settles"
+    );
+}
+
+/// The control of a row is centred on the row, a tall description or not.
+#[test]
+fn a_field_in_a_row_is_centred_on_the_row() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut s = String::from("Ada");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(600.0, 300.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            settings_card(ui, &t, |ui| {
+                settings_row(
+                    ui,
+                    &t,
+                    SettingsRow {
+                        label: "Display name",
+                        description: Some("Shown in Tokito and to people you share projects with."),
+                        error: Some("Use up to 64 characters with no line breaks."),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        inline_text_field(
+                            ui,
+                            &t,
+                            "f",
+                            &mut s,
+                            "hint",
+                            240.0,
+                            FieldStatus::Invalid("Use up to 64 characters with no line breaks."),
+                        );
+                    },
+                );
+            });
+        });
+    for _ in 0..8 {
+        h.step();
+    }
+    let row = h.get_by_label("Display name").rect();
+    let field = h.get_by_role(egui::accesskit::Role::TextInput).rect();
+    assert!(
+        (row.center().y - field.center().y).abs() < 0.6,
+        "row centre {} field centre {}",
+        row.center().y,
+        field.center().y
+    );
+    // The error sits left-aligned under the description, at the label's x.
+    let text = painted_text(&h);
+    let label = text.iter().find(|(s, ..)| s == "Display name").unwrap();
+    let error = text
+        .iter()
+        .find(|(s, ..)| s.starts_with("Use up to 64"))
+        .expect("the error is painted");
+    assert!((label.1.x - error.1.x).abs() < 0.6);
+}
+
+/// A menu row cuts a long label with "…" at the room left after its icon and
+/// hint, instead of running out of the menu.
+#[test]
+fn a_long_menu_label_is_elided_inside_the_menu() {
+    let t = Tokens::dark();
+    let mut done = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(700.0, 300.0))
+        .build_ui(move |ui| {
+            if !themed(ui, &t, &mut done) {
+                return;
+            }
+            let trigger = ui.button("open");
+            egui::Popup::open_id(ui.ctx(), egui::Id::new("m"));
+            popup_menu(&trigger, &t, "m", |ui| {
+                menu_row(
+                    ui,
+                    &t,
+                    MenuRow {
+                        icon: Some(crate::icons::ph::TREE_STRUCTURE),
+                        label: "Sync from schematic · 12 not on BOM and a good deal more words",
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+    for _ in 0..5 {
+        h.step();
+    }
+    let text = painted_text(&h);
+    let label = text
+        .iter()
+        .find(|(s, ..)| s.starts_with("Sync"))
+        .expect("the label is painted");
+    // Menu is 246 wide inside; icon 16 + gap 10 + padding 8 both sides.
+    assert!(
+        label.2 <= MENU_W - 10.0 - 8.0 - 26.0 - 8.0 + 0.5,
+        "{}",
+        label.2
+    );
+}
+
+#[test]
+fn notices_files_parse_into_sections() {
+    use crate::settings::parse_notices;
+    let src =
+        "ignored\n\n## A\n\nMIT · (c) 1\n\nLine one\nLine two\n\n## B\n\nOFL · (c) 2\n\nText\n";
+    let n = parse_notices(src);
+    assert_eq!(n.len(), 2);
+    assert_eq!(n[0].name, "A");
+    assert_eq!(n[0].summary, "MIT · (c) 1");
+    assert_eq!(n[0].text, "Line one\nLine two");
+    assert_eq!(n[1].name, "B");
+    let own = parse_notices(crate::THIRD_PARTY_NOTICES);
+    let names: Vec<_> = own.iter().map(|n| n.name).collect();
+    assert_eq!(
+        names,
+        [
+            "Phosphor Icons",
+            "egui-phosphor",
+            "GitHub mark (Octicons)",
+            "Google \"G\" and GitHub mark"
+        ]
+    );
+    assert!(own[0].text.contains("Permission is hereby granted"));
+    assert!(own
+        .iter()
+        .all(|n| !n.summary.is_empty() && !n.text.is_empty()));
+}
+
+/// The avatar's colour and initials come from the email, so editing the
+/// display name does not change them.
+#[test]
+fn the_avatar_seed_is_the_email_not_the_name() {
+    let orgs: [AccountOrg<'_>; 0] = [];
+    let named = AccountInfo {
+        name: "Ada Lovelace",
+        email: "ada@x.dev",
+        orgs: &orgs,
+    };
+    let unnamed = AccountInfo {
+        name: "",
+        email: "ada@x.dev",
+        orgs: &orgs,
+    };
+    assert_eq!(named.seed(), unnamed.seed());
+    assert_eq!(named.seed(), "ada@x.dev");
+    let no_email = AccountInfo {
+        name: "Ada",
+        email: "",
+        orgs: &orgs,
+    };
+    assert_eq!(no_email.seed(), "Ada");
 }

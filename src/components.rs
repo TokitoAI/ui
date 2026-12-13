@@ -545,6 +545,9 @@ pub fn menu_button(
 /// Width of a menu opened by [`popup_menu`].
 pub const MENU_W: f32 = 256.0;
 
+/// The least width of a [`select`] menu.
+const MENU_MIN_W: f32 = 120.0;
+
 /// Padding between a menu's edge and its rows.
 const MENU_PAD: f32 = 4.0;
 
@@ -1178,7 +1181,11 @@ pub fn modal_with(
                 .stroke(Stroke::new(1.0, t.border_strong))
                 .corner_radius(t.rounding_md())
                 .inner_margin(margin)
-                .shadow(t.popup_shadow())
+                .shadow(if chrome == ModalChrome::Bar {
+                    t.popup_shadow()
+                } else {
+                    egui::epaint::Shadow::NONE
+                })
                 .show(ui, |ui| {
                     ui.set_width(width);
                     match chrome {
@@ -1571,8 +1578,9 @@ pub fn select(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    // As wide as the trigger, and wider when an option needs it.
     let look = MenuLook {
-        width,
+        width: width.max(MENU_MIN_W),
         frame: menu_frame(t),
         align: egui::RectAlign::BOTTOM_START,
     };
@@ -1583,7 +1591,7 @@ pub fn select(
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
-            ui.set_width(inner_w);
+            ui.set_min_width(inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
             add_options(ui);
         },
@@ -1594,31 +1602,16 @@ pub fn select(
 /// One option row inside a [`select`] popup. Shows a tick when `selected`,
 /// and returns `true` on the frame it is clicked (which also closes the menu).
 pub fn select_option(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
-    let mut job = egui::text::LayoutJob::default();
-    job.append(
-        icons::ph::CHECK,
-        0.0,
-        egui::text::TextFormat {
-            font_id: icons::font(13.0),
-            // Transparent (not omitted) so selected and unselected rows align.
-            color: if selected {
-                t.accent
-            } else {
-                Color32::TRANSPARENT
-            },
+    menu_row(
+        ui,
+        t,
+        MenuRow {
+            label,
+            checked: selected,
             ..Default::default()
         },
-    );
-    job.append(
-        label,
-        8.0,
-        egui::text::TextFormat {
-            font_id: TextStyle::Body.resolve(ui.style()),
-            color: t.text,
-            ..Default::default()
-        },
-    );
-    list_row(ui, t, job, selected).clicked()
+    )
+    .clicked()
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,9 @@
 //! case, not the upper-case table-header caption.
 
 use crate::components::hover_t;
-use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::theme::{
+    elided_weighted_galley, text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD,
+};
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui};
 
@@ -134,10 +136,20 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
                 fmt,
             ))
         });
+        let w = g.size().x;
         ui.painter()
-            .galley(pos2(right - g.size().x, cy - g.size().y / 2.0), g, t.text_3);
+            .galley(pos2(right - w, cy - g.size().y / 2.0), g, t.text_3);
+        right -= w + ROW_GAP;
     }
-    let g = weighted_galley(ui, row.label, 13.0, W_REGULAR, Color32::PLACEHOLDER);
+    // The label gets what is left of the row (it ends in "…" when cut).
+    let g = elided_weighted_galley(
+        ui,
+        row.label,
+        13.0,
+        W_REGULAR,
+        Color32::PLACEHOLDER,
+        right - x,
+    );
     ui.painter().galley(pos2(x, cy - g.size().y / 2.0), g, ink);
     if live && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -204,4 +216,22 @@ fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f3
     };
     let g = weighted_galley(ui, initial, (side * 0.58).round(), W_SEMIBOLD, ink);
     ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+}
+
+/// A wrapping note inside a menu: 12 in `text_2`, 8 in from the sides, 4 above
+/// and below. For the reason a row is missing or disabled; a [`menu_row`] cuts
+/// a long label instead.
+pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
+    let width = (ui.available_width() - ROW_PAD * 2.0).max(40.0);
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_owned(),
+        text_format(12.0, t.text_2, W_REGULAR),
+    );
+    job.wrap.max_width = width;
+    let g = ui.fonts_mut(|f| f.layout_job(job));
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 8.0), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    ui.painter()
+        .galley(pos2(rect.left() + ROW_PAD, rect.top() + 4.0), g, t.text_2);
 }
