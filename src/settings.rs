@@ -128,6 +128,84 @@ pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut 
     .inner
 }
 
+/// One line of [`settings_facts`].
+#[derive(Clone, Copy, Debug)]
+pub struct Fact<'a> {
+    pub label: &'a str,
+    pub value: &'a str,
+    /// The value is an identifier (a hash, a UUID): set in the monospace face.
+    pub mono: bool,
+}
+
+impl<'a> Fact<'a> {
+    pub fn new(label: &'a str, value: &'a str) -> Self {
+        Self {
+            label,
+            value,
+            mono: false,
+        }
+    }
+
+    /// An identifier value, in monospace.
+    pub fn mono(label: &'a str, value: &'a str) -> Self {
+        Self {
+            mono: true,
+            ..Self::new(label, value)
+        }
+    }
+}
+
+const FACT_MIN_H: f32 = 34.0;
+
+/// Compact key/value lines inside a [`settings_card`]: the label 13 in
+/// `text_2` on the left, the value 13 in `text` right-aligned (wrapping when
+/// long), at least 34 tall, 16 side padding and no hairline between facts. A
+/// hairline separates the block from any row above it. For data that is read,
+/// not edited; use [`settings_row`] for anything with a control.
+pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
+    let card = ui.id();
+    let above = ui
+        .data(|d| d.get_temp::<usize>(card_count_id(card)))
+        .unwrap_or(0);
+    if above > 0 {
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
+        ui.painter().hline(
+            rect.left()..=rect.right(),
+            rect.center().y,
+            Stroke::new(1.0, t.border_soft),
+        );
+    }
+    ui.add_space(6.0);
+    for fact in facts {
+        let label = weighted_galley(ui, fact.label, 13.0, W_REGULAR, t.text_2);
+        let value_w = (ui.available_width() - 32.0 - label.size().x - 16.0).max(40.0);
+        let mut format = text_format(13.0, t.text, W_REGULAR);
+        if fact.mono {
+            format.font_id = egui::FontId::monospace(12.5);
+        }
+        let mut job = egui::text::LayoutJob::single_section(fact.value.to_owned(), format);
+        job.wrap.max_width = value_w;
+        let value = ui.fonts_mut(|f| f.layout_job(job));
+        let h = (value.size().y + 14.0).max(FACT_MIN_H);
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, fact.label));
+        ui.painter()
+            .galley(pos2(rect.left() + 16.0, rect.top() + 7.0), label, t.text_2);
+        ui.painter().galley(
+            pos2(
+                rect.right() - 16.0 - value.size().x,
+                rect.center().y - value.size().y / 2.0,
+            ),
+            value,
+            t.text,
+        );
+    }
+    ui.add_space(6.0);
+}
+
 /// The leading visual of a [`SettingsRow`].
 #[derive(Clone, Copy, Debug)]
 pub enum Leading<'a> {
@@ -175,6 +253,9 @@ pub struct SettingsRow<'a> {
     /// A problem that is not the person's doing (a failed save), in `warning`,
     /// placed like `error`. `error` wins when both are set.
     pub warning: Option<&'a str>,
+    /// A clickable row that opens or closes what follows it: its caret points
+    /// down while `Some(true)` and right while `Some(false)`.
+    pub expanded: Option<bool>,
 }
 
 /// One row of a [`settings_card`]: leading visual, label and description on
@@ -254,7 +335,11 @@ pub fn settings_row(
         ui.painter().text(
             pos2(inner.right() - 7.0, rect.center().y),
             egui::Align2::CENTER_CENTER,
-            icons::ph::CARET_RIGHT,
+            if row.expanded == Some(true) {
+                icons::ph::CARET_DOWN
+            } else {
+                icons::ph::CARET_RIGHT
+            },
             icons::font(14.0),
             t.text_3,
         );
