@@ -687,15 +687,6 @@ fn billing_visual() {
                         ui.add_space(10.0);
                     }
                     plan_icon(ui, t, PlanIcon::Mark, 28.0);
-                    plan_icon(
-                        ui,
-                        t,
-                        PlanIcon::Svg {
-                            sha256: Plan::Team.sha256(),
-                            svg: b"<svg/>",
-                        },
-                        28.0,
-                    );
                 });
             },
         );

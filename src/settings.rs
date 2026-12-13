@@ -341,7 +341,7 @@ pub enum Leading<'a> {
     /// A [`plan_icon`](crate::brand::plan_icon) `size` pt tall, no tile: 28 in
     /// a plan row, 24 in the Team row.
     Plan {
-        icon: crate::brand::PlanIcon<'a>,
+        icon: crate::brand::PlanIcon,
         size: f32,
     },
 }

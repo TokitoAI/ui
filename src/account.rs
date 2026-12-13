@@ -353,7 +353,7 @@ pub fn account_slot_limited(
 /// the active org row, since the plan belongs to the org.
 #[derive(Clone, Copy, Debug)]
 pub struct AccountPlanLine<'a> {
-    pub icon: crate::brand::PlanIcon<'a>,
+    pub icon: crate::brand::PlanIcon,
     pub label: &'a str,
     pub hint: &'a str,
     /// `text_2` by default; the usage level's colour from 75 %, `danger` for
