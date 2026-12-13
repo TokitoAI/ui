@@ -1279,6 +1279,50 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_is_feathered_and_ringed_at_the_scale_it_is_painted_at() {
+        let (ctx, t) = test_ctx();
+        ctx.set_pixels_per_point(2.0);
+        let tex = test_texture(&ctx, 8, 8);
+        let pic = AvatarPicture::of(&tex);
+        let (shapes, rect) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada", Some(pic), 40.0).rect
+        });
+        let mesh = shapes
+            .iter()
+            .find_map(|s| match s {
+                Shape::Mesh(m) if m.texture_id == tex.id() => Some(m.clone()),
+                _ => None,
+            })
+            .expect("the picture mesh");
+        let far = mesh
+            .vertices
+            .iter()
+            .map(|v| (v.pos - rect.center()).length())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            (far - 20.25).abs() < 0.01,
+            "feather reaches r + 0.25, got {far}"
+        );
+        let ring = shapes.iter().find_map(|s| match s {
+            Shape::Circle(c) if c.stroke.width > 0.0 => Some(c.clone()),
+            _ => None,
+        });
+        let ring = ring.expect("a hairline ring is painted over a picture");
+        assert!((ring.stroke.width - 0.5).abs() < 1e-4, "1 physical px");
+        assert!((ring.radius - 19.75).abs() < 1e-3);
+        // Initials: a filled disc and text, and no ring.
+        let (plain, _) = paint_frame(&ctx, |ui| {
+            avatar_with_picture(ui, &t, "a@x.dev", "Ada", None, 40.0).rect
+        });
+        assert!(
+            !plain
+                .iter()
+                .any(|s| matches!(s, Shape::Circle(c) if c.stroke.width > 0.0)),
+            "no ring without a picture"
+        );
+    }
+
+    #[test]
     fn info_label_prefers_name_then_email_local_part() {
         let mut info = AccountInfo {
             name: "Joel Libni",
