@@ -102,24 +102,30 @@ fn card_total_id(card: egui::Id) -> egui::Id {
 /// [`settings_row`] pads itself and draws the hairline above it). Rows must
 /// be direct children of `add_contents`' ui.
 pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    egui::Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(t.rounding_md())
-        .inner_margin(egui::Margin::ZERO)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let card = ui.id();
-            ui.data_mut(|d| d.insert_temp(card_count_id(card), 0usize));
-            let out = add_contents(ui);
-            let n = ui
-                .data(|d| d.get_temp::<usize>(card_count_id(card)))
-                .unwrap_or(0);
-            ui.data_mut(|d| d.insert_temp(card_total_id(card), n));
-            out
-        })
-        .inner
+    // Each card keys its row state by its own id: two cards on a page must
+    // not share it (sibling frames' ui ids are not unique).
+    let key = ui.next_auto_id();
+    ui.push_id(key, |ui| {
+        egui::Frame::new()
+            .fill(t.card)
+            .stroke(Stroke::new(1.0, t.border))
+            .corner_radius(t.rounding_md())
+            .inner_margin(egui::Margin::ZERO)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let card = ui.id();
+                ui.data_mut(|d| d.insert_temp(card_count_id(card), 0usize));
+                let out = add_contents(ui);
+                let n = ui
+                    .data(|d| d.get_temp::<usize>(card_count_id(card)))
+                    .unwrap_or(0);
+                ui.data_mut(|d| d.insert_temp(card_total_id(card), n));
+                out
+            })
+            .inner
+    })
+    .inner
 }
 
 /// The leading visual of a [`SettingsRow`].
@@ -157,6 +163,9 @@ pub struct SettingsRow<'a> {
     pub leading: Option<Leading<'a>>,
     /// An identity row: taller (68), the label at 14 / 600.
     pub prominent: bool,
+    /// A problem with the row's value, in `danger` under the description,
+    /// left-aligned with the label (see [`FieldStatus::message`]).
+    pub error: Option<&'a str>,
 }
 
 /// One row of a [`settings_card`]: leading visual, label and description on
@@ -286,13 +295,30 @@ pub fn settings_row(
             usize::MAX,
         )
     });
-    let stack_h = lg.size().y + dg.as_ref().map_or(0.0, |g| 2.0 + g.size().y);
+    let eg = row.error.map(|e| {
+        fit_galley(
+            ui,
+            e,
+            text_format(12.0, t.danger, W_REGULAR),
+            text_w,
+            usize::MAX,
+        )
+    });
+    let stack_h = lg.size().y
+        + dg.as_ref().map_or(0.0, |g| 2.0 + g.size().y)
+        + eg.as_ref().map_or(0.0, |g| 4.0 + g.size().y);
     let mut y = rect.center().y - stack_h / 2.0;
     let lh = lg.size().y;
     ui.painter().galley(pos2(text_x, y), lg, t.text);
-    y += lh + 2.0;
+    y += lh;
     if let Some(dg) = dg {
+        y += 2.0;
+        let h = dg.size().y;
         ui.painter().galley(pos2(text_x, y), dg, t.text_2);
+        y += h;
+    }
+    if let Some(eg) = eg {
+        ui.painter().galley(pos2(text_x, y + 4.0), eg, t.danger);
     }
 
     let needed = min_h
@@ -374,6 +400,16 @@ pub enum FieldStatus<'a> {
     Failed(&'a str),
 }
 
+impl<'a> FieldStatus<'a> {
+    /// The message to show under the field's row, for `Invalid` and `Failed`.
+    pub fn message(&self) -> Option<&'a str> {
+        match self {
+            FieldStatus::Invalid(m) | FieldStatus::Failed(m) => Some(m),
+            _ => None,
+        }
+    }
+}
+
 const SAVED_VISIBLE: Duration = Duration::from_secs(2);
 
 fn esc_owner_id() -> egui::Id {
@@ -391,10 +427,12 @@ pub(crate) fn field_owns_escape(ctx: &egui::Context) -> bool {
 
 /// A single-line field that saves itself (no Save button): 32 tall,
 /// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `accent` border
-/// plus a 3 pt `accent_soft` ring. `status` draws the trailing state inside
-/// the field and any message under it. The *caller* decides when to commit
-/// (Enter, or focus lost) and handles Escape: while the field has focus an
-/// enclosing modal does not close on Escape, so the caller reverts the text
+/// plus a 3 pt `accent_soft` ring; `Invalid` → a `danger` border and ring;
+/// `Failed` → a `danger` border and a warning glyph. `status` draws the
+/// trailing state inside the field; a message goes in the row
+/// ([`SettingsRow::error`]), not under the field. The *caller* decides when to
+/// commit (Enter, or focus lost) and handles Escape: while the field has focus
+/// an enclosing modal does not close on Escape, so the caller reverts the text
 /// and calls `response.surrender_focus()`. Returns the text edit's response.
 pub fn inline_text_field(
     ui: &mut Ui,
@@ -406,145 +444,126 @@ pub fn inline_text_field(
     status: FieldStatus<'_>,
 ) -> Response {
     let id = egui::Id::new(id_source);
-    ui.with_layout(Layout::top_down(Align::Max), |ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
-        let focused = ui.memory(|m| m.has_focus(id));
-        if focused {
-            let pass = ui.ctx().cumulative_pass_nr();
-            ui.data_mut(|d| d.insert_temp(esc_owner_id(), pass));
-        }
-        let hovered = ui.is_enabled() && ui.rect_contains_pointer(rect);
-        let bad = matches!(status, FieldStatus::Invalid(_) | FieldStatus::Failed(_));
-        let r = t.rounding_sm();
-        if bad || focused {
-            let ring = if bad {
-                t.danger.gamma_multiply(0.16)
-            } else {
-                t.accent_soft
-            };
-            ui.painter()
-                .rect_stroke(rect, r, Stroke::new(3.0, ring), StrokeKind::Outside);
-        }
-        ui.painter().rect_filled(rect, r, t.bg);
-        let border = if bad {
-            t.danger
-        } else if focused {
-            t.accent
-        } else if hovered {
-            t.border_strong
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    let focused = ui.memory(|m| m.has_focus(id));
+    if focused {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(esc_owner_id(), pass));
+    }
+    let hovered = ui.is_enabled() && ui.rect_contains_pointer(rect);
+    let invalid = matches!(status, FieldStatus::Invalid(_));
+    let failed = matches!(status, FieldStatus::Failed(_));
+    let r = t.rounding_sm();
+    if invalid || focused {
+        let ring = if invalid {
+            t.danger.gamma_multiply(0.16)
         } else {
-            t.border
+            t.accent_soft
         };
-        ui.painter().rect_stroke(
-            rect.shrink(0.5),
-            r,
-            Stroke::new(1.0, border),
-            StrokeKind::Outside,
-        );
+        ui.painter()
+            .rect_stroke(rect, r, Stroke::new(3.0, ring), StrokeKind::Outside);
+    }
+    ui.painter().rect_filled(rect, r, t.bg);
+    let border = if invalid || failed {
+        t.danger
+    } else if focused {
+        t.accent
+    } else if hovered {
+        t.border_strong
+    } else {
+        t.border
+    };
+    ui.painter().rect_stroke(
+        rect.shrink(0.5),
+        r,
+        Stroke::new(1.0, border),
+        StrokeKind::Outside,
+    );
 
-        // Trailing state, inside the field on the right.
-        let mut right = rect.right() - 10.0;
-        let trail =
-            |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
-                let g = weighted_galley(ui, text, 12.0, W_REGULAR, ink);
-                let tx = *right - g.size().x;
-                ui.painter()
-                    .galley(pos2(tx, rect.center().y - g.size().y / 2.0), g, ink);
-                *right = tx;
-                if let Some(glyph) = glyph {
-                    *right -= 4.0;
-                    ui.painter().text(
-                        pos2(*right, rect.center().y),
-                        egui::Align2::RIGHT_CENTER,
-                        glyph,
-                        icons::font(12.0),
-                        ink,
-                    );
-                    *right -= 12.0;
-                }
-            };
-        match status {
-            FieldStatus::Saving => {
-                trail(ui, &mut right, None, "Saving", t.text_2);
-                right -= 4.0;
-                let sp =
-                    Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(12.0, 12.0));
-                ui.put(sp, egui::Spinner::new().size(12.0).color(t.accent));
-                right -= 12.0;
-            }
-            FieldStatus::Saved(since) => {
-                let age = since.elapsed();
-                let visible = age < SAVED_VISIBLE;
-                let a = ui
-                    .ctx()
-                    .animate_bool_with_time(id.with("saved_fade"), visible, 0.3);
-                if visible {
-                    ui.ctx()
-                        .request_repaint_after(SAVED_VISIBLE - age + Duration::from_millis(20));
-                }
-                if a > 0.0 {
-                    trail(
-                        ui,
-                        &mut right,
-                        Some(icons::ph::CHECK),
-                        "Saved",
-                        t.success.gamma_multiply(a),
-                    );
-                }
-            }
-            FieldStatus::Failed(_) => {
-                ui.painter().text(
-                    pos2(right, rect.center().y),
-                    egui::Align2::RIGHT_CENTER,
-                    icons::ph::WARNING_CIRCLE,
-                    icons::font(14.0),
-                    t.danger,
-                );
-                right -= 14.0;
-            }
-            FieldStatus::Idle | FieldStatus::Invalid(_) => {}
-        }
-
-        let edit_right = if right < rect.right() - 10.0 {
-            right - 6.0
-        } else {
-            rect.right() - 10.0
-        };
-        let edit_rect = Rect::from_min_max(
-            pos2(rect.left() + 10.0, rect.top()),
-            pos2(edit_right.max(rect.left() + 40.0), rect.bottom()),
-        );
-        let mut edit_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(edit_rect)
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
-        let response = edit_ui.add(
-            egui::TextEdit::singleline(value)
-                .id(id)
-                .font(egui::FontId::proportional(13.0))
-                .hint_text(egui::RichText::new(hint).size(13.0).color(t.text_3))
-                .frame(egui::Frame::NONE)
-                .desired_width(edit_rect.width()),
-        );
-
-        if let FieldStatus::Invalid(msg) | FieldStatus::Failed(msg) = status {
-            ui.add_space(4.0);
-            let g = fit_galley(
-                ui,
-                msg,
-                text_format(12.0, t.danger, W_REGULAR),
-                width.max(280.0),
-                usize::MAX,
+    // Trailing state, inside the field on the right.
+    let mut right = rect.right() - 10.0;
+    let trail = |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
+        let g = weighted_galley(ui, text, 12.0, W_REGULAR, ink);
+        let tx = *right - g.size().x;
+        ui.painter()
+            .galley(pos2(tx, rect.center().y - g.size().y / 2.0), g, ink);
+        *right = tx;
+        if let Some(glyph) = glyph {
+            *right -= 4.0;
+            ui.painter().text(
+                pos2(*right, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                glyph,
+                icons::font(12.0),
+                ink,
             );
-            let (r, resp) = ui.allocate_exact_size(g.size(), Sense::hover());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, msg));
-            ui.painter().galley(r.min, g, t.danger);
+            *right -= 12.0;
         }
-        response
-    })
-    .inner
+    };
+    match status {
+        FieldStatus::Saving => {
+            trail(ui, &mut right, None, "Saving", t.text_2);
+            right -= 4.0;
+            let sp = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(12.0, 12.0));
+            ui.put(sp, egui::Spinner::new().size(12.0).color(t.accent));
+            right -= 12.0;
+        }
+        FieldStatus::Saved(since) => {
+            let age = since.elapsed();
+            let visible = age < SAVED_VISIBLE;
+            let a = ui
+                .ctx()
+                .animate_bool_with_time(id.with("saved_fade"), visible, 0.3);
+            if visible {
+                ui.ctx()
+                    .request_repaint_after(SAVED_VISIBLE - age + Duration::from_millis(20));
+            }
+            if a > 0.0 {
+                trail(
+                    ui,
+                    &mut right,
+                    Some(icons::ph::CHECK),
+                    "Saved",
+                    t.success.gamma_multiply(a),
+                );
+            }
+        }
+        FieldStatus::Failed(_) => {
+            ui.painter().text(
+                pos2(right, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                icons::ph::WARNING_CIRCLE,
+                icons::font(14.0),
+                t.danger,
+            );
+            right -= 14.0;
+        }
+        FieldStatus::Idle | FieldStatus::Invalid(_) => {}
+    }
+
+    let edit_right = if right < rect.right() - 10.0 {
+        right - 6.0
+    } else {
+        rect.right() - 10.0
+    };
+    let edit_rect = Rect::from_min_max(
+        pos2(rect.left() + 10.0, rect.top()),
+        pos2(edit_right.max(rect.left() + 40.0), rect.bottom()),
+    );
+    let mut edit_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(edit_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+    edit_ui.add(
+        egui::TextEdit::singleline(value)
+            .id(id)
+            .font(egui::FontId::proportional(13.0))
+            .hint_text(egui::RichText::new(hint).size(13.0).color(t.text_3))
+            .frame(egui::Frame::NONE)
+            .desired_width(edit_rect.width()),
+    )
 }
 
 /// A group label in a settings sidebar: sentence case, 11.5 / 500 in `text_3`,
@@ -609,21 +628,94 @@ pub fn settings_shell(
         });
 }
 
-/// Pre-formatted notice text (licences) in a card, in a small monospace face
-/// in `text_2`, wrapping to the card. Put it inside a scroll area, as
-/// [`settings_shell`]'s content already is.
-pub fn notice_text(ui: &mut Ui, t: &Tokens, text: &str) {
-    settings_card(ui, t, |ui| {
-        let width = ui.available_width() - 32.0;
-        let mut fmt = text_format(11.5, t.text_2, W_REGULAR);
-        fmt.font_id = egui::FontId::monospace(10.5);
-        let g = fit_galley(ui, text, fmt, width, usize::MAX);
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(width + 32.0, g.size().y + 32.0), Sense::hover());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Open-source licenses")
-        });
-        ui.painter()
-            .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
-    });
+/// One component's licence notice, parsed by [`parse_notices`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice<'a> {
+    /// The component, from the `## ` heading.
+    pub name: &'a str,
+    /// The first line under the heading: licence and copyright
+    /// ("MIT · Copyright (c) 2023 Phosphor Icons").
+    pub summary: &'a str,
+    /// The licence text, verbatim.
+    pub text: &'a str,
+}
+
+/// Split a notices file into its components. A component is a `## Name`
+/// heading, a one-line summary, a blank line, then the licence text. Anything
+/// before the first heading is ignored.
+pub fn parse_notices(markdown: &str) -> Vec<Notice<'_>> {
+    let mut out = Vec::new();
+    let rest = markdown;
+    // Find each "## " heading at the start of a line.
+    let mut starts: Vec<usize> = Vec::new();
+    let mut pos = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.starts_with("## ") {
+            starts.push(pos);
+        }
+        pos += line.len();
+    }
+    starts.push(rest.len());
+    for w in starts.windows(2) {
+        let section = &rest[w[0]..w[1]];
+        let mut lines = section.splitn(2, '\n');
+        let name = lines.next().unwrap_or("").trim_start_matches("## ").trim();
+        let body = lines.next().unwrap_or("").trim_start_matches('\n');
+        let mut parts = body.splitn(2, '\n');
+        let summary = parts.next().unwrap_or("").trim();
+        let text = parts.next().unwrap_or("").trim_matches('\n');
+        if !name.is_empty() {
+            out.push(Notice {
+                name,
+                summary,
+                text,
+            });
+        }
+    }
+    out
+}
+
+/// The licence notices of `sources` (notices files, see [`parse_notices`]) as
+/// a settings page body: a [`settings_section`] per component, its licence
+/// and copyright line, then the text in a card. Put it inside a scroll area,
+/// as [`settings_shell`]'s content already is.
+pub fn notices_view(ui: &mut Ui, t: &Tokens, sources: &[&str]) {
+    let mut first = true;
+    for source in sources {
+        for notice in parse_notices(source) {
+            if first {
+                settings_section_first(ui, t, notice.name);
+                first = false;
+            } else {
+                settings_section(ui, t, notice.name);
+            }
+            let g = fit_galley(
+                ui,
+                notice.summary,
+                text_format(12.0, t.text_2, W_REGULAR),
+                ui.available_width(),
+                usize::MAX,
+            );
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.summary)
+            });
+            ui.painter().galley(rect.min, g, t.text_2);
+            ui.add_space(8.0);
+            settings_card(ui, t, |ui| {
+                let width = ui.available_width() - 32.0;
+                let mut fmt = text_format(10.5, t.text_2, W_REGULAR);
+                fmt.font_id = egui::FontId::monospace(10.5);
+                let g = fit_galley(ui, notice.text, fmt, width, usize::MAX);
+                let (rect, response) =
+                    ui.allocate_exact_size(vec2(width + 32.0, g.size().y + 32.0), Sense::hover());
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, notice.name)
+                });
+                ui.painter()
+                    .galley(rect.min + vec2(16.0, 16.0), g, t.text_2);
+            });
+        }
+    }
 }
