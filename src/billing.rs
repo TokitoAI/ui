@@ -1157,6 +1157,13 @@ mod interaction_tests {
         h.run();
         h.get_by_label("Send").click();
         h.run();
+        // Focus the editor, then press Enter: nothing is sent and the draft
+        // gains no blank line.
+        h.get_all_by_value("route the USB pair")
+            .next()
+            .expect("the editor")
+            .click();
+        h.run();
         h.key_press(egui::Key::Enter);
         h.run();
         assert_eq!(h.state().2, 0);

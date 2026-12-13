@@ -6168,6 +6168,11 @@ pub fn chat_composer(
                 let composer_w = (ui.available_width() - send_side - t.space_3).max(0.0);
                 let editor_height = chat_composer_editor_height(ui, &state.text, composer_w);
                 let edit_id = ui.id().with("chat_composer_edit");
+                // Held: a plain Enter does nothing at all, so it neither sends
+                // nor piles blank lines into the kept draft.
+                if state.held && ui.memory(|m| m.has_focus(edit_id)) {
+                    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                }
                 let (edit_rect, _) =
                     ui.allocate_exact_size(vec2(composer_w, editor_height), Sense::hover());
                 let mut edit_ui = ui.new_child(
