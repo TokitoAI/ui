@@ -318,7 +318,12 @@ pub fn settings_row(
         y += h;
     }
     if let Some(eg) = eg {
-        ui.painter().galley(pos2(text_x, y + 4.0), eg, t.danger);
+        // Named for assistive tech (and tests), like the row's label.
+        let err_rect = Rect::from_min_size(pos2(text_x, y + 4.0), eg.size());
+        let message = row.error.unwrap_or_default();
+        ui.interact(err_rect, id.with("error"), Sense::hover())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, message));
+        ui.painter().galley(err_rect.min, eg, t.danger);
     }
 
     let needed = min_h
