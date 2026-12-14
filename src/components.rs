@@ -479,7 +479,6 @@ fn icon_text_button_impl(
         return response;
     }
     let gap = if compact { 6.0 } else { t.space_2 };
-    let pad = if compact { t.space_3 } else { t.space_4 };
     let galley = button_galley(ui, kind, size, label);
     let width = icon_text_button_width(t, size, &galley, height);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
