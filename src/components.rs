@@ -4745,16 +4745,22 @@ pub fn chat_user_message(ui: &mut Ui, t: &Tokens, text: &str) {
 /// Quiet, readable transcript metadata for tool activity and system events.
 /// Unlike a chat bubble this is deliberately low-chrome, but it keeps the
 /// same avatar gutter so the transcript reads as one aligned conversation.
+/// Quiet, readable transcript metadata for tool activity and system events.
+/// Unlike a chat bubble this is deliberately low-chrome, but it keeps the
+/// same avatar gutter so the transcript reads as one aligned conversation.
+/// Named for accessibility / kittest so screen readers hear the real brief
+/// (including collapsed “{brief} · N steps” and empty-end system notes).
 pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(40.0);
         ui.label(icons::icon(glyph, 13.0, t.text_3));
         ui.add_space(t.space_1);
-        ui.add(
+        let response = ui.add(
             egui::Label::new(RichText::new(text).size(13.0).color(t.text_2))
                 .wrap()
                 .selectable(false),
         );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
     });
 }
 
