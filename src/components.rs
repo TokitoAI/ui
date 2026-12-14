@@ -373,6 +373,30 @@ pub fn text_button_sized(
     text_button_impl(ui, t, kind, Some(size), size.height(), label)
 }
 
+/// A [`text_button`]'s width for its laid-out label.
+fn text_button_width(t: &Tokens, size: Option<ButtonSize>, galley: &egui::Galley) -> f32 {
+    let pad = if size == Some(ButtonSize::Sm) {
+        t.space_3
+    } else {
+        t.space_4
+    };
+    galley.size().x + pad * 2.0
+}
+
+/// An [`icon_text_button`]'s width for its laid-out label at `height`.
+fn icon_text_button_width(
+    t: &Tokens,
+    size: Option<ButtonSize>,
+    galley: &egui::Galley,
+    height: f32,
+) -> f32 {
+    let compact = size == Some(ButtonSize::Sm);
+    let icon_size = if compact { 16.0 } else { height * 0.46 };
+    let gap = if compact { 6.0 } else { t.space_2 };
+    let pad = if compact { t.space_3 } else { t.space_4 };
+    icon_size + gap + galley.size().x + pad * 2.0
+}
+
 fn text_button_impl(
     ui: &mut Ui,
     t: &Tokens,
@@ -384,12 +408,7 @@ fn text_button_impl(
     // PLACEHOLDER so the galley has no baked colour — `Painter::galley`'s
     // fallback colour then applies, letting us colour by hover state.
     let galley = button_galley(ui, kind, size, label);
-    let pad = if size == Some(ButtonSize::Sm) {
-        t.space_3
-    } else {
-        t.space_4
-    };
-    let width = galley.size().x + pad * 2.0;
+    let width = text_button_width(t, size, &galley);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     // Painted by hand, so name it for accessibility (and kittest queries).
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
@@ -462,7 +481,7 @@ fn icon_text_button_impl(
     let gap = if compact { 6.0 } else { t.space_2 };
     let pad = if compact { t.space_3 } else { t.space_4 };
     let galley = button_galley(ui, kind, size, label);
-    let width = icon_size + gap + galley.size().x + pad * 2.0;
+    let width = icon_text_button_width(t, size, &galley, height);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
@@ -6802,6 +6821,69 @@ mod blocked_suggestion_tests {
     }
 }
 
+/// The width [`banner_actions`] takes, from the buttons' own sizing.
+fn banner_actions_width(ui: &Ui, t: &Tokens, actions: BannerActions<'_>) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    let mut widths = Vec::new();
+    if actions.dismissible {
+        widths.push(24.0);
+    }
+    if let Some((_, label)) = actions.primary {
+        let galley = button_galley(ui, ButtonKind::Primary, None, label);
+        widths.push(icon_text_button_width(t, None, &galley, BANNER_BUTTON_H));
+    }
+    if let Some(label) = actions.secondary {
+        let galley = button_galley(ui, ButtonKind::Secondary, None, label);
+        widths.push(text_button_width(t, None, &galley));
+    }
+    widths.iter().sum::<f32>() + spacing * widths.len().saturating_sub(1) as f32
+}
+
+/// An [`action_banner_with`]'s controls, laid out from the right edge: the
+/// dismiss ✕, the primary action, then the secondary one.
+fn banner_actions(ui: &mut Ui, t: &Tokens, actions: BannerActions<'_>) -> BannerResponse {
+    let mut out = BannerResponse::default();
+    let rtl = ui.layout().prefer_right_to_left();
+    let mut controls: Vec<u8> = Vec::new();
+    if actions.dismissible {
+        controls.push(0);
+    }
+    if actions.primary.is_some() {
+        controls.push(1);
+    }
+    if actions.secondary.is_some() {
+        controls.push(2);
+    }
+    if !rtl {
+        controls.reverse();
+    }
+    for control in controls {
+        match control {
+            0 => {
+                let dismiss = icon_button(ui, t, icons::ph::X, 24.0, t.text_2);
+                dismiss.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Dismiss")
+                });
+                out.dismissed = dismiss.on_hover_text("Dismiss").clicked();
+            }
+            1 => {
+                if let Some((icon, label)) = actions.primary {
+                    out.primary =
+                        icon_text_button(ui, t, ButtonKind::Primary, icon, label, BANNER_BUTTON_H)
+                            .clicked();
+                }
+            }
+            _ => {
+                if let Some(label) = actions.secondary {
+                    out.secondary =
+                        text_button(ui, t, ButtonKind::Secondary, label, BANNER_BUTTON_H).clicked();
+                }
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod action_banner_tests {
     use super::*;
@@ -6907,6 +6989,24 @@ mod action_banner_tests {
                 h.state().out
             );
         }
+    }
+
+    /// Given a tall area, the banner is as tall as its text, and its
+    /// actions sit on the text's row, centred.
+    #[test]
+    fn a_banner_is_as_tall_as_its_text() {
+        let mut h = harness(900.0, ALL);
+        h.run();
+        let banner = h.state().banner;
+        assert!(banner.height() < 80.0, "the banner grew to {banner:?}");
+        let title = h.get_by_label("You've been signed out").rect();
+        let body = h.get_by_label_contains("Sign in to keep saving").rect();
+        let text_mid = (title.top() + body.bottom()) / 2.0;
+        let sign_in = h.get_by_label("Sign in").rect();
+        assert!(
+            (sign_in.center().y - text_mid).abs() < 3.0,
+            "Sign in at {sign_in:?}, text centred at {text_mid}"
+        );
     }
 
     #[test]
@@ -7983,9 +8083,10 @@ const BANNER_BUTTON_H: f32 = 32.0;
 /// page-level callout for a state that has a fix ("Sign in") and that the
 /// person may put away once read.
 ///
-/// The actions are laid out first, from the right edge, and the text takes
-/// what is left and wraps in it, so a narrow window wraps the body instead of
-/// pushing the buttons out of the banner.
+/// The text wraps in what the actions leave (from the buttons' own sizing),
+/// so a narrow window wraps the body instead of pushing the buttons
+/// out of the banner, and the actions centre on the row the text made. The
+/// banner is as tall as its text, whatever room it is given.
 #[allow(clippy::too_many_arguments)]
 pub fn action_banner_with(
     ui: &mut Ui,
@@ -8005,44 +8106,64 @@ pub fn action_banner_with(
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if actions.dismissible {
-                    let dismiss = icon_button(ui, t, icons::ph::X, 24.0, t.text_2);
-                    dismiss.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Dismiss")
+            // How wide the actions are, so the text wraps before them.
+            let actions_w = banner_actions_width(ui, t, actions);
+            let has_actions = actions.primary.is_some() || actions.secondary.is_some();
+            let gap = if has_actions || actions.dismissible {
+                t.space_3
+            } else {
+                0.0
+            };
+            const ICON: f32 = 18.0;
+            const ICON_GAP: f32 = 4.0;
+            let spacing = ui.spacing().item_spacing.x;
+            let text_w = (ui.available_width() - ICON - ICON_GAP - spacing * 2.0 - actions_w - gap)
+                .max(80.0);
+            // The row is as tall as the wrapped text or the buttons, and
+            // everything centres in it.
+            let title_job = RichText::new(title).strong().color(t.text);
+            let body_job = RichText::new(body).size(12.0).color(t.text_2);
+            let wrapped = |text: RichText| {
+                let galley = egui::WidgetText::from(text).into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Wrap),
+                    text_w,
+                    TextStyle::Body,
+                );
+                galley.size().y
+            };
+            let text_h = wrapped(title_job.clone())
+                + if body.is_empty() {
+                    0.0
+                } else {
+                    2.0 + wrapped(body_job.clone())
+                };
+            let row_h = text_h.max(BANNER_BUTTON_H);
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), row_h),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.label(icons::icon(glyph, ICON, accent));
+                    ui.add_space(ICON_GAP);
+                    ui.allocate_ui_with_layout(
+                        vec2(text_w, text_h),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_max_width(text_w);
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add(egui::Label::new(title_job).wrap_mode(egui::TextWrapMode::Wrap));
+                            if !body.is_empty() {
+                                ui.add(
+                                    egui::Label::new(body_job).wrap_mode(egui::TextWrapMode::Wrap),
+                                );
+                            }
+                        },
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        out = banner_actions(ui, t, actions);
                     });
-                    out.dismissed = dismiss.on_hover_text("Dismiss").clicked();
-                }
-                if let Some((icon, label)) = actions.primary {
-                    out.primary =
-                        icon_text_button(ui, t, ButtonKind::Primary, icon, label, BANNER_BUTTON_H)
-                            .clicked();
-                }
-                if let Some(label) = actions.secondary {
-                    out.secondary =
-                        text_button(ui, t, ButtonKind::Secondary, label, BANNER_BUTTON_H).clicked();
-                }
-                if actions.primary.is_some() || actions.secondary.is_some() {
-                    ui.add_space(t.space_2);
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(icons::icon(glyph, 18.0, accent));
-                    ui.add_space(4.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.add(
-                            egui::Label::new(RichText::new(title).strong().color(t.text))
-                                .wrap_mode(egui::TextWrapMode::Wrap),
-                        );
-                        if !body.is_empty() {
-                            ui.add(
-                                egui::Label::new(RichText::new(body).size(12.0).color(t.text_2))
-                                    .wrap_mode(egui::TextWrapMode::Wrap),
-                            );
-                        }
-                    });
-                });
-            });
+                },
+            );
         });
     out
 }
