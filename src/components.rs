@@ -5855,6 +5855,38 @@ pub enum ComposerAction {
     Stop,
 }
 
+/// Send / Stop control diameter; the idle editor matches this so an empty
+/// composer is one chat-row, not a four-line well.
+pub const CHAT_COMPOSER_SEND_SIDE: f32 = 36.0;
+
+/// Idle / one-line editor height (ChatGPT-style compact composer).
+pub const CHAT_COMPOSER_EDITOR_MIN_H: f32 = 36.0;
+
+/// Cap after which extra lines scroll instead of eating the transcript.
+pub const CHAT_COMPOSER_EDITOR_MAX_H: f32 = 120.0;
+
+/// Outer card for an idle composer: 1 px stroke × 2 + [`Tokens::space_3`] × 2
+/// + [`CHAT_COMPOSER_EDITOR_MIN_H`]. `space_3` is 12 in both palettes.
+pub const CHAT_COMPOSER_CARD_H: f32 = 2.0 + 12.0 * 2.0 + CHAT_COMPOSER_EDITOR_MIN_H;
+
+/// Card height for a given editor viewport.
+pub fn chat_composer_card_height(editor_h: f32) -> f32 {
+    2.0 + 12.0 * 2.0 + editor_h.clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
+}
+
+/// How tall the editor should be for `text` at `total_width` (card inner width,
+/// including the send control). Empty drafts stay one line; wrapped drafts
+/// grow until [`CHAT_COMPOSER_EDITOR_MAX_H`].
+pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, total_width: f32) -> f32 {
+    let wrap_w = (total_width - CHAT_COMPOSER_SEND_SIDE - t.space_3).max(32.0);
+    if text.is_empty() {
+        return CHAT_COMPOSER_EDITOR_MIN_H;
+    }
+    let font_id = TextStyle::Body.resolve(ui.style());
+    let galley = ui.fonts(|fonts| fonts.layout(text.to_owned(), font_id, Color32::WHITE, wrap_w));
+    (galley.size().y + 6.0).clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
+}
+
 /// Multi-line chat composer with a Send / Stop affordance.
 ///
 /// Enter submits; Shift+Enter inserts a newline. Submitting clears the text
@@ -5862,10 +5894,10 @@ pub enum ComposerAction {
 /// `state.streaming` is `true`, the trailing button paints as a Stop glyph
 /// and Enter no longer submits — clicking emits `ComposerAction::Stop`.
 ///
-/// The three-line editing area and bottom-aligned 40 px action keep long
-/// engineering prompts readable without turning the composer into a thin
-/// single-line strip. Its height is intentionally stable while typing so the
-/// transcript does not jump on every wrapped line.
+/// Idle height is one chat row (send-button sized). The editor grows with
+/// wrapped text up to [`CHAT_COMPOSER_EDITOR_MAX_H`], then scrolls — same
+/// pattern as ChatGPT / Cursor / Grok. Extra lines never paint outside the
+/// card.
 pub fn chat_composer(
     ui: &mut Ui,
     t: &Tokens,
@@ -5883,47 +5915,75 @@ pub fn chat_composer(
             (t.space_3) as i8,
         ))
         .show(ui, |ui| {
-            ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
-                let send_side = 36.0;
-                let editor_height = 44.0;
-                let composer_w = (ui.available_width() - send_side - t.space_3).max(0.0);
-                let resp = ui.add_sized(
-                    [composer_w, editor_height],
-                    egui::TextEdit::multiline(&mut state.text)
-                        .frame(egui::Frame::NONE)
-                        .desired_rows(2)
-                        .hint_text(hint),
-                );
+            ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+            let send_side = CHAT_COMPOSER_SEND_SIDE;
+            let width = ui.available_width();
+            let editor_height = chat_composer_editor_height(ui, t, &state.text, width);
+            // Pin the row so wrapped TextEdit galleys cannot grow the Frame.
+            let (row, _) = ui.allocate_exact_size(vec2(width, editor_height), Sense::hover());
+            let composer_w = (row.width() - send_side - t.space_3).max(0.0);
+            let edit_rect = Rect::from_min_size(row.min, vec2(composer_w, editor_height));
+            let send_rect = Rect::from_min_size(
+                pos2(row.max.x - send_side, row.max.y - send_side),
+                Vec2::splat(send_side),
+            );
 
-                // Enter to submit (Shift+Enter falls through to TextEdit and
-                // inserts a newline). Only when not streaming.
-                let pressed_enter =
-                    ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
-                if resp.has_focus()
-                    && pressed_enter
-                    && !state.streaming
-                    && !state.text.trim().is_empty()
-                {
+            let mut edit_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(edit_rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+            let resp = egui::ScrollArea::vertical()
+                .id_salt(ui.id().with("composer_scroll"))
+                .max_height(editor_height)
+                .min_scrolled_height(editor_height)
+                .auto_shrink([false, false])
+                .show(&mut edit_ui, |ui| {
+                    ui.set_min_height(editor_height);
+                    ui.add(
+                        egui::TextEdit::multiline(&mut state.text)
+                            .frame(egui::Frame::NONE)
+                            .desired_rows(1)
+                            .desired_width(composer_w)
+                            .clip_text(true)
+                            .hint_text(egui::RichText::new(hint).color(t.text_3)),
+                    )
+                })
+                .inner;
+
+            // Enter to submit (Shift+Enter falls through to TextEdit and
+            // inserts a newline). Only when not streaming.
+            let pressed_enter =
+                ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
+            if resp.has_focus()
+                && pressed_enter
+                && !state.streaming
+                && !state.text.trim().is_empty()
+            {
+                let submitted = std::mem::take(&mut state.text);
+                action = Some(ComposerAction::Submit(submitted.trim().to_string()));
+            }
+
+            let mut send_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(send_rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            send_ui.set_clip_rect(send_rect.intersect(ui.clip_rect()));
+            let (glyph, enabled) = if state.streaming {
+                (icons::ph::STOP, true)
+            } else {
+                (icons::ph::PAPER_PLANE_RIGHT, !state.text.trim().is_empty())
+            };
+            if send_button(&mut send_ui, t, glyph, send_side, enabled).clicked() {
+                if state.streaming {
+                    action = Some(ComposerAction::Stop);
+                } else if !state.text.trim().is_empty() {
                     let submitted = std::mem::take(&mut state.text);
                     action = Some(ComposerAction::Submit(submitted.trim().to_string()));
                 }
-
-                ui.add_space(t.space_3);
-                // Send / Stop button.
-                let (glyph, enabled) = if state.streaming {
-                    (icons::ph::STOP, true)
-                } else {
-                    (icons::ph::PAPER_PLANE_RIGHT, !state.text.trim().is_empty())
-                };
-                if send_button(ui, t, glyph, send_side, enabled).clicked() {
-                    if state.streaming {
-                        action = Some(ComposerAction::Stop);
-                    } else if !state.text.trim().is_empty() {
-                        let submitted = std::mem::take(&mut state.text);
-                        action = Some(ComposerAction::Submit(submitted.trim().to_string()));
-                    }
-                }
-            });
+            }
         });
 
     action
@@ -5955,6 +6015,69 @@ fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -
         ink,
     );
     response
+}
+
+#[cfg(test)]
+mod chat_composer_input_tests {
+    use super::*;
+
+    #[test]
+    fn a_long_prompt_stays_inside_the_composer_card() {
+        let ctx = egui::Context::default();
+        let mut state = ChatComposerState {
+            text: "Design a small USB-powered demo board I can place and view in 3D. \
+                   Requirements: 5 V from a 2-pin screw terminal (J1). Include a reverse-polarity \
+                   Schottky on the input (D1, SOD-123). 3.3 V LDO for the logic (U1, SOT-23-5). \
+                   One status LED (LED1, red, 0603) with a 1 kΩ current-limit resistor (R1, 0603). "
+                .repeat(8),
+            streaming: false,
+        };
+        let original = state.text.clone();
+        let mut card_h = 0.0;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            ui.ctx().set_fonts(fonts);
+            crate::theme::apply(ui.ctx(), &Tokens::dark());
+        });
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            ui.set_width(720.0);
+            let measured = ui.scope(|ui| {
+                chat_composer(ui, &Tokens::dark(), &mut state, "Ask Tokito…");
+            });
+            card_h = measured.response.rect.height();
+        });
+        assert_eq!(state.text, original, "typing area must keep the full draft");
+        let max_card = chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H);
+        assert!(
+            card_h > 90.0 && card_h <= max_card + 8.0,
+            "long prompt must grow then cap, got {card_h} (max ~{max_card})"
+        );
+    }
+
+    #[test]
+    fn an_empty_composer_is_one_chat_row() {
+        let ctx = egui::Context::default();
+        let mut state = ChatComposerState::default();
+        let mut card_h = 0.0;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            ui.ctx().set_fonts(fonts);
+            crate::theme::apply(ui.ctx(), &Tokens::dark());
+        });
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            ui.set_width(720.0);
+            let measured = ui.scope(|ui| {
+                chat_composer(ui, &Tokens::dark(), &mut state, "Ask Tokito…");
+            });
+            card_h = measured.response.rect.height();
+        });
+        assert!(
+            card_h > 50.0 && card_h < 80.0,
+            "idle composer must stay one row, got {card_h}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
