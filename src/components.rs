@@ -5883,7 +5883,7 @@ pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, total_width:
         return CHAT_COMPOSER_EDITOR_MIN_H;
     }
     let font_id = TextStyle::Body.resolve(ui.style());
-    let galley = ui.fonts(|fonts| fonts.layout(text.to_owned(), font_id, Color32::WHITE, wrap_w));
+    let galley = ui.painter().layout(text.to_owned(), font_id, Color32::WHITE, wrap_w);
     (galley.size().y + 6.0).clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
 }
 
