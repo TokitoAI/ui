@@ -662,6 +662,7 @@ fn billing_visual() {
             name: "Joel Libni",
             email: "joel@tokito.dev",
             orgs: &orgs,
+            picture: None,
         };
         crate::account::account_chip_attention(ui, t, &info, 220.0, false, true);
     });
