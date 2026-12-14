@@ -5777,16 +5777,6 @@ pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
     });
 }
 
-/// Assistant activity bubble for slow background work.
-///
-/// This is the "premium but quiet" loading state for chat: normal assistant
-/// bubble chrome, a compact status row, three breathing dots, and product-
-/// facing detail copy. It deliberately avoids backend/provider wording; the
-/// host supplies the `label` and `detail` copy.
-///
-/// `id_source` scopes child ids so multiple activity bubbles can coexist
-/// without reflow making their animation state fight.
-
 /// In-flight tool progress — same gutter as [`chat_event`], but an accent
 /// spinner replaces the static glyph so a long catalog search cannot look
 /// identical to finished history. `elapsed` (`47s`, `1m 12s`) trails in the
@@ -5828,6 +5818,15 @@ pub fn chat_live_event(ui: &mut Ui, t: &Tokens, text: &str, elapsed: Option<&str
     });
 }
 
+/// Assistant activity bubble for slow background work.
+///
+/// This is the "premium but quiet" loading state for chat: normal assistant
+/// bubble chrome, a compact status row, three breathing dots, and product-
+/// facing detail copy. It deliberately avoids backend/provider wording; the
+/// host supplies the `label` and `detail` copy.
+///
+/// `id_source` scopes child ids so multiple activity bubbles can coexist
+/// without reflow making their animation state fight.
 pub fn chat_activity(
     ui: &mut Ui,
     t: &Tokens,
@@ -5923,15 +5922,9 @@ pub fn chat_composer_editor_height(ui: &Ui, text: &str, wrap_width: f32) -> f32 
         return CHAT_COMPOSER_EDITOR_MIN_H;
     }
     let galley = ui.fonts_mut(|fonts| {
-        fonts.layout(
-            text.to_owned(),
-            font,
-            Color32::WHITE,
-            wrap_width.max(1.0),
-        )
+        fonts.layout(text.to_owned(), font, Color32::WHITE, wrap_width.max(1.0))
     });
-    (galley.size().y + line * 0.25)
-        .clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
+    (galley.size().y + line * 0.25).clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
 }
 
 /// Multi-line chat composer with a Send / Stop affordance.
@@ -5964,8 +5957,7 @@ pub fn chat_composer(
             ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
                 let send_side = 36.0;
                 let composer_w = (ui.available_width() - send_side - t.space_3).max(0.0);
-                let editor_height =
-                    chat_composer_editor_height(ui, &state.text, composer_w);
+                let editor_height = chat_composer_editor_height(ui, &state.text, composer_w);
                 let edit_id = ui.id().with("chat_composer_edit");
                 let (edit_rect, _) =
                     ui.allocate_exact_size(vec2(composer_w, editor_height), Sense::hover());
@@ -6100,8 +6092,6 @@ fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -
     );
     response
 }
-
-
 
 // ---------------------------------------------------------------------------
 // floating_help_button
