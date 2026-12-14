@@ -1053,6 +1053,7 @@ mod interaction_tests {
                             name: "Joel Libni",
                             email: "joel@tokito.dev",
                             orgs: &orgs,
+                            picture: None,
                         };
                         let extras = AccountExtras {
                             usage: Some(UsageRing::for_window(35, false, false)),
