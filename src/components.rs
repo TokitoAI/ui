@@ -6666,6 +6666,121 @@ mod blocked_suggestion_tests {
     }
 }
 
+#[cfg(test)]
+mod action_banner_tests {
+    use super::*;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    struct State {
+        out: BannerResponse,
+        banner: Rect,
+        fonts: bool,
+    }
+
+    fn harness(width: f32, actions: BannerActions<'static>) -> Harness<'static, State> {
+        Harness::builder()
+            .with_size(vec2(width, 240.0))
+            .build_ui_state(
+                move |ui, state: &mut State| {
+                    if !state.fonts {
+                        // The fonts take effect next frame; draw nothing first.
+                        state.fonts = true;
+                        let mut fonts = egui::FontDefinitions::default();
+                        crate::theme::add_phosphor(&mut fonts);
+                        ui.ctx().set_fonts(fonts);
+                        return;
+                    }
+                    let top = ui.cursor().top();
+                    let out = action_banner_with(
+                        ui,
+                        &Tokens::dark(),
+                        BannerKind::Warning,
+                        icons::ph::WARNING,
+                        "You've been signed out",
+                        "Your work is saved on this computer. Sign in to keep saving to Tokito Cloud.",
+                        actions,
+                    );
+                    state.banner = Rect::from_x_y_ranges(
+                        ui.min_rect().x_range(),
+                        top..=ui.min_rect().bottom(),
+                    );
+                    state.out.primary |= out.primary;
+                    state.out.secondary |= out.secondary;
+                    state.out.dismissed |= out.dismissed;
+                },
+                State {
+                    out: BannerResponse::default(),
+                    banner: Rect::NOTHING,
+                    fonts: false,
+                },
+            )
+    }
+
+    const ALL: BannerActions<'static> = BannerActions {
+        primary: Some((icons::ph::SIGN_IN, "Sign in")),
+        secondary: Some("Later"),
+        dismissible: true,
+    };
+
+    /// A narrow window wraps the body; every control stays inside the banner.
+    #[test]
+    fn a_narrow_banner_keeps_its_controls_inside() {
+        let mut h = harness(380.0, ALL);
+        h.run();
+        let banner = h.state().banner;
+        for label in ["Sign in", "Later", "Dismiss"] {
+            let rect = h.get_by_label(label).rect();
+            assert!(
+                banner.contains_rect(rect),
+                "{label} at {rect:?} is outside the banner {banner:?}"
+            );
+        }
+        let body = h.get_by_label_contains("Sign in to keep saving").rect();
+        let sign_in = h.get_by_label("Sign in").rect();
+        assert!(
+            body.right() <= sign_in.left(),
+            "the body runs under the buttons"
+        );
+        assert!(body.height() > 20.0, "the body did not wrap: {body:?}");
+    }
+
+    #[test]
+    fn each_control_reports_its_click() {
+        for (label, check) in [
+            (
+                "Sign in",
+                (|o: &BannerResponse| o.primary) as fn(&BannerResponse) -> bool,
+            ),
+            ("Later", |o| o.secondary),
+            ("Dismiss", |o| o.dismissed),
+        ] {
+            let mut h = harness(900.0, ALL);
+            h.run();
+            h.get_by_label(label).click();
+            h.run();
+            assert!(check(&h.state().out), "{label} click not reported");
+            let others = [
+                h.state().out.primary,
+                h.state().out.secondary,
+                h.state().out.dismissed,
+            ];
+            assert_eq!(
+                others.iter().filter(|c| **c).count(),
+                1,
+                "{label}: {:?}",
+                h.state().out
+            );
+        }
+    }
+
+    #[test]
+    fn without_the_flag_there_is_no_dismiss() {
+        let mut h = harness(900.0, BannerActions::default());
+        h.run();
+        assert!(h.query_by_label("Dismiss").is_none());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // data display: status badge, skeleton, spinner, number input, result row,
 // action banner, empty panel
@@ -7674,12 +7789,13 @@ pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
 }
 
 /// A full-width, tone-tinted callout with an optional trailing action
-/// button: leading icon, bold `title`, a muted one-line `body`, and — when
+/// button: leading icon, bold `title`, a muted `body`, and — when
 /// `action` is `Some((icon, label))` — a primary [`icon_text_button`] on the
 /// right. For one concise page-level state ("Sign in to see live prices")
 /// that has a single fix; per-item states belong next to their item.
 ///
-/// Returns `true` on the frame the action is clicked.
+/// Returns `true` on the frame the action is clicked. [`action_banner_with`]
+/// adds a secondary action and a dismiss button.
 pub fn action_banner(
     ui: &mut Ui,
     t: &Tokens,
@@ -7689,8 +7805,63 @@ pub fn action_banner(
     body: &str,
     action: Option<(&str, &str)>,
 ) -> bool {
+    action_banner_with(
+        ui,
+        t,
+        kind,
+        glyph,
+        title,
+        body,
+        BannerActions {
+            primary: action,
+            ..BannerActions::default()
+        },
+    )
+    .primary
+}
+
+/// The trailing controls of an [`action_banner_with`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BannerActions<'a> {
+    /// A primary [`icon_text_button`]: `(glyph, label)`.
+    pub primary: Option<(&'a str, &'a str)>,
+    /// A quieter [`text_button`] left of the primary one.
+    pub secondary: Option<&'a str>,
+    /// A trailing ✕ that dismisses the banner. The caller remembers the
+    /// dismissal and stops drawing it.
+    pub dismissible: bool,
+}
+
+/// What was clicked on an [`action_banner_with`] this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BannerResponse {
+    pub primary: bool,
+    pub secondary: bool,
+    pub dismissed: bool,
+}
+
+/// Height of an [`action_banner_with`]'s buttons.
+const BANNER_BUTTON_H: f32 = 32.0;
+
+/// [`action_banner`] with up to two actions and an optional dismiss ✕: a
+/// page-level callout for a state that has a fix ("Sign in") and that the
+/// person may put away once read.
+///
+/// The actions are laid out first, from the right edge, and the text takes
+/// what is left and wraps in it, so a narrow window wraps the body instead of
+/// pushing the buttons out of the banner.
+#[allow(clippy::too_many_arguments)]
+pub fn action_banner_with(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: BannerKind,
+    glyph: &str,
+    title: &str,
+    body: &str,
+    actions: BannerActions<'_>,
+) -> BannerResponse {
     let accent = kind_accent(t, kind);
-    let mut clicked = false;
+    let mut out = BannerResponse::default();
     egui::Frame::new()
         .fill(accent.gamma_multiply(if t.dark { 0.10 } else { 0.07 }))
         .stroke(Stroke::new(1.0, accent.gamma_multiply(0.45)))
@@ -7698,25 +7869,46 @@ pub fn action_banner(
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(icons::icon(glyph, 18.0, accent));
-                ui.add_space(4.0);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new(title).strong().color(t.text));
-                    if !body.is_empty() {
-                        ui.label(RichText::new(body).size(12.0).color(t.text_2));
-                    }
-                });
-                if let Some((icon, label)) = action {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        clicked = icon_text_button(ui, t, ButtonKind::Primary, icon, label, 32.0)
-                            .clicked();
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if actions.dismissible {
+                    let dismiss = icon_button(ui, t, icons::ph::X, 24.0, t.text_2);
+                    dismiss.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Dismiss")
                     });
+                    out.dismissed = dismiss.on_hover_text("Dismiss").clicked();
                 }
+                if let Some((icon, label)) = actions.primary {
+                    out.primary =
+                        icon_text_button(ui, t, ButtonKind::Primary, icon, label, BANNER_BUTTON_H)
+                            .clicked();
+                }
+                if let Some(label) = actions.secondary {
+                    out.secondary =
+                        text_button(ui, t, ButtonKind::Secondary, label, BANNER_BUTTON_H).clicked();
+                }
+                if actions.primary.is_some() || actions.secondary.is_some() {
+                    ui.add_space(t.space_2);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(icons::icon(glyph, 18.0, accent));
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.add(
+                            egui::Label::new(RichText::new(title).strong().color(t.text))
+                                .wrap_mode(egui::TextWrapMode::Wrap),
+                        );
+                        if !body.is_empty() {
+                            ui.add(
+                                egui::Label::new(RichText::new(body).size(12.0).color(t.text_2))
+                                    .wrap_mode(egui::TextWrapMode::Wrap),
+                            );
+                        }
+                    });
+                });
             });
         });
-    clicked
+    out
 }
 
 /// A designed empty state that fills `ui`'s available rect: a round icon
