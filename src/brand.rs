@@ -8,7 +8,8 @@
 //! height in use (the sizes below at 1x and 2x), pre-rendered offline from the
 //! SVGs beside them with `resvg` 0.45 (a one-tone SVG as a white mask). A size
 //! not rendered uses the next larger one. There is no runtime rasteriser, so a
-//! plan without a bundled icon draws the Tokito mark ([`PlanIcon::Mark`]).
+//! plan whose icon key has no bundled icon, or that names no icon, draws the
+//! Tokito mark ([`PlanIcon::Mark`]).
 
 use egui::{
     pos2, vec2, Color32, ColorImage, Context, Id, Rect, Response, Sense, TextureHandle,
@@ -125,7 +126,8 @@ pub enum Plan {
 }
 
 impl Plan {
-    /// The bundled icon for a catalog `plan_key`, if this build has one.
+    /// The bundled icon under an icon key (a catalog plan's `icon.key`), if
+    /// this build has one.
     pub fn from_key(key: &str) -> Option<Plan> {
         match key {
             "free" => Some(Plan::Free),
@@ -161,12 +163,13 @@ impl Plan {
 pub enum PlanIcon {
     /// A bundled icon.
     Bundled(Plan),
-    /// The neutral Tokito mark: a plan this build has no icon for.
+    /// The neutral Tokito mark: no icon, or one this build doesn't bundle.
     Mark,
 }
 
 impl PlanIcon {
-    /// The icon for a catalog `plan_key`: its bundled icon, or the mark.
+    /// The icon for an icon key (a catalog plan's `icon.key`, not its
+    /// `plan_key`): its bundled icon, or the mark.
     pub fn for_key(key: &str) -> PlanIcon {
         Plan::from_key(key).map_or(PlanIcon::Mark, PlanIcon::Bundled)
     }
