@@ -5786,6 +5786,48 @@ pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
 ///
 /// `id_source` scopes child ids so multiple activity bubbles can coexist
 /// without reflow making their animation state fight.
+
+/// In-flight tool progress — same gutter as [`chat_event`], but an accent
+/// spinner replaces the static glyph so a long catalog search cannot look
+/// identical to finished history. `elapsed` (`47s`, `1m 12s`) trails in the
+/// quieter `text_3` ink: the label says what, the clock proves it is alive.
+///
+/// Requests a short repaint so the spinner and the clock keep moving even
+/// when the host receives no new events.
+pub fn chat_live_event(ui: &mut Ui, t: &Tokens, text: &str, elapsed: Option<&str>) {
+    ui.ctx().request_repaint_after(Duration::from_millis(50));
+    ui.horizontal(|ui| {
+        ui.add_space(40.0);
+        // Same 13 px box as chat_event's glyph so live and finished rows
+        // share one text column.
+        spinner(ui, t, 13.0);
+        ui.add_space(t.space_1);
+        let font = egui::FontId::proportional(13.0);
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            text,
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color: t.text_2,
+                ..Default::default()
+            },
+        );
+        if let Some(elapsed) = elapsed.filter(|e| !e.trim().is_empty()) {
+            job.append(
+                &format!(" · {elapsed}"),
+                0.0,
+                egui::TextFormat {
+                    font_id: font,
+                    color: t.text_3,
+                    ..Default::default()
+                },
+            );
+        }
+        ui.add(egui::Label::new(job).wrap().selectable(false));
+    });
+}
+
 pub fn chat_activity(
     ui: &mut Ui,
     t: &Tokens,
