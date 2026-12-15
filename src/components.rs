@@ -470,7 +470,7 @@ pub fn text_button_sized(
 }
 
 /// A [`text_button`]'s width for its laid-out label.
-fn text_button_width(t: &Tokens, size: Option<ButtonSize>, galley: &egui::Galley) -> f32 {
+fn label_text_button_width(t: &Tokens, size: Option<ButtonSize>, galley: &egui::Galley) -> f32 {
     let pad = if size == Some(ButtonSize::Sm) {
         t.space_3
     } else {
@@ -504,7 +504,7 @@ fn text_button_impl(
     // PLACEHOLDER so the galley has no baked colour — `Painter::galley`'s
     // fallback colour then applies, letting us colour by hover state.
     let galley = button_galley(ui, kind, size, label);
-    let width = text_button_width(t, size, &galley);
+    let width = label_text_button_width(t, size, &galley);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     // Painted by hand, so name it for accessibility (and kittest queries).
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
@@ -7048,7 +7048,7 @@ fn banner_actions_width(ui: &Ui, t: &Tokens, actions: BannerActions<'_>) -> f32 
     }
     if let Some(label) = actions.secondary {
         let galley = button_galley(ui, ButtonKind::Secondary, None, label);
-        widths.push(text_button_width(t, None, &galley));
+        widths.push(label_text_button_width(t, None, &galley));
     }
     widths.iter().sum::<f32>() + spacing * widths.len().saturating_sub(1) as f32
 }
