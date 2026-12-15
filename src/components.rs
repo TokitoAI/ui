@@ -5779,16 +5779,60 @@ pub fn chat_user_message(ui: &mut Ui, t: &Tokens, text: &str) {
 /// Quiet, readable transcript metadata for tool activity and system events.
 /// Unlike a chat bubble this is deliberately low-chrome, but it keeps the
 /// same avatar gutter so the transcript reads as one aligned conversation.
+/// Named for accessibility / kittest so screen readers hear the real brief
+/// (including collapsed “{brief} · N steps” and empty-end system notes).
 pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(40.0);
         ui.label(icons::icon(glyph, 13.0, t.text_3));
         ui.add_space(t.space_1);
-        ui.add(
+        let response = ui.add(
             egui::Label::new(RichText::new(text).size(13.0).color(t.text_2))
                 .wrap()
                 .selectable(false),
         );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    });
+}
+
+/// In-flight tool progress — same gutter as [`chat_event`], but an accent
+/// spinner replaces the static glyph so a long catalog search cannot look
+/// identical to finished history. `elapsed` (`47s`, `1m 12s`) trails in the
+/// quieter `text_3` ink: the label says what, the clock proves it is alive.
+///
+/// Requests a short repaint so the spinner and the clock keep moving even
+/// when the host receives no new events.
+pub fn chat_live_event(ui: &mut Ui, t: &Tokens, text: &str, elapsed: Option<&str>) {
+    ui.ctx().request_repaint_after(Duration::from_millis(50));
+    ui.horizontal(|ui| {
+        ui.add_space(40.0);
+        // Same 13 px box as chat_event's glyph so live and finished rows
+        // share one text column.
+        spinner(ui, t, 13.0);
+        ui.add_space(t.space_1);
+        let font = egui::FontId::proportional(13.0);
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            text,
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color: t.text_2,
+                ..Default::default()
+            },
+        );
+        if let Some(elapsed) = elapsed.filter(|e| !e.trim().is_empty()) {
+            job.append(
+                &format!(" · {elapsed}"),
+                0.0,
+                egui::TextFormat {
+                    font_id: font,
+                    color: t.text_3,
+                    ..Default::default()
+                },
+            );
+        }
+        ui.add(egui::Label::new(job).wrap().selectable(false));
     });
 }
 
@@ -5873,6 +5917,34 @@ pub enum ComposerAction {
     Stop,
 }
 
+/// Resting editor height (~2 body lines). Grows with content up to
+/// [`CHAT_COMPOSER_EDITOR_MAX_H`], then scrolls inside.
+pub const CHAT_COMPOSER_EDITOR_MIN_H: f32 = 44.0;
+/// Cap before internal scroll (~8 body lines).
+pub const CHAT_COMPOSER_EDITOR_MAX_H: f32 = 160.0;
+/// Card chrome around the editor: 1px stroke ×2 + `space_3` vertical margin ×2.
+pub const CHAT_COMPOSER_CHROME_H: f32 = 26.0;
+
+/// Outer card height for a given editor height (stroke + vertical margins).
+pub fn chat_composer_card_height(editor_h: f32) -> f32 {
+    CHAT_COMPOSER_CHROME_H + editor_h
+}
+
+/// Measure how tall the editor should be for `text` at `wrap_width`, clamped
+/// to the grow-then-scroll band. Hosts that reserve a bottom panel call this
+/// before painting the composer.
+pub fn chat_composer_editor_height(ui: &Ui, text: &str, wrap_width: f32) -> f32 {
+    let font = TextStyle::Body.resolve(ui.style());
+    let line = ui.fonts_mut(|f| f.row_height(&font)).max(1.0);
+    if text.is_empty() {
+        return CHAT_COMPOSER_EDITOR_MIN_H;
+    }
+    let galley = ui.fonts_mut(|fonts| {
+        fonts.layout(text.to_owned(), font, Color32::WHITE, wrap_width.max(1.0))
+    });
+    (galley.size().y + line * 0.25).clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
+}
+
 /// Multi-line chat composer with a Send / Stop affordance.
 ///
 /// Enter submits; Shift+Enter inserts a newline. Submitting clears the text
@@ -5880,10 +5952,9 @@ pub enum ComposerAction {
 /// `state.streaming` is `true`, the trailing button paints as a Stop glyph
 /// and Enter no longer submits — clicking emits `ComposerAction::Stop`.
 ///
-/// The three-line editing area and bottom-aligned 40 px action keep long
-/// engineering prompts readable without turning the composer into a thin
-/// single-line strip. Its height is intentionally stable while typing so the
-/// transcript does not jump on every wrapped line.
+/// Height **grows with the draft** from ~2 lines to ~8, then **scrolls
+/// inside** the field. The widget allocates exactly that height so a parent
+/// bottom panel can reserve matching room.
 pub fn chat_composer(
     ui: &mut Ui,
     t: &Tokens,
@@ -5903,15 +5974,30 @@ pub fn chat_composer(
         .show(ui, |ui| {
             ui.with_layout(Layout::left_to_right(Align::Max), |ui| {
                 let send_side = 36.0;
-                let editor_height = 44.0;
                 let composer_w = (ui.available_width() - send_side - t.space_3).max(0.0);
-                let resp = ui.add_sized(
-                    [composer_w, editor_height],
-                    egui::TextEdit::multiline(&mut state.text)
-                        .frame(egui::Frame::NONE)
-                        .desired_rows(2)
-                        .hint_text(hint),
+                let editor_height = chat_composer_editor_height(ui, &state.text, composer_w);
+                let edit_id = ui.id().with("chat_composer_edit");
+                let (edit_rect, _) =
+                    ui.allocate_exact_size(vec2(composer_w, editor_height), Sense::hover());
+                let mut edit_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(edit_rect)
+                        .layout(Layout::top_down(Align::Min)),
                 );
+                edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+                let edit = egui::TextEdit::multiline(&mut state.text)
+                    .id(edit_id)
+                    .frame(egui::Frame::NONE)
+                    .desired_width(composer_w)
+                    .hint_text(egui::RichText::new(hint).color(t.text_3));
+                let resp = egui::ScrollArea::vertical()
+                    .id_salt(edit_id.with("scroll"))
+                    .max_height(editor_height)
+                    .min_scrolled_height(editor_height)
+                    .auto_shrink([false, false])
+                    .stick_to_bottom(true)
+                    .show(&mut edit_ui, |ui| ui.add(edit))
+                    .inner;
 
                 // Enter to submit (Shift+Enter falls through to TextEdit and
                 // inserts a newline). Only when not streaming.
@@ -5945,6 +6031,56 @@ pub fn chat_composer(
         });
 
     action
+}
+
+#[cfg(test)]
+mod chat_composer_tests {
+    use super::*;
+
+    #[test]
+    fn empty_composer_rests_at_min_editor_height() {
+        let ctx = egui::Context::default();
+        let mut h = 0.0;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            h = chat_composer_editor_height(ui, "", 480.0);
+        });
+        assert_eq!(h, CHAT_COMPOSER_EDITOR_MIN_H);
+    }
+
+    #[test]
+    fn long_paste_grows_then_caps_instead_of_unbounded() {
+        let ctx = egui::Context::default();
+        let paste = (0..40)
+            .map(|n| format!("Requirement line {n}: 3.3 V LDO SOT-23-5 AP2112-class with 0603 LED"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut editor_h = 0.0;
+        let mut card_h = 0.0;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            editor_h = chat_composer_editor_height(ui, &paste, 480.0);
+            card_h = chat_composer_card_height(editor_h);
+        });
+        assert!(editor_h <= CHAT_COMPOSER_EDITOR_MAX_H + 0.5);
+        assert!(editor_h >= CHAT_COMPOSER_EDITOR_MIN_H);
+        assert!(card_h <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+    }
+
+    #[test]
+    fn host_panel_reserve_for_long_paste_stays_within_grow_band() {
+        let ctx = egui::Context::default();
+        let paste = (0..50)
+            .map(|n| format!("USB demo board line {n} with Schottky SOD-123 and 0603 LED"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut reserved = 0.0;
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let editor = chat_composer_editor_height(ui, &paste, 640.0);
+            reserved = chat_composer_card_height(editor);
+            let (rect, _) = ui.allocate_exact_size(vec2(640.0, reserved), Sense::hover());
+            assert!(rect.height() <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+        });
+        assert!(reserved <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+    }
 }
 
 fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -> Response {
