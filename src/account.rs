@@ -7,7 +7,7 @@
 //! there so callers write `c::avatar`, `c::account_slot`, ….
 
 use crate::components::{hover_t, popup_menu, text_input};
-use crate::menu::{menu_label, menu_row, menu_separator, MenuRow};
+use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow};
 use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
 use crate::{icons, Tokens};
 use egui::epaint::{Mesh, Vertex};
@@ -226,13 +226,19 @@ pub(crate) fn paint_avatar(
 // ---------------------------------------------------------------------------
 
 /// One organization row in the account menu.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct AccountOrg<'a> {
     pub id: &'a str,
-    /// Display name. A personal org should be passed as `"Personal"`.
+    /// Display name (the org's real name).
     pub name: &'a str,
+    /// A muted line under the name, composed by the caller ("Admin · Pro",
+    /// "Personal · Free"). Empty shows none.
+    pub caption: &'a str,
     /// The org the person is acting in; gets the check mark.
     pub active: bool,
+    /// A switch to this org is in flight: the row reads "Switching…" and
+    /// cannot be clicked.
+    pub switching: bool,
 }
 
 /// What the account chip and menu show about a signed-in person.
@@ -301,12 +307,14 @@ pub enum AccountSlot<'a> {
 }
 
 /// A choice made in the account slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccountAction {
     SignIn,
     OpenAccount,
     OpenSettings,
     SignOut,
+    /// Switch to the org with this id (a row click, or ⌃1–9 in the open menu).
+    SelectOrg(String),
 }
 
 const CHIP_H: f32 = 30.0;
@@ -321,6 +329,41 @@ pub fn settings_shortcut_hint() -> &'static str {
     } else {
         "Ctrl+,"
     }
+}
+
+/// The hint beside the "Organizations" label: the shortcut that opens the
+/// menu at the org list.
+pub fn org_menu_shortcut_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘⇧O"
+    } else {
+        "Ctrl+Shift+O"
+    }
+}
+
+/// The hint on the `n`th org row (1-based): the shortcut that picks it while
+/// the menu is open.
+pub fn org_row_shortcut_hint(n: usize) -> String {
+    if cfg!(target_os = "macos") {
+        format!("⌃{n}")
+    } else {
+        format!("Ctrl+{n}")
+    }
+}
+
+/// Open the account menu `id_source` from code (the app's ⌘⇧O). `id_source`
+/// is the one given to [`account_slot`] (or the header that draws it).
+pub fn open_account_menu(ctx: &egui::Context, id_source: impl Hash + std::fmt::Debug) {
+    egui::Popup::open_id(ctx, egui::Id::new(id_source));
+}
+
+/// The org a ⌃1–9 press picks: the `n`th row (0-based), unless it is the
+/// active or a switching one, or there is only one org.
+fn org_for_digit<'a>(orgs: &[AccountOrg<'a>], idx: usize) -> Option<AccountOrg<'a>> {
+    if orgs.len() < 2 {
+        return None;
+    }
+    orgs.get(idx).copied().filter(|o| !o.active && !o.switching)
 }
 
 /// Draw the header's account slot and return what was chosen this frame.
@@ -917,28 +960,66 @@ pub fn account_menu_with(
     popup_menu(trigger, t, id_source, |ui| {
         identity_header(ui, t, info);
         menu_separator(ui, t);
-        menu_label(
+        let many = info.orgs.len() > 1;
+        menu_label_with_hint(
             ui,
             t,
-            if info.orgs.len() > 1 {
+            if many {
                 "Organizations"
             } else {
                 "Organization"
             },
+            if many { org_menu_shortcut_hint() } else { "" },
         );
-        for org in info.orgs {
-            // Display only until the app can act in another org.
-            menu_row(
+        // ⌃1–9 picks an org while the menu is open (only with 2+ orgs).
+        const DIGITS: [egui::Key; 9] = [
+            egui::Key::Num1,
+            egui::Key::Num2,
+            egui::Key::Num3,
+            egui::Key::Num4,
+            egui::Key::Num5,
+            egui::Key::Num6,
+            egui::Key::Num7,
+            egui::Key::Num8,
+            egui::Key::Num9,
+        ];
+        for (idx, key) in DIGITS.iter().enumerate() {
+            if let Some(org) = org_for_digit(info.orgs, idx) {
+                if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, *key)) {
+                    action = Some(AccountAction::SelectOrg(org.id.to_owned()));
+                    ui.close();
+                }
+            }
+        }
+        for (idx, org) in info.orgs.iter().enumerate() {
+            let clickable = many && !org.active && !org.switching;
+            let hint_owned = if clickable {
+                org_row_shortcut_hint(idx + 1)
+            } else {
+                String::new()
+            };
+            let r = menu_row(
                 ui,
                 t,
                 MenuRow {
                     mark: Some(org.name),
                     label: org.name,
+                    caption: org.caption,
+                    hint: if org.switching {
+                        "Switching…"
+                    } else {
+                        &hint_owned
+                    },
+                    hint_ink: org.switching.then_some(t.text_2),
+                    hint_spinner: org.switching,
                     checked: org.active,
-                    interactive: false,
+                    interactive: clickable,
                     ..Default::default()
                 },
             );
+            if clickable && r.clicked() {
+                action = Some(AccountAction::SelectOrg(org.id.to_owned()));
+            }
         }
         if let Some(line) = plan_line {
             billing = menu_row(
@@ -1502,6 +1583,7 @@ mod tests {
                 id: "o1",
                 name: "Personal",
                 active: true,
+                ..Default::default()
             }];
             let slot = if self.signed_in {
                 AccountSlot::SignedIn(AccountInfo {
@@ -1555,6 +1637,225 @@ mod tests {
         assert_eq!(h.state().last, Some(AccountAction::SignOut));
     }
 
+    // ---- org switcher ----------------------------------------------------
+
+    struct OrgApp {
+        three: bool,
+        switching: Option<&'static str>,
+        last: Option<AccountAction>,
+    }
+
+    impl eframe::App for OrgApp {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+            let t = Tokens::dark();
+            crate::theme::apply(ui.ctx(), &t);
+            let mut orgs = vec![AccountOrg {
+                id: "o1",
+                name: "kakarot.joel",
+                caption: "Personal · Free",
+                active: true,
+                ..Default::default()
+            }];
+            if self.three {
+                orgs.push(AccountOrg {
+                    id: "o2",
+                    name: "Acme Robotics",
+                    caption: "Admin · Pro",
+                    switching: self.switching == Some("o2"),
+                    ..Default::default()
+                });
+                orgs.push(AccountOrg {
+                    id: "o3",
+                    name: "Lab bench",
+                    caption: "Member · Team",
+                    switching: self.switching == Some("o3"),
+                    ..Default::default()
+                });
+            }
+            let slot = AccountSlot::SignedIn(AccountInfo {
+                name: "Joel",
+                email: "joel@x.dev",
+                orgs: &orgs,
+                picture: None,
+            });
+            if let Some(a) = account_slot(ui, &t, "acct", &slot) {
+                self.last = Some(a);
+            }
+        }
+    }
+
+    fn org_harness(three: bool, switching: Option<&'static str>) -> Harness<'static, OrgApp> {
+        Harness::builder().build_eframe(move |cc| {
+            let mut fonts = egui::FontDefinitions::default();
+            crate::theme::add_phosphor(&mut fonts);
+            cc.egui_ctx.set_fonts(fonts);
+            OrgApp {
+                three,
+                switching,
+                last: None,
+            }
+        })
+    }
+
+    #[test]
+    fn clicking_another_org_selects_it() {
+        let mut h = org_harness(true, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.get_by_label("Acme Robotics").click();
+        h.run();
+        assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o2".into())));
+    }
+
+    #[test]
+    fn the_active_org_is_not_selectable() {
+        let mut h = org_harness(true, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.get_by_label("kakarot.joel").click();
+        h.run();
+        assert_eq!(h.state().last, None);
+    }
+
+    /// Every text the last frame painted.
+    fn painted(h: &Harness<'_, OrgApp>) -> Vec<String> {
+        fn walk(s: &egui::epaint::Shape, out: &mut Vec<String>) {
+            match s {
+                egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                egui::epaint::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    fn has(h: &Harness<'_, OrgApp>, text: &str) -> bool {
+        painted(h).iter().any(|t| t == text)
+    }
+
+    #[test]
+    fn shortcut_hints_show_only_with_two_or_more_orgs() {
+        let mut many = org_harness(true, None);
+        many.run();
+        many.get_by_label_contains("Joel").click();
+        many.run();
+        assert!(has(&many, org_menu_shortcut_hint()));
+        assert!(has(&many, &org_row_shortcut_hint(2)));
+        assert!(has(&many, &org_row_shortcut_hint(3)));
+        // The active row (1) has nothing to pick, so no hint on it.
+        assert!(!has(&many, &org_row_shortcut_hint(1)));
+
+        let mut one = org_harness(false, None);
+        one.run();
+        one.get_by_label_contains("Joel").click();
+        one.run();
+        assert!(has(&one, "Organization"));
+        assert!(!has(&one, org_menu_shortcut_hint()));
+        assert!(!has(&one, &org_row_shortcut_hint(1)));
+    }
+
+    #[test]
+    fn a_single_org_row_is_not_clickable() {
+        let mut h = org_harness(false, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.get_by_label("kakarot.joel").click();
+        h.run();
+        assert_eq!(h.state().last, None);
+    }
+
+    #[test]
+    fn control_digit_picks_that_org_when_the_menu_is_open() {
+        let mut h = org_harness(true, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num3);
+        h.run();
+        assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o3".into())));
+    }
+
+    #[test]
+    fn control_digit_on_the_active_org_or_a_closed_menu_does_nothing() {
+        let mut h = org_harness(true, None);
+        h.run();
+        // Menu closed.
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num2);
+        h.run();
+        assert_eq!(h.state().last, None);
+        // Open, but 1 is the active org.
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num1);
+        h.run();
+        assert_eq!(h.state().last, None);
+        // And 9 is past the list.
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num9);
+        h.run();
+        assert_eq!(h.state().last, None);
+    }
+
+    #[test]
+    fn control_digit_does_nothing_with_one_org() {
+        let mut h = org_harness(false, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num1);
+        h.run();
+        assert_eq!(h.state().last, None);
+    }
+
+    #[test]
+    fn a_switching_row_says_so_and_cannot_be_clicked() {
+        let mut h = org_harness(true, Some("o2"));
+        h.run_steps(4);
+        h.get_by_label_contains("Joel").click();
+        h.run_steps(6);
+        assert!(has(&h, "Switching…"));
+        assert!(
+            !has(&h, &org_row_shortcut_hint(2)),
+            "no hint on a switching row"
+        );
+        h.get_by_label("Acme Robotics").click();
+        h.run_steps(4);
+        assert_eq!(h.state().last, None);
+        // The other row still works.
+        open_account_menu(&h.ctx, "acct");
+        h.run_steps(4);
+        h.get_by_label("Lab bench").click();
+        h.run_steps(4);
+        assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o3".into())));
+    }
+
+    #[test]
+    fn the_menu_can_be_opened_from_code() {
+        let mut h = org_harness(true, None);
+        h.run();
+        assert!(h.query_by_label("Acme Robotics").is_none());
+        open_account_menu(&h.ctx, "acct");
+        h.run();
+        assert!(h.query_by_label("Acme Robotics").is_some());
+    }
+
+    #[test]
+    fn org_rows_show_their_captions() {
+        let mut h = org_harness(true, None);
+        h.run();
+        h.get_by_label_contains("Joel").click();
+        h.run();
+        assert!(has(&h, "Personal · Free"));
+        assert!(has(&h, "Admin · Pro"));
+        assert!(has(&h, "Member · Team"));
+    }
+
     struct HeaderApp {
         slot_signed_in: bool,
         name: String,
@@ -1570,6 +1871,7 @@ mod tests {
                 id: "o1",
                 name: "Personal",
                 active: true,
+                ..Default::default()
             }];
             let slot = if self.slot_signed_in {
                 AccountSlot::SignedIn(AccountInfo {
@@ -1688,6 +1990,7 @@ mod tests {
                 id: "o1",
                 name: "Personal",
                 active: true,
+                ..Default::default()
             }];
             let slot = if self.signed_in {
                 AccountSlot::SignedIn(AccountInfo {

@@ -657,6 +657,7 @@ fn billing_visual() {
             id: "o",
             name: "Personal",
             active: true,
+            ..Default::default()
         }];
         let info = crate::account::AccountInfo {
             name: "Joel Libni",

@@ -349,6 +349,7 @@ fn account_info_without_a_name_falls_back_to_the_email_local_part() {
         id: "o",
         name: "Personal",
         active: true,
+        ..Default::default()
     }];
     let info = AccountInfo {
         name: "",
@@ -727,6 +728,7 @@ fn a_named_account_paints_its_initials_in_the_emails_colour() {
         id: "o",
         name: "Personal",
         active: true,
+        ..Default::default()
     }];
     let mut h = Harness::builder()
         .with_size(egui::vec2(400.0, 60.0))
@@ -808,6 +810,7 @@ fn the_org_row_label_lines_up_with_the_action_rows() {
         id: "o",
         name: "Personal",
         active: true,
+        ..Default::default()
     }];
     let mut h = Harness::builder()
         .with_size(egui::vec2(500.0, 400.0))
