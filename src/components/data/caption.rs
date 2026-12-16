@@ -21,6 +21,14 @@ pub fn caption_job(t: &Tokens, text: &str, color: Color32) -> egui::text::Layout
 /// An upper-case, tracked, muted caption — a card's section label
 /// ("PRICE BREAKS · DIGIKEY", "ON THIS BOARD"). Matches [`data_table`](crate::components::data_table)'s
 /// header captions.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// caption_label(ui,&t,"Parts");
+/// # });
+/// ```
 pub fn caption_label(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.label(caption_job(t, text, t.colors.subtle_foreground))
 }

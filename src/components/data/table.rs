@@ -1,8 +1,10 @@
 use super::*;
 use crate::tokens::Tokens;
+use crate::{a11y, theme};
 use egui::{
     pos2, vec2, Align, Color32, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, Vec2,
 };
+use egui::{Id, Response, Role};
 use std::hash::Hash;
 
 /// Sort direction for a [`SortState`].
@@ -63,6 +65,15 @@ impl SortState {
 /// Shows an arrow suffix when this column is the active sort key. Returns
 /// `true` on the frame the label is clicked (caller uses this only if it
 /// wants side-effects beyond `state.toggle(col)`).
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let mut sort = SortState::default();
+/// sortable_header(ui,&t,"Price",0,&mut sort);
+/// # });
+/// ```
 pub fn sortable_header(
     ui: &mut Ui,
     t: &Tokens,
@@ -80,7 +91,11 @@ pub fn sortable_header(
             t.colors.subtle_foreground
         });
 
-    let resp = ui.add(egui::Label::new(text).sense(Sense::click()));
+    let resp = ui.add_sized(
+        crate::focus::target(t, Vec2::ZERO),
+        egui::Label::new(text).extend().sense(Sense::click()),
+    );
+    describe_sort(&resp, active, state.dir);
     crate::a11y::describe(&resp, egui::Role::ColumnHeader, label);
     crate::focus::ring(ui, &resp);
     let clicked = resp.clicked();
@@ -201,6 +216,11 @@ pub struct DataTable<'a> {
     pub scroll: bool,
     /// Horizontal padding inside every cell.
     pub cell_padding: f32,
+    name: &'a str,
+    row_id: Option<&'a dyn Fn(usize) -> Id>,
+    pub(super) view: Option<GridView<'a>>,
+    striped: bool,
+    plain: bool,
     footer: Option<(f32, FooterFn<'a>)>,
 }
 
@@ -221,7 +241,18 @@ impl<'a> DataTable<'a> {
             scroll: true,
             cell_padding: crate::tokens::Spacing::default().s2_5,
             footer: None,
+            name: "Data",
+            row_id: None,
+            view: None,
+            striped: false,
+            plain: false,
         }
+    }
+
+    setters!(name: &'a str, striped: bool);
+    pub fn row_id(mut self, key: &'a dyn Fn(usize) -> Id) -> Self {
+        self.row_id = Some(key);
+        self
     }
 
     /// See [`Self::header_height`](field@Self::header_height).
@@ -290,6 +321,13 @@ pub struct DataRow<'u> {
     ui: &'u mut Ui,
     cells: &'u [(Rect, bool)],
     next: usize,
+    grid: bool,
+    active: Option<usize>,
+    focused: bool,
+    clicked_col: Option<usize>,
+    owner: Option<Id>,
+    names: &'u [DataColumn<'u>],
+    column_key: Option<&'u dyn Fn(usize) -> Id>,
 }
 
 impl DataRow<'_> {
@@ -301,20 +339,60 @@ impl DataRow<'_> {
             debug_assert!(false, "data_table row: more cells than columns");
             return;
         };
+        let col = self.next;
         self.next += 1;
-        cell_ui(self.ui, rect, numeric, add_contents);
+        let role = if self.grid {
+            Role::GridCell
+        } else {
+            Role::Cell
+        };
+        let column = self.column_key.map_or_else(|| Id::unique(col), |f| f(col));
+        let cell_id = self.ui.scope_id().with(("cell", column));
+        if self.grid && self.ui.is_enabled() && self.ui.rect_contains_pointer(rect) {
+            self.clicked_col = Some(col);
+        }
+        if self.focused && self.active == Some(col) {
+            crate::focus::paint_ring(
+                self.ui,
+                rect.shrink(crate::theme::tokens(self.ui.ctx()).sizes.ring_offset),
+                crate::theme::tokens(self.ui.ctx()).radius.rounding_sm(),
+            );
+        }
+        cell_ui(self.ui, rect, numeric, cell_id, role, |ui| {
+            if let Some(owner) = self.owner.filter(|_| self.active == Some(col)) {
+                a11y::set_active_descendant(ui.ctx(), owner, ui.unique_id());
+            }
+            a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
+                n.set_column_index(col);
+                n.set_description(self.names[col].label);
+            });
+            add_contents(ui)
+        });
     }
 }
 
 /// Run `add_contents` in a clipped child of `ui` covering `rect`.
-fn cell_ui(ui: &mut Ui, rect: Rect, numeric: bool, add_contents: impl FnOnce(&mut Ui)) {
-    let layout = if numeric {
+fn cell_ui(
+    ui: &mut Ui,
+    rect: Rect,
+    numeric: bool,
+    id: Id,
+    role: Role,
+    add_contents: impl FnOnce(&mut Ui),
+) {
+    let layout = if numeric != theme::is_rtl(ui.ctx()) {
         Layout::right_to_left(Align::Center)
     } else {
         Layout::left_to_right(Align::Center)
     };
     let clip = rect.intersect(ui.clip_rect());
-    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout));
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .scope_id(id)
+            .accessibility_role(role)
+            .max_rect(rect)
+            .layout(layout),
+    );
     child.set_clip_rect(clip);
     child.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
     child.spacing_mut().item_spacing.x = crate::theme::tokens(ui.ctx()).spacing.s1_5;
@@ -432,6 +510,17 @@ pub fn header_min_widths(
 ///
 /// Callers pre-sort their data by `sort` *before* calling this, then index
 /// into the sorted vector inside `build_row`.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let cols=[DataColumn::numeric("Price",ColumnWidth::Flex(t.sizes.control_md))];
+/// let mut sort=SortState::default();
+/// let _=data_table(ui,&t,"prices",&cols,&mut sort,DataTable::new(1,t.sizes.control_md),
+///     |row,_|row.col(|ui|{ui.label("$14");}));
+/// # });
+/// ```
 pub fn data_table(
     ui: &mut Ui,
     t: &Tokens,
@@ -442,7 +531,88 @@ pub fn data_table(
     mut build_row: impl FnMut(&mut DataRow<'_>, usize),
 ) -> DataTableResponse {
     let id = ui.make_persistent_id(id_source);
+    let name = table.name;
+    let role = if table.view.is_some() {
+        Role::Grid
+    } else {
+        Role::Table
+    };
+    let min = header_min_widths(ui, t, columns, table.cell_padding);
+    let width = column_widths(columns, &min, ui.available_width())
+        .iter()
+        .sum::<f32>();
+    let builder = if let Some(v) = &table.view {
+        UiBuilder::new()
+            .scope_id(v.owner)
+            .sense(Sense::focusable_noninteractive())
+    } else {
+        UiBuilder::new().id_salt(id)
+    };
+    ui.scope_builder(builder.accessibility_role(role), |ui| {
+        a11y::set_name(ui.ctx(), ui.unique_id(), name);
+        a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
+            n.set_row_count(table.view.as_ref().map_or(table.row_count, |v| v.matching) + 1);
+            n.set_column_count(columns.len());
+            if table.view.as_ref().is_some_and(|v| v.multiple) {
+                n.set_multiselectable();
+            }
+        });
+        let paint = |ui: &mut Ui| {
+            ui.set_min_width(width);
+            paint_table(ui, t, id, columns, sort, table, &mut build_row)
+        };
+        if width > ui.available_width() {
+            egui::ScrollArea::horizontal()
+                .id_salt(id.with("horizontal"))
+                .show(ui, paint)
+                .inner
+        } else {
+            paint(ui)
+        }
+    })
+    .inner
+}
+
+pub(super) struct GridView<'a> {
+    pub column_key: &'a dyn Fn(usize) -> Id,
+    pub owner: Id,
+    pub header: Option<usize>,
+    pub start: usize,
+    pub matching: usize,
+    pub selected: &'a dyn Fn(usize) -> bool,
+    pub disabled: &'a dyn Fn(usize) -> bool,
+    pub tone: &'a dyn Fn(usize) -> RowTone,
+    pub active: Option<(usize, usize)>,
+    pub focused: bool,
+    pub multiple: bool,
+    pub clicked_col: &'a mut Option<usize>,
+}
+fn describe_sort(r: &Response, active: bool, dir: SortDir) {
+    if active {
+        a11y::node(r, |n| {
+            n.set_sort_direction(if dir == SortDir::Asc {
+                egui::accesskit::SortDirection::Ascending
+            } else {
+                egui::accesskit::SortDirection::Descending
+            })
+        });
+    }
+}
+fn paint_table(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    columns: &[DataColumn<'_>],
+    sort: &mut SortState,
+    table: DataTable<'_>,
+    mut build_row: impl FnMut(&mut DataRow<'_>, usize),
+) -> DataTableResponse {
     let DataTable {
+        name: _,
+        row_id,
+        mut view,
+        striped,
+        plain,
         row_count,
         row_height,
         header_height,
@@ -454,6 +624,9 @@ pub fn data_table(
         cell_padding,
         footer,
     } = table;
+    let rtl = theme::is_rtl(ui.ctx());
+    let row_height = row_height.max(t.sizes.target_size);
+    let header_height = header_height.max(t.sizes.target_size);
     let footer_h = footer.as_ref().map_or(0.0, |(h, _)| *h);
     let width = ui.available_width();
     let height = if scroll {
@@ -478,6 +651,11 @@ pub fn data_table(
             .zip(&widths)
             .map(|(c, w)| {
                 let r = Rect::from_min_max(pos2(x, row.top()), pos2(x + w, row.bottom()));
+                let r = if rtl {
+                    r.translate(vec2(row.right() - r.right() - (x - row.left()), 0.))
+                } else {
+                    r
+                };
                 x += w;
                 (r.shrink2(vec2(cell_padding, 0.0)), c.numeric)
             })
@@ -510,11 +688,18 @@ pub fn data_table(
         header.bottom() - 0.5,
         Stroke::new(t.sizes.stroke, t.colors.border),
     );
+    let header_row = ui.new_child(
+        UiBuilder::new()
+            .id_salt(id.with("headers"))
+            .max_rect(header)
+            .accessibility_role(Role::Row),
+    );
+    a11y::node_by_id(ui.ctx(), header_row.unique_id(), |n| n.set_row_index(0));
     for (col, ((rect, numeric), c)) in col_rects(header).into_iter().zip(columns).enumerate() {
         if c.label.is_empty() {
             continue;
         }
-        let active = c.sortable && sort.column == col && sort.dir != SortDir::None;
+        let active = !plain && c.sortable && sort.column == col && sort.dir != SortDir::None;
         let label = format!("{}{}", c.label, if active { sort.dir.arrow() } else { "" });
         let ink = if active {
             t.colors.foreground
@@ -522,16 +707,43 @@ pub fn data_table(
             t.colors.subtle_foreground
         };
         let galley = ui.fonts_mut(|f| f.layout_job(caption_job(t, &label, ink)));
-        let x = if numeric {
+        let x = if numeric != rtl {
             rect.right() - galley.size().x
         } else {
             rect.left()
         };
         let pos = pos2(x, rect.center().y - galley.size().y / 2.0);
-        if c.sortable {
-            let hit = Rect::from_min_size(pos, galley.size()).expand(t.spacing.s1);
-            let resp = ui.interact(hit, id.with(("header", col)), Sense::click());
-            crate::a11y::describe(&resp, egui::Role::ColumnHeader, c.label);
+        let sortable = c.sortable && !plain;
+        let hit = rect.expand2(vec2(cell_padding, 0.));
+        let resp = header_row.interact(
+            hit,
+            id.with((
+                "header",
+                view.as_ref()
+                    .map_or_else(|| Id::unique(col), |v| (v.column_key)(col)),
+            )),
+            if sortable && view.is_some() {
+                Sense::CLICK
+            } else if sortable {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
+        a11y::describe(&resp, Role::ColumnHeader, c.label);
+        a11y::node(&resp, |n| n.set_column_index(col));
+        describe_sort(&resp, active, sort.dir);
+        if let Some(v) = view.as_ref().filter(|v| v.header == Some(col)) {
+            a11y::set_active_descendant(ui.ctx(), v.owner, resp.id);
+            if v.focused {
+                crate::focus::paint_ring(
+                    ui,
+                    hit.shrink(t.sizes.ring_offset + t.sizes.ring_width),
+                    t.radius.rounding_sm(),
+                );
+            }
+        }
+        if sortable {
             crate::focus::ring(ui, &resp);
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -549,25 +761,50 @@ pub fn data_table(
         pos2(outer.right(), outer.bottom() - footer_h),
     );
     let mut clicked = None;
-    let mut paint_rows = |ui: &mut Ui| {
+    let mut paint_rows = |ui: &mut Ui, range: std::ops::Range<usize>| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
-        for i in 0..row_count {
-            let (rect, resp) = ui.allocate_exact_size(
-                crate::focus::target(t, vec2(ui.available_width(), row_height)),
-                Sense::click(),
-            );
-            crate::focus::ring(ui, &resp);
+        for i in range {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), row_height), Sense::hover());
             if !ui.is_rect_visible(rect) {
                 continue;
             }
-            let is_selected = selected == Some(i);
-            crate::a11y::describe(&resp, egui::Role::Row, &format!("Row {}", i + 1));
-            crate::a11y::selected(&resp, is_selected);
+            let key = row_id.map_or_else(|| id.with(i), |f| id.with(f(i)));
+            let disabled = view.as_ref().is_some_and(|v| (v.disabled)(i));
+            let grid = view.is_some();
+            let sense = if plain || disabled {
+                Sense::hover()
+            } else if grid {
+                Sense::CLICK
+            } else {
+                Sense::click()
+            };
+            let resp = ui.interact(rect, key, sense);
+            crate::focus::ring(ui, &resp);
+            let is_selected = view
+                .as_ref()
+                .map_or(selected == Some(i), |v| (v.selected)(i));
+            a11y::describe(&resp, Role::Row, &format!("Row {}", i + 1));
+            a11y::node(&resp, |n| {
+                n.set_row_index(view.as_ref().map_or(0, |v| v.start) + i + 1)
+            });
+            if !plain {
+                a11y::selected(&resp, is_selected);
+            }
+            if disabled {
+                a11y::disabled(&resp);
+            }
             // `contains_pointer`, not `hovered`: a link or input inside the
             // row takes the hover, and the row must stay lit under it.
             let hv = crate::motion::hover(ui, resp.id, resp.contains_pointer());
-            let tone = tones.get(i).copied().unwrap_or_default();
+            let tone = view.as_ref().map_or_else(
+                || tones.get(i).copied().unwrap_or_default(),
+                |v| (v.tone)(i),
+            );
             let p = ui.painter();
+            if striped && i % 2 == 1 {
+                p.rect_filled(rect, egui::CornerRadius::ZERO, t.colors.card);
+            }
             if tone == RowTone::Attention {
                 p.rect_filled(rect, egui::CornerRadius::ZERO, t.colors.warning_soft);
             }
@@ -578,7 +815,14 @@ pub fn data_table(
                     t.colors.primary_soft.gamma_multiply(t.opacity.selection),
                 );
                 p.rect_filled(
-                    Rect::from_min_size(rect.min, vec2(t.spacing.half, rect.height())),
+                    Rect::from_min_size(
+                        if rtl {
+                            rect.right_top() - vec2(t.spacing.half, 0.)
+                        } else {
+                            rect.min
+                        },
+                        vec2(t.spacing.half, rect.height()),
+                    ),
                     egui::CornerRadius::ZERO,
                     t.colors.primary,
                 );
@@ -603,12 +847,36 @@ pub fn data_table(
                 clicked = Some(i);
             }
             let cells = col_rects(rect);
+            let mut row_ui = ui.new_child(a11y::parent(
+                UiBuilder::new().scope_id(key.with("cells")).max_rect(rect),
+                key,
+            ));
+            if disabled {
+                row_ui.disable();
+            }
+            let active = view
+                .as_ref()
+                .and_then(|v| v.active)
+                .filter(|(r, _)| *r == i)
+                .map(|(_, c)| c);
             let mut row = DataRow {
-                ui,
+                ui: &mut row_ui,
                 cells: &cells,
                 next: 0,
+                grid,
+                active,
+                focused: view.as_ref().is_some_and(|v| v.focused),
+                clicked_col: None,
+                names: columns,
+                column_key: view.as_ref().map(|v| v.column_key),
+                owner: view.as_ref().map(|v| v.owner),
             };
             build_row(&mut row, i);
+            if resp.clicked() {
+                if let Some(v) = &mut view {
+                    *v.clicked_col = row.clicked_col;
+                }
+            }
         }
     };
     let mut body_ui = ui.new_child(
@@ -618,14 +886,25 @@ pub fn data_table(
             .layout(Layout::top_down(Align::Min)),
     );
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+    body_ui.spacing_mut().item_spacing = Vec2::ZERO;
     if scroll {
-        egui::ScrollArea::vertical()
+        let mut area = egui::ScrollArea::vertical()
             .id_salt(id.with("scroll"))
             .auto_shrink([false, false])
-            .max_height(body.height())
-            .show(&mut body_ui, |ui| paint_rows(ui));
+            .max_height(body.height());
+        if let Some(i) = selected.filter(|_| reveal_selected) {
+            area = area.vertical_scroll_offset(
+                ((i as f32 + 0.5) * row_height - body.height() * 0.5)
+                    .clamp(0., (row_count as f32 * row_height - body.height()).max(0.)),
+            );
+        }
+        area.show_rows(&mut body_ui, row_height, row_count, paint_rows);
     } else {
-        paint_rows(&mut body_ui);
+        let clip = body_ui.clip_rect();
+        let first = ((clip.top() - body.top()) / row_height).floor() as usize;
+        let last = ((clip.bottom() - body.top()) / row_height).ceil() as usize;
+        body_ui.add_space(first as f32 * row_height);
+        paint_rows(&mut body_ui, first..last.min(row_count));
     }
 
     // ---- footer ---------------------------------------------------------------
@@ -653,7 +932,7 @@ pub fn data_table(
             UiBuilder::new()
                 .id_salt(id.with("footer"))
                 .max_rect(inner)
-                .layout(Layout::left_to_right(Align::Center)),
+                .layout(theme::horizontal(ui.ctx(), Align::Center)),
         );
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
         child.spacing_mut().item_spacing.x = t.spacing.s5;
@@ -669,4 +948,122 @@ pub fn data_table(
         );
     }
     DataTableResponse { clicked }
+}
+
+/// A read-only table. The header and optional totals stay outside the vertical scroller.
+#[must_use]
+#[non_exhaustive]
+pub struct Table<'a> {
+    name: &'a str,
+    rows: usize,
+    caption: &'a str,
+    footer: &'a [&'a str],
+    density: DataDensity,
+    striped: bool,
+    framed: bool,
+    status: DataStatus<'a>,
+    scroll: bool,
+}
+impl<'a> Table<'a> {
+    pub fn new(name: &'a str, rows: usize) -> Self {
+        Self {
+            name,
+            rows,
+            caption: "",
+            footer: &[],
+            density: DataDensity::Default,
+            striped: false,
+            framed: true,
+            status: DataStatus::Ready,
+            scroll: false,
+        }
+    }
+    setters!(
+        caption: &'a str,
+        footer: &'a [&'a str],
+        density: DataDensity,
+        striped: bool,
+        framed: bool,
+        status: DataStatus<'a>,
+        scroll: bool,
+    );
+}
+/// Render tabular values without sorting or row activation.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::components::*;
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let columns = [DataColumn::new("Name", ColumnWidth::Flex(t.sizes.control_md))];
+/// table(ui,&t,"parts",&columns,Table::new("Parts",1),|row,_|row.col(|ui|{ui.label("C1");}));
+/// # });
+/// ```
+pub fn table(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: impl Hash + std::fmt::Debug,
+    columns: &[DataColumn<'_>],
+    opts: Table<'_>,
+    row: impl FnMut(&mut DataRow<'_>, usize),
+) -> Response {
+    let id = ui.make_persistent_id(id);
+    let response = ui
+        .push_id(id, |ui| {
+            if !opts.caption.is_empty() {
+                ui.colored_label(t.colors.muted_foreground, opts.caption);
+            }
+            if opts.status.show(ui, t, opts.rows == 0) {
+                return;
+            }
+            let pad = opts.density.pad(t);
+            let height = opts.density.height(t);
+            let mut config = DataTable::new(opts.rows, height)
+                .name(opts.name)
+                .cell_padding(pad)
+                .striped(opts.striped)
+                .framed(opts.framed)
+                .scroll(opts.scroll);
+            config.plain = true;
+            if !opts.footer.is_empty() {
+                let widths = column_widths(
+                    columns,
+                    &header_min_widths(ui, t, columns, pad),
+                    ui.available_width(),
+                );
+                config = config.footer(height, move |ui| {
+                    let mut x = ui.max_rect().left() - pad * 2.;
+                    for (i, ((value, w), column)) in
+                        opts.footer.iter().zip(widths).zip(columns).enumerate()
+                    {
+                        let left = if theme::is_rtl(ui.ctx()) {
+                            ui.max_rect().center().x * 2. - x - w
+                        } else {
+                            x
+                        };
+                        let r = Rect::from_min_size(
+                            pos2(left + pad, ui.max_rect().top()),
+                            vec2(w - pad * 2., height),
+                        );
+                        cell_ui(
+                            ui,
+                            r,
+                            column.numeric,
+                            id.with(("total", i)),
+                            Role::Cell,
+                            |ui| {
+                                ui.strong(*value);
+                            },
+                        );
+                        x += w;
+                    }
+                });
+            }
+            let _ = data_table(ui, t, id, columns, &mut SortState::default(), config, row);
+        })
+        .response;
+    if opts.status != DataStatus::Ready || opts.rows == 0 {
+        a11y::describe(&response, Role::Table, opts.name);
+    }
+    opts.status.describe(&response);
+    response
 }

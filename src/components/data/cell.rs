@@ -53,6 +53,14 @@ impl<'a> CellText<'a> {
 /// in the cell / row it is placed in and elided with `…` at the available
 /// width — a table cell's "MPN over manufacturer". Senses hover so callers
 /// can attach a tooltip.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// cell_text(ui,&[CellText::new("C42",t.colors.foreground).mono()]);
+/// # });
+/// ```
 pub fn cell_text(ui: &mut Ui, lines: &[CellText<'_>]) -> Response {
     let t = &crate::theme::tokens(ui.ctx());
     let max_w = ui.available_width();
@@ -83,6 +91,17 @@ pub fn cell_text(ui: &mut Ui, lines: &[CellText<'_>]) -> Response {
     let h =
         laid.iter().map(|l| l.size(t).y).sum::<f32>() + gap * laid.len().saturating_sub(1) as f32;
     let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    let name = lines
+        .iter()
+        .map(|l| match l.badge {
+            Some((badge, _)) => format!("{} {badge}", l.text),
+            None => l.text.into(),
+        })
+        .collect::<Vec<String>>()
+        .join("\n");
+    crate::a11y::describe(&response, egui::Role::Label, &name);
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let truncated = laid.iter().any(|l| l.text.elided);
     let right_aligned = ui.layout().horizontal_placement() == Align::Max;
     let mut y = rect.top();
     for (line, l) in laid.into_iter().zip(lines) {
@@ -95,16 +114,29 @@ pub fn cell_text(ui: &mut Ui, lines: &[CellText<'_>]) -> Response {
         let cy = y + size.y / 2.0;
         let text_w = line.text.size().x;
         let text_h = line.text.size().y;
-        ui.painter()
-            .galley(pos2(x, cy - text_h / 2.0), line.text, l.color);
+        ui.painter().galley(
+            pos2(if rtl { x + size.x - text_w } else { x }, cy - text_h / 2.0),
+            line.text,
+            l.color,
+        );
         if let Some((g, colors)) = line.pill {
             let s = pill_size(t, &g);
-            let r = Rect::from_min_size(pos2(x + text_w + t.spacing.s1_5, cy - s.y / 2.0), s);
+            let r = Rect::from_min_size(
+                pos2(
+                    if rtl { x } else { x + text_w + t.spacing.s1_5 },
+                    cy - s.y / 2.0,
+                ),
+                s,
+            );
             paint_pill(t, ui, r, g, colors);
         }
         y += size.y + gap;
     }
-    response
+    if truncated {
+        response.on_hover_text(name)
+    } else {
+        response
+    }
 }
 
 /// One laid-out [`cell_text`] line: its text and optional trailing pill.

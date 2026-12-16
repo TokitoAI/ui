@@ -35,3 +35,8 @@ fn stats_and_selected_result() {
 
 #[path = "data/data_table.rs"]
 mod data_table;
+
+#[path = "data/charts.rs"]
+mod charts;
+#[path = "data/explorer.rs"]
+mod explorer;

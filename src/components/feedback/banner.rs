@@ -25,6 +25,14 @@ pub enum BannerKind {
 ///
 /// `kind` sets the accent colour; `glyph` is the leading [`icons::ph`] icon.
 /// The banner sizes its height to the wrapped body text.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// banner(ui,&t,BannerKind::Info,ph::INFO,"Offline","Changes are saved locally.");
+/// # });
+/// ```
 pub fn banner(
     ui: &mut Ui,
     t: &Tokens,
@@ -45,10 +53,12 @@ pub fn banner(
     let width = ui.available_width();
     let text_left = pad + icon_box + t.spacing.s2_5;
 
-    let title_galley = ui.painter().layout_no_wrap(
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let title_galley = ui.painter().layout(
         title.to_owned(),
         TextStyle::Body.resolve(ui.style()),
         t.colors.foreground,
+        (width - text_left - pad).max(t.spacing.s7),
     );
     let body_galley = ui.painter().layout(
         body.to_owned(),
@@ -77,7 +87,11 @@ pub fn banner(
     );
     ui.painter().text(
         pos2(
-            rect.left() + pad + icon_box / 2.0,
+            if rtl {
+                rect.right() - pad - icon_box / 2.
+            } else {
+                rect.left() + pad + icon_box / 2.0
+            },
             rect.top() + pad + icon_box / 2.0,
         ),
         egui::Align2::CENTER_CENTER,
@@ -86,12 +100,24 @@ pub fn banner(
         accent,
     );
     crate::a11y::describe(&response, egui::Role::Group, &format!("{title}. {body}"));
-    let tx = rect.left() + text_left;
+    let tx = |w| {
+        if rtl {
+            rect.right() - text_left - w
+        } else {
+            rect.left() + text_left
+        }
+    };
     let ty = rect.top() + (height - content_h) / 2.0;
-    ui.painter()
-        .galley(pos2(tx, ty), title_galley, t.colors.foreground);
     ui.painter().galley(
-        pos2(tx, ty + title_h + (t.spacing.s1 - t.sizes.stroke)),
+        pos2(tx(title_galley.size().x), ty),
+        title_galley,
+        t.colors.foreground,
+    );
+    ui.painter().galley(
+        pos2(
+            tx(body_galley.size().x),
+            ty + title_h + (t.spacing.s1 - t.sizes.stroke),
+        ),
         body_galley,
         t.colors.subtle_foreground,
     );
@@ -207,6 +233,14 @@ pub(crate) fn kind_accent(t: &Tokens, kind: BannerKind) -> Color32 {
 ///
 /// Returns `true` on the frame the action is clicked. [`action_banner_with`]
 /// adds a secondary action and a dismiss button.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// action_banner(ui,&t,BannerKind::Info,ph::INFO,"Offline","Changes are saved locally.",Some((ph::CHECK,"Retry")));
+/// # });
+/// ```
 pub fn action_banner(
     ui: &mut Ui,
     t: &Tokens,
@@ -262,6 +296,16 @@ pub struct BannerResponse {
 /// so a narrow window wraps the body instead of pushing the buttons
 /// out of the banner, and the actions centre on the row the text made. The
 /// banner is as tall as its text, whatever room it is given.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let mut actions=BannerActions::default();
+/// actions.dismissible=true;
+/// let _=action_banner_with(ui,&t,BannerKind::Warning,ph::WARNING,"Offline","Changes are saved locally.",actions);
+/// # });
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn action_banner_with(
     ui: &mut Ui,
@@ -274,7 +318,7 @@ pub fn action_banner_with(
 ) -> BannerResponse {
     let accent = kind_accent(t, kind);
     let mut out = BannerResponse::default();
-    egui::Frame::new()
+    let frame = egui::Frame::new()
         .fill(accent.gamma_multiply(t.opacity.notice))
         .stroke(Stroke::new(
             t.sizes.stroke,
@@ -327,7 +371,7 @@ pub fn action_banner_with(
             let row_h = text_h.max(t.feedback.banner_button_height);
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), row_h),
-                Layout::left_to_right(Align::Center),
+                crate::theme::horizontal(ui.ctx(), Align::Center),
                 |ui| {
                     ui.label(icons::icon(glyph, t.sizes.icon_button, accent));
                     ui.add_space(t.spacing.s1);
@@ -345,11 +389,19 @@ pub fn action_banner_with(
                             }
                         },
                     );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        out = banner_actions(ui, t, actions);
-                    });
+                    ui.with_layout(
+                        if crate::theme::is_rtl(ui.ctx()) {
+                            Layout::left_to_right(Align::Center)
+                        } else {
+                            Layout::right_to_left(Align::Center)
+                        },
+                        |ui| {
+                            out = banner_actions(ui, t, actions);
+                        },
+                    );
                 },
             );
         });
+    crate::a11y::describe(&frame.response, egui::Role::Group, "Notification actions");
     out
 }
