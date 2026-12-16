@@ -106,13 +106,13 @@ impl<'u> MenuUi<'u> {
 
     /// A section label.
     pub fn label(&mut self, text: &str) {
-        label_row(self.ui, self.t, text, false);
+        label_row(self.ui, self.t, text, "", false);
     }
 
     /// A section label inset to line up with rows that have an icon or a
     /// check slot (shadcn `DropdownMenuLabel inset`).
     pub fn label_inset(&mut self, text: &str) {
-        label_row(self.ui, self.t, text, true);
+        label_row(self.ui, self.t, text, "", true);
     }
 
     /// A hairline between sections. Assistive technology sees a separator.
@@ -136,7 +136,7 @@ impl<'u> MenuUi<'u> {
                             .accesskit_node_builder(ui.unique_id(), |n| n.set_label(name));
                     }
                     if let Some(text) = label {
-                        label_row(ui, t, text, false);
+                        label_row(ui, t, text, "", false);
                     }
                     add(&mut MenuUi::new(ui, t, menu))
                 },

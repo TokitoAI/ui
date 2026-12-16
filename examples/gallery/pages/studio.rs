@@ -52,9 +52,14 @@ impl Gallery {
             &tokito_ui::studio::AccountSlot::SignedIn(tokito_ui::studio::AccountInfo::new(
                 "Joel Libni",
                 "joel@example.com",
-                &[tokito_ui::studio::AccountOrg::new(
-                    "personal", "Personal", true,
-                )],
+                &[
+                    tokito_ui::studio::AccountOrg::new("personal", "Personal", true)
+                        .caption("Owner · Free"),
+                    tokito_ui::studio::AccountOrg::new("acme", "Acme Robotics", false)
+                        .caption("Admin · Pro"),
+                    tokito_ui::studio::AccountOrg::new("lab", "Lab bench", false)
+                        .caption("Member · Team"),
+                ],
             )),
         );
         if let Some(trigger) = &header.status_response {

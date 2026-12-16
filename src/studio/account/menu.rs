@@ -1,6 +1,6 @@
 use super::*;
 use crate::components::popup_menu;
-use crate::menu::{menu_label, menu_row, menu_separator, MenuRow};
+use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow};
 use crate::{icons, Tokens};
 use egui::{Response, Ui};
 use std::hash::Hash;
@@ -31,28 +31,57 @@ pub fn account_menu_with(
     popup_menu(trigger, t, id_source, |ui| {
         identity_header(ui, t, info);
         menu_separator(ui, t);
-        menu_label(
+        let many = info.orgs.len() > 1;
+        menu_label_with_hint(
             ui,
             t,
-            if info.orgs.len() > 1 {
+            if many {
                 &labels.organizations
             } else {
                 &labels.organization
             },
+            if many { org_menu_shortcut_hint() } else { "" },
         );
-        for org in info.orgs {
-            // Display only until the app can act in another org.
-            menu_row(
+        // ⌃1–9 picks an org while the menu is open.
+        for (idx, key) in ORG_DIGITS.iter().enumerate() {
+            if let Some(org) = org_for_digit(info.orgs, idx) {
+                if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, *key)) {
+                    action = Some(AccountAction::SelectOrg(org.id.to_owned()));
+                    ui.close();
+                }
+            }
+        }
+        for (idx, org) in info.orgs.iter().enumerate() {
+            // A single org is display only: there is nothing to switch to.
+            let pickable = many && !org.active && !org.switching;
+            let shortcut = if pickable {
+                org_row_shortcut_hint(idx + 1)
+            } else {
+                String::new()
+            };
+            let row = menu_row(
                 ui,
                 t,
                 MenuRow {
                     mark: Some(org.name),
                     label: org.name,
+                    caption: &org.caption,
+                    hint: if org.switching {
+                        &labels.switching
+                    } else {
+                        &shortcut
+                    },
+                    hint_ink: org.switching.then_some(t.colors.subtle_foreground),
+                    hint_spinner: org.switching,
                     checked: org.active,
-                    interactive: false,
+                    interactive: pickable,
+                    disabled: org.switching,
                     ..Default::default()
                 },
             );
+            if pickable && row.clicked() {
+                action = Some(AccountAction::SelectOrg(org.id.to_owned()));
+            }
         }
         if let Some(line) = plan_line {
             billing = menu_row(
@@ -104,4 +133,25 @@ pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hi
         },
     )
     .clicked()
+}
+
+const ORG_DIGITS: [egui::Key; 9] = [
+    egui::Key::Num1,
+    egui::Key::Num2,
+    egui::Key::Num3,
+    egui::Key::Num4,
+    egui::Key::Num5,
+    egui::Key::Num6,
+    egui::Key::Num7,
+    egui::Key::Num8,
+    egui::Key::Num9,
+];
+
+/// The org a ⌃1–9 press picks: the `n`th row (0-based), unless it is the
+/// active or a switching one, or there is only one org.
+fn org_for_digit<'a, 'b>(orgs: &'b [AccountOrg<'a>], idx: usize) -> Option<&'b AccountOrg<'a>> {
+    if orgs.len() < 2 {
+        return None;
+    }
+    orgs.get(idx).filter(|o| !o.active && !o.switching)
 }

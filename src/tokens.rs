@@ -362,6 +362,8 @@ pub struct Sizes {
     pub tree_indent: f32,
     pub result_row_height: f32,
     pub menu_row_height: f32,
+    /// A menu row that has a caption line under its label.
+    pub menu_row_caption_height: f32,
     pub menu_scroll_height: f32,
     pub menu_width: f32,
     pub menu_max_width: f32,
@@ -415,6 +417,7 @@ impl Default for Sizes {
             tree_indent: 14.0,
             result_row_height: 56.0,
             menu_row_height: 30.0,
+            menu_row_caption_height: 42.0,
             menu_scroll_height: 225.0,
             menu_width: 256.0,
             menu_max_width: 430.0,
