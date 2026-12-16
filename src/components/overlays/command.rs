@@ -769,7 +769,6 @@ impl<'a> CommandDialog<'a> {
                 ModalPlacement::Center { width: 0.0 },
             )
             .show(ctx, t, &mut Open::Controlled(open), |_| {});
-            ctx.data_mut(|d| d.insert_temp(id.with("focus_pending"), true));
             return out;
         }
         let input_id = command.input_id();
@@ -790,18 +789,6 @@ impl<'a> CommandDialog<'a> {
             .initial_focus(InitialFocus::Widget(input_id))
             .close_reason(DismissReason::ItemSelected)
             .show(ctx, t, &mut Open::Controlled(open), |ui| {
-                // The first pass may be a sizing pass that drops the engine's
-                // focus request, so ask again until the field has it.
-                let pending_key = id.with("focus_pending");
-                if ctx
-                    .data(|d| d.get_temp::<bool>(pending_key))
-                    .unwrap_or(true)
-                {
-                    ctx.memory_mut(|m| m.request_focus(input_id));
-                    if ctx.memory(|m| m.had_focus_last_frame(input_id)) {
-                        ctx.data_mut(|d| d.insert_temp(pending_key, false));
-                    }
-                }
                 let response = command.show(ui, t, add);
                 if response.selected.is_some() {
                     ui.close();
