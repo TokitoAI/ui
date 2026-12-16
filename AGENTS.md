@@ -13,7 +13,7 @@ Before doing anything else:
 
 ## Keep Claude usage down
 
-Joel, 2026-12-16: an audit of 13–16 Dec found Opus at about 93% of cost. Opus subagents alone were about half, and main sessions re-read 250–566k tokens of context on every call. These rules are standing:
+These rules are standing:
 
 1. **Builders and fixers run on `sonnet`, from a detailed plan.**
    - The orchestrator writes the plan: exact files with line ranges, the steps, the tests to add, and the acceptance checks.
