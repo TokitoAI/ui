@@ -1,0 +1,206 @@
+#[path = "../../../src/components/data/chart/gallery.rs"]
+mod gallery;
+use egui::{vec2, Id, Key, Role};
+use egui_kittest::kittest::{NodeT, Queryable};
+use tokito_ui::{components::*, testing};
+
+#[test]
+fn chart_gallery() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        type Fixture = (&'static str, &'static str, ChartState);
+        let mut h = testing::builder(t).with_size([480., 470.]).build_ui_state(
+            move |ui, s: &mut Fixture| {
+                let _ = gallery::render(ui, &t, s.0, s.1, &mut s.2, ChartSize::Compact);
+            },
+            ("area", "default", ChartState::default()),
+        );
+        for &(family, names) in gallery::PRESETS {
+            for preset in names.split_whitespace() {
+                h.ctx.memory_mut(|m| {
+                    if let Some(id) = m.focused() {
+                        m.surrender_focus(id);
+                    }
+                });
+                *h.state_mut() = (family, preset, ChartState::default());
+                h.run_steps(4);
+                assert!(h
+                    .get_by_role(Role::Figure)
+                    .accesskit_node()
+                    .description()
+                    .is_some());
+                let explorer = h.get_by_role(Role::ListBox);
+                if family == "tooltip" || matches!(preset, "active" | "donut-active") {
+                    explorer.focus();
+                    h.run_steps(3);
+                }
+                case.snapshot(&mut h, &format!("data/chart-{family}-{preset}"));
+            }
+        }
+    });
+}
+#[test]
+fn explorer_and_disclosure() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size([530., 760.]).build_ui_state(
+            move |ui, s: &mut ChartState| {
+                let _ = gallery::render(ui, &t, "area", "interactive", s, ChartSize::Default);
+            },
+            ChartState::default(),
+        );
+        h.run_steps(4);
+        h.get_by_role(Role::ListBox).focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "data/chart-focus");
+        h.key_press(Key::ArrowRight);
+        h.run_steps(2);
+        assert_eq!(h.state().active.unwrap().datum, Id::unique("Feb"));
+        case.snapshot(&mut h, "data/chart-right");
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        case.snapshot(&mut h, "data/chart-pin");
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        case.snapshot(&mut h, "data/chart-escape");
+        h.get_by_label("Boards").click();
+        h.run_steps(3);
+        assert!(h.state().hidden.contains(&Id::unique("boards")));
+        case.snapshot(&mut h, "data/chart-hidden");
+        h.get_by_label("Modules").click();
+        h.run_steps(3);
+        assert!(h.query_by_role(Role::ListBox).is_none());
+        case.snapshot(&mut h, "data/chart-all-hidden");
+        h.get_by_label("Show data").click();
+        h.run_steps(4);
+        assert!(h.query_by_role(Role::Table).is_some());
+        case.snapshot(&mut h, "data/chart-table");
+    });
+}
+#[test]
+fn chart_edge_cases() {
+    for (name, status, kind, values) in [
+        (
+            "invalid",
+            DataStatus::Ready,
+            ChartKind::Pie,
+            vec![Some(-1.)],
+        ),
+        ("zero", DataStatus::Ready, ChartKind::Radial, vec![Some(0.)]),
+        (
+            "loading",
+            DataStatus::Loading,
+            ChartKind::Area,
+            vec![Some(2.)],
+        ),
+        (
+            "empty",
+            DataStatus::Empty("No measurements"),
+            ChartKind::Line,
+            vec![],
+        ),
+        (
+            "error",
+            DataStatus::Error("Could not read values"),
+            ChartKind::Bar,
+            vec![],
+        ),
+        (
+            "gap",
+            DataStatus::Ready,
+            ChartKind::Line,
+            vec![Some(3.), Some(1.), None, Some(4.), Some(3.)],
+        ),
+    ] {
+        testing::snapshot_both(&format!("data/chart-{name}"), vec2(430., 600.), |ui, t| {
+            let data = (0..values.len())
+                .map(|i| ChartDatum::new(Id::unique(i), "Run"))
+                .collect::<Vec<_>>();
+            let _ = chart(
+                ui,
+                t,
+                "runs",
+                &data,
+                &[ChartSeries::new(Id::unique("run"), "Yield", &values)],
+                &mut ChartState::default(),
+                ChartOptions::new(kind, "Yield", "Run measurements")
+                    .status(status)
+                    .mark(Mark::Dot)
+                    .size(ChartSize::Large),
+            );
+        });
+    }
+}
+#[test]
+fn every_chart_size_and_legend() {
+    for size in [
+        ChartSize::Default,
+        ChartSize::Large,
+        ChartSize::Fit,
+        ChartSize::Compact,
+    ] {
+        testing::snapshot_both(
+            &format!("data/chart-size-{size:?}"),
+            vec2(480., 600.),
+            |ui, t| {
+                let _ =
+                    gallery::render(ui, t, "radar", "multiple", &mut ChartState::default(), size);
+            },
+        );
+    }
+    for pos in [LegendPosition::Start, LegendPosition::End] {
+        testing::snapshot_both(
+            &format!("data/chart-legend-{pos:?}"),
+            vec2(480., 580.),
+            |ui, t| {
+                let data = [
+                    ChartDatum::new(Id::unique("a"), "A"),
+                    ChartDatum::new(Id::unique("b"), "B"),
+                ];
+                let series = [
+                    ChartSeries::new(Id::unique("one"), "One", &[Some(3.), Some(5.)]),
+                    ChartSeries::new(Id::unique("two"), "Two", &[Some(4.), Some(1.)]),
+                ];
+                let _ = chart(
+                    ui,
+                    t,
+                    "sides",
+                    &data,
+                    &series,
+                    &mut ChartState::default(),
+                    ChartOptions::new(ChartKind::Bar, "Yield", "Two tests").legend(pos),
+                );
+            },
+        );
+    }
+}
+
+#[test]
+fn range_and_pointer_exploration() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size([510., 520.]).build_ui_state(
+            move |ui, s: &mut ChartState| {
+                let _ = gallery::render(ui, &t, "line", "interactive", s, ChartSize::Compact);
+            },
+            ChartState::default(),
+        );
+        h.run_steps(4);
+        h.get_by_role(Role::ListBox).hover();
+        h.run_steps(3);
+        assert!(h.state().active.is_some());
+        case.snapshot(&mut h, "data/chart-hover");
+        h.hover_at(egui::pos2(1., 1.));
+        h.get_by_label("From").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "data/chart-range-focus");
+        h.key_press(Key::End);
+        h.run_steps(3);
+        assert_eq!(h.state().range, Some(5..6));
+        case.snapshot(&mut h, "data/chart-range-end");
+        h.key_press(Key::Home);
+        h.run_steps(3);
+        assert_eq!(h.state().range, Some(0..6));
+        case.snapshot(&mut h, "data/chart-range-home");
+    });
+}

@@ -86,6 +86,14 @@ impl<'a> ResultRow<'a> {
 /// `sizes.result_row_height` rhythm; pills never elide.
 ///
 /// `id_source` must be stable per row (results reorder between queries).
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// result_row(ui,&t,"r1",&ResultRow::new("R1").subtitle("Resistor"));
+/// # });
+/// ```
 pub fn result_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -94,9 +102,16 @@ pub fn result_row(
 ) -> Response {
     let width = ui.available_width();
     let rect = ui.allocate_space(vec2(width, t.sizes.result_row_height)).1;
-    let response = ui.interact(rect, egui::Id::unique(id_source), Sense::click());
+    let response = ui.interact(rect, ui.make_persistent_id(id_source), Sense::click());
     crate::a11y::describe(&response, egui::Role::ListBoxOption, row.title);
     crate::a11y::selected(&response, row.selected);
+    let detail = [row.aside, row.subtitle, row.meta, row.chip]
+        .into_iter()
+        .chain(row.badges.iter().map(|b| b.0))
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    crate::a11y::node(&response, |n| n.set_description(detail));
     crate::focus::ring(ui, &response);
     let hv = crate::motion::hover(ui, response.id, response.hovered());
     let bg = if row.selected {
@@ -193,18 +208,30 @@ pub fn result_row(
     let y1 = top + line1_h / 2.0;
     let y2 = top + line1_h + line_gap + line2_h / 2.0;
 
-    let painter = ui.painter();
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let place = |x: f32, w: f32| {
+        if rtl {
+            rect.left() + rect.right() - x - w
+        } else {
+            x
+        }
+    };
+    let painter = ui.painter_at(rect);
     let mut x = rect.left() + pad;
     let title_size = title_g.size();
     painter.galley(
-        pos2(x, y1 - title_size.y / 2.0),
+        pos2(place(x, title_size.x), y1 - title_size.y / 2.0),
         title_g,
         t.colors.foreground,
     );
     x += title_size.x + gap;
     if let Some(g) = aside_g {
         let s = g.size();
-        painter.galley(pos2(x, y1 - s.y / 2.0), g, t.colors.subtle_foreground);
+        painter.galley(
+            pos2(place(x, s.x), y1 - s.y / 2.0),
+            g,
+            t.colors.subtle_foreground,
+        );
         x += s.x + gap;
     }
     for (g, colors) in pills {
@@ -212,7 +239,7 @@ pub fn result_row(
         paint_pill(
             t,
             ui,
-            Rect::from_min_size(pos2(x, y1 - s.y / 2.0), s),
+            Rect::from_min_size(pos2(place(x, s.x), y1 - s.y / 2.0), s),
             g,
             colors,
         );
@@ -221,7 +248,7 @@ pub fn result_row(
     if line2_h > 0.0 {
         let s = sub_g.size();
         ui.painter().galley(
-            pos2(rect.left() + pad, y2 - s.y / 2.0),
+            pos2(place(rect.left() + pad, s.x), y2 - s.y / 2.0),
             sub_g,
             t.colors.muted_foreground,
         );
@@ -230,7 +257,7 @@ pub fn result_row(
     if let Some(g) = meta_g {
         let s = g.size();
         ui.painter().galley(
-            pos2(right - s.x, y1 - s.y / 2.0),
+            pos2(place(right - s.x, s.x), y1 - s.y / 2.0),
             g,
             t.colors.subtle_foreground,
         );
@@ -240,7 +267,7 @@ pub fn result_row(
         paint_pill(
             t,
             ui,
-            Rect::from_min_size(pos2(right - s.x, y2 - s.y / 2.0), s),
+            Rect::from_min_size(pos2(place(right - s.x, s.x), y2 - s.y / 2.0), s),
             g,
             colors,
         );
@@ -250,6 +277,14 @@ pub fn result_row(
 
 /// A [`result_row`]-sized loading placeholder: pulsing bars where the title,
 /// subtitle and meta will be. Show a few while a search is in flight.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// result_row_skeleton(ui,&t,0);
+/// # });
+/// ```
 pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
     let width = ui.available_width();
     let (rect, response) =
@@ -291,7 +326,12 @@ pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
             vec2(t.sizes.skeleton_body_width, t.spacing.s3),
         ),
     ];
-    for bar in bars {
+    crate::a11y::describe(&response, egui::Role::Status, "Loading results");
+    crate::a11y::busy(&response);
+    for mut bar in bars {
+        if crate::theme::is_rtl(ui.ctx()) {
+            bar = bar.translate(vec2(rect.center().x * 2. - bar.center().x * 2., 0.));
+        }
         ui.painter().rect_filled(bar, t.radius.rounding_xs(), fill);
     }
 

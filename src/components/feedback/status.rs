@@ -24,6 +24,14 @@ pub struct StatusOverlayResponse<R> {
 /// layer, so it cannot cover adjacent controls. Domain content is supplied by
 /// `add_contents`; the component owns the surface, header, optional action,
 /// and close affordance.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let _=status_card(ui,&t,BannerKind::Warning,ph::WARNING,"Offline",None,|ui|ui.label("Working locally"));
+/// # });
+/// ```
 pub fn status_card<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -43,6 +51,15 @@ pub fn status_card<R>(
 /// is supplied by `add_contents`; the component owns the surface, header,
 /// optional action and close affordance. Consumers should remember dismissal
 /// state and provide another discoverable route back to the same information.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let _=status_overlay(ui.ctx(),&t,"state",egui::Vec2::ZERO,t.sizes.panel_width,
+///     BannerKind::Warning,ph::WARNING,"Offline",None,|ui|ui.label("Working locally"));
+/// # });
+/// ```
 pub fn status_overlay<R>(
     ctx: &egui::Context,
     t: &Tokens,
@@ -58,11 +75,18 @@ pub fn status_overlay<R>(
     let mut inner = None;
 
     egui::Area::new(egui::Id::unique(id_source))
-        .anchor(egui::Align2::RIGHT_TOP, anchor_offset)
+        .anchor(
+            if crate::theme::is_rtl(ctx) {
+                egui::Align2::LEFT_TOP
+            } else {
+                egui::Align2::RIGHT_TOP
+            },
+            anchor_offset,
+        )
         .order(crate::tokens::Layers::OVERLAY)
         .interactable(true)
         .show(ctx, |ui| {
-            ui.set_width(width);
+            ui.set_width(width.min(ctx.content_rect().width()));
             inner = Some(status_card_frame(
                 ui,
                 t,
@@ -95,7 +119,8 @@ fn status_card_frame<R>(
         BannerKind::Info => t.colors.subtle_foreground,
         BannerKind::Accent => t.colors.primary,
     };
-    let mut dismissed = false;
+    let owner = ui.make_persistent_id(("status", title));
+    let mut dismissed = crate::keyboard::take_escape(ui.ctx(), owner);
     let mut action_clicked = false;
     let shadow = if floating {
         t.elevation.sm
@@ -112,34 +137,50 @@ fn status_card_frame<R>(
         .corner_radius(t.radius.rounding_md())
         .shadow(shadow)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(icons::icon(glyph, t.typography.body, accent));
-                ui.label(RichText::new(title).strong().color(t.colors.foreground));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(
-                        ui,
-                        t,
-                        icons::ph::X,
-                        t.spacing.s5 - t.spacing.half,
-                        t.colors.subtle_foreground,
-                    )
-                    .on_hover_text("Dismiss")
-                    .clicked()
-                    {
-                        dismissed = true;
-                    }
-                    if let Some(label) = action_label {
-                        action_clicked = text_button(
-                            ui,
-                            t,
-                            ButtonKind::Secondary,
-                            label,
-                            t.spacing.s5 - t.spacing.half,
-                        )
-                        .clicked();
-                    }
-                });
-            });
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), t.sizes.control_sm),
+                crate::theme::horizontal(ui.ctx(), Align::Center),
+                |ui| {
+                    ui.label(icons::icon(glyph, t.typography.body, accent));
+                    ui.label(RichText::new(title).strong().color(t.colors.foreground));
+                    ui.with_layout(
+                        if crate::theme::is_rtl(ui.ctx()) {
+                            Layout::left_to_right(Align::Center)
+                        } else {
+                            Layout::right_to_left(Align::Center)
+                        },
+                        |ui| {
+                            let close = icon_button(
+                                ui,
+                                t,
+                                icons::ph::X,
+                                t.spacing.s5 - t.spacing.half,
+                                t.colors.subtle_foreground,
+                            );
+                            crate::a11y::button(&close, "Dismiss status");
+                            if close.has_focus() {
+                                crate::keyboard::claim_escape(ui.ctx(), owner);
+                            }
+                            if close.on_hover_text("Dismiss").clicked() {
+                                dismissed = true;
+                            }
+                            if let Some(label) = action_label {
+                                let action = text_button(
+                                    ui,
+                                    t,
+                                    ButtonKind::Secondary,
+                                    label,
+                                    t.spacing.s5 - t.spacing.half,
+                                );
+                                if action.has_focus() {
+                                    crate::keyboard::claim_escape(ui.ctx(), owner);
+                                }
+                                action_clicked = action.clicked();
+                            }
+                        },
+                    );
+                },
+            );
             ui.add_space(t.spacing.s1_5);
             add_contents(ui)
         });

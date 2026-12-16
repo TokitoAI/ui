@@ -1,8 +1,10 @@
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
-use egui::{vec2, Align, Color32, Layout, RichText, Stroke, TextStyle, Ui};
-use std::time::Duration;
+use crate::{a11y, focus::FocusReturn, keyboard, theme};
+use egui::{vec2, Align, Color32, Layout, RichText, Stroke, Ui};
+use egui::{Align2, Id, Key, KeyboardShortcut, Modifiers, Response, Role, Vec2};
+use std::time::{Duration, Instant};
 
 /// Visual + semantic kind of a [`Toast`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -71,6 +73,16 @@ pub struct Toast {
     /// away (dismissed or cleared) — see
     /// [`ToastStack::set_keyed_with_cooldown`]. `Duration::ZERO` for none.
     cooldown: Duration,
+    extra: Details,
+}
+#[derive(Clone, Debug, Default)]
+struct Details {
+    description: String,
+    cancel: Option<(String, String)>,
+    tone: Option<ToastTone>,
+    announce: Option<Announce>,
+    persistent_only: bool,
+    pending: bool,
 }
 
 /// How [`toast_overlay`] lays a toast out.
@@ -108,6 +120,11 @@ pub struct ToastStack {
     /// Keys that may not re-show yet, with the instant they may again. Fed
     /// when a keyed toast with a cooldown goes away; bounded by
     /// [`ToastStack::MAX_RETAINED`].
+    paused: Option<Instant>,
+    clock: Option<Instant>,
+    focused: Option<u64>,
+    restore: Option<FocusReturn>,
+    controls: Vec<(Id, u64)>,
     quiet: std::collections::HashMap<String, std::time::Instant>,
 }
 
@@ -151,7 +168,7 @@ impl ToastStack {
         if kind.sticky() {
             None
         } else {
-            Some(std::time::Instant::now() + self.lifetimes.map_or(Self::DEFAULT_TTL, |d| d.0))
+            Some(self.now() + self.lifetimes.map_or(Self::DEFAULT_TTL, |d| d.0))
         }
     }
 
@@ -167,6 +184,7 @@ impl ToastStack {
             until: self.expiry(kind),
             action: None,
             style: ToastStyle::Card,
+            extra: Details::default(),
             cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
@@ -192,9 +210,10 @@ impl ToastStack {
             key: None,
             message: message.into(),
             kind,
-            until: (!kind.sticky()).then(|| std::time::Instant::now() + self.action_ttl()),
+            until: (!kind.sticky()).then(|| self.now() + self.action_ttl()),
             action: Some((action_label.into(), action_tag.into())),
             style: ToastStyle::Card,
+            extra: Details::default(),
             cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
@@ -224,7 +243,7 @@ impl ToastStack {
         action_tag: impl Into<String>,
     ) -> u64 {
         let key = key.into();
-        let until = (!kind.sticky()).then(|| std::time::Instant::now() + self.action_ttl());
+        let until = (!kind.sticky()).then(|| self.now() + self.action_ttl());
         let action = Some((action_label.into(), action_tag.into()));
         let message = message.into();
         if let Some(existing) = self
@@ -232,6 +251,7 @@ impl ToastStack {
             .iter_mut()
             .find(|t| t.key.as_deref() == Some(key.as_str()))
         {
+            existing.extra = Details::default();
             existing.message = message;
             existing.kind = kind;
             existing.until = until;
@@ -248,6 +268,7 @@ impl ToastStack {
             until,
             action,
             style: ToastStyle::Line,
+            extra: Details::default(),
             cooldown: Duration::ZERO,
         });
         self.enforce_capacity();
@@ -259,7 +280,7 @@ impl ToastStack {
     /// Lets a caller of [`Self::push_action_line`] merge a new event into
     /// the payload of the run already on screen.
     pub fn live_action_tag(&self, key: &str) -> Option<&str> {
-        let now = std::time::Instant::now();
+        let now = self.now();
         self.items
             .iter()
             .filter(|t| t.until.is_none_or(|u| u > now))
@@ -304,6 +325,7 @@ impl ToastStack {
             .iter_mut()
             .find(|t| t.key.as_deref() == Some(&key))
         {
+            existing.extra = Details::default();
             existing.message = message;
             existing.kind = kind;
             existing.until = None;
@@ -312,7 +334,7 @@ impl ToastStack {
             existing.cooldown = cooldown;
             return true;
         }
-        let now = std::time::Instant::now();
+        let now = self.wall();
         if self.quiet.get(&key).is_some_and(|&until| until > now) {
             return false;
         }
@@ -326,6 +348,7 @@ impl ToastStack {
             until: None,
             action: None,
             style: ToastStyle::Card,
+            extra: Details::default(),
             cooldown,
         });
         self.enforce_capacity();
@@ -382,17 +405,8 @@ impl ToastStack {
             .count()
     }
 
-    fn prune(&mut self) {
-        let now = std::time::Instant::now();
-        self.retire(|t| t.until.is_some_and(|u| u <= now));
-    }
-
-    /// Remove every toast matching `gone`, starting the cooldown of each
-    /// keyed one that has a cooldown. The path for every removal the user or
-    /// the caller causes (dismiss, clear, expiry); capacity eviction of
-    /// off-screen entries deliberately records no quiet period.
     fn retire(&mut self, gone: impl Fn(&Toast) -> bool) {
-        let now = std::time::Instant::now();
+        let now = self.wall();
         let quiet = &mut self.quiet;
         self.items.retain(|t| {
             if !gone(t) {
@@ -434,7 +448,7 @@ impl ToastStack {
         if self.items.len() <= Self::MAX_RETAINED {
             return;
         }
-        let now = std::time::Instant::now();
+        let now = self.now();
         self.items.retain(|t| t.until.is_none_or(|u| u > now));
 
         let visible = Self::MAX_VISIBLE.min(self.items.len());
@@ -446,7 +460,8 @@ impl ToastStack {
                 // than evict something on screen.
                 break;
             }
-            self.items.remove(0);
+            let pos = usize::from(self.focused == Some(self.items[0].id));
+            self.items.remove(pos);
         }
     }
 }
@@ -459,229 +474,24 @@ impl ToastStack {
 /// auto-dismissal happens on time. Each toast shows a kind icon, the message
 /// (there is no "Error"/"Warning" header: the message is the title) and a
 /// dismiss button.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let mut stack=ToastStack::default();
+/// stack.push_success("Uploaded");
+/// let _=toast_overlay(ui.ctx(),&t,&mut stack);
+/// # });
+/// ```
 pub fn toast_overlay(
     ctx: &egui::Context,
     t: &Tokens,
     stack: &mut ToastStack,
 ) -> Vec<ToastActionClick> {
-    stack.prune();
-    let region = egui::Id::unique("tokito_ui.toast");
-    if let Some(toast) = stack.items.last() {
-        let live = if matches!(toast.kind, ToastKind::Error) {
-            egui::accesskit::Live::Assertive
-        } else {
-            egui::accesskit::Live::Polite
-        };
-        crate::a11y::announce(ctx, region, live, &toast.message);
-    } else {
-        crate::a11y::announce(ctx, region, egui::accesskit::Live::Polite, "");
-    }
-    if stack.is_empty() {
-        return Vec::new();
-    }
-
-    // Keep repainting only while a *timed* toast is live, so it vanishes on
-    // time even when nothing else moves; all-sticky stacks need no ticking.
-    if let Some(deadline) = stack.items.iter().filter_map(|toast| toast.until).min() {
-        ctx.request_repaint_after(deadline.saturating_duration_since(std::time::Instant::now()));
-    }
-
-    let mut dismiss: Option<u64> = None;
-    let mut acted = Vec::new();
-    egui::Area::new(egui::Id::unique("tokito_ui_toasts"))
-        .anchor(egui::Align2::RIGHT_BOTTOM, [-t.spacing.s4, -t.spacing.s4])
-        .show(ctx, |ui| {
-            // (A right-aligned layout here would claim the Area's whole
-            // max width; the Area sizes itself to the widest toast.)
-            ui.vertical(|ui| {
-                // Newest-first: most-recent push appears on top.
-                for (i, toast) in stack
-                    .items
-                    .iter()
-                    .rev()
-                    .take(ToastStack::MAX_VISIBLE)
-                    .enumerate()
-                {
-                    // Gaps only *between* toasts, so the Area hugs the
-                    // bottom one.
-                    if i > 0 {
-                        ui.add_space(t.spacing.s2);
-                    }
-                    let accent = toast.kind.accent(t);
-                    if toast.style == ToastStyle::Line {
-                        if let Some(tag) =
-                            toast_line(ui, t, toast, accent, t.feedback.toast_button_height)
-                        {
-                            acted.push(ToastActionClick {
-                                toast_id: toast.id,
-                                action_tag: tag,
-                            });
-                            dismiss = Some(toast.id);
-                        }
-                        continue;
-                    }
-                    egui::Frame::popup(ui.style())
-                        .fill(t.colors.card)
-                        .stroke(Stroke::new(t.sizes.stroke, accent))
-                        .corner_radius(t.radius.rounding_md())
-                        .inner_margin(egui::Margin::symmetric(
-                            (t.spacing.s3) as i8,
-                            (t.spacing.s2_5) as i8,
-                        ))
-                        .show(ui, |ui| {
-                            ui.set_width(t.feedback.toast_width);
-                            // The message is the title: icon · message · ✕ on
-                            // one row (the message wraps in the space between).
-                            let icon_w = t.typography.lead;
-                            let close_w = t.spacing.s4_5;
-                            let message_w =
-                                t.feedback.toast_width - icon_w - close_w - t.spacing.s2 * 2.0;
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 0.0;
-                                ui.label(
-                                    RichText::new(toast.kind.icon())
-                                        .color(accent)
-                                        .font(icons::font(icon_w)),
-                                );
-                                ui.add_space(t.spacing.s2);
-                                ui.allocate_ui_with_layout(
-                                    vec2(message_w, 0.0),
-                                    Layout::top_down(Align::Min),
-                                    |ui| {
-                                        // Keep the slot full width so the ✕ stays flush right.
-                                        ui.set_min_width(message_w);
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(&toast.message)
-                                                    .color(t.colors.foreground),
-                                            )
-                                            .wrap(),
-                                        );
-                                    },
-                                );
-                                ui.add_space(t.spacing.s2);
-                                if icon_button(
-                                    ui,
-                                    t,
-                                    icons::ph::X,
-                                    close_w,
-                                    t.colors.muted_foreground,
-                                )
-                                .clicked()
-                                {
-                                    dismiss = Some(toast.id);
-                                }
-                            });
-                            if let Some((label, tag)) = &toast.action {
-                                ui.add_space(t.spacing.s1);
-                                // A row of exactly the button's height. A bare
-                                // `with_layout` here claimed the Area's whole
-                                // available height and centred the button in
-                                // it, and since the Area is anchored
-                                // bottom-right its size fed back into its own
-                                // position — the toast grew every frame.
-                                ui.allocate_ui_with_layout(
-                                    vec2(ui.available_width(), t.feedback.toast_button_height),
-                                    Layout::right_to_left(Align::Center),
-                                    |ui| {
-                                        if text_button(
-                                            ui,
-                                            t,
-                                            ButtonKind::Secondary,
-                                            label,
-                                            t.feedback.toast_button_height,
-                                        )
-                                        .clicked()
-                                        {
-                                            acted.push(ToastActionClick {
-                                                toast_id: toast.id,
-                                                action_tag: tag.clone(),
-                                            });
-                                            dismiss = Some(toast.id);
-                                        }
-                                    },
-                                );
-                            }
-                        });
-                }
-            });
-        });
-
-    if let Some(id) = dismiss {
-        stack.retire(|toast| toast.id == id);
-    }
-    acted
-}
-
-/// One [`ToastStyle::Line`] toast: icon · single-line message · action
-/// button, in a compact frame sized to its content. Returns the action tag
-/// when the button was clicked this frame.
-fn toast_line(
-    ui: &mut Ui,
-    t: &Tokens,
-    toast: &Toast,
-    accent: Color32,
-    button_h: f32,
-) -> Option<String> {
-    let mut clicked = None;
-    egui::Frame::popup(ui.style())
-        .fill(t.colors.card)
-        .stroke(Stroke::new(
-            t.sizes.stroke,
-            accent.gamma_multiply(t.opacity.toast_border),
-        ))
-        .corner_radius(t.radius.rounding_md())
-        .inner_margin(egui::Margin::symmetric(
-            t.spacing.s2_5 as i8,
-            (t.spacing.s1 + t.sizes.stroke) as i8,
-        ))
-        .show(ui, |ui| {
-            // A row of exactly the button's height — see the card's action
-            // row in `toast_overlay` for why the height must be fixed.
-            let message = elided(
-                ui,
-                &toast.message,
-                egui::FontId::proportional(t.typography.label),
-                t.colors.foreground,
-                t.feedback.toast_text_width,
-            );
-            let label = toast.action.as_ref().map(|(label, _)| label.as_str());
-            let icon_w = t.spacing.s3_5;
-            let button_w = label.map_or(0.0, |l| {
-                ui.painter()
-                    .layout_no_wrap(
-                        l.to_owned(),
-                        TextStyle::Button.resolve(ui.style()),
-                        Color32::PLACEHOLDER,
-                    )
-                    .size()
-                    .x
-                    + t.spacing.s4 * 2.0
-                    + t.spacing.s3
-            });
-            let w = icon_w + t.spacing.s2 + message.size().x + button_w;
-            ui.allocate_ui_with_layout(
-                vec2(w, button_h),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.label(
-                        RichText::new(toast.kind.icon())
-                            .color(accent)
-                            .font(icons::font(icon_w)),
-                    );
-                    ui.add_space(t.spacing.s2);
-                    ui.add(egui::Label::new(message).selectable(false));
-                    if let Some((label, tag)) = &toast.action {
-                        ui.add_space(t.spacing.s3);
-                        if text_button(ui, t, ButtonKind::Secondary, label, button_h).clicked() {
-                            clicked = Some(tag.clone());
-                        }
-                    }
-                },
-            );
-        });
-    clicked
+    let mut opts = Toaster::new("Notifications");
+    opts.legacy = true;
+    toaster(ctx, t, "tokito_ui_toasts", stack, opts).actions
 }
 
 #[cfg(feature = "testing")]
@@ -693,8 +503,8 @@ impl ToastStack {
     pub fn set_expiry(&mut self, index: usize, until: Option<std::time::Instant>) {
         self.items[index].until = until;
     }
-    pub fn dismiss(&mut self, id: u64) {
-        self.retire(|entry| entry.id == id);
+    pub fn set_clock(&mut self, now: Instant) {
+        self.clock = Some(now);
     }
     pub fn cooldowns(&mut self) -> &mut std::collections::HashMap<String, std::time::Instant> {
         &mut self.quiet
@@ -709,4 +519,697 @@ impl Toast {
     pub fn until(&self) -> Option<std::time::Instant> {
         self.until
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ToastTone {
+    Default,
+    Info,
+    Success,
+    Warning,
+    Error,
+    Loading,
+}
+impl ToastTone {
+    fn kind(self) -> ToastKind {
+        match self {
+            Self::Warning => ToastKind::Warning,
+            Self::Error => ToastKind::Error,
+            Self::Success => ToastKind::Success,
+            _ => ToastKind::Info,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ToastPosition {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+impl ToastPosition {
+    fn anchor(self) -> Align2 {
+        match self {
+            Self::TopLeft => Align2::LEFT_TOP,
+            Self::TopCenter => Align2::CENTER_TOP,
+            Self::TopRight => Align2::RIGHT_TOP,
+            Self::BottomLeft => Align2::LEFT_BOTTOM,
+            Self::BottomCenter => Align2::CENTER_BOTTOM,
+            Self::BottomRight => Align2::RIGHT_BOTTOM,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ToastLifetime {
+    Automatic,
+    Persistent,
+    Timed(Duration),
+}
+#[must_use]
+#[non_exhaustive]
+pub struct ToastOptions {
+    message: String,
+    description: String,
+    tone: ToastTone,
+    action: Option<(String, String)>,
+    cancel: Option<(String, String)>,
+    lifetime: ToastLifetime,
+    compact: bool,
+    dismissible: bool,
+    announce: Option<Announce>,
+}
+impl ToastOptions {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            description: String::new(),
+            tone: ToastTone::Default,
+            action: None,
+            cancel: None,
+            lifetime: ToastLifetime::Automatic,
+            compact: false,
+            dismissible: true,
+            announce: None,
+        }
+    }
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.description = text.into();
+        self
+    }
+    pub fn tone(mut self, tone: ToastTone) -> Self {
+        self.tone = tone;
+        self
+    }
+    pub fn action(mut self, label: impl Into<String>, tag: impl Into<String>) -> Self {
+        self.action = Some((label.into(), tag.into()));
+        self
+    }
+    pub fn cancel(mut self, label: impl Into<String>, tag: impl Into<String>) -> Self {
+        self.cancel = Some((label.into(), tag.into()));
+        self
+    }
+    pub fn lifetime(mut self, lifetime: ToastLifetime) -> Self {
+        self.lifetime = lifetime;
+        self
+    }
+    pub fn compact(mut self, b: bool) -> Self {
+        self.compact = b;
+        self
+    }
+    pub fn dismissible(mut self, b: bool) -> Self {
+        self.dismissible = b;
+        self
+    }
+    pub fn announce(mut self, a: Announce) -> Self {
+        self.announce = Some(a);
+        self
+    }
+}
+#[must_use]
+#[non_exhaustive]
+pub struct Toaster<'a> {
+    name: &'a str,
+    position: ToastPosition,
+    rich_colors: bool,
+    expand: bool,
+    close_button: bool,
+    offset: Option<Vec2>,
+    pause_on_blur: bool,
+    hotkey: KeyboardShortcut,
+    legacy: bool,
+}
+impl<'a> Toaster<'a> {
+    pub fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            position: ToastPosition::BottomRight,
+            rich_colors: false,
+            expand: true,
+            close_button: true,
+            offset: None,
+            pause_on_blur: true,
+            hotkey: KeyboardShortcut::new(Modifiers::ALT, Key::T),
+            legacy: false,
+        }
+    }
+    pub fn position(mut self, p: ToastPosition) -> Self {
+        self.position = p;
+        self
+    }
+    pub fn rich_colors(mut self, b: bool) -> Self {
+        self.rich_colors = b;
+        self
+    }
+    pub fn expand(mut self, b: bool) -> Self {
+        self.expand = b;
+        self
+    }
+    pub fn close_button(mut self, b: bool) -> Self {
+        self.close_button = b;
+        self
+    }
+    /// Insets from the chosen physical screen edges.
+    pub fn offset(mut self, v: Vec2) -> Self {
+        self.offset = Some(v);
+        self
+    }
+    pub fn pause_on_blur(mut self, b: bool) -> Self {
+        self.pause_on_blur = b;
+        self
+    }
+    pub fn hotkey(mut self, key: KeyboardShortcut) -> Self {
+        self.hotkey = key;
+        self
+    }
+}
+#[must_use]
+#[derive(Default)]
+pub struct ToasterResponse {
+    pub response: Option<Response>,
+    pub actions: Vec<ToastActionClick>,
+    pub cancelled: Vec<ToastActionClick>,
+    pub dismissed: Vec<u64>,
+    pub expired: Vec<u64>,
+}
+
+impl ToastStack {
+    fn wall(&self) -> Instant {
+        self.clock.unwrap_or_else(Instant::now)
+    }
+    fn now(&self) -> Instant {
+        self.paused.unwrap_or_else(|| self.wall())
+    }
+    fn pause(&mut self, paused: bool) {
+        let now = self.wall();
+        if paused {
+            self.paused.get_or_insert(now);
+        } else if let Some(start) = self.paused.take() {
+            let delta = now.saturating_duration_since(start);
+            for item in &mut self.items {
+                item.until = item.until.and_then(|u| u.checked_add(delta));
+            }
+        }
+    }
+    pub fn enqueue(&mut self, opts: ToastOptions) -> u64 {
+        let id = self.alloc_id();
+        let kind = opts.tone.kind();
+        let until = match opts.lifetime {
+            ToastLifetime::Persistent => None,
+            ToastLifetime::Timed(d) => self.now().checked_add(d),
+            ToastLifetime::Automatic if opts.tone == ToastTone::Loading || kind.sticky() => None,
+            ToastLifetime::Automatic if opts.action.is_some() || opts.cancel.is_some() => {
+                self.now().checked_add(self.action_ttl())
+            }
+            ToastLifetime::Automatic => self.expiry(kind),
+        };
+        let extra = Details {
+            description: opts.description,
+            cancel: opts.cancel,
+            tone: Some(opts.tone),
+            announce: opts.announce,
+            persistent_only: !opts.dismissible,
+            pending: false,
+        };
+        self.items.push(Toast {
+            id,
+            key: None,
+            message: opts.message,
+            kind,
+            until,
+            action: opts.action,
+            style: if opts.compact {
+                ToastStyle::Line
+            } else {
+                ToastStyle::Card
+            },
+            cooldown: Duration::ZERO,
+            extra,
+        });
+        self.enforce_capacity();
+        id
+    }
+    /// Explicitly start a new pending operation even if the key was previously dismissed.
+    pub fn promise(&mut self, key: impl Into<String>, pending: impl Into<String>) -> u64 {
+        self.start(key.into(), pending.into(), Duration::ZERO)
+    }
+    pub fn promise_with_cooldown(
+        &mut self,
+        key: impl Into<String>,
+        pending: impl Into<String>,
+        cooldown: Duration,
+    ) -> Option<u64> {
+        let key = key.into();
+        if self.quiet.get(&key).is_some_and(|end| *end > self.wall()) {
+            return None;
+        }
+        Some(self.start(key, pending.into(), cooldown))
+    }
+    fn start(&mut self, key: String, message: String, cooldown: Duration) -> u64 {
+        self.quiet.remove(&key);
+        let id = self.alloc_id();
+        let index = self
+            .items
+            .iter()
+            .position(|item| item.key.as_ref() == Some(&key));
+        let item = Toast {
+            id,
+            key: Some(key),
+            message,
+            kind: ToastKind::Info,
+            until: None,
+            action: None,
+            style: ToastStyle::Card,
+            cooldown,
+            extra: Details {
+                tone: Some(ToastTone::Loading),
+                pending: true,
+                ..Details::default()
+            },
+        };
+        if let Some(i) = index {
+            self.items[i] = item;
+        } else {
+            self.items.push(item);
+            self.enforce_capacity();
+        }
+        id
+    }
+    /// A completion is accepted once, only by its still-pending operation.
+    pub fn resolve(&mut self, id: u64, outcome: Result<String, String>) -> bool {
+        let (kind, message) = match outcome {
+            Ok(msg) => (ToastKind::Success, msg),
+            Err(msg) => (ToastKind::Error, msg),
+        };
+        let until = self.expiry(kind);
+        let Some(item) = self
+            .items
+            .iter_mut()
+            .find(|item| item.id == id && item.extra.pending)
+        else {
+            return false;
+        };
+        item.kind = kind;
+        item.message = message;
+        item.until = until;
+        item.extra = Details::default();
+        true
+    }
+    pub fn dismiss(&mut self, id: u64) -> bool {
+        let before = self.items.len();
+        self.retire(|item| item.id == id);
+        self.items.len() != before
+    }
+}
+impl Toast {
+    fn dismissible(&self) -> bool {
+        !self.extra.persistent_only || self.until.is_none()
+    }
+    fn speak(&self, ctx: &egui::Context, id: Id) {
+        self.extra
+            .announce
+            .unwrap_or(if self.kind == ToastKind::Error {
+                Announce::Assertive
+            } else {
+                Announce::Polite
+            })
+            .speak(
+                ctx,
+                id,
+                format!("{} {}", self.message, self.extra.description).trim_end(),
+            );
+    }
+}
+fn button(
+    ui: &mut Ui,
+    t: &Tokens,
+    toast: &Toast,
+    action: &(String, String),
+    controls: &mut Vec<(Id, u64)>,
+    events: &mut Vec<ToastActionClick>,
+) {
+    let r = text_button(
+        ui,
+        t,
+        ButtonKind::Secondary,
+        &action.0,
+        t.feedback.toast_button_height,
+    );
+    controls.push((r.id, toast.id));
+    if r.clicked() {
+        events.push(ToastActionClick {
+            toast_id: toast.id,
+            action_tag: action.1.clone(),
+        });
+    }
+}
+fn card(
+    ui: &mut Ui,
+    t: &Tokens,
+    toast: &Toast,
+    opts: &Toaster<'_>,
+    controls: &mut Vec<(Id, u64)>,
+    out: &mut ToasterResponse,
+) -> Response {
+    let compact = toast.style == ToastStyle::Line;
+    let loading = toast.extra.tone == Some(ToastTone::Loading);
+    let neutral = toast.extra.tone == Some(ToastTone::Default);
+    let accent = if neutral {
+        t.colors.muted_foreground
+    } else {
+        toast.kind.accent(t)
+    };
+    let rich = match toast.kind {
+        ToastKind::Info => t.colors.info_soft,
+        ToastKind::Success => t.colors.success_soft,
+        ToastKind::Warning => t.colors.warning_soft,
+        ToastKind::Error => t.colors.destructive_soft,
+    };
+    let close = toast.dismissible()
+        && (toast.until.is_none() || opts.close_button && !(opts.legacy && compact));
+    let padding = if compact {
+        t.spacing.s1
+    } else {
+        t.spacing.s2_5
+    };
+    let available = (ui.ctx().content_rect().width() - t.spacing.s8 * 2.).max(t.sizes.target_size);
+    let width = available.min(t.feedback.toast_width);
+    let icon = if compact {
+        t.spacing.s3_5
+    } else {
+        t.typography.lead
+    };
+    let icon_space = if neutral { 0. } else { icon + t.spacing.s2 };
+    let close_space = if close {
+        t.sizes.target_size + t.spacing.s2
+    } else {
+        0.
+    };
+    let action_space = toast.action.as_ref().map_or(0., |(label, _)| {
+        let galley = button_galley(ui, t, ButtonKind::Secondary, None, label);
+        label_text_button_width(t, None, &galley) + t.spacing.s2
+    });
+    let inline_text_width =
+        (available - icon_space - close_space - action_space).min(t.feedback.toast_text_width);
+    let inline = compact
+        && toast.extra.description.is_empty()
+        && toast.extra.cancel.is_none()
+        && inline_text_width >= t.sizes.control_lg;
+    let frame = egui::Frame::popup(ui.style())
+        .fill(if opts.rich_colors && !neutral {
+            t.colors.card.blend(rich)
+        } else {
+            t.colors.card
+        })
+        .stroke(Stroke::new(
+            t.sizes.stroke,
+            if compact {
+                accent.gamma_multiply(t.opacity.toast_border)
+            } else {
+                accent
+            },
+        ))
+        .corner_radius(t.radius.rounding_md())
+        .inner_margin(egui::Margin::symmetric(t.spacing.s3 as i8, padding as i8));
+    let shown = frame.show(ui, |ui| {
+        if !inline {
+            ui.set_width(width);
+        }
+        let message_w = (width - icon_space - close_space).max(t.sizes.target_size);
+        let inline_width = icon_space + close_space + action_space + inline_text_width;
+        ui.allocate_ui_with_layout(
+            vec2(
+                if inline { inline_width } else { width },
+                t.feedback.toast_button_height,
+            ),
+            theme::horizontal(ui.ctx(), if inline { Align::Center } else { Align::Min }),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = t.spacing.s2;
+                if loading {
+                    spinner(ui, t, icon);
+                } else if !neutral {
+                    ui.label(
+                        RichText::new(toast.kind.icon())
+                            .color(accent)
+                            .font(icons::font(icon)),
+                    );
+                }
+                if inline {
+                    let message = elided(
+                        ui,
+                        &toast.message,
+                        egui::FontId::proportional(t.typography.label),
+                        t.colors.foreground,
+                        inline_text_width,
+                    );
+                    ui.add(egui::Label::new(message).selectable(false))
+                        .on_hover_text(&toast.message);
+                    if let Some(action) = &toast.action {
+                        button(ui, t, toast, action, controls, &mut out.actions);
+                    }
+                } else {
+                    let align = if theme::is_rtl(ui.ctx()) {
+                        Align::Max
+                    } else {
+                        Align::Min
+                    };
+                    ui.allocate_ui_with_layout(
+                        vec2(message_w, 0.),
+                        Layout::top_down(align),
+                        |ui| {
+                            ui.set_width(message_w);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&toast.message).color(t.colors.foreground),
+                                )
+                                .wrap(),
+                            );
+                            if !toast.extra.description.is_empty() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&toast.extra.description)
+                                            .color(t.colors.muted_foreground),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+                        },
+                    );
+                }
+                if close {
+                    let r = icon_button(
+                        ui,
+                        t,
+                        icons::ph::X,
+                        t.sizes.target_size,
+                        t.colors.muted_foreground,
+                    );
+                    a11y::button(&r, "Dismiss notification");
+                    controls.push((r.id, toast.id));
+                    if r.on_hover_text("Dismiss notification").clicked() {
+                        out.dismissed.push(toast.id);
+                    }
+                }
+            },
+        );
+        if !inline && (toast.action.is_some() || toast.extra.cancel.is_some()) {
+            ui.allocate_ui_with_layout(
+                vec2(width, t.feedback.toast_button_height),
+                theme::horizontal(ui.ctx(), Align::Center).with_main_wrap(true),
+                |ui| {
+                    if let Some(action) = &toast.action {
+                        button(ui, t, toast, action, controls, &mut out.actions);
+                    }
+                    if let Some(cancel) = &toast.extra.cancel {
+                        button(ui, t, toast, cancel, controls, &mut out.cancelled);
+                    }
+                },
+            );
+        }
+    });
+    let r = shown.response;
+    a11y::describe(&r, Role::Group, &toast.message);
+    if loading {
+        a11y::busy(&r);
+    }
+    if toast.dismissible() {
+        let swipe = r.id.with("swipe");
+        let (pressed, released, pos) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_released(),
+                i.pointer.latest_pos(),
+            )
+        });
+        if pressed {
+            if let Some(pos) = pos.filter(|p| r.rect.contains(*p)) {
+                ui.data_mut(|d| d.insert_temp(swipe, pos));
+            }
+        }
+        if released {
+            let start = ui.data_mut(|d| d.remove_temp::<egui::Pos2>(swipe));
+            if start.zip(pos).is_some_and(|(a, b)| {
+                (a.x - b.x).abs() > r.rect.width() / 3. && (a.x - b.x).abs() > (a.y - b.y).abs()
+            }) {
+                out.dismissed.push(toast.id);
+            }
+        }
+    }
+    r
+}
+/// Paint a stack in a bounded overlay. Alt+T focuses a control. Hover,
+/// keyboard focus and window blur pause expiration until all reasons clear.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::components::*;
+/// let t=tokito_ui::theme::tokens(ui.ctx());
+/// let mut stack=ToastStack::default();
+/// let operation=stack.promise("save","Saving…");
+/// assert!(stack.resolve(operation,Ok("Saved".into())));
+/// let _=toaster(ui.ctx(),&t,"updates",&mut stack,Toaster::new("Updates"));
+/// # });
+/// ```
+pub fn toaster(
+    ctx: &egui::Context,
+    t: &Tokens,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    stack: &mut ToastStack,
+    opts: Toaster<'_>,
+) -> ToasterResponse {
+    let id = Id::unique(id);
+    let mut out = ToasterResponse::default();
+    let hot = !stack.is_empty()
+        && !keyboard::composing(ctx)
+        && ctx.input_mut(|i| i.consume_shortcut(&opts.hotkey));
+    let focused = ctx.memory(|m| m.focused());
+    let inside = stack
+        .controls
+        .iter()
+        .find(|(k, _)| Some(*k) == focused)
+        .map(|(_, i)| *i);
+    let hover = ctx
+        .memory(|m| m.area_rect(id))
+        .is_some_and(|rect| ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p))));
+    let blur = opts.pause_on_blur && !ctx.input(|i| i.focused);
+    let escape = keyboard::take_escape(ctx, id);
+    if escape {
+        if let Some(key) = stack.focused.filter(|key| {
+            stack
+                .items
+                .iter()
+                .any(|item| item.id == *key && item.dismissible())
+        }) {
+            out.dismissed.push(key);
+        }
+    }
+    stack.pause(hover || inside.is_some() || blur || hot);
+    let now = stack.now();
+    out.expired = stack
+        .items
+        .iter()
+        .filter(|item| item.until.is_some_and(|u| u <= now))
+        .map(|item| item.id)
+        .collect();
+    stack.retire(|item| item.until.is_some_and(|u| u <= now));
+    if stack.paused.is_none() {
+        if let Some(next) = stack.items.iter().filter_map(|item| item.until).min() {
+            ctx.request_repaint_after(next.saturating_duration_since(now));
+        }
+    }
+    if stack.items.is_empty() {
+        stack.controls.clear();
+        stack.focused = None;
+        return out;
+    }
+    if hot && inside.is_none() {
+        stack.restore = Some(FocusReturn::capture(ctx));
+    }
+    let mut controls = Vec::new();
+    let anchor = opts.position.anchor();
+    let inset = opts.offset.unwrap_or_else(|| Vec2::splat(t.spacing.s4));
+    let offset = vec2(
+        match anchor.x() {
+            Align::Min => inset.x,
+            Align::Center => 0.,
+            Align::Max => -inset.x,
+        },
+        if anchor.y() == Align::Min {
+            inset.y
+        } else {
+            -inset.y
+        },
+    );
+    let limit = if opts.expand || hover || inside.is_some() || hot {
+        ToastStack::MAX_VISIBLE
+    } else {
+        1
+    };
+    let mut visible = stack.items.iter().rev().take(limit).collect::<Vec<_>>();
+    if let Some(item) = stack.items.iter().find(|item| Some(item.id) == inside) {
+        if !visible.iter().any(|i| i.id == item.id) {
+            visible.pop();
+            visible.push(item);
+        }
+    }
+    if !opts.legacy && anchor.y() == Align::Max {
+        visible.reverse();
+    }
+    for item in &visible {
+        item.speak(ctx, id.with(("live", item.id)));
+    }
+    let area = egui::Area::new(id)
+        .anchor(anchor, offset)
+        .order(crate::tokens::Layers::OVERLAY)
+        .movable(false)
+        .sense(egui::Sense::hover())
+        .show(ctx, |ui| {
+            a11y::group(ui, id.with("region"), Role::Region, opts.name, |ui| {
+                ui.spacing_mut().item_spacing.y = t.spacing.s2;
+                for toast in visible {
+                    ui.push_id(toast.id, |ui| {
+                        card(ui, t, toast, &opts, &mut controls, &mut out);
+                    });
+                }
+            });
+        });
+    out.response = Some(area.response);
+    stack.controls = controls;
+    for key in out
+        .dismissed
+        .iter()
+        .copied()
+        .chain(out.actions.iter().chain(&out.cancelled).map(|a| a.toast_id))
+    {
+        stack.dismiss(key);
+    }
+    stack
+        .controls
+        .retain(|(_, key)| stack.items.iter().any(|item| item.id == *key));
+    let lost = inside.is_some_and(|key| !stack.items.iter().any(|item| item.id == key));
+    if hot || escape || lost {
+        if let Some((target, _)) = stack
+            .controls
+            .first()
+            .filter(|_| !escape || !out.dismissed.is_empty())
+        {
+            ctx.memory_mut(|m| m.request_focus(*target));
+        } else if let Some(restore) = stack.restore.take() {
+            restore.restore(ctx);
+        }
+    }
+    let focused = ctx.memory(|m| m.focused());
+    stack.focused = stack
+        .controls
+        .iter()
+        .find(|(key, _)| Some(*key) == focused)
+        .map(|(_, item)| *item);
+    if stack.focused.is_some() {
+        keyboard::claim_escape(ctx, id);
+    }
+    out
 }
