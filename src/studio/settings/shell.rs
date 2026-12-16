@@ -72,10 +72,10 @@ pub fn settings_shell(
         .show(&mut main_ui, |ui| {
             egui::Frame::new()
                 .inner_margin(egui::Margin {
-                    left: 28,
-                    right: 28,
-                    top: 24,
-                    bottom: 28,
+                    left: t.studio.settings_pad_x as i8,
+                    right: t.studio.settings_pad_x as i8,
+                    top: t.studio.settings_pad_top as i8,
+                    bottom: t.studio.settings_pad_bottom as i8,
                 })
                 .show(ui, |ui| {
                     let main_id = ui.scope_id().with("settings_main");

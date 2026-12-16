@@ -22,7 +22,6 @@ pub fn has_non_ascii_digits(raw: &str) -> bool {
 
 /// What [`code_input`] saw this frame.
 #[must_use]
-#[non_exhaustive]
 pub struct CodeInputResponse {
     pub response: Response,
     /// The text changed (typed or pasted) this frame.

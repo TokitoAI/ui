@@ -945,13 +945,13 @@ fn choice_row(
                 box_rect.center(),
                 egui::Align2::CENTER_CENTER,
                 icons::ph::CHECK,
-                icons::font(ind * 0.75),
+                icons::font(ind * t.studio.kit.choice_glyph_ratio),
                 t.colors.primary_foreground,
             );
         } else {
             ui.painter().circle_filled(
                 box_rect.center(),
-                ind * 0.25,
+                ind * t.studio.kit.choice_dot_ratio,
                 t.colors.primary.gamma_multiply(dim),
             );
         }

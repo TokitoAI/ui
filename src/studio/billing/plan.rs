@@ -110,7 +110,7 @@ pub fn plan_option_pair(
         .data(|d| d.get_temp::<(f32, f32)>(id))
         .unwrap_or((0.0, 0.0));
     let w = ui.available_width();
-    let lw = ((w - t.spacing.s3) * 0.4).floor();
+    let lw = ((w - t.spacing.s3) * t.studio.plan_label_share).floor();
     let rw = w - t.spacing.s3 - lw;
     let top = ui.cursor().min;
     let mut lc = ui.new_child(
