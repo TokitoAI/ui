@@ -233,8 +233,15 @@ fn a_press_outside_closes_the_dialog() {
                 modifiers: Default::default(),
             });
             settle(&mut h);
+            if pressed {
+                assert!(!h.state().open, "the press closes it");
+                assert!(
+                    !h.get_by_role_and_label(Role::Button, "Date, not set")
+                        .is_focused(),
+                    "a press elsewhere keeps focus where the press put it"
+                );
+            }
         }
-        assert!(!h.state().open);
         assert_eq!(h.state().date, None);
         case.snapshot(&mut h, "overlays/date-picker-dismissed");
     });
