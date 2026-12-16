@@ -178,7 +178,7 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
                     cell.shrink(t.sizes.stroke / 2.0),
                     t.radius.rounding_sm(),
                     t.colors.card,
-                    Stroke::new(t.sizes.stroke, t.colors.border),
+                    Stroke::new(t.sizes.stroke, c.validation.border(t, t.colors.border)),
                     egui::StrokeKind::Inside,
                 );
                 x += side;
@@ -215,7 +215,7 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
         && !c.read_only
         && r.lost_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    c.decorate(ui, t, &r, Role::TextInput);
+    c.decorate(ui, &r, Role::TextInput);
     focus::ring(ui, &r);
     OtpResponse {
         response: r,

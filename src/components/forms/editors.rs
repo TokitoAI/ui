@@ -55,7 +55,10 @@ pub(super) fn frame(t: &Tokens, c: Control<'_>) -> Frame {
         Frame::new()
             .corner_radius(t.radius.rounding_sm())
             .fill(t.colors.card)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(Stroke::new(
+                t.sizes.stroke,
+                c.validation.border(t, t.colors.border),
+            ))
             .inner_margin(egui::Margin::symmetric(
                 t.spacing.s2 as i8,
                 t.spacing.half as i8,
@@ -154,7 +157,6 @@ pub fn input(ui: &mut Ui, t: &Tokens, opts: InputOptions<'_>, value: &mut String
     hover_border(ui, t, c, &response, response.rect);
     c.decorate(
         ui,
-        t,
         &response,
         match opts.kind {
             InputKind::Text => Role::TextInput,
@@ -233,9 +235,9 @@ pub fn textarea(
         TextareaHeight::Auto { min, max } => galley
             .size()
             .y
-            .clamp(line * min.get() as f32, line * max.max(min).get() as f32),
-    }
-    .max(c.size.height(t));
+            .clamp(line * min.get() as f32, line * max.max(min).get() as f32)
+            .max(c.size.height(t)),
+    };
     let body = outer.show(ui, |ui| {
         ui.set_width(width);
         ui.add_enabled_ui(c.enabled, |ui| {
@@ -265,7 +267,7 @@ pub fn textarea(
     });
     let r = body.inner;
     hover_border(ui, t, c, &r, body.response.rect);
-    c.decorate(ui, t, &r, Role::MultilineTextInput);
+    c.decorate(ui, &r, Role::MultilineTextInput);
     focus::ring_at(ui, &r, body.response.rect);
     r
 }

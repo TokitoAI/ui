@@ -104,8 +104,25 @@ fn field_relationships_on_submission_and_recovery() {
             let e = h.get_by_role(Role::TextInput).accesskit_node();
             assert!(e.data().is_required());
             assert!(e.data().invalid().is_some());
-            assert!(e.data().error_message().is_some());
-            assert!(!e.data().described_by().is_empty());
+            assert_eq!(
+                e.data().labelled_by(),
+                &[control("postal", "Postal code")
+                    .id
+                    .with("label")
+                    .accesskit_id()]
+            );
+            let has_text_target = |text: &str, id| {
+                h.query_all_by_value(text)
+                    .any(|node| node.accesskit_node().locate().0 == id)
+            };
+            assert!(has_text_target(
+                "Use your billing address.",
+                e.data().described_by()[0]
+            ));
+            assert!(has_text_target(
+                "Enter a postal code.",
+                e.data().error_message().unwrap()
+            ));
         }
         assert!(h.get_by_role(Role::Form).accesskit_node().data().is_busy());
         case.snapshot(&mut h, "forms/form-invalid");
@@ -229,6 +246,22 @@ fn otp_paste_and_replace_use_one_editor() {
         assert_eq!(h.state().0, "123456");
         assert!(h.state().1 && h.state().2);
         case.snapshot(&mut h, "forms/otp-paste-complete");
+        for _ in 0..3 {
+            h.key_press(Key::ArrowLeft);
+            h.run_steps(2);
+        }
+        h.key_press(Key::Backspace);
+        h.run_steps(2);
+        assert_eq!(h.state().0, "12456");
+        case.snapshot(&mut h, "forms/otp-backspace-divider");
+        h.event(egui::Event::Paste("8-9".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().0, "128456");
+        assert_eq!(
+            h.get_by_role(Role::TextInput).value().as_deref(),
+            Some("128456")
+        );
+        case.snapshot(&mut h, "forms/otp-paste-at-divider");
         h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
         h.run_steps(2);
         case.snapshot(&mut h, "forms/otp-selection");
@@ -352,6 +385,10 @@ fn check_switch_and_numeric_keys() {
         h.get_by_label("All layers").focus();
         h.run_steps(2);
         case.snapshot(&mut h, "forms/checkbox-focus");
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert_eq!(h.state().0, CheckState::Mixed);
+        case.snapshot(&mut h, "forms/checkbox-enter");
         h.key_press(Key::Space);
         h.run_steps(3);
         assert_eq!(h.state().0, CheckState::On);
@@ -1027,5 +1064,280 @@ fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
             }
             case.snapshot(&mut h, &format!("forms/number-{name}-finished"));
         }
+    });
+}
+
+#[test]
+fn rejected_unfocused_step_does_not_create_a_pending_edit() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([270.0, 120.0])
+            .build_ui_state(
+                move |ui, state: &mut (u64, Vec<u64>)| {
+                    let result = number_field(
+                        ui,
+                        &t,
+                        NumberOptions::new(control("qty", "Quantity"), 1..=100),
+                        state.0,
+                    );
+                    if let Some(next) = result.committed {
+                        state.1.push(next);
+                    }
+                    let _ = ui.button("Next");
+                },
+                (5, Vec::new()),
+            );
+        h.run_steps(2);
+        h.get_by_role(Role::SpinButton).increment_accesskit();
+        h.run_steps(2);
+        assert_eq!(h.state().1, [6]);
+        h.state_mut().0 = 10;
+        h.run_steps(2);
+        h.get_by_role(Role::SpinButton).focus();
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_role(Role::SpinButton)
+                .accesskit_node()
+                .data()
+                .numeric_value(),
+            Some(10.0)
+        );
+        case.snapshot(&mut h, "forms/number-rejected-step-focus");
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert_eq!(h.state().1, [6]);
+        case.snapshot(&mut h, "forms/number-rejected-step-blur");
+    });
+}
+
+#[test]
+fn slider_steps_stay_on_grid_and_rtl_keys_follow_the_track() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([360.0, 180.0])
+            .build_ui_state(
+                move |ui, state: &mut (f64, f64, Option<u8>)| {
+                    slider_field(
+                        ui,
+                        &t,
+                        SliderOptions::new(control("whole", "Whole"), 0.0..=10.0).step(3.0),
+                        &mut state.0,
+                    );
+                    slider_field(
+                        ui,
+                        &t,
+                        SliderOptions::new(control("decimal", "Decimal"), 0.1..=0.4).step(0.1),
+                        &mut state.1,
+                    );
+                    radio_group(
+                        ui,
+                        &t,
+                        control("unit", "Units"),
+                        Axis::Horizontal,
+                        &options(),
+                        &mut state.2,
+                    );
+                },
+                (9.0, 0.2, Some(0)),
+            );
+        theme::set_direction(&h.ctx, theme::Direction::Rtl);
+        h.run_steps(3);
+        h.get_by_label("Whole").increment_accesskit();
+        h.run_steps(2);
+        assert_eq!(h.state().0, 9.0);
+        assert_eq!(
+            h.get_by_label("Whole")
+                .accesskit_node()
+                .data()
+                .max_numeric_value(),
+            Some(9.0)
+        );
+        case.snapshot(&mut h, "forms/slider-last-whole-step");
+        h.get_by_label("Decimal").focus();
+        h.run_steps(2);
+        for (key, value) in [
+            (Key::ArrowLeft, 0.3),
+            (Key::End, 0.4),
+            (Key::ArrowRight, 0.3),
+        ] {
+            h.key_press(key);
+            h.run_steps(2);
+            assert_eq!(h.state().1, value);
+            case.snapshot(&mut h, &format!("forms/decimal-rtl-{key:?}"));
+        }
+        h.get_by_label("Alpha").focus();
+        h.run_steps(2);
+        h.key_press(Key::ArrowLeft);
+        h.run_steps(2);
+        assert_eq!(h.state().2, Some(2));
+        assert!(h.get_by_label("Beta").is_focused());
+        case.snapshot(&mut h, "forms/radio-rtl-forward");
+        h.key_press(Key::ArrowRight);
+        h.run_steps(2);
+        assert_eq!(h.state().2, Some(0));
+        case.snapshot(&mut h, "forms/radio-rtl-backward");
+    });
+}
+
+#[test]
+fn drag_direction_separates_stacked_thumbs_at_either_end() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for (edge, initial, focused) in [("min", 0.0, "Lower"), ("max", 10.0, "Upper")] {
+            let mut h = testing::builder(t).with_size([300.0, 90.0]).build_ui_state(
+                move |ui, state: &mut (f64, f64)| {
+                    let _ = range_slider(
+                        ui,
+                        &t,
+                        SliderOptions::new(control("span", "Span").width(220.0), 0.0..=10.0)
+                            .step(1.0),
+                        "Lower",
+                        "Upper",
+                        &mut state.0,
+                        &mut state.1,
+                    );
+                },
+                (initial, initial),
+            );
+            h.run_steps(2);
+            h.get_by_label(focused).focus();
+            h.run_steps(2);
+            let origin = h.get_by_label(focused).rect().center();
+            let dest = origin + egui::vec2(if edge == "min" { 80.0 } else { -80.0 }, 0.0);
+            h.hover_at(origin);
+            h.run_steps(1);
+            h.event(egui::Event::PointerButton {
+                pos: origin,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+            h.hover_at(dest);
+            h.run_steps(2);
+            let (lo, hi) = *h.state();
+            if edge == "min" {
+                assert_eq!(lo, 0.0);
+                assert!(hi > lo);
+            } else {
+                assert_eq!(hi, 10.0);
+                assert!(lo < hi);
+            }
+            case.snapshot(&mut h, &format!("forms/range-unstack-{edge}"));
+        }
+    });
+}
+
+#[test]
+fn invalid_group_and_number_use_the_outer_border_and_fixed_rows_fit() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let bounds = std::cell::Cell::new([egui::Rect::NOTHING; 2]);
+        let view_heights = std::cell::Cell::new([0.0; 2]);
+        let line_height = std::cell::Cell::new(0.0);
+        let mut h = testing::builder(t)
+            .with_size([320.0, 270.0])
+            .build_ui(|ui| {
+                let invalid = |key, label| {
+                    control(key, label)
+                        .width(220.0)
+                        .validation(Validation::Invalid("Check the value"))
+                };
+                let group = input_group(
+                    ui,
+                    &t,
+                    InputGroup::new(invalid("currency", "Amount"))
+                        .text(AddonAlign::InlineEnd, "USD"),
+                    |ui, c| input(ui, &t, InputOptions::new(c), &mut "12".to_owned()),
+                );
+                let number = ui.scope(|ui| {
+                    number_field(
+                        ui,
+                        &t,
+                        NumberOptions::new(invalid("boards", "Boards"), 1..=30),
+                        5,
+                    )
+                });
+                bounds.set([group.response.rect, number.response.rect]);
+                line_height.set(ui.text_style_height(&egui::TextStyle::Body));
+                let heights = [(2, "Two rows"), (3, "Three rows")].map(|(rows, label)| {
+                    ui.scope(|ui| {
+                        textarea(
+                            ui,
+                            &t,
+                            TextareaOptions::new(control(label, label).size(FieldSize::Large))
+                                .height(TextareaHeight::Fixed(rows.try_into().unwrap())),
+                            &mut "first\nsecond\nthird\nfourth".to_owned(),
+                        )
+                    })
+                    .response
+                    .rect
+                    .height()
+                });
+                view_heights.set(heights);
+            });
+        h.run_steps(3);
+        let [two, three] = view_heights.get();
+        assert!(
+            (three - two - line_height.get()).abs() <= 1.0,
+            "two rows {two}, three rows {three}, line {}",
+            line_height.get()
+        );
+        let image = h.render().unwrap();
+        let scale = h.ctx.pixels_per_point();
+        let ink = t.colors.destructive.to_array();
+        for rect in bounds.get() {
+            let x = (scale * rect.left()).round() as u32;
+            let y = (scale * rect.center().y).round() as u32;
+            assert!(
+                (x..=x + 1).any(|x| image.get_pixel(x, y).0 == ink),
+                "outer border at {rect:?}"
+            );
+            assert!(
+                (x + 3..x + 8).all(|x| image.get_pixel(x, y).0 != ink),
+                "second border at {rect:?}"
+            );
+        }
+        case.snapshot(&mut h, "forms/invalid-outer-borders-fixed-rows");
+    });
+}
+
+#[test]
+fn slider_configuration_errors_use_caller_messages() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([330.0, 230.0])
+            .build_ui(|ui| {
+                let c = control("opacity", "Opacity").configuration_error("Intervalle incorrect");
+                slider_field(
+                    ui,
+                    &t,
+                    SliderOptions::new(c, 0.0..=10.0).step(0.0),
+                    &mut 4.0,
+                );
+                let c = control("tiers", "Order").configuration_error("Paliers incorrects");
+                let stops = [TierStop {
+                    value: 0,
+                    label: "0".into(),
+                    detail: String::new(),
+                }];
+                let _ = tier_field(ui, &t, c, &stops, 0, "", None);
+            });
+        h.run_steps(3);
+        for (label, error) in [
+            ("Opacity", "Intervalle incorrect"),
+            ("Order", "Paliers incorrects"),
+        ] {
+            let node = h.get_by_label(label).accesskit_node();
+            assert_eq!(node.data().description(), Some(error));
+            assert!(node.data().invalid().is_some());
+            assert!(h
+                .query_all_by_value(error)
+                .any(|n| n.accesskit_node().role() == Role::Label));
+        }
+        case.snapshot(&mut h, "forms/localized-slider-errors");
     });
 }

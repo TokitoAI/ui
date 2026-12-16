@@ -30,6 +30,22 @@ pub enum Validation<'a> {
     Invalid(&'a str),
 }
 
+impl<'a> Validation<'a> {
+    pub(super) fn message(self) -> Option<&'a str> {
+        match self {
+            Self::Invalid(message) => Some(message),
+            _ => None,
+        }
+    }
+    pub(super) fn border(self, t: &Tokens, normal: egui::Color32) -> egui::Color32 {
+        if self.message().is_some() {
+            t.colors.destructive
+        } else {
+            normal
+        }
+    }
+}
+
 /// Identity, accessible name, size and model state shared by Forms widgets.
 #[must_use]
 #[non_exhaustive]
@@ -43,6 +59,8 @@ pub struct Control<'a> {
     pub required: bool,
     pub validation: Validation<'a>,
     pub description: &'a str,
+    /// Override the diagnostic shown when a slider's configuration is invalid.
+    pub configuration_error: Option<&'a str>,
     pub width: Option<f32>,
     pub(super) grouped: bool,
     pub(super) borderless: bool,
@@ -58,6 +76,7 @@ impl<'a> Control<'a> {
             required: false,
             validation: Validation::Unchecked,
             description: "",
+            configuration_error: None,
             width: None,
             grouped: false,
             borderless: false,
@@ -87,6 +106,10 @@ impl<'a> Control<'a> {
         self.description = value;
         self
     }
+    pub fn configuration_error(mut self, message: &'a str) -> Self {
+        self.configuration_error = Some(message);
+        self
+    }
     pub fn width(mut self, value: f32) -> Self {
         self.width = Some(value);
         self
@@ -102,7 +125,7 @@ impl<'a> Control<'a> {
             ),
         )
     }
-    pub(super) fn decorate(self, ui: &Ui, t: &Tokens, r: &Response, role: Role) {
+    pub(super) fn decorate(self, ui: &Ui, r: &Response, role: Role) {
         a11y::node(r, |n| {
             n.set_role(role);
             n.set_label(a11y::name(self.name));
@@ -133,14 +156,6 @@ impl<'a> Control<'a> {
             if pass == ui.ctx().cumulative_pass_nr() {
                 a11y::labelled_by(r, label);
             }
-        }
-        if matches!(self.validation, Validation::Invalid(_)) {
-            ui.painter().rect_stroke(
-                r.rect,
-                t.radius.rounding_sm(),
-                egui::Stroke::new(t.sizes.stroke, t.colors.destructive),
-                egui::StrokeKind::Inside,
-            );
         }
     }
     pub(super) fn focus_target(self, ui: &Ui) -> Id {

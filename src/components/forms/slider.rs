@@ -171,6 +171,7 @@ pub fn tier_slider(
         current_detail,
         marked,
         false,
+        super::Validation::Unchecked,
     )
 }
 
@@ -184,6 +185,7 @@ pub(super) fn tier_control(
     current_detail: &str,
     marked: Option<usize>,
     read_only: bool,
+    validation: super::Validation<'_>,
 ) -> TierSliderResponse {
     let drag_id = id.with("tier_slider_drag");
     let cancel_id = id.with("tier_slider_cancelled");
@@ -532,7 +534,10 @@ pub(super) fn tier_control(
         painter.circle_stroke(
             thumb,
             r,
-            Stroke::new(t.sizes.stroke_heavy, t.colors.slider_fill),
+            Stroke::new(
+                t.sizes.stroke_heavy,
+                validation.border(t, t.colors.slider_fill),
+            ),
         );
 
         // Tick labels: the marked stop, the stop on show and both ends win
