@@ -165,6 +165,40 @@ fn card_variants_sizes_and_states() {
         h.get_by_label("New board, 2-layer").click();
         h.run_steps(2);
         assert_eq!(h.state().tile_clicks, 1);
+
+        // Dedicated disabled interactive card state snapshot + click ignored assertion.
+        let mut dh = testing::builder(t)
+            .with_size(vec2(260.0, 130.0))
+            .build_ui_state(
+                |ui, clicks: &mut usize| {
+                    let r = Card::new()
+                        .id(ui, "dis_card_only")
+                        .interactive(true)
+                        .disabled(true)
+                        .accessible_name("Locked project")
+                        .width(220.0)
+                        .show(ui, &t, |ui, s| {
+                            s.header(ui, |ui, hdr| {
+                                hdr.title(ui, "Locked project");
+                                hdr.description(ui, "Read-only archive");
+                            });
+                        });
+                    if r.response.clicked() {
+                        *clicks += 1;
+                    }
+                },
+                0usize,
+            );
+        dh.run_steps(2);
+        assert!(dh
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Locked project")
+            .accesskit_node()
+            .is_disabled());
+        dh.get_by_role_and_label(egui::accesskit::Role::Button, "Locked project")
+            .click();
+        dh.run_steps(2);
+        assert_eq!(*dh.state(), 0);
+        case.snapshot(&mut dh, "layout/card-interactive-disabled");
     });
 }
 
@@ -294,10 +328,11 @@ fn collapsible_and_accordion_keyboard() {
             .is_disabled());
         case.snapshot(&mut ah, "layout/accordion-initial");
 
-        // Focus first header -> ArrowDown moves focus to Second section -> Enter toggles it open and closes First.
+        // Focus first header -> capture focus-visible snapshot -> ArrowDown moves focus to Second section -> Enter toggles it open and closes First.
         ah.get_by_role_and_label(egui::accesskit::Role::Button, "First section")
             .focus();
         ah.run_steps(2);
+        case.snapshot(&mut ah, "layout/accordion-focus");
         ah.key_press(Key::ArrowDown);
         ah.run_steps(2);
         ah.key_press(Key::Enter);
@@ -328,7 +363,7 @@ fn collapsible_and_accordion_keyboard() {
         assert!(ah.state().multi.is_open("m2"));
         case.snapshot(&mut ah, "layout/accordion-multiple-toggled");
 
-        // Hover state on First section.
+        // Hover and pressed states on First section.
         let acc_pos = ah
             .get_by_role_and_label(egui::accesskit::Role::Button, "First section")
             .rect()
@@ -336,6 +371,47 @@ fn collapsible_and_accordion_keyboard() {
         ah.hover_at(acc_pos);
         ah.run_steps(2);
         case.snapshot(&mut ah, "layout/accordion-hover");
+        ah.event(egui::Event::PointerButton {
+            pos: acc_pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        ah.run_steps(2);
+        case.snapshot(&mut ah, "layout/accordion-pressed");
+        ah.event(egui::Event::PointerButton {
+            pos: acc_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        ah.run_steps(2);
+
+        // Dedicated disabled accordion snapshot + click-ignored assertion.
+        let mut dah = testing::builder(t)
+            .with_size(vec2(380.0, 120.0))
+            .build_ui_state(
+                |ui, st: &mut AccordionState| {
+                    let _ = Accordion::new(ui, "acc_dis_only")
+                        .variant(AccordionVariant::Bordered)
+                        .show_controlled(ui, &t, st, |acc| {
+                            acc.item_disabled("d1", "Read-only rules", true, |ui| {
+                                ui.label("Cannot expand");
+                            });
+                        });
+                },
+                AccordionState::single(None),
+            );
+        dah.run_steps(2);
+        assert!(dah
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Read-only rules")
+            .accesskit_node()
+            .is_disabled());
+        dah.get_by_role_and_label(egui::accesskit::Role::Button, "Read-only rules")
+            .click();
+        dah.run_steps(2);
+        assert!(!dah.state().is_open("d1"));
+        case.snapshot(&mut dah, "layout/accordion-disabled");
 
         // RTL collapsible verification with geometry + click assertion.
         let mut rh = testing::builder(t)

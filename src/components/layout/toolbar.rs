@@ -90,6 +90,15 @@ impl<'a> ToolbarSlot<'a> {
 /// keyboard navigation (`ArrowLeft`/`ArrowRight` in horizontal mode, mirrored
 /// in RTL; `ArrowUp`/`ArrowDown` in vertical mode; plus `Home`/`End`).
 ///
+/// # Migration (`TokitoAI/tokito#1477`)
+///
+/// [`Toolbar::show`] passes `&mut `[`ToolbarSlot`] (rather than `&mut Ui`) to
+/// `add_start` and `add_end`. Only controls registered via [`ToolbarSlot::add`]
+/// or [`ToolbarSlot::item`] join the toolbar's single-Tab-stop roving focus
+/// order; use [`ToolbarSlot::ui`] only for non-focusable chrome such as labels
+/// or spacers. Legacy callers that do not yet need roving focus can stay on
+/// [`toolbar`] or [`toolbar_labeled`].
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -163,6 +172,11 @@ impl<'a> Toolbar<'a> {
     /// Render the `start` slot first and the `end` slot second so logical order
     /// always matches visual reading order, with single-Tab-stop APG roving
     /// arrow/Home/End navigation across every item registered via [`ToolbarSlot`].
+    ///
+    /// **Note:** Only controls added through [`ToolbarSlot::add`] or registered
+    /// with [`ToolbarSlot::item`] participate in roving focus; widgets drawn
+    /// directly onto [`ToolbarSlot::ui`] remain outside the toolbar's single Tab
+    /// stop. See the migration note on [`Toolbar`] for `TokitoAI/tokito#1477`.
     pub fn show<S, E>(
         self,
         ui: &mut Ui,
