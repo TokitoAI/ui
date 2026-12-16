@@ -55,8 +55,8 @@ pub struct AlertDialogResponse {
 /// choice, and Escape cancels.
 ///
 /// The surface reports role `AlertDialog`, `modal`, the title as its name
-/// and the description as its accessible description. While [`busy`]
-/// (AlertDialog::busy) the action shows a spinner, both buttons are
+/// and the description as its accessible description. While
+/// [`busy`](AlertDialog::busy), the action shows a spinner, both buttons are
 /// disabled, and nothing closes the alert.
 ///
 /// ```
