@@ -124,3 +124,8 @@ mod command;
 
 #[path = "overlays/combobox.rs"]
 mod combobox;
+#[path = "overlays/calendar.rs"]
+mod calendar;
+
+#[path = "overlays/date_picker.rs"]
+mod date_picker;
