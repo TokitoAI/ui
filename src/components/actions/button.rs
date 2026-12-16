@@ -249,7 +249,7 @@ pub(crate) fn icon_text_button_width(
 }
 
 /// A [`text_button`] with a leading Phosphor glyph (`icon`, an
-/// [`icons::ph`] constant). Same visual weights and hover animation as
+/// [`crate::icons::ph`] constant). Same visual weights and hover animation as
 /// [`text_button`] — use this when the action reads better with an icon
 /// ("Sign in to Tokito Cloud", "Retry"), and plain `text_button` otherwise.
 ///

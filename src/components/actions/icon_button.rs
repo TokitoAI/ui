@@ -2,7 +2,7 @@ use super::{ActionVariant, Button};
 use crate::tokens::Tokens;
 use egui::{Color32, Response, Ui};
 
-/// A square, frameless icon button. `glyph` is a [`icons::ph`] constant.
+/// A square, frameless icon button. `glyph` is a [`crate::icons::ph`] constant.
 ///
 /// `side` is the button's width and height; `ink` is the glyph's rest colour
 /// (pass `t.colors.subtle_foreground` for a muted button, `t.colors.foreground` or `t.colors.primary` for a
