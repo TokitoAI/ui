@@ -134,6 +134,12 @@ fn focused(h: &Harness<'_, St>, label: &str) -> bool {
     h.get_by_label(label).is_focused()
 }
 
+/// Whether the menu row `label` has focus (a submenu surface carries its
+/// trigger's name, so look the row up by role).
+fn item_focused(h: &Harness<'_, St>, label: &str) -> bool {
+    h.get_by_role_and_label(Role::MenuItem, label).is_focused()
+}
+
 fn open_with_click(h: &mut Harness<'_, St>) {
     h.get_by_role_and_label(Role::Button, "Open").click();
     h.run_steps(6);
@@ -452,6 +458,38 @@ fn dropdown_submenu_opens_on_hover_and_switches_rows() {
             h.query_by_label("Email").is_none(),
             "moving onto another row closes it"
         );
+    });
+}
+
+/// A submenu that hover opened leaves Up/Down to its parent menu: focus moves
+/// to the next parent row and the submenu closes (APG menu pattern).
+#[test]
+fn arrows_on_a_hover_opened_submenu_trigger_stay_in_the_parent_menu() {
+    testing::steps(|case| {
+        let mut h = harness(case.tokens);
+        h.run_steps(3);
+        open_with_click(&mut h);
+        let trigger = h
+            .get_by_role_and_label(Role::MenuItem, "Invite users")
+            .rect()
+            .center();
+        h.hover_at(trigger - egui::vec2(20.0, 0.0));
+        h.run_steps(2);
+        h.hover_at(trigger);
+        h.run_steps(8);
+        assert!(h.query_by_label("Email").is_some(), "hover opened the submenu");
+        assert!(item_focused(&h, "Invite users"), "hover focused the parent row");
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(8);
+        assert!(item_focused(&h, "New team"), "Down moved within the parent menu");
+        assert!(
+            h.query_by_role_and_label(Role::MenuItem, "Email").is_none(),
+            "focus left the submenu's row, so the submenu closed"
+        );
+        case.snapshot(&mut h, "overlays/dropdown-submenu-hover-arrow-down");
+        h.key_press(egui::Key::ArrowUp);
+        h.run_steps(8);
+        assert!(item_focused(&h, "Invite users"), "Up moved back within the parent menu");
     });
 }
 

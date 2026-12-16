@@ -93,6 +93,7 @@ pub(super) fn show<R>(
         close_on_click: style.close_on_click,
         hover_focus: style.hover_focus,
         trigger: style.trigger,
+        max_inner: None,
     };
     let inner_w = menu_inner_width(min_width.or(width).unwrap_or(t.sizes.menu_width), t);
     let out = floating
@@ -103,10 +104,17 @@ pub(super) fn show<R>(
         .min_width(min_width)
         .width(width)
         .show(ctx, t, open, |ui, placed| {
+            // Beside its anchor (a submenu) the menu fits the room on that side.
+            let max_inner =
+                (!placed.side.vertical()).then(|| menu_inner_width(placed.available.x, t));
             let inner_w = if style.width == MenuWidth::MatchAnchor {
                 ui.available_width()
             } else {
-                inner_w
+                inner_w.min(max_inner.unwrap_or(f32::INFINITY))
+            };
+            let options = MenuOptions {
+                max_inner,
+                ..options
             };
             begin(ui, t, id, inner_w, options);
             ui.spacing_mut().item_spacing.y = 0.0;

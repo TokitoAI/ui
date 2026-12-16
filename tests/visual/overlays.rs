@@ -42,6 +42,8 @@ mod menu;
 
 #[path = "overlays/modal.rs"]
 mod modal;
+#[path = "overlays/nested_dismiss.rs"]
+mod nested_dismiss;
 
 #[path = "overlays/any_modal.rs"]
 mod any_modal;

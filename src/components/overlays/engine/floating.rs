@@ -293,12 +293,16 @@ impl Floating {
         let content_w = (placed.rect.width() - inset.x).max(0.0);
         let forced = self.width.is_some()
             || self.placement.match_anchor_width != super::placement::MatchWidth::No;
-        let min_w = self.min_width.map(|w| (w - inset.x).max(0.0));
+        let vertical = placed.side.vertical();
+        // Beside its anchor a surface is no wider than the room on that side,
+        // so it never covers the anchor.
+        let side_room = if vertical {
+            f32::INFINITY
+        } else {
+            (placed.available.x - inset.x).max(0.0)
+        };
+        let min_w = self.min_width.map(|w| (w - inset.x).max(0.0).min(side_room));
         let max_h = (placed.available.y - inset.y).max(0.0);
-        let vertical = matches!(
-            placed.side,
-            super::placement::Side::Top | super::placement::Side::Bottom
-        );
         let shown = area.show(ctx, |ui| {
             ui.multiply_opacity(progress);
             let inner = self
@@ -342,6 +346,7 @@ impl Floating {
                     rect: shown.response.rect,
                     anchor: self.anchor,
                     owns_keys: self.owns_keys,
+                    modal: self.modal,
                     seen: ctx.cumulative_pass_nr(),
                 },
             );
