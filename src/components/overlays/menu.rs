@@ -700,23 +700,6 @@ pub fn menu_scroll<R>(
     )
 }
 
-/// [`menu_scroll`] whose bar shows only when the rows do not fit, so a short
-/// list is as wide as its rows (a [`select`](crate::components::select)).
-pub(crate) fn menu_scroll_when_needed<R>(
-    ui: &mut Ui,
-    t: &Tokens,
-    id_source: impl Hash + std::fmt::Debug,
-    add_rows: impl FnOnce(&mut Ui) -> R,
-) -> R {
-    menu_scroll_with(
-        ui,
-        t,
-        id_source,
-        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
-        add_rows,
-    )
-}
-
 fn menu_scroll_with<R>(
     ui: &mut Ui,
     t: &Tokens,
