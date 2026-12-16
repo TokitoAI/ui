@@ -2657,6 +2657,13 @@ pub fn caption_label(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.label(caption_job(text, t.text_2))
 }
 
+/// A quiet one-line note in `text_3`, 12 pt, wrapping: where something is
+/// kept for now ("Projects are in your personal organization for now."), the
+/// org whose credits a message uses. Says one thing and asks for nothing.
+pub fn quiet_line(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    ui.add(egui::Label::new(RichText::new(text).size(12.0).color(t.text_3)).wrap())
+}
+
 /// A full-width table with upper-case caption headers (click-to-sort via a
 /// [`SortState`]), fixed-height rows separated by hairlines, optional row
 /// tones / selection, and an optional footer strip.
