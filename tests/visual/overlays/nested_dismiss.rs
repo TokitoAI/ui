@@ -150,7 +150,10 @@ fn a_dialog_opened_from_a_popover_keeps_the_popover_open() {
         case.snapshot(&mut h, "overlays/dialog-over-popover");
 
         press_at(&mut h, Pos2::new(630.0, 470.0));
-        assert!(!h.state().confirm, "a press on the backdrop closes the dialog");
+        assert!(
+            !h.state().confirm,
+            "a press on the backdrop closes the dialog"
+        );
         assert!(
             h.query_by_label("Narrow the list").is_some(),
             "the backdrop belongs to the dialog: the popover under it stays"

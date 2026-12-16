@@ -686,7 +686,10 @@ fn breadcrumb_ellipsis_menu_runs_on_the_overlay_engine() {
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
         assert_eq!(menus(&h), 0, "Escape closed the menu");
-        assert!(h.state().open, "Escape closed only the menu, not the dialog");
+        assert!(
+            h.state().open,
+            "Escape closed only the menu, not the dialog"
+        );
 
         h.get_by_label("More breadcrumb items").click();
         h.run_steps(4);

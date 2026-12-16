@@ -377,10 +377,9 @@ impl<'a> Breadcrumb<'a> {
                                 |ui| {
                                     for h_idx in hidden_range.clone() {
                                         let h_item = &items[h_idx];
-                                        let row = crate::components::overlays::MenuRow::new(
-                                            h_item.label,
-                                        )
-                                        .disabled(h_item.disabled);
+                                        let row =
+                                            crate::components::overlays::MenuRow::new(h_item.label)
+                                                .disabled(h_item.disabled);
                                         if crate::components::overlays::menu_row(ui, t, row)
                                             .clicked()
                                         {

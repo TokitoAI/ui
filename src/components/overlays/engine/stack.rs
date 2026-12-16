@@ -275,9 +275,7 @@ pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     };
     let fam = family(&entries, id);
     let in_family = |e: &Entry| fam.iter().any(|f| f.id == e.id);
-    let covered = entries[at + 1..]
-        .iter()
-        .any(|e| e.modal || !in_family(e));
+    let covered = entries[at + 1..].iter().any(|e| e.modal || !in_family(e));
     !covered
         && !fam
             .iter()
