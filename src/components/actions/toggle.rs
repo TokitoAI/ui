@@ -64,12 +64,19 @@ impl<'a> ToggleButton<'a> {
             Color32::PLACEHOLDER,
         );
         let height = self.size.height(t);
-        let width = galley.size().x + self.size.pad(t) * 2.0;
+        let width = if self.size.square() {
+            height
+        } else {
+            galley.size().x + self.size.pad(t) * 2.0
+        };
         let sense = if live { Sense::click() } else { Sense::hover() };
-        let (rect, response) =
+        let (rect, mut response) =
             ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
+        if response.clicked() {
+            response.mark_changed();
+        }
         let radius = group::claim(ui.ctx(), t.radius.sm as u8);
-        crate::focus::ring_at(ui, &response, rect);
+        group::ring_above(ui, &response, rect);
         crate::a11y::toggle(&response, self.label, self.pressed);
         if !live {
             crate::a11y::disabled(&response);

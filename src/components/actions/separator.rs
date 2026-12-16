@@ -51,6 +51,7 @@ impl<'a> Separator<'a> {
 
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
+        let decorative = self.decorative || self.label.is_empty();
         let horizontal = self.orientation.horizontal();
         let span = if horizontal {
             egui::vec2(ui.available_width(), t.sizes.stroke)
@@ -61,7 +62,7 @@ impl<'a> Separator<'a> {
             )
         };
         let (rect, response) = ui.allocate_exact_size(span, Sense::hover());
-        if self.decorative {
+        if decorative {
             crate::a11y::node(&response, |node| node.set_hidden());
         } else {
             let orientation = if horizontal {

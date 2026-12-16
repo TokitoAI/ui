@@ -22,7 +22,9 @@ impl<'a> Kbd<'a> {
 
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        keycap(ui, t, self.label)
+        let response = keycap(ui, t, self.label, false);
+        crate::a11y::describe(&response, egui::Role::Label, self.label);
+        response
     }
 }
 
@@ -37,7 +39,7 @@ pub fn kbd_row(ui: &mut Ui, t: &Tokens, keys: &[&str]) -> Response {
                 |ui| {
                     ui.spacing_mut().item_spacing.x = t.spacing.s1;
                     for key in keys {
-                        let _ = keycap(ui, t, key);
+                        let _ = keycap(ui, t, key, true);
                     }
                 },
             );
@@ -47,7 +49,7 @@ pub fn kbd_row(ui: &mut Ui, t: &Tokens, keys: &[&str]) -> Response {
     response
 }
 
-fn keycap(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
+fn keycap(ui: &mut Ui, t: &Tokens, label: &str, hidden: bool) -> Response {
     let galley = ui.painter().layout_no_wrap(
         label.to_owned(),
         egui::FontId::monospace(t.typography.mono),
@@ -58,7 +60,9 @@ fn keycap(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
         galley.size().y + t.spacing.s1 * 2.0,
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    crate::a11y::node(&response, |node| node.set_hidden());
+    if hidden {
+        crate::a11y::node(&response, |node| node.set_hidden());
+    }
     ui.painter()
         .rect_filled(rect, t.radius.rounding_xs(), t.colors.popover);
     ui.painter().rect_stroke(

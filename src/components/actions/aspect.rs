@@ -35,13 +35,8 @@ impl AspectRatio {
         }
         let width = ui.available_width();
         let height = width / self.width_over_height;
-        Some(
-            ui.allocate_ui_with_layout(
-                egui::vec2(width, height),
-                egui::Layout::top_down(egui::Align::Min),
-                contents,
-            )
-            .inner,
-        )
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        Some(contents(&mut child))
     }
 }

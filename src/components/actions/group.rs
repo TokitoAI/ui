@@ -1,5 +1,5 @@
 //! Joined button groups. Children claim a slot so the first and last keep the outer radius.
-use egui::{Context, CornerRadius, Id, Ui};
+use egui::{Context, CornerRadius, Id, Rect, Response, Stroke, StrokeKind, Ui};
 
 #[derive(Clone)]
 struct Frame {
@@ -186,4 +186,21 @@ pub fn button_group_separator(ui: &mut Ui, t: &crate::Tokens) -> egui::Response 
         );
     }
     response
+}
+
+/// Focus ring on the foreground layer so a joined neighbour cannot cover it.
+pub(crate) fn ring_above(ui: &Ui, response: &Response, rect: Rect) {
+    if !crate::focus::is_focus_visible(ui, response) {
+        return;
+    }
+    let t = crate::theme::tokens(ui.ctx());
+    let mut layer = response.layer_id;
+    layer.order = egui::Order::Foreground;
+    let painter = ui.ctx().layer_painter(layer);
+    painter.rect_stroke(
+        rect.expand(t.sizes.ring_offset),
+        t.radius.rounding_sm(),
+        Stroke::new(t.sizes.ring_width, t.colors.ring),
+        StrokeKind::Outside,
+    );
 }

@@ -1,7 +1,7 @@
 use super::*;
+use crate::lerp_color;
 use crate::tokens::Tokens;
-use crate::{icons, lerp_color};
-use egui::{pos2, vec2, Color32, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
+use egui::{Color32, Rect, Response, Stroke, TextStyle, Ui};
 
 /// Visual weight of a [`text_button`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,6 +19,7 @@ pub enum ButtonKind {
 /// Fill / ink / border for a [`ButtonKind`] at hover factor `hv`. Shared by
 /// [`text_button`] and [`icon_text_button`] so the two stay visually
 /// identical — only the content laid out inside the rect differs.
+#[cfg_attr(not(feature = "studio"), allow(dead_code))]
 pub(crate) fn button_visuals(
     t: &Tokens,
     kind: ButtonKind,
@@ -46,6 +47,7 @@ pub(crate) fn button_visuals(
 /// Paint a button's rounded fill + optional border. Shared tail of
 /// [`text_button`] / [`icon_text_button`] after each lays out its own
 /// content (label-only vs. icon-plus-label).
+#[cfg_attr(not(feature = "studio"), allow(dead_code))]
 pub(crate) fn paint_button_chrome(
     ui: &Ui,
     rect: Rect,
@@ -74,15 +76,6 @@ pub enum ButtonSize {
     /// 34 pt tall, 16 pt side padding, the button text style: the default
     /// size of a dialog's actions.
     Md,
-}
-
-impl ButtonSize {
-    fn height(self, t: &Tokens) -> f32 {
-        match self {
-            ButtonSize::Sm => t.sizes.control_sm,
-            ButtonSize::Md => t.sizes.control_md,
-        }
-    }
 }
 
 /// The text of a button at `size`: a galley with no baked colour.
@@ -165,53 +158,13 @@ pub fn text_button_state(
     label: &str,
     state: ButtonState,
 ) -> Response {
-    let live = ui.is_enabled() && state.enabled && !state.busy;
-    let galley = button_galley(ui, t, kind, Some(size), label);
-    let pad = if size == ButtonSize::Sm {
-        t.spacing.s3
-    } else {
-        t.spacing.s4
-    };
-    let spin_w = if state.busy {
-        t.spacing.s3 + (t.spacing.s2 - t.sizes.stroke)
-    } else {
-        0.0
-    };
-    let width = (galley.size().x + spin_w + pad * 2.0).max(state.min_width);
-    let sense = if live { Sense::click() } else { Sense::hover() };
-    let (rect, response) =
-        ui.allocate_exact_size(crate::focus::target(t, vec2(width, size.height(t))), sense);
-    crate::focus::ring(ui, &response);
-    response.widget_info(|| crate::a11y::labelled(egui::Role::Button, live, label));
-    if state.busy {
-        crate::a11y::busy(&response);
-    }
-    let hv = crate::motion::hover(ui, response.id, live && response.hovered());
-    let (fill, ink, border) = if state.enabled {
-        button_visuals(t, kind, hv)
-    } else {
-        (t.colors.card_hover, t.colors.disabled_foreground, None)
-    };
-    paint_button_chrome(ui, rect, t, fill, border);
-    let x = rect.center().x - (galley.size().x + spin_w) / 2.0;
-    if state.busy {
-        paint_spinner(
-            ui,
-            t,
-            pos2(x + t.spacing.s1_5, rect.center().y),
-            t.spacing.s3,
-            ink,
-        );
-    }
-    ui.painter().galley(
-        pos2(x + spin_w, rect.center().y - galley.size().y / 2.0),
-        galley,
-        ink,
-    );
-    if live && response.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    response
+    Button::new(label)
+        .variant(kind_variant(kind))
+        .size(named_size(size))
+        .busy(state.busy)
+        .disabled(!state.enabled)
+        .min_width(state.min_width)
+        .show(ui, t)
 }
 
 /// The width a [`text_button_sized`] with `label` takes: for giving two
@@ -239,7 +192,10 @@ pub fn text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    text_button_impl(ui, t, kind, None, height, label)
+    Button::new(label)
+        .variant(kind_variant(kind))
+        .height(height)
+        .show(ui, t)
 }
 
 /// A [`text_button`] at a named [`ButtonSize`].
@@ -250,7 +206,10 @@ pub fn text_button_sized(
     size: ButtonSize,
     label: &str,
 ) -> Response {
-    text_button_impl(ui, t, kind, Some(size), size.height(t), label)
+    Button::new(label)
+        .variant(kind_variant(kind))
+        .size(named_size(size))
+        .show(ui, t)
 }
 
 /// A [`text_button`]'s width for its laid-out label.
@@ -289,32 +248,6 @@ pub(crate) fn icon_text_button_width(
     icon_size + gap + galley.size().x + pad * 2.0
 }
 
-fn text_button_impl(
-    ui: &mut Ui,
-    t: &Tokens,
-    kind: ButtonKind,
-    size: Option<ButtonSize>,
-    height: f32,
-    label: &str,
-) -> Response {
-    // PLACEHOLDER so the galley has no baked colour — `Painter::galley`'s
-    // fallback colour then applies, letting us colour by hover state.
-    let galley = button_galley(ui, t, kind, size, label);
-    let width = label_text_button_width(t, size, &galley);
-    let (rect, response) =
-        ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());
-    crate::focus::ring(ui, &response);
-    // Painted by hand, so name it for accessibility (and kittest queries).
-    crate::a11y::button(&response, label);
-    let hv = crate::motion::hover(ui, response.id, response.hovered());
-
-    let (fill, ink, border) = button_visuals(t, kind, hv);
-    paint_button_chrome(ui, rect, t, fill, border);
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, ink);
-    response
-}
-
 /// A [`text_button`] with a leading Phosphor glyph (`icon`, an
 /// [`icons::ph`] constant). Same visual weights and hover animation as
 /// [`text_button`] — use this when the action reads better with an icon
@@ -331,7 +264,13 @@ pub fn icon_text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    icon_text_button_impl(ui, t, kind, None, icon, label, height)
+    let mut button = Button::new(label)
+        .variant(kind_variant(kind))
+        .height(height);
+    if !icon.is_empty() {
+        button = button.leading_icon(icon);
+    }
+    button.show(ui, t)
 }
 
 /// An [`icon_text_button`] at a named [`ButtonSize`]. At [`ButtonSize::Sm`]
@@ -344,80 +283,26 @@ pub fn icon_text_button_sized(
     icon: &str,
     label: &str,
 ) -> Response {
-    icon_text_button_impl(ui, t, kind, Some(size), icon, label, size.height(t))
+    let mut button = Button::new(label)
+        .variant(kind_variant(kind))
+        .size(named_size(size));
+    if !icon.is_empty() {
+        button = button.leading_icon(icon);
+    }
+    button.show(ui, t)
 }
 
-pub(crate) fn icon_text_button_impl(
-    ui: &mut Ui,
-    t: &Tokens,
-    kind: ButtonKind,
-    size: Option<ButtonSize>,
-    icon: &str,
-    label: &str,
-    height: f32,
-) -> Response {
-    let compact = size == Some(ButtonSize::Sm);
-    let icon_size = if compact {
-        t.sizes.icon_md
-    } else {
-        height * 0.46
-    };
-    if label.is_empty() {
-        let (rect, response) =
-            ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(height)), Sense::click());
-        crate::focus::ring(ui, &response);
-        crate::a11y::describe(
-            &response,
-            egui::Role::Button,
-            crate::icons::accessible_name(icon),
-        );
-        let hv = crate::motion::hover(ui, response.id, response.hovered());
-        let (fill, ink, border) = button_visuals(t, kind, hv);
-        paint_button_chrome(ui, rect, t, fill, border);
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icon,
-            icons::font(icon_size),
-            ink,
-        );
-        return response;
+fn kind_variant(kind: ButtonKind) -> ActionVariant {
+    match kind {
+        ButtonKind::Primary => ActionVariant::Default,
+        ButtonKind::Secondary => ActionVariant::Secondary,
+        ButtonKind::Danger => ActionVariant::Destructive,
     }
-    let gap = if compact {
-        t.spacing.s1_5
-    } else {
-        t.spacing.s2
-    };
-    let galley = button_galley(ui, t, kind, size, label);
-    let width = icon_text_button_width(t, size, &galley, height);
-    let (rect, response) =
-        ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());
-    crate::focus::ring(ui, &response);
-    crate::a11y::button(&response, label);
-    let hv = crate::motion::hover(ui, response.id, response.hovered());
+}
 
-    let (fill, ink, border) = button_visuals(t, kind, hv);
-    paint_button_chrome(ui, rect, t, fill, border);
-    let icon_ink = if compact && kind == ButtonKind::Secondary {
-        lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv)
-    } else {
-        ink
-    };
-
-    let content_w = icon_size + gap + galley.size().x;
-    let start_x = rect.center().x - content_w / 2.0;
-    let icon_pos = pos2(start_x, rect.center().y);
-    ui.painter().text(
-        icon_pos,
-        egui::Align2::LEFT_CENTER,
-        icon,
-        icons::font(icon_size),
-        icon_ink,
-    );
-    let label_pos = pos2(
-        start_x + icon_size + gap,
-        rect.center().y - galley.size().y / 2.0,
-    );
-    ui.painter().galley(label_pos, galley, ink);
-    response
+fn named_size(size: ButtonSize) -> ActionSize {
+    match size {
+        ButtonSize::Sm => ActionSize::Sm,
+        ButtonSize::Md => ActionSize::Default,
+    }
 }

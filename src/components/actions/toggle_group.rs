@@ -1,5 +1,5 @@
 //! Single-select (radio) and multi-select (toolbar) toggle groups.
-use super::{ActionSize, Orientation, ToggleVariant};
+use super::{group, ActionSize, Orientation, ToggleVariant};
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Key, Modifiers, Rect, Response, Sense, Ui};
 
@@ -124,27 +124,38 @@ impl<'a> ToggleGroup<'a> {
     ) -> Response {
         let live = ui.is_enabled() && self.enabled;
         let n = self.items.len();
-        let height = self.size.height(t);
-        let min = crate::focus::target(t, egui::Vec2::ZERO);
         let horizontal = self.orientation.horizontal();
         let rtl = crate::theme::is_rtl(ui.ctx()) && horizontal;
-        let item_w = self.item_widths(ui, t, height);
-        let cross = if let Some(width) = self.width {
-            width.max(n as f32 * min.x)
+        let min_side = crate::focus::target(t, egui::Vec2::ZERO).x;
+        let item_h = self.size.height(t).max(min_side);
+        let content_w = self.content_widths(ui, t);
+        let (group_w, extents) = if horizontal {
+            if let Some(width) = self.width {
+                let each = if n == 0 { width } else { width / n as f32 };
+                (width, vec![each; n])
+            } else {
+                (
+                    content_w.iter().sum::<f32>().max(min_side),
+                    content_w.clone(),
+                )
+            }
         } else {
-            item_w.iter().sum::<f32>().max(min.x)
+            let width = self
+                .width
+                .unwrap_or_else(|| content_w.iter().copied().fold(min_side, f32::max));
+            (width, vec![item_h; n])
         };
-        let along = height.max(min.y);
-        let size = if horizontal {
-            vec2(cross, along)
+        let group_h = if horizontal {
+            item_h
         } else {
-            vec2(
-                along.max(cross.min(self.width.unwrap_or(along))),
-                along * n.max(1) as f32,
-            )
+            item_h * n.max(1) as f32
         };
-        let (rect, mut response) =
-            ui.allocate_exact_size(if n == 0 { egui::Vec2::ZERO } else { size }, Sense::hover());
+        let size = if n == 0 {
+            egui::Vec2::ZERO
+        } else {
+            vec2(group_w, group_h)
+        };
+        let (rect, mut response) = ui.allocate_exact_size(size, Sense::hover());
         let role = if single {
             egui::Role::RadioGroup
         } else {
@@ -167,7 +178,7 @@ impl<'a> ToggleGroup<'a> {
             .items
             .iter()
             .enumerate()
-            .map(|(i, item)| (ids[i], item.label, live && !item.disabled))
+            .map(|(i, item)| (ids[i], item_name(item), live && !item.disabled))
             .collect();
         let anchor = if single {
             (*selected).min(n - 1)
@@ -211,9 +222,7 @@ impl<'a> ToggleGroup<'a> {
             egui::UiBuilder::new().max_rect(rect),
             response.id,
         ));
-        let equal = self
-            .width
-            .map(|w| if horizontal { w / n as f32 } else { height });
+        let mut rings = Vec::new();
         let mut cursor = if horizontal {
             if rtl {
                 rect.right()
@@ -224,7 +233,7 @@ impl<'a> ToggleGroup<'a> {
             rect.top()
         };
         for (i, item) in self.items.iter().enumerate() {
-            let extent = equal.unwrap_or(item_w[i]);
+            let extent = extents[i];
             let seg = if horizontal {
                 let x = if rtl { cursor - extent } else { cursor };
                 if rtl {
@@ -261,10 +270,11 @@ impl<'a> ToggleGroup<'a> {
                     response.mark_changed();
                 }
             }
+            let name = item_name(item);
             if single {
-                crate::a11y::radio(&row, item.label, on);
+                crate::a11y::radio(&row, name, on);
             } else {
-                crate::a11y::toggle(&row, item.label, on);
+                crate::a11y::toggle(&row, name, on);
             }
             if !item_live {
                 crate::a11y::disabled(&row);
@@ -286,20 +296,78 @@ impl<'a> ToggleGroup<'a> {
             } else {
                 t.colors.foreground
             };
-            ui.painter_at(seg).text(
-                seg.center(),
-                egui::Align2::CENTER_CENTER,
-                item.label,
-                egui::TextStyle::Button.resolve(ui.style()),
-                ink,
-            );
-            crate::focus::ring_at(ui, &row, seg);
+            let icon_px = self.size.icon(t);
+            let glyph = item.icon.filter(|g| !g.is_empty());
+            let text = if item.label.is_empty() {
+                None
+            } else {
+                Some(item.label)
+            };
+            let rtl_item = crate::theme::is_rtl(ui.ctx());
+            let content_w = text
+                .map(|s| {
+                    ui.painter()
+                        .layout_no_wrap(
+                            s.to_owned(),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            Color32::PLACEHOLDER,
+                        )
+                        .size()
+                        .x
+                })
+                .unwrap_or(0.0)
+                + if glyph.is_some() { icon_px } else { 0.0 }
+                + if glyph.is_some() && text.is_some() {
+                    t.spacing.s1
+                } else {
+                    0.0
+                };
+            let mut x = seg.center().x - content_w * 0.5;
+            if rtl_item {
+                x = seg.center().x + content_w * 0.5;
+            }
+            if let Some(glyph) = glyph {
+                let gx = if rtl_item { x - icon_px } else { x };
+                ui.painter_at(seg).text(
+                    pos2(gx + if rtl_item { icon_px } else { 0.0 }, seg.center().y),
+                    if rtl_item {
+                        egui::Align2::RIGHT_CENTER
+                    } else {
+                        egui::Align2::LEFT_CENTER
+                    },
+                    glyph,
+                    crate::icons::font(icon_px),
+                    ink,
+                );
+                if rtl_item {
+                    x = gx - t.spacing.s1;
+                } else {
+                    x += icon_px + t.spacing.s1;
+                }
+            }
+            if let Some(label) = text {
+                ui.painter_at(seg).text(
+                    pos2(x, seg.center().y),
+                    if rtl_item {
+                        egui::Align2::RIGHT_CENTER
+                    } else {
+                        egui::Align2::LEFT_CENTER
+                    },
+                    label,
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    ink,
+                );
+            }
+            rings.push((row, seg));
+        }
+        for (row, seg) in rings {
+            group::ring_above(ui, &row, seg);
         }
         response
     }
 
-    fn item_widths(&self, ui: &Ui, t: &Tokens, height: f32) -> Vec<f32> {
-        let min = crate::focus::target(t, egui::Vec2::ZERO).x;
+    fn content_widths(&self, ui: &Ui, t: &Tokens) -> Vec<f32> {
+        let min_side = crate::focus::target(t, egui::Vec2::ZERO).x;
         self.items
             .iter()
             .map(|item| {
@@ -308,10 +376,23 @@ impl<'a> ToggleGroup<'a> {
                     egui::TextStyle::Button.resolve(ui.style()),
                     Color32::PLACEHOLDER,
                 );
-                (galley.size().x + self.size.pad(t) * 2.0)
-                    .max(min)
-                    .max(height)
+                let icon = if item.icon.is_some() {
+                    self.size.icon(t)
+                } else {
+                    0.0
+                };
+                (galley.size().x + icon + self.size.pad(t) * 2.0).max(min_side)
             })
             .collect()
+    }
+}
+
+fn item_name<'a>(item: &ToggleGroupItem<'a>) -> &'a str {
+    if !item.label.is_empty() {
+        item.label
+    } else if let Some(icon) = item.icon {
+        crate::icons::accessible_name(icon)
+    } else {
+        "Item"
     }
 }

@@ -64,7 +64,10 @@ impl<'a> Progress<'a> {
             let period = travel * t.motion.spin_rate;
             let phase = period - period.floor();
             let marker = t.sizes.control_lg.min(rect.width());
-            let start = (rect.width() - marker) * phase;
+            let mut start = (rect.width() - marker) * phase;
+            if rtl {
+                start = rect.width() - marker - start;
+            }
             paint_span(ui, rect, start, marker, t);
             return response;
         };
