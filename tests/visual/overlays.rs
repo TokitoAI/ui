@@ -116,3 +116,11 @@ mod context_menu;
 mod dropdown_menu;
 #[path = "overlays/menubar.rs"]
 mod menubar;
+#[path = "overlays/select.rs"]
+mod select;
+
+#[path = "overlays/command.rs"]
+mod command;
+
+#[path = "overlays/combobox.rs"]
+mod combobox;

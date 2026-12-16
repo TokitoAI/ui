@@ -783,7 +783,7 @@ fn keyboard_focus_scrolls_into_view() {
         for _ in 0..4 {
             h.step();
         }
-        h.get_by_label("Option 0").focus();
+        h.get_by_role(egui::accesskit::Role::ComboBox).focus();
         for i in 1..=12 {
             h.key_press(egui::Key::ArrowDown);
             h.step();
@@ -860,4 +860,13 @@ fn an_open_select_settles_and_scrolls_beside_another_select() {
             "overlays/an_open_select_settles_and_scrolls_beside_another_select",
         );
     });
+}
+
+/// Open a legacy `select` on the first frame only, as a user click would.
+fn open_once(ctx: &egui::Context, id: egui::Id) {
+    let key = id.with("opened-once");
+    if ctx.data(|d| d.get_temp::<bool>(key)).is_none() {
+        ctx.data_mut(|d| d.insert_temp(key, true));
+        tokito_ui::components::overlays::set_open(ctx, id, true);
+    }
 }
