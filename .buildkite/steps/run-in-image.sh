@@ -41,6 +41,14 @@ docker_args+=(
   --volume "tokito-target-${BUILDKITE_PIPELINE_SLUG:-local}:/work/target"
 )
 
+# Smaller target caches: keep line tables (backtraces still show file:line) but
+# drop full debug info, which is most of a Rust target dir's size. Coverage
+# (llvm-cov) instruments separately and doesn't need it. Joel, 2026-12-16.
+docker_args+=(
+  --env CARGO_PROFILE_DEV_DEBUG=line-tables-only
+  --env CARGO_PROFILE_TEST_DEBUG=line-tables-only
+)
+
 # Optional: join a user-defined Docker network, for steps that need a service
 # container (tokito-api's test suite needs PostgreSQL).
 #
