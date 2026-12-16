@@ -222,3 +222,93 @@ fn gates_and_status_overlay() {
         case.snapshot(&mut h, "feedback/floating-status-dismissed");
     });
 }
+
+#[test]
+fn rtl_status_insets_from_the_left() {
+    testing::snapshot(
+        "feedback/floating-status-rtl",
+        vec2(480., 220.),
+        |ui, t| {
+            theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+            let _ = status_overlay(
+                ui.ctx(),
+                t,
+                "rtl-status",
+                vec2(-t.spacing.s4, t.spacing.s4),
+                t.sizes.panel_width,
+                BannerKind::Warning,
+                ph::WARNING,
+                "Disconnected",
+                Some("Retry"),
+                |ui| ui.label("Local changes are safe."),
+            );
+        },
+        |h, t| {
+            let area = h
+                .ctx
+                .memory(|m| m.area_rect(egui::Id::unique("rtl-status")))
+                .unwrap();
+            assert_eq!(area.left(), t.spacing.s4);
+            assert_eq!(area.top(), t.spacing.s4);
+        },
+    );
+}
+
+#[test]
+fn alert_surface_owns_the_live_region_and_controls() {
+    use egui::accesskit::Live;
+    testing::snapshot(
+        "feedback/alert-surface-roles",
+        vec2(430., 380.),
+        |ui, t| {
+            let _ = alert(
+                ui,
+                t,
+                "connected",
+                Alert::new("Changes are saved.")
+                    .title("Connected")
+                    .announce(Announce::Polite),
+            );
+            let _ = alert(
+                ui,
+                t,
+                "error",
+                Alert::new("Upload failed.")
+                    .title("Offline")
+                    .variant(AlertVariant::Destructive)
+                    .action("Retry")
+                    .announce(Announce::Assertive),
+            );
+            let _ = alert(
+                ui,
+                t,
+                "hint",
+                Alert::new("Use a project name.").title("Hint"),
+            );
+        },
+        |h, _| {
+            assert_eq!(h.query_all_by_role(Role::Alert).count(), 1);
+            assert_eq!(h.query_all_by_role(Role::Status).count(), 2);
+            let alert = h.get_by_role_and_label(Role::Alert, "Offline");
+            assert!(alert.query_by_label("Retry").is_some());
+            assert_eq!(alert.accesskit_node().live(), Live::Assertive);
+            assert!(alert.accesskit_node().data().is_live_atomic());
+            assert_eq!(
+                alert.accesskit_node().description().as_deref(),
+                Some("Upload failed.")
+            );
+            assert_eq!(
+                h.get_by_role_and_label(Role::Status, "Connected")
+                    .accesskit_node()
+                    .live(),
+                Live::Polite
+            );
+            assert_eq!(
+                h.get_by_role_and_label(Role::Status, "Hint")
+                    .accesskit_node()
+                    .live(),
+                Live::Off
+            );
+        },
+    );
+}

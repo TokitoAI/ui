@@ -261,8 +261,12 @@ struct View<'a> {
 }
 impl View<'_> {
     fn color(&self, s: usize, d: usize) -> Color32 {
-        if self.slices
-            || self.opts.mark == Mark::PerDatum
+        if matches!(self.opts.kind, ChartKind::Pie | ChartKind::Donut) {
+            // Keep a category's hue across rings and across legend toggles.
+            let color = ink(self.t, self.data[d].slot.unwrap_or(d));
+            let depth = s as f32 / self.series.len().saturating_sub(1).max(1) as f32;
+            crate::lerp_color(color, self.t.colors.card, depth * self.t.opacity.stat_dim)
+        } else if self.opts.mark == Mark::PerDatum
             || self.opts.kind == ChartKind::Radial && self.series.len() == 1
         {
             ink(self.t, self.data[d].slot.unwrap_or(d))

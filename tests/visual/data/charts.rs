@@ -204,3 +204,51 @@ fn range_and_pointer_exploration() {
         case.snapshot(&mut h, "data/chart-range-home");
     });
 }
+
+#[test]
+fn concentric_pie_slices_are_distinct_without_separators() {
+    testing::snapshot(
+        "data/chart-concentric-no-gap",
+        vec2(400., 390.),
+        |ui, t| {
+            let data = ["Jan", "Feb", "Mar"].map(|s| ChartDatum::new(Id::unique(s), s));
+            let values = [Some(1.), Some(2.), Some(3.)];
+            let series = ["First", "Second"].map(|s| ChartSeries::new(Id::unique(s), s, &values));
+            let _ = chart(
+                ui,
+                t,
+                "rings",
+                &data,
+                &series,
+                &mut ChartState::default(),
+                ChartOptions::new(ChartKind::Pie, "Production", "Two periods")
+                    .separator(false)
+                    .size(ChartSize::Compact),
+            );
+        },
+        |h, t| {
+            let mut colors = Vec::new();
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Mesh(mesh) = shape {
+                    if let Some(v) = mesh.vertices.first() {
+                        if mesh.vertices.iter().all(|vert| vert.color == v.color) {
+                            colors.push(v.color);
+                        }
+                    }
+                }
+            });
+            assert_eq!(colors.len(), 6);
+            assert_eq!(
+                &colors[..3],
+                &[t.colors.chart_1, t.colors.chart_2, t.colors.chart_3]
+            );
+            assert_eq!(
+                colors
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                6
+            );
+        },
+    );
+}

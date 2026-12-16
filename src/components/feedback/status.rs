@@ -46,6 +46,9 @@ pub fn status_card<R>(
 
 /// A compact, dismissible floating status panel.
 ///
+/// Supply the offset from the top right in LTR coordinates. A negative x
+/// inset moves the panel inward from the logical end edge in both directions.
+///
 /// This is the shared primitive for contextual summaries that must sit above
 /// a workspace without becoming an undismissable obstruction. Domain content
 /// is supplied by `add_contents`; the component owns the surface, header,
@@ -74,15 +77,16 @@ pub fn status_overlay<R>(
 ) -> StatusOverlayResponse<R> {
     let mut inner = None;
 
-    egui::Area::new(egui::Id::unique(id_source))
-        .anchor(
-            if crate::theme::is_rtl(ctx) {
-                egui::Align2::LEFT_TOP
-            } else {
-                egui::Align2::RIGHT_TOP
-            },
-            anchor_offset,
+    let (anchor, offset) = if crate::theme::is_rtl(ctx) {
+        (
+            egui::Align2::LEFT_TOP,
+            egui::vec2(-anchor_offset.x, anchor_offset.y),
         )
+    } else {
+        (egui::Align2::RIGHT_TOP, anchor_offset)
+    };
+    egui::Area::new(egui::Id::unique(id_source))
+        .anchor(anchor, offset)
         .order(crate::tokens::Layers::OVERLAY)
         .interactable(true)
         .show(ctx, |ui| {

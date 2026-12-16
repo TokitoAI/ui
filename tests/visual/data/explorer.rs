@@ -563,3 +563,117 @@ fn virtual_tree_keeps_its_accessible_parent() {
         case.snapshot(&mut h, "data/tree-typeahead");
     });
 }
+
+#[test]
+fn first_shift_arrow_includes_the_starting_row() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let keys = [Id::unique(0), Id::unique(1), Id::unique(2)];
+        let mut h = testing::builder(t).with_size([350., 260.]).build_ui_state(
+            move |ui, grid: &mut GridState| {
+                let columns = [GridColumn::new(
+                    Id::unique("name"),
+                    DataColumn::new("Part", ColumnWidth::Flex(100.)),
+                )];
+                let _ = data_grid(
+                    ui,
+                    &t,
+                    "parts",
+                    &columns,
+                    grid,
+                    GridOptions::new("Parts", &keys, 0)
+                        .columns_menu(false)
+                        .selection(DataSelection::Multiple),
+                    |ui, i, _| {
+                        ui.label(["Capacitor", "Diode", "Resistor"][i]);
+                    },
+                );
+            },
+            GridState::default(),
+        );
+        h.run_steps(3);
+        h.get_by_role(Role::Grid).focus();
+        h.run_steps(2);
+        assert_eq!(h.state().active.unwrap().0, keys[0]);
+        h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowDown);
+        h.run_steps(3);
+        assert_eq!(h.state().selected, [keys[0], keys[1]].into());
+        case.snapshot(&mut h, "data/grid-first-shift-down");
+    });
+}
+
+#[test]
+fn external_collapse_focuses_nearest_visible_ancestor() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let folder = Id::unique("project");
+        let branch = Id::unique("board");
+        let leaf = Id::unique("net");
+        let mut state = TreeState::default();
+        state.expanded.extend([folder, branch]);
+        state.active = Some(leaf);
+        let mut h = testing::builder(t).with_size([320., 230.]).build_ui_state(
+            move |ui, state: &mut TreeState| {
+                let nets = [TreeNode::new(leaf, "Power")];
+                let boards = [TreeNode::new(branch, "Board").children(&nets)];
+                let roots = [
+                    TreeNode::new(Id::unique("first"), "Parts"),
+                    TreeNode::new(folder, "Project").children(&boards),
+                ];
+                let _ = tree_view(
+                    ui,
+                    &t,
+                    "project-tree",
+                    &roots,
+                    state,
+                    TreeOptions::new("Projects"),
+                );
+            },
+            state,
+        );
+        h.run_steps(3);
+        h.get_by_role(Role::Tree).focus();
+        h.run_steps(2);
+        assert_eq!(h.state().active, Some(leaf));
+        h.state_mut().expanded.remove(&branch);
+        h.run_steps(3);
+        assert_eq!(h.state().active, Some(branch));
+        assert!(h.query_by_label("Power").is_none());
+        case.snapshot(&mut h, "data/tree-host-collapse-branch");
+        h.state_mut().expanded.remove(&folder);
+        h.run_steps(3);
+        assert_eq!(h.state().active, Some(folder));
+        case.snapshot(&mut h, "data/tree-host-collapse-root");
+    });
+}
+
+#[test]
+fn code_keywords_keep_their_role_across_block_order() {
+    testing::snapshot(
+        "data/code-scope-colors",
+        vec2(460., 290.),
+        |ui, t| {
+            for (name, source) in [
+                ("Bare", "fn one() -> u32 { 42 }"),
+                ("Prefixed", "// Multi-line sample\nfn two() -> u32 { 24 }"),
+            ] {
+                let _ = code_block(
+                    ui,
+                    t,
+                    name,
+                    CodeBlock::new(name, source).language("rs").copyable(false),
+                );
+            }
+        },
+        |h, t| {
+            let first = testing::painted_text_colour(h, "fn one() -> u32 { 42 }").unwrap();
+            let second = testing::painted_text_colour(h, "fn two() -> u32 { 24 }").unwrap();
+            assert_eq!(first, second);
+            assert_eq!(first, t.colors.violet);
+            assert_eq!(
+                testing::painted_text_colour(h, "// Multi-line sample"),
+                Some(t.colors.muted_foreground)
+            );
+        },
+    );
+}

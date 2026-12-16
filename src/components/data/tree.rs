@@ -356,6 +356,32 @@ fn restore_path(ui: &mut Ui, owner: Id, visible: &[Entry<'_>], start: usize) {
     }
 }
 
+// Only needed when the host hides the active row between frames. Carry the
+// nearest enabled, visible parent down the hidden subtree without recursion.
+fn visible_ancestor(roots: &[TreeNode<'_>], expanded: &HashSet<Id>, active: Id) -> Option<Id> {
+    let mut pending = vec![(roots, true, None)];
+    while let Some((nodes, visible, ancestor)) = pending.pop() {
+        for node in nodes {
+            if node.id == active {
+                return ancestor;
+            }
+            if !node.children.is_empty() {
+                let parent = if visible && !node.disabled {
+                    Some(node.id)
+                } else {
+                    ancestor
+                };
+                pending.push((
+                    node.children,
+                    visible && expanded.contains(&node.id),
+                    parent,
+                ));
+            }
+        }
+    }
+    None
+}
+
 /// A virtualized hierarchy with independent disclosure, focus and selection.
 /// Arrows traverse enabled items, typing searches and `*` opens siblings.
 ///
@@ -389,9 +415,15 @@ pub fn tree_view(
     let mut selection = None;
     let height = opts.density.height(t);
     let viewport = opts.max_height.min(ui.available_height()).max(height);
-    let mut index = keys
-        .iter()
-        .position(|k| Some(*k) == state.active)
+    let mut index = state
+        .active
+        .and_then(|active| {
+            keys.iter().position(|k| *k == active).or_else(|| {
+                moved = true;
+                let ancestor = visible_ancestor(roots, &state.expanded, active)?;
+                keys.iter().position(|k| *k == ancestor)
+            })
+        })
         .unwrap_or(0);
     state.active = keys.get(index).copied();
     let shift = ctx.input(|i| i.modifiers.shift);

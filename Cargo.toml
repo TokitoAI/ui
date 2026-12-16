@@ -13,7 +13,9 @@ categories = ["gui", "rendering::gui"]
 [dependencies]
 egui = { version = "0.38", features = ["default_fonts"] }
 egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
-egui_extras = { version = "0.38", features = ["syntect"] }
+egui_extras = "0.38"
+# Parse scopes directly. Colors come from Tokens, so no theme or plist loader is needed.
+syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 egui_plot = "0.39"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
