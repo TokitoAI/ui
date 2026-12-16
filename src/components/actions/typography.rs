@@ -1,0 +1,200 @@
+//! The type scale. Headings expose a level. Other styles are static text.
+use super::TypeStyle;
+use crate::tokens::Tokens;
+use egui::{Color32, Response, RichText, Ui};
+
+/// ```
+/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
+/// let _ = tokito_ui::components::TypeText::new(
+///     tokito_ui::components::TypeStyle::H1,
+///     "Studio",
+/// )
+/// .show(ui, t);
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug)]
+#[must_use]
+pub struct TypeText<'a> {
+    style: TypeStyle,
+    text: &'a str,
+}
+
+impl<'a> TypeText<'a> {
+    pub fn new(style: TypeStyle, text: &'a str) -> Self {
+        Self { style, text }
+    }
+
+    #[must_use]
+    pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
+        if self.style == TypeStyle::Blockquote {
+            return blockquote(ui, t, self.text);
+        }
+        if self.style == TypeStyle::InlineCode {
+            return inline_code(ui, t, self.text);
+        }
+        let (size, weight, color, level) = match self.style {
+            TypeStyle::H1 => (
+                t.typography.display,
+                t.typography.weight_semibold,
+                t.colors.foreground,
+                Some(1),
+            ),
+            TypeStyle::H2 => (
+                t.typography.subtitle,
+                t.typography.weight_semibold,
+                t.colors.foreground,
+                Some(2),
+            ),
+            TypeStyle::H3 => (
+                t.typography.label,
+                t.typography.weight_semibold,
+                t.colors.foreground,
+                Some(3),
+            ),
+            TypeStyle::H4 => (
+                t.typography.small,
+                t.typography.weight_semibold,
+                t.colors.foreground,
+                Some(4),
+            ),
+            TypeStyle::P => (
+                t.typography.body,
+                t.typography.weight_regular,
+                t.colors.foreground,
+                None,
+            ),
+            TypeStyle::Lead => (
+                t.typography.body,
+                t.typography.weight_regular,
+                t.colors.subtle_foreground,
+                None,
+            ),
+            TypeStyle::Large => (
+                t.typography.body,
+                t.typography.weight_semibold,
+                t.colors.foreground,
+                None,
+            ),
+            TypeStyle::Small => (
+                t.typography.small,
+                t.typography.weight_regular,
+                t.colors.foreground,
+                None,
+            ),
+            TypeStyle::Muted => (
+                t.typography.small,
+                t.typography.weight_regular,
+                t.colors.muted_foreground,
+                None,
+            ),
+            TypeStyle::Blockquote | TypeStyle::InlineCode => unreachable!(),
+        };
+        let text = crate::theme::weight(RichText::new(self.text).size(size).color(color), weight);
+        let response = ui.add(egui::Label::new(text));
+        if let Some(level) = level {
+            crate::a11y::heading(&response, self.text, level);
+        } else {
+            crate::a11y::describe(&response, egui::Role::Label, self.text);
+        }
+        response
+    }
+}
+
+fn blockquote(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let response = ui
+        .horizontal(|ui| {
+            let rtl = crate::theme::is_rtl(ui.ctx());
+            let bar = |ui: &mut Ui| {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(t.sizes.stroke, t.typography.body + t.spacing.s2),
+                    egui::Sense::hover(),
+                );
+                ui.painter()
+                    .rect_filled(rect, t.radius.rounding_xs(), t.colors.border);
+            };
+            if rtl {
+                let label = quote_label(ui, t, text);
+                bar(ui);
+                label
+            } else {
+                bar(ui);
+                quote_label(ui, t, text)
+            }
+        })
+        .inner;
+    response
+}
+
+fn quote_label(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let response = ui.label(crate::theme::weight(
+        RichText::new(text)
+            .size(t.typography.body)
+            .color(t.colors.subtle_foreground),
+        t.typography.weight_regular,
+    ));
+    crate::a11y::describe(&response, egui::Role::Label, text);
+    response
+}
+
+fn inline_code(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::monospace(t.typography.mono),
+        Color32::PLACEHOLDER,
+    );
+    let pad = egui::vec2(t.spacing.s1, t.spacing.half);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::hover());
+    crate::a11y::describe(&response, egui::Role::Label, text);
+    ui.painter()
+        .rect_filled(rect, t.radius.rounding_xs(), t.colors.card);
+    ui.painter().galley(
+        rect.center() - galley.size() * 0.5,
+        galley,
+        t.colors.foreground,
+    );
+    response
+}
+
+/// A vertical list. `ordered` numbers the rows; otherwise each row has a disc.
+#[must_use]
+pub fn type_list(ui: &mut Ui, t: &Tokens, items: &[&str], ordered: bool) -> Response {
+    let response = ui
+        .vertical(|ui| {
+            for (index, item) in items.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let marker = if ordered {
+                        // The row number is the list index, not a design size.
+                        format!("{}", index + 1)
+                    } else {
+                        String::new()
+                    };
+                    if ordered {
+                        ui.label(
+                            RichText::new(marker)
+                                .size(t.typography.body)
+                                .color(t.colors.subtle_foreground),
+                        );
+                    } else {
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::Vec2::splat(t.sizes.icon_xs),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().circle_filled(
+                            rect.center(),
+                            t.sizes.stroke,
+                            t.colors.subtle_foreground,
+                        );
+                    }
+                    ui.label(
+                        RichText::new(*item)
+                            .size(t.typography.body)
+                            .color(t.colors.foreground),
+                    );
+                });
+            }
+        })
+        .response;
+    let name = items.join(", ");
+    crate::a11y::describe(&response, egui::Role::Label, &name);
+    response
+}
