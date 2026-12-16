@@ -1,8 +1,6 @@
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
-use egui::{
-    pos2, vec2, Align, Popup, PopupCloseBehavior, Response, Sense, Stroke, TextStyle, Ui, Vec2,
-};
+use egui::{pos2, vec2, Align, Response, Sense, TextStyle, Ui, Vec2};
 use std::hash::Hash;
 
 /// Separator rendered between [`Breadcrumb`] items.
@@ -327,17 +325,14 @@ impl<'a> Breadcrumb<'a> {
                                     Sense::hover()
                                 },
                             );
-                            let is_open = Popup::is_id_open(ui.ctx(), popup_id);
+                            let is_open = crate::components::overlays::is_open(
+                                ui.ctx(),
+                                egui::Id::unique(popup_id),
+                            );
                             crate::a11y::describe(
                                 &ellip_resp,
                                 egui::Role::Button,
                                 "More breadcrumb items",
-                            );
-                            crate::a11y::expanded(&ellip_resp, is_open);
-                            crate::a11y::set_has_popup(
-                                ui.ctx(),
-                                ellip_resp.id,
-                                egui::accesskit::HasPopup::Menu,
                             );
                             if !enabled {
                                 crate::a11y::disabled(&ellip_resp);
@@ -374,120 +369,26 @@ impl<'a> Breadcrumb<'a> {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
 
-                            let prev_open_key = self.id.with("ellipsis_was_open");
-                            let return_key = self.id.with("ellipsis_return");
-                            let was_open =
-                                ui.data(|d| d.get_temp::<bool>(prev_open_key).unwrap_or(false));
-                            if is_open && !was_open {
-                                let ret = crate::focus::FocusReturn::capture(ui.ctx());
-                                ui.data_mut(|d| {
-                                    d.insert_temp(return_key, ret);
-                                });
-                            }
-                            if is_open {
-                                crate::keyboard::claim_escape(ui.ctx(), popup_id);
-                            }
-
-                            let mut picked_hidden = None;
-                            Popup::from_toggle_button_response(&ellip_resp)
-                                .id(popup_id)
-                                .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                                .width(t.sizes.menu_min_width + t.spacing.s8)
-                                .frame(
-                                    egui::Frame::new()
-                                        .fill(t.colors.popover)
-                                        .corner_radius(t.radius.rounding_sm())
-                                        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
-                                        .shadow(t.elevation.md)
-                                        .inner_margin(egui::Margin::same(t.spacing.s1 as i8)),
-                                )
-                                .show(|ui| {
-                                    ui.spacing_mut().item_spacing.y = t.spacing.half;
+                            crate::components::overlays::popup_menu_w(
+                                &ellip_resp,
+                                t,
+                                t.sizes.menu_min_width + t.spacing.s8,
+                                popup_id,
+                                |ui| {
                                     for h_idx in hidden_range.clone() {
                                         let h_item = &items[h_idx];
-                                        let h_enabled = ui.is_enabled() && !h_item.disabled;
-                                        let (r_rect, _) = ui.allocate_exact_size(
-                                            crate::focus::target(
-                                                t,
-                                                vec2(ui.available_width(), t.sizes.control_sm),
-                                            ),
-                                            Sense::hover(),
-                                        );
-                                        let r = ui.interact(
-                                            r_rect,
-                                            popup_id.with(h_idx),
-                                            if h_enabled {
-                                                Sense::click()
-                                            } else {
-                                                Sense::hover()
-                                            },
-                                        );
-                                        crate::a11y::describe(
-                                            &r,
-                                            egui::Role::MenuItem,
+                                        let row = crate::components::overlays::MenuRow::new(
                                             h_item.label,
-                                        );
-                                        if !h_enabled {
-                                            crate::a11y::disabled(&r);
-                                        }
-                                        let rhv = if h_enabled {
-                                            crate::motion::hover(ui, r.id, r.hovered())
-                                        } else {
-                                            0.0
-                                        };
-                                        if rhv > 0.0 {
-                                            ui.painter().rect_filled(
-                                                r_rect,
-                                                t.radius.rounding_xs(),
-                                                t.colors.row_hover.gamma_multiply(rhv),
-                                            );
-                                        }
-                                        let g = crate::components::elided(
-                                            ui,
-                                            h_item.label,
-                                            font.clone(),
-                                            if h_enabled {
-                                                t.colors.foreground
-                                            } else {
-                                                t.colors.disabled_foreground
-                                            },
-                                            (r_rect.width() - t.spacing.s4).max(t.spacing.s5),
-                                        );
-                                        ui.painter().galley(
-                                            pos2(
-                                                r_rect.left() + t.spacing.s2,
-                                                r_rect.center().y - g.size().y * 0.5,
-                                            ),
-                                            g,
-                                            if h_enabled {
-                                                t.colors.foreground
-                                            } else {
-                                                t.colors.disabled_foreground
-                                            },
-                                        );
-                                        crate::focus::ring(ui, &r);
-                                        if h_enabled && r.clicked() {
-                                            picked_hidden = Some(h_idx);
+                                        )
+                                        .disabled(h_item.disabled);
+                                        if crate::components::overlays::menu_row(ui, t, row)
+                                            .clicked()
+                                        {
+                                            clicked = Some(h_idx);
                                         }
                                     }
-                                });
-
-                            if let Some(h_idx) = picked_hidden {
-                                clicked = Some(h_idx);
-                                Popup::close_id(ui.ctx(), popup_id);
-                            }
-                            if is_open && crate::keyboard::take_escape(ui.ctx(), popup_id) {
-                                Popup::close_id(ui.ctx(), popup_id);
-                            }
-                            let now_open = Popup::is_id_open(ui.ctx(), popup_id);
-                            if was_open && !now_open {
-                                if let Some(ret) =
-                                    ui.data(|d| d.get_temp::<crate::focus::FocusReturn>(return_key))
-                                {
-                                    ret.restore(ui.ctx());
-                                }
-                            }
-                            ui.data_mut(|d| d.insert_temp(prev_open_key, now_open));
+                                },
+                            );
 
                             ellipsis_response = Some(ellip_resp);
                             slot_idx += 1;

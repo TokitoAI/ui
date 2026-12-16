@@ -631,3 +631,78 @@ fn nav_item_variants_and_states() {
         case.snapshot(&mut dh, "layout/nav-item-disabled");
     });
 }
+
+/// The ellipsis menu is an overlay on the engine: the overlay queries see it,
+/// and inside a dialog Escape and a pick close the menu but keep the dialog.
+#[test]
+fn breadcrumb_ellipsis_menu_runs_on_the_overlay_engine() {
+    testing::steps(|case| {
+        let t = case.tokens;
+
+        struct S {
+            open: bool,
+            picked: Option<usize>,
+        }
+        let mut h = testing::builder(t)
+            .with_size(vec2(520.0, 360.0))
+            .build_ui_state(
+                move |ui, s: &mut S| {
+                    let S { open, picked } = s;
+                    let _ = Dialog::new("crumbs", "Move file")
+                        .size(DialogSize::Sm)
+                        .open(open)
+                        .show(ui.ctx(), &t, |ui| {
+                            let items = [
+                                BreadcrumbItem::new("Projects"),
+                                BreadcrumbItem::new("Hardware"),
+                                BreadcrumbItem::new("Power"),
+                                BreadcrumbItem::new("Regulators"),
+                                BreadcrumbItem::new("Buck rev C"),
+                            ];
+                            let r = Breadcrumb::new(ui, "bc_dialog")
+                                .max_items(3)
+                                .show(ui, &t, &items);
+                            if r.clicked.is_some() {
+                                *picked = r.clicked;
+                            }
+                        });
+                },
+                S {
+                    open: true,
+                    picked: None,
+                },
+            );
+        h.run_steps(4);
+        assert!(overlays::any_open(&h.ctx), "the dialog is open");
+        let menus = |h: &egui_kittest::Harness<'_, S>| {
+            h.query_all_by_role(egui::accesskit::Role::MenuItem).count()
+        };
+
+        h.get_by_label("More breadcrumb items").click();
+        h.run_steps(4);
+        assert_eq!(menus(&h), 2, "the two hidden items are menu rows");
+        case.snapshot(&mut h, "layout/breadcrumb-in-dialog-open");
+
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        assert_eq!(menus(&h), 0, "Escape closed the menu");
+        assert!(h.state().open, "Escape closed only the menu, not the dialog");
+
+        h.get_by_label("More breadcrumb items").click();
+        h.run_steps(4);
+        h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Power")
+            .click();
+        h.run_steps(4);
+        assert_eq!(h.state().picked, Some(2));
+        assert_eq!(menus(&h), 0, "a pick closes the menu");
+        assert!(h.state().open, "a pick in the menu keeps the dialog open");
+        case.snapshot(&mut h, "layout/breadcrumb-in-dialog-picked");
+
+        h.get_by_label("More breadcrumb items").click();
+        h.run_steps(4);
+        assert_eq!(menus(&h), 2);
+        overlays::close_all(&h.ctx);
+        h.run_steps(4);
+        assert_eq!(menus(&h), 0, "close_all reaches the breadcrumb menu");
+    });
+}
