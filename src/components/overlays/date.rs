@@ -819,4 +819,60 @@ mod tests {
         }
         assert_eq!(Weekday::from(j.weekday()), ours.weekday());
     }
+
+    #[cfg(feature = "chrono")]
+    #[test]
+    fn chrono_round_trips_and_agrees_on_every_day_from_1600_to_2400() {
+        use chrono::Datelike;
+        let mut c = chrono::NaiveDate::from_ymd_opt(1600, 1, 1).unwrap();
+        let end = chrono::NaiveDate::from_ymd_opt(2400, 12, 31).unwrap();
+        let mut ours = CivilDate::from(c);
+        while c <= end {
+            assert_eq!(CivilDate::from(c), ours, "{c}");
+            assert_eq!(chrono::NaiveDate::try_from(ours), Ok(c), "{c}");
+            assert_eq!(ours.weekday(), Weekday::from(c.weekday()), "{c}");
+            let iso = c.iso_week();
+            assert_eq!(ours.iso_week(), (iso.year(), iso.week() as u8), "{c}");
+            assert_eq!(
+                ours.end_of_month().day(),
+                CivilDate::days_in_month(c.year(), c.month() as u8),
+                "{c}"
+            );
+            assert_eq!(CivilDate::is_leap_year(c.year()), c.leap_year(), "{c}");
+            c = c.succ_opt().unwrap();
+            ours = ours.add_days(1);
+        }
+        for edge in [chrono::NaiveDate::MIN, chrono::NaiveDate::MAX] {
+            assert_eq!(chrono::NaiveDate::try_from(CivilDate::from(edge)), Ok(edge));
+        }
+        let past_max = CivilDate::from(chrono::NaiveDate::MAX).add_days(1);
+        assert_eq!(chrono::NaiveDate::try_from(past_max), Err(DateOutOfRange));
+    }
+
+    #[cfg(feature = "jiff")]
+    #[test]
+    fn jiff_round_trips_and_agrees_on_every_day_from_1600_to_2400() {
+        let mut j = jiff::civil::date(1600, 1, 1);
+        let end = jiff::civil::date(2400, 12, 31);
+        let mut ours = CivilDate::from(j);
+        while j <= end {
+            assert_eq!(CivilDate::from(j), ours, "{j}");
+            assert_eq!(jiff::civil::Date::try_from(ours), Ok(j), "{j}");
+            assert_eq!(ours.weekday(), Weekday::from(j.weekday()), "{j}");
+            let iso = j.iso_week_date();
+            assert_eq!(
+                ours.iso_week(),
+                (i32::from(iso.year()), iso.week() as u8),
+                "{j}"
+            );
+            assert_eq!(ours.end_of_month().day(), j.days_in_month() as u8, "{j}");
+            j = j.tomorrow().unwrap();
+            ours = ours.add_days(1);
+        }
+        for edge in [jiff::civil::Date::MIN, jiff::civil::Date::MAX] {
+            assert_eq!(jiff::civil::Date::try_from(CivilDate::from(edge)), Ok(edge));
+        }
+        let past_max = CivilDate::from(jiff::civil::Date::MAX).add_days(1);
+        assert_eq!(jiff::civil::Date::try_from(past_max), Err(DateOutOfRange));
+    }
 }
