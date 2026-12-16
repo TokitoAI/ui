@@ -99,3 +99,14 @@ mod sheet;
 
 #[path = "overlays/drawer.rs"]
 mod drawer;
+#[path = "overlays/popover.rs"]
+mod popover;
+
+#[path = "overlays/tooltip.rs"]
+mod tooltip;
+
+#[path = "overlays/hover_card.rs"]
+mod hover_card;
+
+#[path = "overlays/navigation_menu.rs"]
+mod navigation_menu;
