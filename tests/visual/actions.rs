@@ -105,7 +105,7 @@ fn action_metrics_and_accessible_groups() {
             );
             ui.horizontal(|ui| {
                 chip(ui, t, "Pinned", true);
-                link(ui, t, "History");
+                let _ = link(ui, t, "History");
                 let status =
                     ui.add(egui::ProgressBar::new(0.75).desired_width(t.sizes.menu_min_width));
                 tokito_ui::a11y::progress(&status, "Indexing", Some(0.75));
@@ -170,5 +170,8 @@ mod avatar;
 
 #[path = "actions/buttons.rs"]
 mod buttons;
+
+#[path = "actions/parity.rs"]
+mod parity;
 
 mod avatar_helpers;
