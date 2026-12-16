@@ -64,6 +64,10 @@ fn modal_controls_remain_clickable_after_escape_and_reopen() {
 
         harness.state_mut().open = true;
         harness.run();
+        assert!(
+            harness.get_by_label("Interactive setting").is_focused(),
+            "opening a dialog focuses its first content control, not the close button"
+        );
         case.snapshot(&mut harness, "overlays/reopened-dialog");
         harness.get_by_label("Interactive setting").click();
         harness.run();
