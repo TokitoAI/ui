@@ -11,7 +11,23 @@ use egui::{vec2, Color32, Key, Response, Sense, Ui};
 /// ```
 #[must_use]
 pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
-    Link::new(label).show(ui, t)
+    let mut response = ui.add(
+        egui::Label::new(
+            egui::RichText::new(label)
+                .color(t.colors.primary)
+                .size(t.typography.label),
+        )
+        .sense(Sense::click()),
+    );
+    if ui.input(|i| i.key_pressed(Key::Space) && !i.key_pressed(Key::Enter)) {
+        response.flags -= egui::response::Flags::FAKE_PRIMARY_CLICKED;
+    }
+    crate::a11y::link(&response, label);
+    crate::focus::ring(ui, &response);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
 }
 
 /// ```
@@ -52,16 +68,25 @@ impl<'a> Link<'a> {
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let live = ui.is_enabled() && !self.disabled;
         let font = egui::FontId::proportional(t.typography.label);
+        let single = ui.painter().layout_no_wrap(
+            self.label.to_owned(),
+            font.clone(),
+            Color32::PLACEHOLDER,
+        );
         let galley = if self.wrap {
-            ui.painter().layout(
+            let wrapped = ui.painter().layout(
                 self.label.to_owned(),
                 font,
                 Color32::PLACEHOLDER,
                 ui.available_width().max(t.sizes.target_size),
-            )
+            );
+            if wrapped.rows.len() > 1 {
+                wrapped
+            } else {
+                single
+            }
         } else {
-            ui.painter()
-                .layout_no_wrap(self.label.to_owned(), font, Color32::PLACEHOLDER)
+            single
         };
         let sense = if live { Sense::click() } else { Sense::hover() };
         let (rect, mut response) = ui.allocate_exact_size(
