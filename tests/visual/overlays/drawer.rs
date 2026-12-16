@@ -1,0 +1,328 @@
+//! Drawer: four directions, the handle, snap points, drag, fling and keys.
+use egui::{vec2, Key, Pos2, Role};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::Harness;
+use tokito_ui::{components::*, testing, Tokens};
+
+#[derive(Clone, Copy)]
+struct Cfg {
+    side: SheetSide,
+    handle: bool,
+    snaps: &'static [f32],
+    initial: usize,
+}
+
+struct State {
+    cfg: Cfg,
+    open: bool,
+    snap: Option<usize>,
+    closed: Option<DismissReason>,
+    rect: Option<egui::Rect>,
+}
+
+const WINDOW: egui::Vec2 = vec2(640.0, 420.0);
+
+fn base(side: SheetSide) -> Cfg {
+    Cfg {
+        side,
+        handle: true,
+        snaps: &[0.4, 1.0],
+        initial: 0,
+    }
+}
+
+fn harness<'a>(t: Tokens, cfg: Cfg) -> Harness<'a, State> {
+    let mut h = testing::builder(t).with_size(WINDOW).build_ui_state(
+        move |ui, s: &mut State| {
+            ui.label("Inbox");
+            if ui.button("Open drawer").clicked() {
+                s.open = true;
+            }
+            let out = Drawer::new("details")
+                .direction(s.cfg.side)
+                .title("Message details")
+                .description("From the project team.")
+                .handle(s.cfg.handle)
+                .snap_points(s.cfg.snaps)
+                .initial_snap(s.cfg.initial)
+                .open(&mut s.open)
+                .show(ui.ctx(), &t, |ui| {
+                    ui.label("Quarterly numbers are attached.");
+                    ui.label("Reply by Friday.");
+                });
+            s.snap = out.snap;
+            s.rect = out.rect;
+            if out.closed.is_some() {
+                s.closed = out.closed;
+            }
+        },
+        State {
+            cfg,
+            open: true,
+            snap: None,
+            closed: None,
+            rect: None,
+        },
+    );
+    h.run_steps(5);
+    h
+}
+
+fn handle_center(h: &Harness<'_, State>) -> Pos2 {
+    h.get_by_label("Resize drawer").rect().center()
+}
+
+fn press(h: &mut Harness<'_, State>, at: Pos2) {
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(1);
+}
+
+fn move_to(h: &mut Harness<'_, State>, to: Pos2, steps: usize) {
+    for _ in 0..steps {
+        h.event(egui::Event::PointerMoved(to));
+        h.run_steps(1);
+    }
+}
+
+fn release(h: &mut Harness<'_, State>, at: Pos2) {
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(4);
+}
+
+fn extent(h: &Harness<'_, State>) -> f32 {
+    h.state().rect.expect("open").height()
+}
+
+#[test]
+fn a_drawer_comes_from_each_direction() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for (name, side) in [
+            ("bottom", SheetSide::Bottom),
+            ("top", SheetSide::Top),
+            ("left", SheetSide::Left),
+            ("right", SheetSide::Right),
+        ] {
+            let mut h = harness(t, base(side));
+            let node = h.get_by_role_and_label(Role::Dialog, "Message details");
+            assert!(node.accesskit_node().is_modal());
+            assert_eq!(
+                node.accesskit_node().data().label(),
+                Some("Message details")
+            );
+            let rect = h.state().rect.expect("open");
+            match side {
+                SheetSide::Bottom => assert!((rect.bottom() - WINDOW.y).abs() < 1.0),
+                SheetSide::Top => assert!(rect.top().abs() < 1.0),
+                SheetSide::Left => assert!(rect.left().abs() < 1.0),
+                _ => assert!((rect.right() - WINDOW.x).abs() < 1.0),
+            }
+            case.snapshot(&mut h, &format!("overlays/drawer-{name}"));
+        }
+    });
+}
+
+#[test]
+fn a_drawer_without_a_handle_rests_at_its_largest_point() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let cfg = Cfg {
+            handle: false,
+            ..base(SheetSide::Bottom)
+        };
+        let mut h = harness(t, cfg);
+        assert!(h.query_by_label("Resize drawer").is_none());
+        assert_eq!(h.state().snap, Some(1));
+        case.snapshot(&mut h, "overlays/drawer-no-handle");
+    });
+}
+
+#[test]
+fn each_snap_point_is_a_resting_size() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let largest = WINDOW.y * overlay_tokens(&egui::Context::default()).sheet_max_fraction;
+        for (name, initial, fraction) in [("small", 0, 0.4), ("full", 1, 1.0)] {
+            let mut h = harness(
+                t,
+                Cfg {
+                    initial,
+                    ..base(SheetSide::Bottom)
+                },
+            );
+            assert_eq!(h.state().snap, Some(initial));
+            let want = largest * fraction;
+            assert!(
+                (extent(&h) - want).abs() < 1.0,
+                "{name}: {} vs {want}",
+                extent(&h)
+            );
+            case.snapshot(&mut h, &format!("overlays/drawer-snap-{name}"));
+        }
+    });
+}
+
+#[test]
+fn dragging_the_handle_resizes_and_release_snaps_to_the_nearest_point() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, base(SheetSide::Bottom));
+        let start = extent(&h);
+        let grab = handle_center(&h);
+        press(&mut h, grab);
+        move_to(&mut h, grab + vec2(0.0, -30.0), 3);
+        h.run_steps(2);
+        assert!(
+            extent(&h) > start + 20.0,
+            "the drawer follows the pointer up"
+        );
+        case.snapshot(&mut h, "overlays/drawer-dragging");
+        let to = grab + vec2(0.0, -180.0);
+        move_to(&mut h, to, 3);
+        release(&mut h, to);
+        assert_eq!(
+            h.state().snap,
+            Some(1),
+            "released near the top, snaps to full"
+        );
+        let full = WINDOW.y * overlay_tokens(&h.ctx).sheet_max_fraction;
+        assert!((extent(&h) - full).abs() < 1.0);
+        case.snapshot(&mut h, "overlays/drawer-snapped-up");
+    });
+}
+
+#[test]
+fn dragging_past_the_threshold_dismisses_and_a_short_drag_springs_back() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, base(SheetSide::Bottom));
+        let start = extent(&h);
+        let grab = handle_center(&h);
+        press(&mut h, grab);
+        let short = grab + vec2(0.0, 20.0);
+        move_to(&mut h, short, 6);
+        release(&mut h, short);
+        assert!(h.state().open, "a short drag does not dismiss");
+        assert_eq!(h.state().snap, Some(0));
+        assert!((extent(&h) - start).abs() < 1.0, "springs back");
+
+        let grab = handle_center(&h);
+        press(&mut h, grab);
+        let long = grab + vec2(0.0, start * 0.8);
+        move_to(&mut h, long, 8);
+        case.snapshot(&mut h, "overlays/drawer-dragging-to-dismiss");
+        move_to(&mut h, long, 30);
+        release(&mut h, long);
+        assert!(!h.state().open, "dragged below half the lowest point");
+        assert_eq!(h.state().closed, Some(DismissReason::Programmatic));
+        case.snapshot(&mut h, "overlays/drawer-dismissed-by-drag");
+    });
+}
+
+#[test]
+fn a_fast_fling_dismisses_even_after_a_short_drag() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, base(SheetSide::Bottom));
+        let grab = handle_center(&h);
+        press(&mut h, grab);
+        h.event(egui::Event::PointerMoved(grab + vec2(0.0, 24.0)));
+        h.run_steps(1);
+        let to = grab + vec2(0.0, 48.0);
+        h.event(egui::Event::PointerMoved(to));
+        h.run_steps(1);
+        release(&mut h, to);
+        assert!(!h.state().open, "flung faster than the velocity token");
+        case.snapshot(&mut h, "overlays/drawer-flung-away");
+    });
+}
+
+#[test]
+fn the_handle_is_a_slider_the_arrow_keys_step_between_snap_points() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, base(SheetSide::Bottom));
+        let handle = h.get_by_role(Role::Slider);
+        assert_eq!(
+            handle.accesskit_node().data().label(),
+            Some("Resize drawer")
+        );
+        assert_eq!(handle.accesskit_node().data().numeric_value(), Some(0.0));
+        assert!(handle.is_focused(), "the handle is the first control");
+        case.snapshot(&mut h, "overlays/drawer-handle-focus");
+
+        h.key_press(Key::ArrowUp);
+        h.run_steps(3);
+        assert_eq!(h.state().snap, Some(1), "Up grows a bottom drawer");
+        assert_eq!(
+            h.get_by_role(Role::Slider)
+                .accesskit_node()
+                .data()
+                .numeric_value(),
+            Some(1.0)
+        );
+        case.snapshot(&mut h, "overlays/drawer-key-up");
+        h.key_press(Key::ArrowDown);
+        h.run_steps(3);
+        assert_eq!(h.state().snap, Some(0));
+        h.key_press(Key::End);
+        h.run_steps(3);
+        assert_eq!(h.state().snap, Some(1), "End goes to the largest");
+        h.key_press(Key::Home);
+        h.run_steps(3);
+        assert_eq!(h.state().snap, Some(0), "Home goes to the smallest");
+        case.snapshot(&mut h, "overlays/drawer-key-home");
+    });
+}
+
+#[test]
+fn a_side_drawer_grows_towards_the_screen_and_escape_dismisses() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, base(SheetSide::Right));
+        h.key_press(Key::ArrowLeft);
+        h.run_steps(3);
+        assert_eq!(h.state().snap, Some(1), "Left grows a right drawer");
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        assert_eq!(h.state().closed, Some(DismissReason::Escape));
+        assert!(!h.state().open);
+        case.snapshot(&mut h, "overlays/drawer-right-escaped");
+    });
+}
+
+#[test]
+fn a_drawer_that_is_not_dismissible_ignores_escape_and_the_backdrop() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size(WINDOW).build_ui_state(
+            move |ui, open: &mut bool| {
+                let _ = Drawer::new("locked")
+                    .title("Locked")
+                    .dismissible(false)
+                    .open(open)
+                    .show(ui.ctx(), &t, |ui| {
+                        ui.label("Body");
+                    });
+            },
+            true,
+        );
+        h.run_steps(5);
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert!(*h.state(), "Escape is ignored");
+        case.snapshot(&mut h, "overlays/drawer-not-dismissible");
+    });
+}

@@ -8,6 +8,19 @@ use std::hash::Hash;
 /// `ui`. `open` animates the slide; the sheet never closes itself (wire Esc
 /// / a close button in `add_contents`). Returns `add_contents`' value while
 /// the sheet is at least partly visible.
+///
+/// This is the **docked** variant: it takes layout room and leaves the page
+/// live. The modal overlay that slides over the page from any edge is
+/// [`Sheet`](super::Sheet).
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// tokito_ui::components::side_sheet(ui, &t, "inspector", true, 240.0, |ui| {
+///     ui.label("Selected row");
+/// });
+/// # });
+/// ```
 pub fn side_sheet<R>(
     ui: &mut Ui,
     t: &Tokens,

@@ -1,3 +1,5 @@
+#[path = "overlays/dialogs.rs"]
+mod overlays_dialogs;
 use super::super::*;
 impl Gallery {
     pub(crate) fn overlays(&mut self, ui: &mut egui::Ui, t: &Tokens) {
@@ -38,5 +40,6 @@ impl Gallery {
                 ui.label(format!("Save as {}", formats[self.format]));
             },
         );
+        overlays_dialogs::show(ui, t);
     }
 }
