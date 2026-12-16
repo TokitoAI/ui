@@ -1,6 +1,7 @@
 //! The description of one menu row for [`MenuUi`](super::MenuUi): its label,
 //! icon, shortcut and state, plus the checkbox state a toggle item carries.
 use super::menu::MenuRow;
+use crate::components::CheckState;
 
 /// How an item is coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -13,41 +14,31 @@ pub enum MenuItemVariant {
     Destructive,
 }
 
-/// The state of a checkbox item.
-///
-/// ```
-/// use tokito_ui::components::CheckState;
-/// assert_eq!(CheckState::from(true), CheckState::Checked);
-/// assert_eq!(CheckState::Indeterminate.toggled(), CheckState::Checked);
-/// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum CheckState {
-    #[default]
-    Unchecked,
-    Checked,
-    /// Some but not all of what the item stands for is on. A click turns it on.
-    Indeterminate,
-}
-
+// The checkbox item reuses the forms family's tri-state value: a click
+// turns `Mixed` on, as WAI-ARIA asks of a mixed checkbox menu item.
 impl CheckState {
-    /// The state a click moves to: checked becomes unchecked, anything else
-    /// becomes checked.
+    /// The state a click moves to: on becomes off, anything else becomes on.
+    ///
+    /// ```
+    /// use tokito_ui::components::CheckState;
+    /// assert_eq!(CheckState::from(true), CheckState::On);
+    /// assert_eq!(CheckState::Mixed.toggled(), CheckState::On);
+    /// ```
     #[must_use]
     pub fn toggled(self) -> Self {
         match self {
-            Self::Checked => Self::Unchecked,
-            Self::Unchecked | Self::Indeterminate => Self::Checked,
+            Self::On => Self::Off,
+            Self::Off | Self::Mixed => Self::On,
         }
     }
 }
 
 impl From<bool> for CheckState {
-    fn from(checked: bool) -> Self {
-        if checked {
-            Self::Checked
+    fn from(on: bool) -> Self {
+        if on {
+            Self::On
         } else {
-            Self::Unchecked
+            Self::Off
         }
     }
 }

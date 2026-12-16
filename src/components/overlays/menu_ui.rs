@@ -6,7 +6,8 @@ use super::menu::{
     label_row, menu_row, menu_scroll, menu_separator, open_sub, request_menu_focus, set_open_sub,
     MenuFocus, RowToggle, SubSlot,
 };
-use super::menu_item::{CheckState, MenuItem};
+use super::menu_item::MenuItem;
+use crate::components::CheckState;
 use super::menu_nav::frame_focused;
 use super::menu_surface::{self as surface, MenuWidth};
 use crate::Tokens;
@@ -66,7 +67,7 @@ impl<'u> MenuUi<'u> {
     pub fn checkbox_item(&mut self, label: &str, checked: &mut bool) -> Response {
         let mut state = CheckState::from(*checked);
         let response = self.checkbox_item_with(MenuItem::new(label), &mut state);
-        *checked = state == CheckState::Checked;
+        *checked = state == CheckState::On;
         response
     }
 
