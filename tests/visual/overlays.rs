@@ -87,3 +87,15 @@ fn modal_honours_explicit_close_while_a_child_owns_escape() {
         case.snapshot(&mut h, "overlays/escape-owner-closed");
     });
 }
+
+#[path = "overlays/dialog.rs"]
+mod dialog;
+
+#[path = "overlays/alert_dialog.rs"]
+mod alert_dialog;
+
+#[path = "overlays/sheet.rs"]
+mod sheet;
+
+#[path = "overlays/drawer.rs"]
+mod drawer;
