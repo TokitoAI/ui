@@ -487,7 +487,7 @@ fn draw_accordion_header(
                 } else {
                     Sense::hover()
                 };
-                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(size, Sense::empty());
                 let response = ui.interact(rect, trigger_id, sense);
                 crate::a11y::describe(&response, egui::Role::Button, label);
                 crate::a11y::expanded(&response, open);
@@ -498,20 +498,30 @@ fn draw_accordion_header(
                 if enabled && response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
+                let pressed = enabled && response.is_pointer_button_down_on();
                 let hv = if enabled {
                     crate::motion::hover(ui, response.id, response.hovered())
                 } else {
                     0.0
                 };
-                if hv > 0.0 {
+                let fill = if pressed {
+                    t.colors.row_selected
+                } else if hv > 0.0 {
+                    t.colors.row_hover.gamma_multiply(hv)
+                } else {
+                    egui::Color32::TRANSPARENT
+                };
+                if fill.a() > 0 {
                     ui.painter().rect_filled(
-                        rect,
+                        rect.shrink(t.sizes.stroke),
                         t.radius.rounding_xs(),
-                        t.colors.row_hover.gamma_multiply(hv),
+                        fill,
                     );
                 }
                 let chevron_ink = if !enabled {
                     t.colors.disabled_foreground
+                } else if pressed {
+                    t.colors.primary
                 } else {
                     lerp_color(t.colors.muted_foreground, t.colors.foreground, hv)
                 };
@@ -521,39 +531,38 @@ fn draw_accordion_header(
                     icons::ph::CARET_DOWN
                 };
                 let rtl = crate::theme::is_rtl(ui.ctx());
-                if rtl {
-                    ui.painter().galley(
-                        pos2(
-                            rect.right() - pad_x - galley.size().x,
-                            rect.center().y - galley.size().y * 0.5,
-                        ),
-                        galley,
-                        text_ink,
-                    );
-                    ui.painter().text(
-                        pos2(rect.left() + pad_x + t.sizes.icon_sm * 0.5, rect.center().y),
-                        egui::Align2::CENTER_CENTER,
-                        chevron,
-                        icons::font(t.sizes.icon_sm),
-                        chevron_ink,
-                    );
+                let text_size = galley.size();
+                let text_pos = if rtl {
+                    pos2(
+                        rect.right() - pad_x - text_size.x,
+                        rect.center().y - text_size.y * 0.5,
+                    )
                 } else {
-                    ui.painter().galley(
-                        pos2(rect.left() + pad_x, rect.center().y - galley.size().y * 0.5),
-                        galley,
-                        text_ink,
-                    );
-                    ui.painter().text(
-                        pos2(
-                            rect.right() - pad_x - t.sizes.icon_sm * 0.5,
-                            rect.center().y,
-                        ),
-                        egui::Align2::CENTER_CENTER,
-                        chevron,
-                        icons::font(t.sizes.icon_sm),
-                        chevron_ink,
+                    pos2(rect.left() + pad_x, rect.center().y - text_size.y * 0.5)
+                };
+                ui.painter().galley(text_pos, galley, text_ink);
+                if enabled && hv > 0.0 && !pressed {
+                    let ul_y = text_pos.y + text_size.y;
+                    ui.painter().line_segment(
+                        [pos2(text_pos.x, ul_y), pos2(text_pos.x + text_size.x, ul_y)],
+                        Stroke::new(t.sizes.stroke, t.colors.foreground.gamma_multiply(hv)),
                     );
                 }
+                let chevron_pos = if rtl {
+                    pos2(rect.left() + pad_x + t.sizes.icon_sm * 0.5, rect.center().y)
+                } else {
+                    pos2(
+                        rect.right() - pad_x - t.sizes.icon_sm * 0.5,
+                        rect.center().y,
+                    )
+                };
+                ui.painter().text(
+                    chevron_pos,
+                    egui::Align2::CENTER_CENTER,
+                    chevron,
+                    icons::font(t.sizes.icon_sm),
+                    chevron_ink,
+                );
                 crate::focus::ring(ui, &response);
                 response
             },

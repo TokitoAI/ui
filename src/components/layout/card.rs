@@ -175,10 +175,16 @@ impl<'a> Card<'a> {
         };
 
         let hover_key = id.with("card_hovered");
-        let prev_hovered = if self.interactive && enabled {
-            ui.data(|d| d.get_temp::<bool>(hover_key).unwrap_or(false))
+        let pressed_key = id.with("card_pressed");
+        let (prev_hovered, prev_pressed) = if self.interactive && enabled {
+            ui.data(|d| {
+                (
+                    d.get_temp::<bool>(hover_key).unwrap_or(false),
+                    d.get_temp::<bool>(pressed_key).unwrap_or(false),
+                )
+            })
         } else {
-            false
+            (false, false)
         };
         let hv = if self.interactive && enabled {
             crate::motion::hover(ui, id.with("hv"), prev_hovered)
@@ -193,12 +199,19 @@ impl<'a> Card<'a> {
             } else {
                 t.colors.card_hover
             };
-            lerp_color(rest_fill, target_fill, hv)
+            let hovered_fill = lerp_color(rest_fill, target_fill, hv);
+            if prev_pressed {
+                lerp_color(hovered_fill, t.colors.background, t.opacity.stat_dim)
+            } else {
+                hovered_fill
+            }
         } else {
             rest_fill
         };
         let border = if !enabled {
             rest_border.gamma_multiply(t.opacity.disabled)
+        } else if self.interactive && prev_pressed {
+            t.colors.primary
         } else if self.interactive {
             lerp_color(rest_border, t.colors.border_strong, hv)
         } else {
@@ -263,7 +276,10 @@ impl<'a> Card<'a> {
         };
         let response = ui.interact(frame_resp.rect, id.with("surface"), sense);
         if self.interactive {
-            ui.data_mut(|d| d.insert_temp(hover_key, response.hovered() && enabled));
+            ui.data_mut(|d| {
+                d.insert_temp(hover_key, response.hovered() && enabled);
+                d.insert_temp(pressed_key, response.is_pointer_button_down_on() && enabled);
+            });
             if enabled && response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }

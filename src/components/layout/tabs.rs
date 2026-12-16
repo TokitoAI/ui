@@ -577,6 +577,7 @@ fn draw_tabs_trigger(
         crate::a11y::disabled(&response);
     }
 
+    let pressed = enabled && response.is_pointer_button_down_on();
     let hv = if enabled {
         crate::motion::hover(ui, response.id, response.hovered())
     } else {
@@ -593,11 +594,13 @@ fn draw_tabs_trigger(
             TabsVariant::Default => {
                 let fill = if selected {
                     t.colors.card
+                } else if pressed {
+                    t.colors.row_selected
                 } else {
                     t.colors.row_hover.gamma_multiply(hv)
                 };
                 let stroke = selected.then(|| Stroke::new(t.sizes.stroke, t.colors.border));
-                let ink = if selected {
+                let ink = if selected || pressed {
                     t.colors.foreground
                 } else {
                     lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv)
@@ -605,8 +608,12 @@ fn draw_tabs_trigger(
                 (fill, stroke, ink)
             }
             TabsVariant::Line => {
-                let fill = t.colors.row_hover.gamma_multiply(hv);
-                let ink = if selected {
+                let fill = if pressed {
+                    t.colors.row_selected
+                } else {
+                    t.colors.row_hover.gamma_multiply(hv)
+                };
+                let ink = if selected || pressed {
                     t.colors.foreground
                 } else {
                     lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv)
@@ -616,12 +623,16 @@ fn draw_tabs_trigger(
             TabsVariant::Pill => {
                 let fill = if selected {
                     t.colors.primary_soft
+                } else if pressed {
+                    t.colors.row_selected
                 } else {
                     t.colors.card_hover.gamma_multiply(hv)
                 };
                 let stroke = selected.then(|| Stroke::new(t.sizes.stroke, t.colors.primary));
                 let ink = if selected {
                     t.colors.primary
+                } else if pressed {
+                    t.colors.foreground
                 } else {
                     lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv)
                 };

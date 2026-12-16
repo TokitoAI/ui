@@ -44,6 +44,7 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     if !enabled {
         crate::a11y::disabled(&response);
     }
+    let pressed = enabled && response.is_pointer_button_down_on();
     let hv = if enabled {
         crate::motion::hover(ui, response.id, response.hovered())
     } else {
@@ -57,6 +58,8 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
         }
     } else if selected {
         t.colors.primary_soft
+    } else if pressed {
+        t.colors.row_selected
     } else {
         t.colors.card_hover.gamma_multiply(hv)
     };
