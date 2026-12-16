@@ -115,7 +115,16 @@ fn the_gate_reports_its_button_and_its_link_apart() {
         h.run();
         assert_eq!(
             h.state().as_slice(),
-            &[gate_response(false, true), gate_response(true, false),]
+            &[
+                InlineGateResponse {
+                    button: false,
+                    link: true
+                },
+                InlineGateResponse {
+                    button: true,
+                    link: false
+                },
+            ]
         );
         case.snapshot(
             &mut h,
@@ -169,7 +178,11 @@ fn a_narrow_slot_sheds_the_usage_ring() {
                 .build_ui_state(
                     move |ui, drawn: &mut Option<bool>| {
                         let t = palette;
-                        let orgs = [AccountOrg::new("o", "Personal", true)];
+                        let orgs = [AccountOrg {
+                            id: "o",
+                            name: "Personal",
+                            active: true,
+                        }];
                         let info = AccountInfo::new("Joel Libni", "joel@tokito.dev", &orgs);
                         let extras = {
                             let mut options = AccountExtras::default();
@@ -320,11 +333,4 @@ fn a_held_composer_keeps_the_draft_and_sends_nothing() {
             "studio/a_held_composer_keeps_the_draft_and_sends_nothing",
         );
     });
-}
-
-fn gate_response(button: bool, link: bool) -> InlineGateResponse {
-    let mut r = InlineGateResponse::default();
-    r.button = button;
-    r.link = link;
-    r
 }

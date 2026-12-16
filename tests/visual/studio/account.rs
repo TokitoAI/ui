@@ -205,7 +205,11 @@ impl eframe::App for SlotApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg::new("o1", "Personal", true)];
+        let orgs = [AccountOrg {
+            id: "o1",
+            name: "Personal",
+            active: true,
+        }];
         let slot = if self.signed_in {
             AccountSlot::SignedIn(AccountInfo::new("Joel Libni", "joel@x.dev", &orgs))
         } else {
@@ -279,7 +283,11 @@ impl eframe::App for HeaderApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg::new("o1", "Personal", true)];
+        let orgs = [AccountOrg {
+            id: "o1",
+            name: "Personal",
+            active: true,
+        }];
         let slot = if self.slot_signed_in {
             AccountSlot::SignedIn(AccountInfo::new(
                 "Bartholomew Featherstonehaugh-Worthington",
@@ -431,7 +439,11 @@ impl eframe::App for StatusHeader {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg::new("o1", "Personal", true)];
+        let orgs = [AccountOrg {
+            id: "o1",
+            name: "Personal",
+            active: true,
+        }];
         let slot = if self.signed_in {
             AccountSlot::SignedIn(AccountInfo::new(LONG_CHIP, "b@x.dev", &orgs))
         } else {
