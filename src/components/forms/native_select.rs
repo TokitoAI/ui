@@ -54,52 +54,6 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             ui.add_enabled(c.enabled && available, egui::Button::new("").min_size(size))
         })
         .inner;
-    let rtl = crate::theme::is_rtl(ui.ctx());
-    let ink = if !r.enabled() {
-        t.colors.disabled_foreground
-    } else if chosen.is_some() {
-        t.colors.foreground
-    } else {
-        t.colors.muted_foreground
-    };
-    let caret_size = t.sizes.icon_sm;
-    let inset = t.spacing.s2;
-    let text_area = if rtl {
-        egui::Rect::from_min_max(
-            r.rect.min + egui::vec2(inset * 2.0 + caret_size, 0.0),
-            r.rect.max - egui::vec2(inset, 0.0),
-        )
-    } else {
-        egui::Rect::from_min_max(
-            r.rect.min + egui::vec2(inset, 0.0),
-            r.rect.max - egui::vec2(inset * 2.0 + caret_size, 0.0),
-        )
-    };
-    let alignment = if rtl {
-        egui::Align2::RIGHT_CENTER
-    } else {
-        egui::Align2::LEFT_CENTER
-    };
-    let anchor = alignment.pos_in_rect(&text_area);
-    ui.painter_at(text_area).text(
-        anchor,
-        alignment,
-        shown,
-        egui::TextStyle::Body.resolve(ui.style()),
-        ink,
-    );
-    let caret_x = if rtl {
-        r.rect.left() + inset + caret_size / 2.0
-    } else {
-        r.rect.right() - inset - caret_size / 2.0
-    };
-    ui.painter().text(
-        egui::pos2(caret_x, r.rect.center().y),
-        egui::Align2::CENTER_CENTER,
-        crate::icons::ph::CARET_DOWN,
-        crate::icons::font(caret_size),
-        ink,
-    );
     let popup_id = c.id.with("list");
     let active_id = c.id.with("highlight");
     let enabled: Vec<_> = choices.iter().filter(|v| v.enabled).collect();
@@ -190,6 +144,71 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             accept = !open;
         }
     }
+    if open {
+        ui.painter().rect(
+            r.rect,
+            t.radius.rounding_sm(),
+            t.colors.card_hover,
+            egui::Stroke::new(
+                t.sizes.stroke,
+                c.validation.border(t, t.colors.border_strong),
+            ),
+            egui::StrokeKind::Inside,
+        );
+    } else if c.validation.message().is_some() {
+        ui.painter().rect_stroke(
+            r.rect,
+            t.radius.rounding_sm(),
+            egui::Stroke::new(t.sizes.stroke, t.colors.destructive),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let ink = if !r.enabled() {
+        t.colors.disabled_foreground
+    } else if chosen.is_some() {
+        t.colors.foreground
+    } else {
+        t.colors.muted_foreground
+    };
+    let caret_size = t.sizes.icon_sm;
+    let inset = t.spacing.s2;
+    let text_area = if rtl {
+        egui::Rect::from_min_max(
+            r.rect.min + egui::vec2(inset * 2.0 + caret_size, 0.0),
+            r.rect.max - egui::vec2(inset, 0.0),
+        )
+    } else {
+        egui::Rect::from_min_max(
+            r.rect.min + egui::vec2(inset, 0.0),
+            r.rect.max - egui::vec2(inset * 2.0 + caret_size, 0.0),
+        )
+    };
+    let alignment = if rtl {
+        egui::Align2::RIGHT_CENTER
+    } else {
+        egui::Align2::LEFT_CENTER
+    };
+    let anchor = alignment.pos_in_rect(&text_area);
+    ui.painter_at(text_area).text(
+        anchor,
+        alignment,
+        shown,
+        egui::TextStyle::Body.resolve(ui.style()),
+        ink,
+    );
+    let caret_x = if rtl {
+        r.rect.left() + inset + caret_size / 2.0
+    } else {
+        r.rect.right() - inset - caret_size / 2.0
+    };
+    ui.painter().text(
+        egui::pos2(caret_x, r.rect.center().y),
+        egui::Align2::CENTER_CENTER,
+        crate::icons::ph::CARET_DOWN,
+        crate::icons::font(caret_size),
+        ink,
+    );
     if open {
         let list = egui::Popup::from_response(&r)
             .id(popup_id)
@@ -286,7 +305,7 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             d.remove::<Id>(active_id);
         }
     });
-    c.decorate(ui, t, &r, Role::ComboBox);
+    c.decorate(ui, &r, Role::ComboBox);
     a11y::expanded(&r, open);
     a11y::set_has_popup(ui.ctx(), r.id, egui::accesskit::HasPopup::Listbox);
     a11y::node(&r, |n| {

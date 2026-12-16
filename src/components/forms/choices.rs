@@ -41,7 +41,7 @@ pub fn check_field(ui: &mut Ui, t: &Tokens, c: Control<'_>, value: &mut CheckSta
             )
         })
         .inner;
-    c.decorate(ui, t, &r, Role::CheckBox);
+    c.decorate(ui, &r, Role::CheckBox);
 
     r
 }
@@ -118,13 +118,15 @@ pub fn switch_field(
         rail.height() / 2.0,
         crate::lerp_color(t.colors.border_strong, t.colors.primary, on),
     );
-    if r.hovered() && !c.read_only {
+    if c.validation.message().is_some() || (r.hovered() && !c.read_only) {
         painter.rect_stroke(
             rail,
             rail.height() / 2.0,
-            egui::Stroke::new(t.sizes.stroke, t.colors.foreground),
+            egui::Stroke::new(t.sizes.stroke, c.validation.border(t, t.colors.foreground)),
             egui::StrokeKind::Inside,
         );
+    }
+    if r.hovered() && !c.read_only {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     painter.circle_filled(
@@ -150,7 +152,7 @@ pub fn switch_field(
             t.colors.foreground,
         );
     }
-    c.decorate(ui, t, &r, Role::Switch);
+    c.decorate(ui, &r, Role::Switch);
     a11y::checked(&r, *value);
     focus::ring(ui, &r);
     r
@@ -229,6 +231,17 @@ pub fn radio_group<K: Copy + Eq + Hash + std::fmt::Debug>(
                 for choice in choices {
                     let r = ui
                         .push_id(choice.key, |ui| {
+                            if c.validation.message().is_some() {
+                                let widgets = &mut ui.visuals_mut().widgets;
+                                for visual in [
+                                    &mut widgets.inactive,
+                                    &mut widgets.hovered,
+                                    &mut widgets.active,
+                                    &mut widgets.noninteractive,
+                                ] {
+                                    visual.bg_stroke.color = t.colors.destructive;
+                                }
+                            }
                             ui.spacing_mut().interact_size =
                                 focus::target(t, egui::vec2(0.0, c.size.height(t)));
                             ui.add_enabled(
@@ -287,7 +300,7 @@ pub fn radio_group<K: Copy + Eq + Hash + std::fmt::Debug>(
         );
     })
     .response;
-    c.decorate(ui, t, &scope, Role::RadioGroup);
+    c.decorate(ui, &scope, Role::RadioGroup);
     if before != *selected {
         scope.mark_changed();
     }

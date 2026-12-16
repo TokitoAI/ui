@@ -93,6 +93,7 @@ pub fn number_input(
         height,
         9,
         false,
+        super::Validation::Unchecked,
         None,
     )
 }
@@ -109,6 +110,7 @@ fn integer_editor(
     height: f32,
     limit: usize,
     readonly: bool,
+    validation: super::Validation<'_>,
     step: Option<u64>,
 ) -> NumberInputResponse {
     let buf_id = id.with("number_input_buf");
@@ -143,7 +145,7 @@ fn integer_editor(
     ui.painter().rect_stroke(
         rect.shrink(t.sizes.stroke * 0.5),
         t.radius.rounding_sm(),
-        Stroke::new(t.sizes.stroke, border),
+        Stroke::new(t.sizes.stroke, validation.border(t, border)),
         egui::StrokeKind::Outside,
     );
     let edit_rect = rect.shrink2(vec2(t.spacing.s2, 0.0));
@@ -219,9 +221,16 @@ fn integer_editor(
             }
         });
         if let Some(next) = next.map(|v| v.clamp(min, max)) {
+            let editing = response.has_focus();
             ui.data_mut(|d| {
-                d.insert_temp(buf_id, next.to_string());
-                d.insert_temp(last_committed_id, next.to_string());
+                if editing {
+                    d.insert_temp(buf_id, next.to_string());
+                    d.insert_temp(last_committed_id, next.to_string());
+                } else {
+                    d.remove::<String>(buf_id);
+                    d.remove::<String>(last_committed_id);
+                }
+                d.remove::<f64>(last_edit_id);
             });
             return NumberInputResponse {
                 response,
@@ -345,11 +354,12 @@ pub fn number_field(
                 c.size.height(t),
                 usize::MAX,
                 c.read_only,
+                c.validation,
                 Some(opts.step.get()),
             )
         })
         .inner;
-    c.decorate(ui, t, &result.response, egui::Role::SpinButton);
+    c.decorate(ui, &result.response, egui::Role::SpinButton);
     if !valid {
         crate::a11y::invalid(&result.response);
         result.committed = None;

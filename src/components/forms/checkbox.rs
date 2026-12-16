@@ -89,6 +89,19 @@ pub(super) fn check_row(
         },
     );
     crate::focus::ring(ui, &response);
+    // egui synthesizes the same click for Enter, Space and AccessKit activation.
+    // Checkboxes use Space. Preserve simultaneous pointer and assistive clicks.
+    if response.has_focus()
+        && ui.input(|i| {
+            i.key_pressed(egui::Key::Enter)
+                && !i.key_pressed(egui::Key::Space)
+                && !i.has_accesskit_action_request(response.id, egui::accesskit::Action::Click)
+        })
+    {
+        response
+            .flags
+            .remove(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+    }
     if response.clicked() && !c.read_only {
         *value = if *value == CheckState::On {
             CheckState::Off
@@ -145,7 +158,7 @@ pub(super) fn check_row(
     ui.painter().rect_stroke(
         box_rect.shrink(t.sizes.stroke * 0.5),
         t.radius.rounding_xs(),
-        Stroke::new(t.sizes.stroke, border),
+        Stroke::new(t.sizes.stroke, c.validation.border(t, border)),
         egui::StrokeKind::Outside,
     );
     if on > 0.01 {

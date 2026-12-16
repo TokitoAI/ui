@@ -44,6 +44,7 @@ struct Thumb<'a> {
     value: &'a mut f64,
     name: &'a str,
 }
+/// Supply a localized configuration error with `Control::configuration_error`.
 /// Continuous or stepped slider. Up and logical forward increase the value.
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
@@ -112,6 +113,48 @@ pub fn range_slider(
     }
 }
 
+/// A stepped rail is indexed from its minimum, including when either thumb
+/// limits the part of the rail that the other thumb can reach.
+struct StepGrid {
+    origin: f64,
+    step: f64,
+    decimals: usize,
+}
+
+impl StepGrid {
+    fn new(origin: f64, step: f64) -> Self {
+        let precision = |value: f64| {
+            value
+                .to_string()
+                .split_once('.')
+                .map_or(0, |(_, digits)| digits.len())
+        };
+        Self {
+            origin,
+            step,
+            decimals: precision(origin).max(precision(step)),
+        }
+    }
+    fn index(&self, value: f64) -> f64 {
+        let index = (value - self.origin) / self.step;
+        let nearest = index.round();
+        if (index - nearest).abs() <= f64::EPSILON * index.abs() * 2.0 {
+            nearest
+        } else {
+            index
+        }
+    }
+    fn value(&self, index: f64) -> f64 {
+        egui::emath::round_to_decimals(self.step.mul_add(index, self.origin), self.decimals)
+    }
+    fn bounds(&self, lower: f64, upper: f64) -> (f64, f64) {
+        (
+            self.value(self.index(lower).ceil()).max(lower),
+            self.value(self.index(upper).floor()).min(upper),
+        )
+    }
+}
+
 fn rail(
     ui: &mut Ui,
     t: &Tokens,
@@ -124,9 +167,18 @@ fn rail(
     let span = max - min;
     let valid = span.is_finite()
         && span >= 0.0
-        && opts.step.is_none_or(|s| s.is_finite() && s > 0.0)
+        && opts
+            .step
+            .is_none_or(|s| s.is_finite() && s > 0.0 && (span / s).is_finite())
         && thumbs.iter().all(|v| opts.limits.contains(v.value))
         && (thumbs.len() == 1 || *thumbs[0].value <= *thumbs[1].value);
+    let grid = opts
+        .step
+        .filter(|_| valid)
+        .map(|step| StepGrid::new(min, step));
+    let error = c
+        .configuration_error
+        .unwrap_or("Check the slider bounds, step and value.");
     let mut changed = false;
     let many = thumbs.len() > 1;
     let vertical = opts.axis == Axis::Vertical;
@@ -197,12 +249,32 @@ fn rail(
                 || r.drag_stopped()
         };
         let pointer_active = is_tracking(&track) || responses.iter().any(is_tracking);
+        // A press on overlapping handles cannot tell us which handle the user wants.
+        // Keep the press position until movement along the rail resolves the choice.
+        let split_key = c.id.with("stacked-press");
+        let mut stacked_press = ui.data(|d| d.get_temp::<egui::Pos2>(split_key));
         if pointer_active {
             if let Some(p) = pointer {
-                if ui.input(|i| i.pointer.primary_pressed()) || track.clicked() {
-                    let dist = |i: usize| location(*thumbs[i].value).distance_sq(p);
-                    if many && dist(1 - active) < dist(active) {
+                let axis = end - start;
+                if ui.input(|i| i.pointer.primary_pressed()) {
+                    if many && *thumbs[0].value == *thumbs[1].value {
+                        if responses[0].rect.contains(p) {
+                            stacked_press = Some(p);
+                        } else {
+                            active = usize::from((p - location(*thumbs[0].value)).dot(axis) > 0.0);
+                        }
+                    } else if many
+                        && location(*thumbs[1 - active].value).distance_sq(p)
+                            < location(*thumbs[active].value).distance_sq(p)
+                    {
                         active = 1 - active;
+                    }
+                }
+                if let Some(origin) = stacked_press {
+                    let along = (p - origin).dot(axis);
+                    if along != 0.0 {
+                        active = usize::from(along > 0.0);
+                        stacked_press = None;
                     }
                 }
                 responses[active].request_focus();
@@ -210,7 +282,15 @@ fn rail(
         } else if let Some(index) = responses.iter().position(Response::has_focus) {
             active = index;
         }
-        ui.data_mut(|d| d.insert_temp(active_key, active));
+        let held = ui.input(|i| i.pointer.primary_down());
+        ui.data_mut(|d| {
+            d.insert_temp(active_key, active);
+            if let Some(origin) = stacked_press.filter(|_| held) {
+                d.insert_temp(split_key, origin);
+            } else {
+                d.remove::<egui::Pos2>(split_key);
+            }
+        });
         for i in 0..thumbs.len() {
             let r = &mut responses[i];
             let lower = if i == 0 { min } else { *thumbs[0].value };
@@ -219,6 +299,9 @@ fn rail(
             } else {
                 max
             };
+            let (lower, upper) = grid
+                .as_ref()
+                .map_or((lower, upper), |g| g.bounds(lower, upper));
             let mut v = *thumbs[i].value;
             if r.has_focus() {
                 ui.memory_mut(|m| {
@@ -232,8 +315,12 @@ fn rail(
                     )
                 });
             }
-            if ui.is_enabled() && !c.read_only {
+            if ui.is_enabled() && !c.read_only && lower <= upper {
                 let step = opts.step.unwrap_or(span / 100.0);
+                let advance = |delta: f64| {
+                    grid.as_ref()
+                        .map_or(v + delta * step, |g| g.value(g.index(v).round() + delta))
+                };
                 let focused = r.has_focus();
                 let mut next = ui.input(|input| {
                     let inc = input.num_accesskit_action_requests(r.id, Action::Increment);
@@ -266,11 +353,11 @@ fn rail(
                                     + input.num_presses(backward)
                                     + input.num_presses(Key::ArrowDown))
                                     as f64;
-                        return (delta != 0.0).then_some(v + delta * step);
+                        return (delta != 0.0).then(|| advance(delta));
                     }
-                    (inc != dec).then_some(v + (inc as f64 - dec as f64) * step)
+                    (inc != dec).then(|| advance(inc as f64 - dec as f64))
                 });
-                if pointer_active && i == active {
+                if pointer_active && stacked_press.is_none() && i == active {
                     if let Some(p) = pointer {
                         let dir = end - start;
                         let fraction = if dir.length_sq() == 0.0 {
@@ -282,15 +369,10 @@ fn rail(
                     }
                 }
                 if let Some(raw) = next {
-                    v = if raw <= lower {
-                        lower
-                    } else if raw >= upper {
-                        upper
-                    } else if let Some(step) = opts.step {
-                        (min + ((raw - min) / step).round() * step).clamp(lower, upper)
-                    } else {
-                        raw
-                    };
+                    v = grid
+                        .as_ref()
+                        .map_or(raw, |g| g.value(g.index(raw.clamp(lower, upper)).round()))
+                        .clamp(lower, upper);
                     if v != *thumbs[i].value {
                         *thumbs[i].value = v;
                         r.mark_changed();
@@ -299,7 +381,7 @@ fn rail(
                 }
             }
             if !many {
-                c.decorate(ui, t, r, Role::Slider);
+                c.decorate(ui, r, Role::Slider);
             } else {
                 a11y::describe(r, Role::Slider, thumbs[i].name);
                 if c.read_only {
@@ -319,13 +401,13 @@ fn rail(
                     Orientation::Horizontal
                 });
                 if valid {
-                    n.set_min_numeric_value(lower);
-                    n.set_max_numeric_value(upper);
+                    n.set_min_numeric_value(lower.min(v));
+                    n.set_max_numeric_value(upper.max(v));
                     n.set_numeric_value(v);
                     if let Some(step) = opts.step {
                         n.set_numeric_value_step(step);
                     }
-                    if !c.read_only && r.enabled() {
+                    if !c.read_only && r.enabled() && lower <= upper {
                         n.add_action(Action::SetValue);
                         if v < upper {
                             n.add_action(Action::Increment);
@@ -336,7 +418,7 @@ fn rail(
                     }
                 } else {
                     n.set_invalid(egui::accesskit::Invalid::True);
-                    n.set_description("Invalid slider bounds or value");
+                    n.set_description(error);
                 }
             });
         }
@@ -369,7 +451,7 @@ fn rail(
                 center,
                 radius,
                 t.colors.slider_thumb,
-                (t.sizes.stroke, outline),
+                (t.sizes.stroke, c.validation.border(t, outline)),
             );
             focus::ring_at(
                 ui,
@@ -384,19 +466,17 @@ fn rail(
     });
     let mut response = body.response;
     if many {
-        c.decorate(ui, t, &response, Role::Group);
+        c.decorate(ui, &response, Role::Group);
     }
     if !valid {
-        ui.colored_label(
-            t.colors.destructive,
-            "Check the slider bounds, step and value.",
-        );
+        ui.colored_label(t.colors.destructive, error);
     }
     if changed {
         response.mark_changed();
     }
     (response, body.inner)
 }
+/// Supply a localized configuration error with `Control::configuration_error`.
 /// Logarithmic tier picker with caller-owned commit and preview events.
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
@@ -440,17 +520,19 @@ pub fn tier_field(
                 detail,
                 marked,
                 c.read_only,
+                c.validation,
             )
         })
         .inner;
 
-    c.decorate(ui, t, &out.response, Role::Slider);
+    c.decorate(ui, &out.response, Role::Slider);
     if !valid {
+        let error = c
+            .configuration_error
+            .unwrap_or("Tier stops must be positive and strictly increasing.");
         a11y::invalid(&out.response);
-        ui.colored_label(
-            t.colors.destructive,
-            "Tier stops must be positive and strictly increasing.",
-        );
+        a11y::node(&out.response, |node| node.set_description(error));
+        ui.colored_label(t.colors.destructive, error);
     }
     out
 }
