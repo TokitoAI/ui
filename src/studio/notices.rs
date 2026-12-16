@@ -7,7 +7,6 @@
 
 /// One component's licence notice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
 pub struct Notice<'a> {
     /// The component ("Phosphor Icons").
     pub name: &'a str,

@@ -71,7 +71,6 @@ impl<'a> InlineGate<'a> {
 /// What was clicked in an [`inline_gate_with`] this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[must_use]
-#[non_exhaustive]
 pub struct InlineGateResponse {
     pub button: bool,
     pub link: bool,

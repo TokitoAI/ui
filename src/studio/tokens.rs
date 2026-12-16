@@ -187,6 +187,10 @@ pub struct KitMetrics {
     pub rail_expanded_width: f32,
     pub help_offset: f32,
     pub drag_grab_alpha: f32,
+    /// Share of a choice indicator its check glyph fills.
+    pub choice_glyph_ratio: f32,
+    /// Share of a choice indicator its radio dot fills (as a radius).
+    pub choice_dot_ratio: f32,
 }
 impl Default for KitMetrics {
     fn default() -> Self {
@@ -221,6 +225,8 @@ impl Default for KitMetrics {
             rail_expanded_width: 280.0,
             help_offset: 16.0,
             drag_grab_alpha: 0.5,
+            choice_glyph_ratio: 0.75,
+            choice_dot_ratio: 0.25,
         }
     }
 }
@@ -267,6 +273,13 @@ pub struct StudioTokens {
     pub prominent_row_height: f32,
     pub account_row_height: f32,
     pub project_name_max_width: f32,
+    pub settings_pad_x: f32,
+    pub settings_pad_top: f32,
+    pub settings_pad_bottom: f32,
+    /// Points of a full usage ring's arc drawn per turn.
+    pub usage_arc_segments: f32,
+    /// Share of a plan row the left-hand card takes.
+    pub plan_label_share: f32,
     pub saved_duration: std::time::Duration,
     pub schematic: Schematic,
     pub chat: ChatColors,
@@ -309,6 +322,11 @@ impl Default for StudioTokens {
             prominent_row_height: 68.0,
             account_row_height: 46.0,
             project_name_max_width: 260.0,
+            settings_pad_x: 28.0,
+            settings_pad_top: 24.0,
+            settings_pad_bottom: 28.0,
+            usage_arc_segments: 64.0,
+            plan_label_share: 0.4,
             saved_duration: std::time::Duration::from_secs(2),
             schematic: Schematic::default(),
             chat: ChatColors::default(),

@@ -58,7 +58,9 @@ pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>
     } else if frac > 0.0 {
         let start = -std::f32::consts::FRAC_PI_2;
         let sweep = frac * std::f32::consts::TAU;
-        let n = ((sweep / std::f32::consts::TAU) * 64.0).ceil().max(2.0) as usize;
+        let n = ((sweep / std::f32::consts::TAU) * t.studio.usage_arc_segments)
+            .ceil()
+            .max(2.0) as usize;
         let pts: Vec<Pos2> = (0..=n)
             .map(|i| {
                 let a = start + sweep * i as f32 / n as f32;

@@ -109,7 +109,6 @@ pub struct AccountExtras<'a> {
 /// What happened in an [`account_slot_with`] this frame.
 #[derive(Clone, Debug, Default)]
 #[must_use]
-#[non_exhaustive]
 pub struct SlotOutcome {
     pub action: Option<AccountAction>,
     /// The menu's plan line was clicked: open Plan & billing.
