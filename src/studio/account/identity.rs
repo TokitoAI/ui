@@ -1,6 +1,6 @@
 use super::*;
 use crate::components::actions::avatar::*;
-use crate::theme::{W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 
@@ -162,7 +162,7 @@ pub(super) fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             &[(
                 info.email,
                 t.typography.label,
-                W_MEDIUM,
+                t.typography.weight_medium,
                 t.colors.foreground,
             )],
             0.0,
@@ -179,11 +179,16 @@ pub(super) fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
             info.initials_source(),
             info.picture,
             &[
-                (name, t.typography.label, W_SEMIBOLD, t.colors.foreground),
+                (
+                    name,
+                    t.typography.label,
+                    t.typography.weight_semibold,
+                    t.colors.foreground,
+                ),
                 (
                     info.email,
                     t.spacing.s3,
-                    W_REGULAR,
+                    t.typography.weight_regular,
                     t.colors.subtle_foreground,
                 ),
             ],

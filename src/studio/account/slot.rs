@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
 use egui::{Color32, Response, Ui};
 use std::hash::Hash;
@@ -25,9 +25,6 @@ pub enum AccountAction {
     OpenSettings,
     SignOut,
 }
-
-/// Height of the signed-out "Sign in" button and gear.
-const SLOT_BTN_H: f32 = crate::studio::tokens::metrics::SLOT_BTN_H;
 
 /// The settings shortcut as the menu prints it.
 pub fn settings_shortcut_hint() -> &'static str {
@@ -121,9 +118,6 @@ pub struct SlotOutcome {
     pub usage: Option<Response>,
 }
 
-/// Gap between the usage ring and the chip.
-const RING_GAP: f32 = crate::studio::tokens::metrics::RING_GAP;
-
 /// [`account_slot_limited`] with the billing extras: the usage ring left of the
 /// chip, the plan line in the menu and the attention dot. Draws right to left
 /// (the chip at the edge), as the header lays it out.
@@ -168,9 +162,9 @@ pub fn account_slot_with(
             }
         }
         AccountSlot::SignedIn(info) => {
-            let ring_w = extras
-                .usage
-                .map(|r| crate::studio::billing::usage_ring_button_width(ui, &r) + RING_GAP);
+            let ring_w = extras.usage.map(|r| {
+                crate::studio::billing::usage_ring_button_width(ui, t, &r) + t.studio.usage_ring_gap
+            });
             let name_only = chip_name_only_width(ui, t, info);
             let show_ring = ring_w.is_some_and(|w| max_w >= w + name_only);
             let chip_max = if show_ring {
@@ -183,7 +177,7 @@ pub fn account_slot_with(
             if show_ring {
                 if let Some(ring) = extras.usage {
                     let sp = ui.spacing().item_spacing.x;
-                    ui.add_space((RING_GAP - sp).max(0.0));
+                    ui.add_space((t.studio.usage_ring_gap - sp).max(0.0));
                     out.usage = Some(crate::studio::billing::usage_ring_button(
                         ui,
                         t,
@@ -207,10 +201,17 @@ fn chip_name_only_width(ui: &Ui, t: &Tokens, info: &AccountInfo<'_>) -> f32 {
         ui,
         &info.label(),
         t.typography.label,
-        W_MEDIUM,
+        t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
-    chip_layout(CHIP_MAX_W, CHIP_AV, name.size().x, 0.0).width
+    chip_layout(
+        t,
+        t.studio.chip_max_width,
+        t.studio.chip_avatar_size,
+        name.size().x,
+        0.0,
+    )
+    .width
 }
 
 /// The widths a header must keep for `slot`: `(full, least)`. The signed-out
@@ -227,7 +228,8 @@ pub(crate) fn slot_widths_with(
     let (full, least) = slot_widths_bare(ui, t, slot, spacing);
     match (slot, extras.usage) {
         (AccountSlot::SignedIn(_), Some(ring)) => (
-            full + crate::studio::billing::usage_ring_button_width(ui, &ring) + RING_GAP,
+            full + crate::studio::billing::usage_ring_button_width(ui, t, &ring)
+                + t.studio.usage_ring_gap,
             least,
         ),
         _ => (full, least),
@@ -242,11 +244,11 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
                 ui,
                 "Sign in",
                 t.typography.label,
-                W_SEMIBOLD,
+                t.typography.weight_semibold,
                 Color32::PLACEHOLDER,
             );
             let button = text.size().x + t.spacing.s3 * 2.0;
-            let w = button + spacing + SLOT_BTN_H;
+            let w = button + spacing + t.studio.slot_button_height;
             (w, w)
         }
         AccountSlot::SignedIn(info) => {
@@ -254,7 +256,7 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
                 ui,
                 &info.label(),
                 t.typography.label,
-                W_MEDIUM,
+                t.typography.weight_medium,
                 Color32::PLACEHOLDER,
             );
             let org = info.active_org().map(|o| {
@@ -262,18 +264,22 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
                     ui,
                     &format!("· {}", o.name),
                     t.typography.compact,
-                    W_REGULAR,
+                    t.typography.weight_regular,
                     Color32::PLACEHOLDER,
                 )
             });
             let full = chip_layout(
-                CHIP_MAX_W,
-                CHIP_AV,
+                t,
+                t.studio.chip_max_width,
+                t.studio.chip_avatar_size,
                 name.size().x,
                 org.as_ref().map_or(0.0, |g| g.size().x),
             )
             .width;
-            (full, CHIP_PAD_L * 2.0 + CHIP_AV)
+            (
+                full,
+                t.studio.chip_padding_left * 2.0 + t.studio.chip_avatar_size,
+            )
         }
     }
 }
@@ -285,7 +291,7 @@ fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
         ui,
         t,
         icons::ph::GEAR_SIX,
-        SLOT_BTN_H,
+        t.studio.slot_button_height,
         t.colors.subtle_foreground,
     )
     .on_hover_text(format!("Settings ({})", settings_shortcut_hint()));

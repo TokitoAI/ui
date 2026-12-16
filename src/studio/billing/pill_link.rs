@@ -1,6 +1,6 @@
 use crate::brand::{paint_plan_icon, plan_icon_width, PlanIcon};
 use crate::studio::settings::badge_colors;
-use crate::theme::{weighted_galley, W_MEDIUM};
+use crate::theme::weighted_galley;
 use crate::{icons, lerp_color, Tokens};
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui,
@@ -49,7 +49,7 @@ pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
         ui,
         p.text,
         t.typography.small,
-        W_MEDIUM,
+        t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
     let icon_w = p
@@ -86,7 +86,11 @@ pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
                 crate::components::BannerKind::Danger
             };
             let (fill, ink, _) = badge_colors(t, kind);
-            (fill.gamma_multiply(1.0 + 0.5 * hv), ink, None)
+            (
+                fill.gamma_multiply(1.0 + t.studio.opacity.pill_hover_gain * hv),
+                ink,
+                None,
+            )
         }
     };
     let r = CornerRadius::same((t.radius.md - t.sizes.stroke) as u8);

@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_SEMIBOLD};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::epaint::{Mesh, Vertex};
 use egui::{
@@ -185,7 +185,10 @@ pub(crate) fn paint_avatar(
         ui.painter().circle_stroke(
             rect.center(),
             rect.width() * 0.5 - 0.5 / ppp,
-            Stroke::new(t.sizes.stroke / ppp, t.colors.border.gamma_multiply(0.6)),
+            Stroke::new(
+                t.sizes.stroke / ppp,
+                t.colors.border.gamma_multiply(t.opacity.avatar_border),
+            ),
         );
         return;
     }
@@ -196,7 +199,7 @@ pub(crate) fn paint_avatar(
         ui,
         &initials(initials_of),
         d * 0.40,
-        W_SEMIBOLD,
+        t.typography.weight_semibold,
         t.colors.avatar_foreground,
     );
     ui.painter().galley(

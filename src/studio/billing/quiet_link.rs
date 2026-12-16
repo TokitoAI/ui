@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_REGULAR};
+use crate::theme::weighted_galley;
 use crate::{lerp_color, Tokens};
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 
@@ -11,7 +11,7 @@ pub fn quiet_link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
         ui,
         label,
         t.typography.compact,
-        W_REGULAR,
+        t.typography.weight_regular,
         Color32::PLACEHOLDER,
     );
     let (rect, response) = ui.allocate_exact_size(

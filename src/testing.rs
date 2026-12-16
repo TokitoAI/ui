@@ -252,9 +252,7 @@ pub mod inspect {
     #[cfg(feature = "studio")]
     pub use crate::studio::settings::card::card_total_id;
     #[cfg(feature = "studio")]
-    pub use crate::studio::settings::notices::{
-        expanded_body_estimate, matching_notices, NOTICE_BODY_GUESS, NOTICE_ROW_H,
-    };
+    pub use crate::studio::settings::notices::{expanded_body_estimate, matching_notices};
 
     #[cfg(feature = "studio")]
     pub use crate::brand::plans::{decode, FREE_PNG, PLAN_PX, PRO_PNG, TEAM_PNG};

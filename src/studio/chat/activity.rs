@@ -67,13 +67,20 @@ fn activity_dots(ui: &mut Ui, t: &Tokens, time: f32) -> Response {
             * 0.5
             + 0.5)
             .clamp(0.0, 1.0);
-        let radius = t.spacing.half + wave * 1.2;
+        let radius = t.spacing.half + wave * t.studio.chat_wave_growth;
         let ink = lerp_color(
             t.colors.muted_foreground,
             t.colors.primary,
-            0.35 + wave * 0.55,
+            egui::lerp(
+                t.studio.opacity.activity_rest..=t.studio.opacity.activity_peak,
+                wave,
+            ),
         );
-        painter.circle_filled(pos2(x, rect.center().y), radius, ink.gamma_multiply(0.75));
+        painter.circle_filled(
+            pos2(x, rect.center().y),
+            radius,
+            ink.gamma_multiply(t.studio.opacity.activity_dot),
+        );
     }
     response
 }

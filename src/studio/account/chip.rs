@@ -1,25 +1,8 @@
 use super::*;
 use crate::components::actions::avatar::*;
-use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR};
+use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Response, Sense, Ui};
-
-const CHIP_H: f32 = crate::studio::tokens::metrics::CHIP_H;
-
-pub(super) const CHIP_AV: f32 = crate::studio::tokens::metrics::CHIP_AV;
-
-/// The widest an [`account_chip`] gets.
-pub const CHIP_MAX_W: f32 = crate::studio::tokens::metrics::CHIP_MAX_W;
-
-const CHIP_MIN_NAME_W: f32 = crate::studio::tokens::metrics::CHIP_MIN_NAME_W;
-
-pub(super) const CHIP_PAD_L: f32 = crate::studio::tokens::metrics::CHIP_PAD_L;
-
-const CHIP_PAD_R: f32 = crate::studio::tokens::metrics::CHIP_PAD_R;
-
-const CHIP_GAP: f32 = crate::studio::tokens::metrics::CHIP_GAP;
-
-const CHIP_ORG_GAP: f32 = crate::studio::tokens::metrics::CHIP_ORG_GAP;
 
 /// What an [`account_chip`] shows at a given width.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,20 +17,20 @@ pub struct ChipLayout {
 
 /// Pick what fits in `max_w`: the whole chip, then the name shortened, then
 /// the name without "· org", then the avatar alone. Pure, so it is testable.
-pub fn chip_layout(max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayout {
-    let base = CHIP_PAD_L + CHIP_PAD_R + avatar;
-    let max_w = max_w.min(CHIP_MAX_W);
-    let with_name = base + CHIP_GAP;
-    if with_name + name_w + CHIP_ORG_GAP + org_w <= max_w {
+pub fn chip_layout(t: &Tokens, max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayout {
+    let base = t.studio.chip_padding_left + t.studio.chip_padding_right + avatar;
+    let max_w = max_w.min(t.studio.chip_max_width);
+    let with_name = base + t.studio.chip_gap;
+    if with_name + name_w + t.studio.chip_org_gap + org_w <= max_w {
         return ChipLayout {
             show_name: true,
             show_org: true,
             name_w,
-            width: with_name + name_w + CHIP_ORG_GAP + org_w,
+            width: with_name + name_w + t.studio.chip_org_gap + org_w,
         };
     }
-    let name_with_org = max_w - with_name - CHIP_ORG_GAP - org_w;
-    if name_with_org >= CHIP_MIN_NAME_W {
+    let name_with_org = max_w - with_name - t.studio.chip_org_gap - org_w;
+    if name_with_org >= t.studio.chip_min_name_width {
         return ChipLayout {
             show_name: true,
             show_org: true,
@@ -56,7 +39,7 @@ pub fn chip_layout(max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayo
         };
     }
     let name_only = max_w - with_name;
-    if name_only >= CHIP_MIN_NAME_W {
+    if name_only >= t.studio.chip_min_name_width {
         let w = name_only.min(name_w);
         return ChipLayout {
             show_name: true,
@@ -69,7 +52,7 @@ pub fn chip_layout(max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayo
         show_name: false,
         show_org: false,
         name_w: 0.0,
-        width: CHIP_PAD_L * 2.0 + avatar,
+        width: t.studio.chip_padding_left * 2.0 + avatar,
     }
 }
 
@@ -106,7 +89,7 @@ pub(super) fn elided_weighted(
 }
 
 /// The signed-in trigger: avatar, the person's name, and "· " plus the active
-/// org name, at most [`CHIP_MAX_W`] wide. As room shrinks it first cuts the
+/// org name, at most `studio.chip_max_width` wide. As room shrinks it first cuts the
 /// name with "…", then drops the org, then the name, down to the avatar alone
 /// (see [`chip_layout`]).
 pub fn account_chip(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) -> Response {
@@ -153,7 +136,7 @@ pub fn account_chip_attention(
         ui,
         &label,
         t.typography.label,
-        W_MEDIUM,
+        t.typography.weight_medium,
         t.colors.foreground,
     );
     let org_g = org.map(|s| {
@@ -161,18 +144,19 @@ pub fn account_chip_attention(
             ui,
             &s,
             t.typography.compact,
-            W_REGULAR,
+            t.typography.weight_regular,
             t.colors.subtle_foreground,
         )
     });
     let layout = chip_layout(
+        t,
         ui.available_width().min(max_w),
-        CHIP_AV,
+        t.studio.chip_avatar_size,
         name_g.size().x,
         org_g.as_ref().map_or(0.0, |g| g.size().x),
     );
     let (rect, response) = ui.allocate_exact_size(
-        crate::focus::target(t, vec2(layout.width, CHIP_H)),
+        crate::focus::target(t, vec2(layout.width, t.studio.chip_height)),
         Sense::click(),
     );
     crate::focus::ring(ui, &response);
@@ -186,8 +170,11 @@ pub fn account_chip_attention(
         );
     }
     let av_rect = Rect::from_center_size(
-        pos2(rect.left() + CHIP_PAD_L + CHIP_AV / 2.0, rect.center().y),
-        vec2(CHIP_AV, CHIP_AV),
+        pos2(
+            rect.left() + t.studio.chip_padding_left + t.studio.chip_avatar_size / 2.0,
+            rect.center().y,
+        ),
+        vec2(t.studio.chip_avatar_size, t.studio.chip_avatar_size),
     );
     paint_avatar(
         ui,
@@ -198,18 +185,25 @@ pub fn account_chip_attention(
         info.picture,
     );
     if attention {
-        let c = pos2(av_rect.right() - 2.5, av_rect.top() + 2.5);
+        let c = pos2(
+            av_rect.right() - t.studio.chip_dot_inset,
+            av_rect.top() + t.studio.chip_dot_inset,
+        );
+        ui.painter().circle_filled(
+            c,
+            t.studio.chip_dot_radius + t.spacing.half,
+            t.colors.popover,
+        );
         ui.painter()
-            .circle_filled(c, 3.5 + t.spacing.half, t.colors.popover);
-        ui.painter().circle_filled(c, 3.5, t.colors.destructive);
+            .circle_filled(c, t.studio.chip_dot_radius, t.colors.destructive);
     }
-    let mut x = av_rect.right() + CHIP_GAP;
+    let mut x = av_rect.right() + t.studio.chip_gap;
     if layout.show_name {
         let g = elided_weighted(
             ui,
             &label,
             t.typography.label,
-            W_MEDIUM,
+            t.typography.weight_medium,
             t.colors.foreground,
             layout.name_w,
         );
@@ -223,7 +217,7 @@ pub fn account_chip_attention(
     }
     if layout.show_org {
         if let Some(g) = org_g {
-            x += CHIP_ORG_GAP;
+            x += t.studio.chip_org_gap;
             ui.painter().galley(
                 pos2(x, rect.center().y - g.size().y / 2.0),
                 g,

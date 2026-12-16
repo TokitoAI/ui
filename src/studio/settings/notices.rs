@@ -1,17 +1,7 @@
 use super::*;
-use crate::theme::{text_format, W_MEDIUM, W_REGULAR};
+use crate::theme::text_format;
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui};
-
-/// How tall a collapsed notice row is.
-pub const NOTICE_ROW_H: f32 = crate::studio::tokens::metrics::NOTICE_ROW_H;
-
-/// The body height assumed for an expanded row that has not been laid out yet.
-pub const NOTICE_BODY_GUESS: f32 = crate::studio::tokens::metrics::NOTICE_BODY_GUESS;
-
-/// How far outside the viewport a notice is still laid out, so a scroll never
-/// shows an unpainted gap.
-const NOTICE_MARGIN: f32 = crate::studio::tokens::metrics::NOTICE_MARGIN;
 
 /// What [`notices_view`] remembers between frames, per view.
 #[derive(Clone, Default)]
@@ -124,7 +114,11 @@ pub fn notices_view<'a>(
         let g = fit_galley(
             ui,
             &format!("{} of {}", shown.len(), notices.len()),
-            text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+            text_format(
+                t.typography.small,
+                t.colors.subtle_foreground,
+                t.typography.weight_regular,
+            ),
             w,
             1,
         );
@@ -135,7 +129,11 @@ pub fn notices_view<'a>(
         let g = fit_galley(
             ui,
             "No notices match.",
-            text_format(t.typography.label, t.colors.subtle_foreground, W_REGULAR),
+            text_format(
+                t.typography.label,
+                t.colors.subtle_foreground,
+                t.typography.weight_regular,
+            ),
             w,
             1,
         );
@@ -145,7 +143,9 @@ pub fn notices_view<'a>(
         return;
     }
 
-    let visible = ui.clip_rect().expand2(vec2(0.0, NOTICE_MARGIN));
+    let visible = ui
+        .clip_rect()
+        .expand2(vec2(0.0, t.studio.notice_viewport_margin));
     egui::Frame::new()
         .fill(t.colors.card)
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
@@ -160,11 +160,12 @@ pub fn notices_view<'a>(
                 let open = st.open.contains(&i);
                 let top = ui.cursor().top();
                 let width = ui.available_width();
-                let body = open.then(|| expanded_body_estimate(st.body_h.get(&i).copied(), width));
-                let total = NOTICE_ROW_H + body.unwrap_or(0.0);
+                let body =
+                    open.then(|| expanded_body_estimate(t, st.body_h.get(&i).copied(), width));
+                let total = t.studio.notice_row_height + body.unwrap_or(0.0);
                 let row_id = id.with(("notice", i));
                 let toggled = if top > visible.bottom() || top + total < visible.top() {
-                    notice_row_gap(ui, row_id, notice, open, body)
+                    notice_row_gap(ui, t, row_id, notice, open, body)
                 } else {
                     let (toggled, body_h) =
                         paint_notice(ui, t, row_id, notice, open, vi == 0, vi == last, vi > 0);
@@ -188,10 +189,10 @@ pub fn notices_view<'a>(
 /// The height an expanded row's body is assumed to have at `width` before it
 /// is laid out: the height it last had, scaled by the old width over the new
 /// one (text gets taller as the width shrinks), or a guess if it never had one.
-pub fn expanded_body_estimate(known: Option<(f32, f32)>, width: f32) -> f32 {
+pub fn expanded_body_estimate(t: &Tokens, known: Option<(f32, f32)>, width: f32) -> f32 {
     match known {
         Some((h, w0)) => h * (w0 / width).clamp(0.5, 2.0),
-        None => NOTICE_BODY_GUESS,
+        None => t.studio.notice_body_estimate,
     }
 }
 
@@ -207,11 +208,12 @@ fn notice_body_label(notice: &crate::studio::notices::Notice<'_>) -> String {
 /// scrolled into view.
 fn notice_header(
     ui: &mut Ui,
+    t: &Tokens,
     id: egui::Id,
     notice: &crate::studio::notices::Notice<'_>,
     open: bool,
 ) -> (Rect, Response) {
-    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), NOTICE_ROW_H));
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), t.studio.notice_row_height));
     let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::DisclosureTriangle, true, open, notice.name)
@@ -241,12 +243,13 @@ fn notice_body_space(
 /// A row outside the viewport: its space and its accessibility nodes.
 fn notice_row_gap(
     ui: &mut Ui,
+    t: &Tokens,
     id: egui::Id,
     notice: &crate::studio::notices::Notice<'_>,
     open: bool,
     body: Option<f32>,
 ) -> bool {
-    let (_, response) = notice_header(ui, id, notice, open);
+    let (_, response) = notice_header(ui, t, id, notice, open);
     if let Some(h) = body {
         notice_body_space(ui, id, notice, h);
     }
@@ -268,7 +271,7 @@ fn paint_notice(
     ui.ctx().data_mut(|d| {
         *d.get_temp_mut_or_default::<usize>(laid_out_id()) += 1;
     });
-    let (rect, response) = notice_header(ui, id, notice, open);
+    let (rect, response) = notice_header(ui, t, id, notice, open);
     if hairline {
         ui.painter().hline(
             rect.left()..=rect.right(),
@@ -314,14 +317,22 @@ fn paint_notice(
     let lg = fit_galley(
         ui,
         notice.name,
-        text_format(t.typography.label, t.colors.foreground, W_MEDIUM),
+        text_format(
+            t.typography.label,
+            t.colors.foreground,
+            t.typography.weight_medium,
+        ),
         text_w,
         1,
     );
     let sg = fit_galley(
         ui,
         first_line,
-        text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+        text_format(
+            t.typography.small,
+            t.colors.subtle_foreground,
+            t.typography.weight_regular,
+        ),
         text_w,
         1,
     );
@@ -344,12 +355,20 @@ fn paint_notice(
         fit_galley(
             ui,
             rest,
-            text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+            text_format(
+                t.typography.small,
+                t.colors.subtle_foreground,
+                t.typography.weight_regular,
+            ),
             inner_w,
             usize::MAX,
         )
     });
-    let mut fmt = text_format(t.typography.micro, t.colors.subtle_foreground, W_REGULAR);
+    let mut fmt = text_format(
+        t.typography.micro,
+        t.colors.subtle_foreground,
+        t.typography.weight_regular,
+    );
     fmt.font_id = egui::FontId::monospace(t.typography.micro);
     let tg = fit_galley(ui, notice.text, fmt, inner_w - t.spacing.s5, usize::MAX);
     let rest_h = rest_g.as_ref().map_or(0.0, |g| g.size().y + t.spacing.s3);

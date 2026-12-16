@@ -22,11 +22,7 @@ pub fn segmented(
         Sense::hover(),
     );
     crate::a11y::describe(&response, egui::Role::RadioGroup, label);
-    let opacity = if enabled {
-        1.0
-    } else {
-        t.colors.disabled_opacity
-    };
+    let opacity = if enabled { 1.0 } else { t.opacity.disabled };
     ui.painter().rect(
         rect,
         t.radius.rounding_sm(),

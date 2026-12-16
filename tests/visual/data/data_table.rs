@@ -395,7 +395,7 @@ fn result_rows_keep_one_height_with_or_without_extras() {
                 skeleton.rect.height(),
             ];
         });
-        assert_eq!(heights, vec![RESULT_ROW_HEIGHT; 3]);
+        assert_eq!(heights, vec![case.tokens.sizes.result_row_height; 3]);
         case.render(
             "data/result_rows_keep_one_height_with_or_without_extras",
             [470.0, 150.0],

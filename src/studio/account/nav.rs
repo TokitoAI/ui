@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{W_MEDIUM, W_REGULAR};
+
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, Align2, Rect, Response, Sense, Ui};
 
@@ -43,11 +43,16 @@ pub fn nav_account_item(
             info.initials_source(),
             info.picture,
             &[
-                (&label, t.typography.label, W_MEDIUM, t.colors.foreground),
+                (
+                    &label,
+                    t.typography.label,
+                    t.typography.weight_medium,
+                    t.colors.foreground,
+                ),
                 (
                     info.email,
                     t.typography.detail,
-                    W_REGULAR,
+                    t.typography.weight_regular,
                     t.colors.subtle_foreground,
                 ),
             ],
@@ -79,13 +84,13 @@ pub fn nav_account_item(
                     (
                         "Not signed in",
                         t.typography.label,
-                        W_MEDIUM,
+                        t.typography.weight_medium,
                         t.colors.foreground,
                     ),
                     (
                         "Sign in to sync",
                         t.typography.detail,
-                        W_REGULAR,
+                        t.typography.weight_regular,
                         t.colors.subtle_foreground,
                     ),
                 ],

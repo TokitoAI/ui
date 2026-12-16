@@ -2,7 +2,7 @@ use super::*;
 use crate::brand::{paint_plan_icon, plan_icon_width, PlanIcon};
 use crate::components::ButtonKind;
 use crate::studio::settings::{row_badge, RowBadge};
-use crate::theme::{text_format, weighted_galley, W_REGULAR, W_SEMIBOLD};
+use crate::theme::{text_format, weighted_galley};
 use crate::{icons, Tokens};
 use egui::text::LayoutJob;
 use egui::{
@@ -59,7 +59,7 @@ pub struct PlanOption<'a> {
     /// Under the button, 12 in `warning`: a problem the person didn't cause
     /// ("Payments are unavailable right now. …").
     pub error: Option<&'a str>,
-    /// The recommended option: a 1 px `accent` border at 45 % and accent
+    /// The recommended option: a 1 px `primary` border at 45 % and accent
     /// check marks.
     pub recommended: bool,
 }
@@ -149,7 +149,9 @@ fn plan_option_inner(
     total_min_h: f32,
 ) -> (Response, (f32, f32)) {
     let stroke = if opt.recommended {
-        t.colors.primary.gamma_multiply(0.45)
+        t.colors
+            .primary
+            .gamma_multiply(t.studio.opacity.plan_border)
     } else {
         t.colors.border
     };
@@ -171,7 +173,7 @@ fn plan_option_inner(
                 ui,
                 opt.name,
                 t.typography.body,
-                W_SEMIBOLD,
+                t.typography.weight_semibold,
                 t.colors.foreground,
             );
             let (hr, hresp) = ui.allocate_exact_size(vec2(w, t.spacing.s5), Sense::hover());
@@ -214,14 +216,14 @@ fn plan_option_inner(
                 ui,
                 opt.price,
                 t.spacing.s5 + t.spacing.half,
-                W_SEMIBOLD,
+                t.typography.weight_semibold,
                 t.colors.foreground,
             );
             let ug = weighted_galley(
                 ui,
                 opt.unit,
                 t.typography.compact,
-                W_REGULAR,
+                t.typography.weight_regular,
                 t.colors.subtle_foreground,
             );
             let (pr, presp) = ui.allocate_exact_size(vec2(w, pg.size().y), Sense::hover());
@@ -246,7 +248,7 @@ fn plan_option_inner(
                 ui,
                 tax,
                 t.typography.small,
-                W_REGULAR,
+                t.typography.weight_regular,
                 t.colors.subtle_foreground,
                 w,
             );
@@ -270,7 +272,11 @@ fn plan_option_inner(
                 }
                 let mut job = LayoutJob::single_section(
                     (*f).to_owned(),
-                    text_format(t.typography.compact, t.colors.foreground, W_REGULAR),
+                    text_format(
+                        t.typography.compact,
+                        t.colors.foreground,
+                        t.typography.weight_regular,
+                    ),
                 );
                 job.wrap.max_width = (w - (t.spacing.s5 - t.spacing.half)).max(1.0);
                 let fg = ui.fonts_mut(|fo| fo.layout_job(job));
@@ -306,7 +312,7 @@ fn plan_option_inner(
                 ui.add_space(t.spacing.s2);
                 let mut job = LayoutJob::single_section(
                     err.to_owned(),
-                    crate::studio::settings::para_format(t.spacing.s3, t.colors.warning),
+                    crate::studio::settings::para_format(t, t.spacing.s3, t.colors.warning),
                 );
                 job.wrap.max_width = w.max(1.0);
                 job.halign = egui::Align::Center;
@@ -321,6 +327,7 @@ fn plan_option_inner(
                 let mut job = LayoutJob::single_section(
                     hint.to_owned(),
                     crate::studio::settings::para_format(
+                        t,
                         t.typography.detail,
                         t.colors.subtle_foreground,
                     ),
@@ -351,7 +358,12 @@ fn plan_option_inner(
         ui.painter().rect_stroke(
             inner.response.rect.shrink(t.sizes.stroke),
             CornerRadius::same((t.radius.md - 1.0) as u8),
-            Stroke::new(t.sizes.stroke, t.colors.primary.gamma_multiply(0.10)),
+            Stroke::new(
+                t.sizes.stroke,
+                t.colors
+                    .primary
+                    .gamma_multiply(t.studio.opacity.plan_inner_border),
+            ),
             StrokeKind::Inside,
         );
     }

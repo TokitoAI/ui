@@ -1,6 +1,6 @@
 use super::*;
 use crate::components::{button_visuals, paint_button_chrome, paint_spinner, ButtonKind};
-use crate::theme::{W_MEDIUM, W_SEMIBOLD};
+
 use crate::Tokens;
 use egui::{pos2, vec2, Response, Sense, Ui};
 
@@ -20,9 +20,9 @@ pub(super) fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) ->
     };
     paint_button_chrome(ui, rect, t, fill, border);
     let wgt = if b.kind == ButtonKind::Secondary || !b.enabled {
-        W_MEDIUM
+        t.typography.weight_medium
     } else {
-        W_SEMIBOLD
+        t.typography.weight_semibold
     };
     let g = crate::theme::elided_weighted_galley(
         ui,
@@ -41,6 +41,7 @@ pub(super) fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) ->
     if b.busy {
         paint_spinner(
             ui,
+            t,
             pos2(x + (t.spacing.s2 - t.sizes.stroke), rect.center().y),
             t.spacing.s3_5,
             ink,

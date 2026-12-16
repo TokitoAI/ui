@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{weighted_galley, W_MEDIUM};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Pos2, Response, Sense, Shape, Stroke, Ui};
 
@@ -72,9 +72,15 @@ pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>
 
 /// A usage ring on its own (no button): the ring, then its label if any.
 pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
-    let label_g = ring
-        .label
-        .map(|l| weighted_galley(ui, l, t.typography.small, W_MEDIUM, ring.level.ink(t)));
+    let label_g = ring.label.map(|l| {
+        weighted_galley(
+            ui,
+            l,
+            t.typography.small,
+            t.typography.weight_medium,
+            ring.level.ink(t),
+        )
+    });
     let w = ring.diameter
         + label_g
             .as_ref()
@@ -103,13 +109,18 @@ pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
 }
 
 /// The width of a [`usage_ring_button`] for `ring`.
-pub(crate) fn usage_ring_button_width(ui: &Ui, ring: &UsageRing<'_>) -> f32 {
-    let t = crate::theme::tokens(ui.ctx());
+pub(crate) fn usage_ring_button_width(ui: &Ui, t: &Tokens, ring: &UsageRing<'_>) -> f32 {
     let label_w = ring.label.map_or(0.0, |l| {
         t.spacing.s1_5
-            + weighted_galley(ui, l, t.typography.small, W_MEDIUM, Color32::PLACEHOLDER)
-                .size()
-                .x
+            + weighted_galley(
+                ui,
+                l,
+                t.typography.small,
+                t.typography.weight_medium,
+                Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
     });
     (ring.diameter + label_w + t.spacing.s3).max(t.sizes.control_sm)
 }
@@ -118,14 +129,20 @@ pub(crate) fn usage_ring_button_width(ui: &Ui, ring: &UsageRing<'_>) -> f32 {
 /// count, when it has one). `row_hover` on hover and while its popover is
 /// `open`. The caller attaches the tooltip and the popover.
 pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: bool) -> Response {
-    let label_g = ring
-        .label
-        .map(|l| weighted_galley(ui, l, t.typography.small, W_MEDIUM, ring.level.ink(t)));
+    let label_g = ring.label.map(|l| {
+        weighted_galley(
+            ui,
+            l,
+            t.typography.small,
+            t.typography.weight_medium,
+            ring.level.ink(t),
+        )
+    });
     let content_w = ring.diameter
         + label_g
             .as_ref()
             .map_or(0.0, |g| t.spacing.s1_5 + g.size().x);
-    let w = usage_ring_button_width(ui, &ring);
+    let w = usage_ring_button_width(ui, t, &ring);
     let (rect, response) = ui.allocate_exact_size(
         crate::focus::target(t, vec2(w, t.sizes.control_sm)),
         Sense::click(),

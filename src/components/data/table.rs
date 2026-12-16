@@ -575,7 +575,7 @@ pub fn data_table(
                 p.rect_filled(
                     rect,
                     egui::CornerRadius::ZERO,
-                    t.colors.primary_soft.gamma_multiply(0.75),
+                    t.colors.primary_soft.gamma_multiply(t.opacity.selection),
                 );
                 p.rect_filled(
                     Rect::from_min_size(rect.min, vec2(t.spacing.half, rect.height())),
@@ -586,7 +586,7 @@ pub fn data_table(
                 p.rect_filled(
                     rect,
                     egui::CornerRadius::ZERO,
-                    t.colors.card_hover.gamma_multiply(hv * 0.7),
+                    t.colors.card_hover.gamma_multiply(hv * t.opacity.row_hover),
                 );
             }
             if i + 1 < row_count || !framed || footer_h > 0.0 {

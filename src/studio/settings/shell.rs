@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_MEDIUM};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
 use std::hash::Hash;
@@ -14,7 +14,7 @@ pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
         ui,
         text,
         t.typography.detail,
-        W_MEDIUM,
+        t.typography.weight_medium,
         t.colors.muted_foreground,
     );
     let (rect, response) =

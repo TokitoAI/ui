@@ -35,7 +35,11 @@ palette to `theme::follow_system(ctx, &dark, &light)` to follow the OS with
 custom colours or high contrast. Read the active palette with `theme::tokens(ctx)`.
 Both functions preserve the host's interaction size and animation time.
 Tokito controls use `focus::target` for the 24-point minimum.
-With `serde`, missing groups and fields inherit the dark preset's defaults.
+With `serde`, themes store their `base` preset (`dark`, `light`,
+`high-contrast-dark` or `high-contrast-light`). Missing groups and nested
+fields inherit that preset. For example, `{"base":"light","sizes":{"menu_width":280}}`
+keeps the light palette. Older documents without a base use `colors.dark`
+when present and otherwise default to dark.
 
 Run `just ci` to compare dark and light PNGs under `tests/snapshots/<family>/`.
 The `testing` feature bundles Inter Variable under the SIL Open Font License
@@ -106,7 +110,7 @@ let t = tokito_ui::Tokens::dark();
 
 c::page_header(ui, &t, "Projects", "Open a recent project.");
 
-let card = c::card(ui, &t, egui::vec2(300.0, 134.0), |ui| {
+let card = c::card(ui, &t, "Open Arduino Shield v2", egui::vec2(300.0, 134.0), |ui| {
     ui.label("Arduino Shield v2");
 });
 if card.clicked() { /* open it */ }
@@ -126,10 +130,12 @@ t.sizes.control_md = 36.0;
 t.motion.reduced = true;
 ```
 
-Use `colors` for semantic fills and inks, `spacing` for gaps, `sizes` for
+Use `colors.primary` and `colors.primary_soft` for the old teal `accent`
+and `accent_soft`. Purple uses `colors.violet` and `colors.violet_soft`.
+Use `opacity` for alpha and blend strengths, `spacing` for gaps, `sizes` for
 control dimensions, `radius` for corners, `typography` for type and `elevation`
 for shadows. The `motion`, `keyboard` and `feedback` groups set interaction
-timing. The optional `studio` group holds `schematic`, `chat` and product timing.
+timing. The optional `studio` group holds product dimensions, opacity, palettes and timing.
 
 ## Components
 
@@ -141,7 +147,7 @@ Use constructors or `Default` for non-exhaustive options and assign overrides.
 
 | Component | Signature (abbreviated) | What it is |
 |---|---|---|
-| `card` | `card(ui, t, size, \|ui\| …) -> Response` | Animated, clickable fixed-size container. Compose domain cards from it. |
+| `card` | `card(ui, t, label, size, \|ui\| …) -> Response` | Animated, clickable fixed-size container. Compose domain cards from it. |
 | `new_tile` | `new_tile(ui, t, label, sublabel, size) -> Response` | A dashed "create new …" tile. |
 | `icon_button` | `icon_button(ui, t, glyph, side) -> Response` | A square, frameless icon button. |
 | `text_button` | `text_button(ui, t, kind, label, height) -> Response` | A text button — `ButtonKind::Primary` / `Secondary`. |
@@ -156,7 +162,7 @@ Use constructors or `Default` for non-exhaustive options and assign overrides.
 | `toggle` | `toggle(ui, t, &mut bool, label) -> Response` | An animated switch with a trailing label. |
 | `menu_button` | `menu_button(ui, t, id_source, glyph, side, \|ui\| …)` | A kebab trigger that opens a popup of `menu_item`s. |
 | `menu_item` | `menu_item(ui, t, glyph, label) -> bool` | One row of a `menu_button` popup (a `menu_row` with an icon). |
-| `popup_menu` | `popup_menu(&trigger, t, id_source, \|ui\| …)` | Attach a popup menu to any trigger response: at least 256 pt wide (`MENU_W`; egui's default popup `Area` is 600 × 400), growing to a long row's label up to `MENU_MAX_W` (430 pt), then cutting it with "…", `card` fill, hairline border, shadow, flush rows. Right-aligned when the trigger is in the right half of the window. `popup_menu_w(&trigger, t, width, id_source, …)` sets another width. |
+| `popup_menu` | `popup_menu(&trigger, t, id_source, \|ui\| …)` | Attach a popup menu to any trigger response: at least 256 pt wide (`sizes.menu_width`), growing to a long row's label up to `sizes.menu_max_width` (430 pt), then cutting it with "…", `card` fill, hairline border, shadow, flush rows. Right-aligned when the trigger is in the right half of the window. `popup_menu_w(&trigger, t, width, id_source, …)` sets another width. |
 | `menu_row` | `menu_row(ui, t, MenuRow { icon, mark, indent, label, hint, checked, interactive }) -> Response` | A 30 pt menu row: `row_hover` on hover, `row_selected` pressed, an optional shortcut hint and check; a label past the menu's cap is cut with "…" and shown in full on hover. A checked row reports as selected. `interactive: false` makes a display-only row. |
 | `menu_separator` / `menu_label` / `menu_note` | `menu_separator(ui, t)` · `menu_label(ui, t, text)` · `menu_note(ui, t, text)` | A full-bleed hairline (9 pt), a sentence-case section label, and a wrapping note. |
 | `org_mark` | `org_mark(ui, t, name, side) -> Response` | A small rounded square with an organization's initial. |

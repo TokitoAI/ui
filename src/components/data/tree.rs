@@ -3,12 +3,6 @@ use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Rect, Response, Sense, TextStyle, Ui};
 use std::hash::Hash;
 
-/// Height of one [`tree_row`].
-pub const TREE_ROW_HEIGHT: f32 = crate::tokens::metrics::TREE_ROW_HEIGHT;
-
-/// Indent per nesting level of a [`tree_row`].
-pub const TREE_INDENT: f32 = crate::tokens::metrics::TREE_INDENT;
-
 /// Deepest level a [`tree_row`] still indents; deeper rows line up with it,
 /// so a deep tree never pushes its labels out of a narrow sidebar.
 const MAX_INDENT_LEVELS: usize = 8;
@@ -51,7 +45,7 @@ pub struct TreeRowResponse {
 
 /// One row of a nested tree (a sidebar of folders): indent, caret, glyph and
 /// an elided label. Hover eases in `card_hover`; selected uses
-/// `accent_soft`, like [`crate::components::list_row`].
+/// `primary_soft`, like [`crate::components::list_row`].
 pub fn tree_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -59,13 +53,15 @@ pub fn tree_row(
     view: &TreeRowView<'_>,
 ) -> TreeRowResponse {
     let id = ui.make_persistent_id(id_source);
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), TREE_ROW_HEIGHT), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), t.sizes.tree_row_height),
+        Sense::hover(),
+    );
     let response = ui.interact(rect, id, Sense::click());
     crate::a11y::describe(&response, egui::Role::TreeItem, view.label);
     crate::a11y::selected(&response, view.selected);
     crate::focus::ring(ui, &response);
-    let indent = t.spacing.s2 + TREE_INDENT * view.depth.min(MAX_INDENT_LEVELS) as f32;
+    let indent = t.spacing.s2 + t.sizes.tree_indent * view.depth.min(MAX_INDENT_LEVELS) as f32;
     let caret_rect = Rect::from_min_size(
         pos2(rect.left() + indent, rect.top()),
         crate::focus::target(t, vec2(t.sizes.icon_md, rect.height())),

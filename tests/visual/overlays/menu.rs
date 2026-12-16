@@ -46,17 +46,20 @@ fn menu_harness(palette: Tokens) -> Harness<'static> {
 fn a_popup_menu_is_256_wide_with_30_pt_rows() {
     testing::steps(|case| {
         let palette = case.tokens;
+        assert_eq!(palette.sizes.menu_width, 256.0);
+        assert_eq!(palette.sizes.menu_row_height, 30.0);
         let mut h = menu_harness(palette);
         let account = h.get_by_label("Account").rect();
         let settings = h.get_by_label("Settings").rect();
         assert!(
-            (account.width() - (MENU_W - 10.0)).abs() < 0.6,
-            "row is {} wide, menu is {MENU_W}",
-            account.width()
+            (account.width() - (case.tokens.sizes.menu_width - 10.0)).abs() < 0.6,
+            "row is {} wide, menu is {}",
+            account.width(),
+            case.tokens.sizes.menu_width
         );
-        assert!((account.height() - MENU_ROW_H).abs() < 0.1);
+        assert!((account.height() - case.tokens.sizes.menu_row_height).abs() < 0.1);
         assert!(
-            (settings.top() - account.top() - MENU_ROW_H).abs() < 0.1,
+            (settings.top() - account.top() - case.tokens.sizes.menu_row_height).abs() < 0.1,
             "rows are {} apart",
             settings.top() - account.top()
         );
@@ -64,6 +67,21 @@ fn a_popup_menu_is_256_wide_with_30_pt_rows() {
         let sign_out = h.get_by_label("Sign out").rect();
         assert!((sign_out.top() - settings.bottom() - 9.0).abs() < 0.1);
         case.snapshot(&mut h, "overlays/a_popup_menu_is_256_wide_with_30_pt_rows");
+    });
+}
+
+#[test]
+fn a_menu_uses_theme_dimensions() {
+    testing::steps(|case| {
+        let mut t = case.tokens;
+        t.sizes.menu_width = 312.0;
+        t.sizes.menu_row_height = 42.0;
+        let mut h = menu_harness(t);
+        let account = h.get_by_label("Account").rect();
+        let frame = 2.0 * (t.spacing.s1 + t.sizes.stroke);
+        assert_eq!(account.width() + frame, 312.0);
+        assert_eq!(account.height(), 42.0);
+        case.snapshot(&mut h, "overlays/custom-menu-metrics");
     });
 }
 
@@ -144,7 +162,7 @@ fn a_menu_grows_for_a_long_label_and_cuts_past_its_cap() {
                 assert!(natural <= room + 0.5, "cut label {natural} in room {room}");
                 assert!(row.width() <= 420.0 + 0.5, "{}", row.width());
             } else {
-                assert!(row.width() > MENU_W - 10.0, "the menu grew: {}", row.width());
+                assert!(row.width() > case.tokens.sizes.menu_width - 10.0, "the menu grew: {}", row.width());
                 assert!(natural >= room - 0.5 && natural <= room + 0.5, "{natural} vs {room}");
             }
             case.snapshot(&mut h, &format!("overlays/menu-width-cut-{cut}"));
@@ -363,7 +381,7 @@ fn a_reopened_menu_shrinks_back() {
             h.step();
         }
         let grown = h.get_by_label("Short").rect().width();
-        assert!(grown > MENU_W, "{grown}");
+        assert!(grown > case.tokens.sizes.menu_width, "{grown}");
         h.state_mut().open = false;
         for _ in 0..4 {
             h.step();
@@ -374,12 +392,15 @@ fn a_reopened_menu_shrinks_back() {
         h.step();
         let first = h.get_by_label("Short").rect().width();
         assert!(
-            first < MENU_W,
+            first < case.tokens.sizes.menu_width,
             "first frame {first} wide with a short label"
         );
         assert!(h.try_run().is_ok());
         let w = h.get_by_label("Short").rect().width();
-        assert!(w < MENU_W, "stayed {w} wide after the long label went");
+        assert!(
+            w < case.tokens.sizes.menu_width,
+            "stayed {w} wide after the long label went"
+        );
         case.snapshot(&mut h, "overlays/a_reopened_menu_shrinks_back");
     });
 }
@@ -407,7 +428,7 @@ fn a_right_aligned_menu_reopened_longer_stays_aligned() {
             (row.right() + 5.0 - trigger.right()).abs() < 1.0,
             "row {row:?} trigger {trigger:?}"
         );
-        assert!(row.width() > MENU_W);
+        assert!(row.width() > case.tokens.sizes.menu_width);
         case.snapshot(
             &mut h,
             "overlays/a_right_aligned_menu_reopened_longer_stays_aligned",
@@ -543,7 +564,7 @@ fn the_first_visible_frame_of_a_menu_is_right_even_on_a_fast_reopen() {
         if let Some(n) = h.query_by_label("Short") {
             if opacity_of(&h, "Short") > 0.0 {
                 assert!(
-                    n.rect().width() < MENU_W,
+                    n.rect().width() < case.tokens.sizes.menu_width,
                     "stale width {}",
                     n.rect().width()
                 );
@@ -690,7 +711,7 @@ fn a_long_select_is_capped_in_height() {
         }
         let height = area_rect(&h).height();
         assert!(
-            height < tokito_ui::menu::MENU_SCROLL_H + 40.0,
+            height < case.tokens.sizes.menu_scroll_height + 40.0,
             "the list is not capped: {height}"
         );
         case.snapshot(&mut h, "overlays/a_long_select_is_capped_in_height");

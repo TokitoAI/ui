@@ -43,20 +43,20 @@ fn chip_layout_sheds_org_then_name_and_never_exceeds_the_cap() {
     testing::steps(|case| {
         let av = 22.0;
         // Plenty of room: everything, at its natural width.
-        let full = chip_layout(400.0, av, 70.0, 56.0);
+        let full = chip_layout(&case.tokens, 400.0, av, 70.0, 56.0);
         assert!(full.show_name && full.show_org);
-        assert!(full.width <= CHIP_MAX_W);
+        assert!(full.width <= case.tokens.studio.chip_max_width);
         // A very long name is elided inside the cap, org kept.
-        let long = chip_layout(400.0, av, 600.0, 56.0);
+        let long = chip_layout(&case.tokens, 400.0, av, 600.0, 56.0);
         assert!(long.show_name && long.show_org);
-        assert_eq!(long.width, CHIP_MAX_W);
+        assert_eq!(long.width, case.tokens.studio.chip_max_width);
         assert!(long.name_w < 600.0);
         // Narrower: the org goes first.
-        let no_org = chip_layout(130.0, av, 70.0, 56.0);
+        let no_org = chip_layout(&case.tokens, 130.0, av, 70.0, 56.0);
         assert!(no_org.show_name && !no_org.show_org);
         assert!(no_org.width <= 130.0);
         // Narrower still: the avatar alone.
-        let avatar = chip_layout(50.0, av, 70.0, 56.0);
+        let avatar = chip_layout(&case.tokens, 50.0, av, 70.0, 56.0);
         assert!(!avatar.show_name && !avatar.show_org);
         assert!(avatar.width <= 50.0 + 0.01);
         case.render(
@@ -73,6 +73,38 @@ fn chip_layout_sheds_org_then_name_and_never_exceeds_the_cap() {
                 }
             },
         );
+    });
+}
+
+#[test]
+fn attention_chip_uses_the_custom_dimensions() {
+    testing::steps(|case| {
+        let mut t = case.tokens;
+        t.studio.chip_height = 44.0;
+        t.studio.chip_avatar_size = 32.0;
+        t.studio.chip_dot_radius = 5.0;
+        t.studio.chip_dot_inset = 4.0;
+        let mut h = testing::builder(t).with_size([300.0, 90.0]).build_ui(|ui| {
+            let person = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+            account_chip_attention(ui, &t, &person, 240.0, false, true);
+        });
+        h.run_steps(3);
+        let chip = h.get_by_label("Ada Lovelace").rect();
+        assert_eq!(chip.height(), 44.0);
+        let mut dots = Vec::new();
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Circle(dot) = shape {
+                if dot.fill == t.colors.destructive {
+                    dots.push((dot.radius, dot.center));
+                }
+            }
+        });
+        let expected = egui::pos2(
+            chip.left() + t.studio.chip_padding_left + 28.0,
+            chip.center().y - 12.0,
+        );
+        assert_eq!(dots, [(5.0, expected)]);
+        case.snapshot(&mut h, "studio/custom-attention-chip");
     });
 }
 
@@ -358,7 +390,10 @@ fn narrow_header_keeps_project_name_and_account_chip_apart() {
             !name.intersects(chip),
             "project name {name:?} overlaps account chip {chip:?}"
         );
-        assert!(chip.width() <= CHIP_MAX_W + 0.5, "chip {chip:?}");
+        assert!(
+            chip.width() <= case.tokens.studio.chip_max_width + 0.5,
+            "chip {chip:?}"
+        );
         assert!(chip.right() <= 480.0, "chip {chip:?} leaves the window");
         case.snapshot(
             &mut h,

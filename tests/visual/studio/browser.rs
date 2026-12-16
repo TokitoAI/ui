@@ -5,9 +5,7 @@ use tokito_ui::{icons, testing, Tokens};
 use egui::pos2;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
-use tokito_ui::components::{
-    breadcrumb, inline_notice, tree_row, TreeRowView, TREE_INDENT, TREE_ROW_HEIGHT,
-};
+use tokito_ui::components::{breadcrumb, inline_notice, tree_row, TreeRowView};
 
 struct State {
     selected: usize,
@@ -61,10 +59,10 @@ fn harness(palette: Tokens) -> Harness<'static, State> {
                 state.row = row.response.rect;
                 state.caret = Rect::from_min_size(
                     pos2(
-                        row.response.rect.left() + t.spacing.s2 + TREE_INDENT * 2.0,
+                        row.response.rect.left() + t.spacing.s2 + t.sizes.tree_indent * 2.0,
                         row.response.rect.top(),
                     ),
-                    vec2(16.0, TREE_ROW_HEIGHT),
+                    vec2(16.0, t.sizes.tree_row_height),
                 );
                 if row.toggled {
                     state.toggled += 1;
@@ -104,7 +102,13 @@ fn harness(palette: Tokens) -> Harness<'static, State> {
                 }
                 ui.horizontal(|ui| {
                     let card = drag_source(ui, "card", 7u32, |ui| {
-                        tokito_ui::components::card(ui, &t, vec2(80.0, 40.0), |_| {})
+                        tokito_ui::components::card(
+                            ui,
+                            &t,
+                            "Bench supply",
+                            vec2(80.0, 40.0),
+                            |_| {},
+                        )
                     });
                     state.card = card.response.rect;
                     if card.inner.clicked() {

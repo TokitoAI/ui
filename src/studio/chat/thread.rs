@@ -63,7 +63,7 @@ pub fn thread_row(
         );
         top.x += t.sizes.icon_button;
     }
-    // Selected vs unselected uses the row's wash (`accent_soft`) as the
+    // Selected vs unselected uses the row's wash (`primary_soft`) as the
     // signal; title text stays the same ink either way for legibility.
     let time_font = TextStyle::Small.resolve(ui.style());
     let time_width = if time.is_empty() {

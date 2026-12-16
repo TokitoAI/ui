@@ -40,7 +40,7 @@ pub enum NumberInputStyle {
 /// signal: a host that stops rendering this widget (e.g. switching away
 /// from the tab/page it lives on) never produces a `lost_focus` event, so a
 /// typed-but-uncommitted value used to simply vanish. After a short pause
-/// (the configurable Studio debounce window) of no new keystrokes it
+/// (`t.motion.number_input_debounce`) of no new keystrokes it
 /// commits anyway, while the widget is still being drawn — it cannot fire
 /// once the host stops calling this function, so a switch within the
 /// debounce window can still lose a very recent keystroke, but every other
@@ -154,10 +154,7 @@ pub fn number_input(
             .data(|d| d.get_temp::<String>(last_committed_id))
             .unwrap_or_default();
         let elapsed = (now - last_edit).max(0.0);
-        #[cfg(feature = "studio")]
-        let debounce = t.studio.number_input_debounce.as_secs_f64();
-        #[cfg(not(feature = "studio"))]
-        let debounce = crate::tokens::DEFAULT_NUMBER_DEBOUNCE.as_secs_f64();
+        let debounce = t.motion.number_input_debounce.as_secs_f64();
         if elapsed >= debounce && buf != already_committed {
             if let Ok(parsed) = buf.parse::<u64>() {
                 let parsed = parsed.clamp(min, max);

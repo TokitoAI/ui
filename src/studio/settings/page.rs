@@ -1,14 +1,14 @@
-use crate::theme::{text_format, weighted_galley, W_REGULAR, W_SEMIBOLD};
+use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 use std::sync::Arc;
 
 /// Regular text for a wrapping paragraph (a row description, a gate's body):
 /// `size` on a 1.4 line, so two or three lines don't read cramped.
-pub(crate) fn para_format(size: f32, color: Color32) -> egui::text::TextFormat {
+pub(crate) fn para_format(t: &Tokens, size: f32, color: Color32) -> egui::text::TextFormat {
     egui::text::TextFormat {
         line_height: Some((size * 1.4).round()),
-        ..text_format(size, color, W_REGULAR)
+        ..text_format(size, color, t.typography.weight_regular)
     }
 }
 
@@ -41,7 +41,7 @@ pub fn settings_page<R>(
             ui,
             title,
             t.sizes.icon_button,
-            W_SEMIBOLD,
+            t.typography.weight_semibold,
             t.colors.foreground,
         );
         let (rect, response) =
@@ -67,7 +67,7 @@ pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
         ui,
         title,
         t.typography.label,
-        W_SEMIBOLD,
+        t.typography.weight_semibold,
         t.colors.foreground,
     );
     let (rect, response) =
@@ -85,14 +85,14 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
         ui,
         title,
         t.typography.label,
-        W_SEMIBOLD,
+        t.typography.weight_semibold,
         t.colors.foreground,
     );
     let ng = weighted_galley(
         ui,
         note,
         t.typography.small,
-        W_REGULAR,
+        t.typography.weight_regular,
         t.colors.subtle_foreground,
     );
     let h = g.size().y.max(ng.size().y).max(t.sizes.icon_button);
@@ -122,7 +122,11 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     let g = fit_galley(
         ui,
         text,
-        text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+        text_format(
+            t.typography.small,
+            t.colors.subtle_foreground,
+            t.typography.weight_regular,
+        ),
         ui.available_width() - t.spacing.s1,
         usize::MAX,
     );

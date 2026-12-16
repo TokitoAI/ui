@@ -26,7 +26,7 @@ impl Gallery {
                 (icons::ph::FOLDER, "Bench instruments", "4 designs"),
                 (icons::ph::TREE_STRUCTURE, "Buck converter", "2 h ago"),
             ] {
-                c::card(ui, t, egui::vec2(210.0, 120.0), |ui| {
+                c::card(ui, t, name, egui::vec2(210.0, 120.0), |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.label(icons::icon(icon, 22.0, t.colors.primary));
                     ui.add_space(t.spacing.s3);

@@ -25,9 +25,15 @@ fn real_input_and_card_text_cannot_escape_body_clip_57() {
                             for index in 0..30 {
                                 let mut value = format!("CLIP_GUARD input {index}");
                                 text_input(ui, &t, index, &mut value, "", 180.0);
-                                card(ui, &t, vec2(200.0, 60.0), |ui| {
-                                    ui.label(format!("CLIP_GUARD card {index}"));
-                                });
+                                card(
+                                    ui,
+                                    &t,
+                                    &format!("Open card {index}"),
+                                    vec2(200.0, 60.0),
+                                    |ui| {
+                                        ui.label(format!("CLIP_GUARD card {index}"));
+                                    },
+                                );
                             }
                         });
                     },

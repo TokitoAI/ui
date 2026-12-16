@@ -115,8 +115,8 @@ pub fn action_row(
     button.expect("the row always draws its button")
 }
 
-/// Mark `rect` as where a dragged item will land: an `accent_soft` wash and
-/// an `accent` ring. Paint it over the target's own drawing while
+/// Mark `rect` as where a dragged item will land: an `primary_soft` wash and
+/// an `primary` ring. Paint it over the target's own drawing while
 /// `Response::dnd_hover_payload` reports a payload.
 pub fn drop_highlight(ui: &Ui, t: &Tokens, rect: Rect) {
     let painter = ui.painter();

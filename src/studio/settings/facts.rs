@@ -1,5 +1,5 @@
 use super::card::card_count_id;
-use crate::theme::{text_format, weighted_galley, W_REGULAR};
+use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
 
@@ -32,11 +32,6 @@ impl<'a> Fact<'a> {
     }
 }
 
-const FACT_MIN_H: f32 = crate::studio::tokens::metrics::FACT_MIN_H;
-
-/// A value column narrower than this goes under its label instead.
-const STACK_BELOW_W: f32 = crate::studio::tokens::metrics::STACK_BELOW_W;
-
 /// Compact key/value lines inside a [`settings_card`](crate::studio::settings_card): the label 13 in
 /// `text_2` on the left, the value 13 in `text` right-aligned (wrapping when
 /// long), at least 34 tall, 16 side padding and no hairline between facts. A
@@ -66,19 +61,23 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             ui,
             fact.label,
             t.typography.label,
-            W_REGULAR,
+            t.typography.weight_regular,
             t.colors.subtle_foreground,
         );
         let side_w = ui.available_width() - t.spacing.s6 - label.size().x - t.spacing.s4;
         // Under about 120 pt the value goes under its label, at full width.
-        let stacked = side_w < STACK_BELOW_W;
+        let stacked = side_w < t.studio.fact_stack_width;
         let value_w = if stacked {
             ui.available_width() - t.spacing.s6
         } else {
             side_w
         }
         .max(t.spacing.s7);
-        let mut format = text_format(t.typography.label, t.colors.foreground, W_REGULAR);
+        let mut format = text_format(
+            t.typography.label,
+            t.colors.foreground,
+            t.typography.weight_regular,
+        );
         if fact.mono {
             format.font_id = egui::FontId::monospace(t.typography.compact);
         }
@@ -86,9 +85,10 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         job.wrap.max_width = value_w;
         let value = ui.fonts_mut(|f| f.layout_job(job));
         let h = if stacked {
-            (value.size().y + label.size().y + t.spacing.half + t.spacing.s3_5).max(FACT_MIN_H)
+            (value.size().y + label.size().y + t.spacing.half + t.spacing.s3_5)
+                .max(t.studio.fact_min_height)
         } else {
-            (value.size().y + t.spacing.s3_5).max(FACT_MIN_H)
+            (value.size().y + t.spacing.s3_5).max(t.studio.fact_min_height)
         };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());

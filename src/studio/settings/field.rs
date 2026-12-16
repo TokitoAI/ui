@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_REGULAR};
+use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
 use egui::{
     pos2, vec2, Align, Color32, Layout, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder,
@@ -36,8 +36,8 @@ impl<'a> FieldStatus<'a> {
 }
 
 /// A single-line field that saves itself (no Save button): 32 tall,
-/// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `accent` border
-/// plus a 3 pt `accent_soft` ring; `Invalid` → a `danger` border and ring;
+/// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `primary` border
+/// plus a 3 pt `primary_soft` ring; `Invalid` → a `danger` border and ring;
 /// `Failed` → a `warning` glyph in the field and no danger styling. `status`
 /// draws the trailing state inside the field; a message goes in the row
 /// ([`SettingsRow::error`](crate::studio::SettingsRow::error) for `Invalid`, [`SettingsRow::warning`](crate::studio::SettingsRow::warning)(crate::studio::SettingsRow::warning) for
@@ -64,7 +64,7 @@ pub fn inline_text_field(
     let invalid = matches!(status, FieldStatus::Invalid(_));
     let r = t.radius.rounding_sm();
     if invalid {
-        let ring = t.colors.destructive.gamma_multiply(0.16);
+        let ring = t.colors.destructive.gamma_multiply(t.opacity.invalid_ring);
         ui.painter().rect_stroke(
             rect,
             r,
@@ -92,7 +92,13 @@ pub fn inline_text_field(
     // Trailing state, inside the field on the right.
     let mut right = rect.right() - t.spacing.s2_5;
     let trail = |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
-        let g = weighted_galley(ui, text, t.typography.small, W_REGULAR, ink);
+        let g = weighted_galley(
+            ui,
+            text,
+            t.typography.small,
+            t.typography.weight_regular,
+            ink,
+        );
         let tx = *right - g.size().x;
         ui.painter()
             .galley(pos2(tx, rect.center().y - g.size().y / 2.0), g, ink);
@@ -117,7 +123,7 @@ pub fn inline_text_field(
                 pos2(right - t.spacing.s1_5, rect.center().y),
                 vec2(t.spacing.s3, t.spacing.s3),
             );
-            crate::components::paint_spinner(ui, sp.center(), t.sizes.icon_sm, t.colors.primary);
+            crate::components::paint_spinner(ui, t, sp.center(), t.sizes.icon_sm, t.colors.primary);
             right -= t.spacing.s3;
         }
         FieldStatus::Saved(since) => {

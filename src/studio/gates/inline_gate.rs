@@ -100,7 +100,7 @@ pub fn inline_gate_with(ui: &mut Ui, t: &Tokens, gate: InlineGate<'_>) -> Inline
                     RichText::new(gate.title)
                         .size(t.typography.label)
                         .color(t.colors.foreground),
-                    crate::theme::W_SEMIBOLD,
+                    t.typography.weight_semibold,
                 ));
             });
             ui.add_space(t.spacing.s1);
