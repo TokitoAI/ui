@@ -68,11 +68,9 @@ impl<'a> Link<'a> {
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let live = ui.is_enabled() && !self.disabled;
         let font = egui::FontId::proportional(t.typography.label);
-        let single = ui.painter().layout_no_wrap(
-            self.label.to_owned(),
-            font.clone(),
-            Color32::PLACEHOLDER,
-        );
+        let single =
+            ui.painter()
+                .layout_no_wrap(self.label.to_owned(), font.clone(), Color32::PLACEHOLDER);
         let galley = if self.wrap {
             let wrapped = ui.painter().layout(
                 self.label.to_owned(),
