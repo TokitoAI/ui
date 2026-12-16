@@ -7,10 +7,8 @@
 //! here ([`Placement`], [`Open`], [`Dismiss`], [`DismissReason`]) and the
 //! global queries [`any_open`], [`is_open`], [`set_open`], [`close_all`]
 //! and [`any_modal_open`].
-// Component families land on top of the engine in parallel; the parent
-// removes this allow once every family is merged.
-#![allow(dead_code)]
 pub(crate) mod floating;
+pub(crate) mod focus;
 pub(crate) mod modal;
 mod placement;
 mod stack;

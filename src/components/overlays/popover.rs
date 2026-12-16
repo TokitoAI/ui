@@ -6,7 +6,7 @@ use super::engine::{
 };
 use super::*;
 use crate::tokens::Tokens;
-use egui::{Context, Frame, Id, LayerId, Rect, Response, Ui};
+use egui::{Context, Frame, LayerId, Rect, Response, Ui};
 use std::hash::Hash;
 
 /// How wide a [`Popover`] (or a hover card) is.
@@ -295,9 +295,7 @@ impl<'a> Popover<'a> {
             }
             None => &mut uncontrolled,
         };
-        begin_focus(ctx, self.id);
-        let wants_focus = self.initial_focus == InitialFocus::FirstFocusable;
-        let out = floating
+        floating
             .trigger(trigger)
             .role(egui::Role::Dialog)
             .name(self.name)
@@ -305,48 +303,7 @@ impl<'a> Popover<'a> {
             .modal(self.modal)
             .dismiss(self.dismiss)
             .initial_focus(self.initial_focus)
-            .show(ctx, t, open, |ui, _| add(ui));
-        if out.opened && wants_focus {
-            want_focus(ctx, self.id);
-        }
-        end_focus(ctx, self.id, out.response.as_ref().map(|r| r.layer_id));
-        out
-    }
-}
-
-/// How many passes after opening a surface keeps asking for focus. A new
-/// egui area lays out invisibly first, and the controls it registers then
-/// cannot take focus, so the request is repeated until one registers.
-const FOCUS_PASSES: u64 = 4;
-
-fn pending_key(id: Id) -> Id {
-    id.with("tokito_ui.pending_focus")
-}
-
-/// Ask for focus on the first control of surface `id`, to be repeated by
-/// [`begin_focus`] while the surface settles.
-pub(super) fn want_focus(ctx: &Context, id: Id) {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| d.insert_temp(pending_key(id), pass));
-}
-
-/// Call before the surface `id` is drawn: repeats a pending focus request.
-pub(super) fn begin_focus(ctx: &Context, id: Id) {
-    let Some(since) = ctx.data(|d| d.get_temp::<u64>(pending_key(id))) else {
-        return;
-    };
-    if ctx.cumulative_pass_nr().saturating_sub(since) <= FOCUS_PASSES {
-        super::engine::floating::prepare_focus(ctx, InitialFocus::FirstFocusable);
-    } else {
-        ctx.data_mut(|d| d.remove::<u64>(pending_key(id)));
-    }
-}
-
-/// Call after the surface `id` is drawn in `layer`: a request is done once
-/// focus sits in the surface.
-pub(super) fn end_focus(ctx: &Context, id: Id, layer: Option<LayerId>) {
-    if layer.is_some_and(|layer| focus_in_layer(ctx, layer)) {
-        ctx.data_mut(|d| d.remove::<u64>(pending_key(id)));
+            .show(ctx, t, open, |ui, _| add(ui))
     }
 }
 

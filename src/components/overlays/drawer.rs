@@ -1,5 +1,5 @@
 //! Drawer: a modal panel from a screen edge that you drag between snap points.
-use super::dialog::{body_and_footer, header, settle_focus_reset, settle_focus_start, Body};
+use super::dialog::{body_and_footer, header, Body};
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{surface_frame, Dismiss, DismissReason, InitialFocus, Open, Surface};
 use super::overlay_tokens;
@@ -258,11 +258,10 @@ impl<'a> Drawer<'a> {
             ModalSurface::new(id, name, frame, ModalPlacement::Edge { side, size: extent })
                 .closable(dismissible)
                 .dismiss(Dismiss::default())
-                .initial_focus(InitialFocus::None)
+                .initial_focus(InitialFocus::FirstFocusable)
                 .close_reason(DismissReason::Programmatic)
                 .show(ctx, t, &mut open_state, |ui| {
                     let node = ui.unique_id();
-                    settle_focus_start(ui, id, true);
                     let margin = t.spacing.s5;
                     let content = ui.max_rect();
                     if handle {
@@ -309,9 +308,6 @@ impl<'a> Drawer<'a> {
             ctx.data_mut(|d| d.insert_temp(state_key(id), st));
         } else {
             ctx.data_mut(|d| d.remove_temp::<State>(state_key(id)));
-        }
-        if !open_now {
-            settle_focus_reset(ctx, id);
         }
         DrawerResponse {
             rect: output.rect,

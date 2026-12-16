@@ -73,3 +73,17 @@ pub fn paint_arrow(painter: &Painter, frame: &Frame, placed: &Placed, arrow: &Ar
 pub fn frame_inset(frame: &Frame) -> egui::Vec2 {
     frame.total_margin().sum()
 }
+
+/// Give the accessibility node `node` the screen rect `rect`. Egui creates
+/// a node for each container `Ui` with a role but no bounds, so a screen
+/// reader and a test could not locate the surface without this.
+pub(crate) fn set_node_bounds(ctx: &egui::Context, node: egui::Id, rect: egui::Rect) {
+    crate::a11y::node_by_id(ctx, node, |n| {
+        n.set_bounds(egui::accesskit::Rect {
+            x0: rect.min.x.into(),
+            y0: rect.min.y.into(),
+            x1: rect.max.x.into(),
+            y1: rect.max.y.into(),
+        });
+    });
+}

@@ -1,5 +1,5 @@
 //! Alert dialog: a modal that interrupts for one decision.
-use super::dialog::{footer_block, settle_focus_reset, settle_focus_start, Body};
+use super::dialog::{footer_block, Body};
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{
     frame_inset, surface_frame, Dismiss, DismissReason, InitialFocus, Open, Surface,
@@ -209,11 +209,10 @@ impl<'a> AlertDialog<'a> {
         .role(Role::AlertDialog)
         .closable(!busy)
         .dismiss(Dismiss::default().pointer_outside(false))
-        .initial_focus(InitialFocus::None)
+        .initial_focus(InitialFocus::FirstFocusable)
         .close_reason(DismissReason::CloseButton)
         .show(ctx, t, &mut state, |ui| {
             let node = ui.unique_id();
-            let pending = settle_focus_start(ui, id, false);
             if let Some(glyph) = media {
                 media_tile(ui, t, glyph, centred);
                 ui.add_space(t.spacing.s3);
@@ -259,8 +258,8 @@ impl<'a> AlertDialog<'a> {
                             text_button_sized(ui, t, ButtonKind::Secondary, ButtonSize::Md, cancel)
                         })
                         .inner;
-                    if pending && !busy {
-                        cancel_response.request_focus();
+                    if !busy {
+                        super::engine::focus::prefer(ui.ctx(), id, cancel_response.id);
                     }
                     if cancel_response.clicked() {
                         cancelled.set(true);
@@ -292,9 +291,6 @@ impl<'a> AlertDialog<'a> {
                 }),
             );
         });
-        if !out.open {
-            settle_focus_reset(ctx, id);
-        }
         let confirmed = confirmed.get();
         let cancelled = cancelled.get() || out.closed == Some(DismissReason::Escape);
         AlertDialogResponse {

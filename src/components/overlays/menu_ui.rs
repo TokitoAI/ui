@@ -7,9 +7,9 @@ use super::menu::{
     MenuFocus, RowToggle, SubSlot,
 };
 use super::menu_item::MenuItem;
-use crate::components::CheckState;
 use super::menu_nav::frame_focused;
 use super::menu_surface::{self as surface, MenuWidth};
+use crate::components::CheckState;
 use crate::Tokens;
 use egui::{Id, Key, Modifiers, Response, Role, Ui, UiBuilder};
 use std::hash::Hash;
@@ -235,7 +235,6 @@ impl<'u> MenuUi<'u> {
             name: None,
             hover_focus: true,
             trigger: Some(response.id),
-            refocus: false,
         };
         let floating = Floating::at(
             sub,

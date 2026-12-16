@@ -140,7 +140,6 @@ pub(super) fn toggle_popup(
         name: None,
         hover_focus: false,
         trigger: Some(trigger.id),
-        refocus: true,
     };
     let floating = Floating::from_trigger(popup_id, trigger, placement, look.frame);
     let out = menu_surface::show(

@@ -3,13 +3,6 @@ use egui_kittest::{kittest::Queryable, Harness};
 use tokito_ui::menu::*;
 use tokito_ui::testing::painted_text;
 use tokito_ui::{components::*, testing, Tokens};
-/// Open a menu the way a caller would on one frame, not on every frame:
-/// `set_open` asks for a repaint, so calling it forever never settles.
-fn open_once(ctx: &egui::Context, id: egui::Id) {
-    if !is_open(ctx, id) {
-        set_open(ctx, id, true);
-    }
-}
 
 fn menu_harness(palette: Tokens) -> Harness<'static> {
     let t = palette;

@@ -109,6 +109,15 @@ impl ModalSurface {
         self
     }
 
+    /// Dialogs fade over `motion.base`; sheets and drawers travel the
+    /// whole screen edge, so they slide over `motion.slow`.
+    fn duration(&self, t: &Tokens) -> f32 {
+        match self.placement {
+            ModalPlacement::Center { .. } => t.motion.base,
+            ModalPlacement::Edge { .. } => t.motion.slow,
+        }
+    }
+
     /// Draw the surface while it is open or animating out.
     pub fn show<R>(
         self,
@@ -118,6 +127,7 @@ impl ModalSurface {
         add: impl FnOnce(&mut Ui) -> R,
     ) -> ModalOutput<R> {
         let id = self.id;
+        super::focus::settle_return(ctx, id);
         let was_key = id.with("tokito_ui.was_open");
         let return_key = id.with("tokito_ui.return_focus");
         let was = ctx.data(|d| d.get_temp::<bool>(was_key).unwrap_or(false));
@@ -125,9 +135,9 @@ impl ModalSurface {
         let opened = is_open && !was;
         let mut closed = None;
         if opened {
-            let previous = crate::focus::FocusReturn::capture(ctx);
+            let previous = ctx.memory(|m| m.focused());
             ctx.data_mut(|d| d.insert_temp(return_key, previous));
-            super::floating::prepare_focus(ctx, self.initial_focus);
+            super::focus::want_initial(ctx, id, self.initial_focus);
         } else if is_open {
             let escape = self.dismiss.escape && stack::take_escape(ctx, id);
             let outside = self.dismiss.pointer_outside && stack::pressed_outside(ctx, id);
@@ -146,7 +156,7 @@ impl ModalSurface {
             is_open = false;
         }
         let progress =
-            crate::motion::animate(ctx, id.with("tokito_ui.enter"), is_open, t.motion.base);
+            crate::motion::animate(ctx, id.with("tokito_ui.enter"), is_open, self.duration(t));
         let mut out = ModalOutput {
             inner: None,
             rect: None,
@@ -155,7 +165,7 @@ impl ModalSurface {
             closed,
         };
         if is_open || progress > 0.0 {
-            self.draw(ctx, t, is_open, opened, progress, &mut out, add);
+            self.draw(ctx, t, is_open, progress, &mut out, add);
             if out.closed.is_some() && is_open {
                 open.set(ctx, id, false);
                 out.open = false;
@@ -164,9 +174,12 @@ impl ModalSurface {
         if was && !out.open {
             super::floating::close_children(ctx, id);
             stack::remove(ctx, id);
-            let previous = ctx.data_mut(|d| d.remove_temp::<crate::focus::FocusReturn>(return_key));
-            if let Some(previous) = previous {
-                previous.restore(ctx);
+            match ctx
+                .data_mut(|d| d.remove_temp::<Option<Id>>(return_key))
+                .flatten()
+            {
+                Some(previous) => super::focus::want_return(ctx, id, previous),
+                None => super::focus::forget(ctx, id),
             }
         }
         ctx.data_mut(|d| d.insert_temp(was_key, out.open));
@@ -179,7 +192,6 @@ impl ModalSurface {
         ctx: &Context,
         t: &Tokens,
         is_open: bool,
-        opened: bool,
         progress: f32,
         out: &mut ModalOutput<R>,
         add: impl FnOnce(&mut Ui) -> R,
@@ -235,15 +247,20 @@ impl ModalSurface {
         let fade = matches!(self.placement, ModalPlacement::Center { .. });
         let role = self.role;
         let name = self.name.as_str();
+        let mut node = None;
         let shown = egui::Modal::new(id)
-            .area(area)
+            // The content's own node carries the dialog's role and name, so
+            // a component can describe it through `ui.unique_id()`; egui's
+            // area around it is a plain container.
+            .area(area.role(Role::GenericContainer))
             .frame(self.frame)
             .backdrop_color(t.colors.backdrop.gamma_multiply(progress))
             .show(ctx, |ui| {
                 if fade {
                     ui.multiply_opacity(progress);
                 }
-                crate::a11y::group(ui, id, role, name, |ui| {
+                let group = crate::a11y::group(ui, id, role, name, |ui| {
+                    node = Some(ui.unique_id());
                     crate::a11y::set_modal(ui.ctx(), ui.unique_id(), true);
                     ui.set_width(content_size.x);
                     if content_size.y > 0.0 {
@@ -251,8 +268,11 @@ impl ModalSurface {
                         ui.set_max_height(content_size.y);
                     }
                     add(ui)
-                })
-                .inner
+                });
+                if let Some(node) = node {
+                    super::surface::set_node_bounds(ui.ctx(), node, group.response.rect);
+                }
+                group.inner
             });
         let layer = LayerId::new(crate::tokens::Layers::MODAL, id);
         if is_open {
@@ -271,11 +291,7 @@ impl ModalSurface {
             if self.closable && shown.response.should_close() && out.closed.is_none() {
                 out.closed = Some(self.close_reason);
             }
-            if opened {
-                if let InitialFocus::Widget(w) = self.initial_focus {
-                    ctx.memory_mut(|m| m.request_focus(w));
-                }
-            }
+            super::focus::settle_initial(ctx, id, layer);
         }
         out.rect = Some(shown.response.rect);
         out.inner = Some(shown.inner);
