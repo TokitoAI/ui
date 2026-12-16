@@ -1803,6 +1803,21 @@ mod tests {
     }
 
     #[test]
+    fn control_digit_on_a_switching_row_does_nothing() {
+        let mut h = org_harness(true, Some("o2"));
+        h.run_steps(4);
+        h.get_by_label_contains("Joel").click();
+        h.run_steps(6);
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num2);
+        h.run_steps(4);
+        assert_eq!(h.state().last, None);
+        // The other row still answers its digit.
+        h.key_down_modifiers(egui::Modifiers::CTRL, egui::Key::Num3);
+        h.run_steps(4);
+        assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o3".into())));
+    }
+
+    #[test]
     fn control_digit_does_nothing_with_one_org() {
         let mut h = org_harness(false, None);
         h.run();
