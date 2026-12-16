@@ -242,6 +242,13 @@ fn popover_opens_on_click_and_escape_returns_focus_to_the_trigger() {
         assert!(h.get_by_label("Dimensions").is_focused());
         assert!(h.query_by_label("Width").is_none());
         case.snapshot(&mut h, "overlays/popover-escaped");
+        h.get_by_label("Dimensions").click();
+        h.run_steps(4);
+        assert!(h.state().open);
+        h.get_by_label("Dimensions").click();
+        h.run_steps(4);
+        assert!(!h.state().open, "a second trigger click closes it");
+        assert_eq!(h.state().closed, Some(DismissReason::Trigger));
     });
 }
 
@@ -469,5 +476,47 @@ fn legacy_popover_and_popover_card_keep_their_look() {
         h.key_press(Key::Escape);
         h.run_steps(4);
         assert!(h.query_by_label("412 credits left").is_none());
+    });
+}
+
+/// The legacy `popover`: its trigger opens it, a click inside keeps it open,
+/// and a second trigger click closes it.
+#[test]
+fn legacy_popover_toggles_from_its_trigger() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(360.0, 200.0))
+            .build_ui_state(
+                move |ui, inner: &mut usize| {
+                    let trigger = ui.button("Saved");
+                    popover(&trigger, "legacy", 200.0, |ui| {
+                        if ui.button("Retry now").clicked() {
+                            *inner += 1;
+                        }
+                    });
+                },
+                0usize,
+            );
+        h.run_steps(3);
+        h.get_by_label("Saved").click();
+        h.run_steps(3);
+        h.get_by_label("Retry now").click();
+        h.run_steps(3);
+        assert_eq!(*h.state(), 1);
+        assert!(
+            h.query_by_label("Retry now").is_some(),
+            "an inner click keeps it open"
+        );
+        // The open dialog is labelled by its trigger, so a label query alone
+        // finds the dialog; ask for the button.
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Saved")
+            .click();
+        h.run_steps(3);
+        assert!(
+            h.query_by_label("Retry now").is_none(),
+            "a second trigger click closes it"
+        );
+        case.snapshot(&mut h, "overlays/legacy-popover-toggled-closed");
     });
 }

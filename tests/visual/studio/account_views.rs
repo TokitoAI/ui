@@ -98,7 +98,7 @@ fn the_org_row_label_lines_up_with_the_action_rows() {
             .with_size(egui::vec2(500.0, 400.0))
             .build_ui(move |ui| {
                 let info = AccountInfo::new("Joel", "joel@x.dev", &orgs);
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("acct"));
+                tokito_ui::components::overlays::set_open(ui.ctx(), egui::Id::unique("acct"), true);
                 tokito_ui::studio::account::account_slot(
                     ui,
                     &t,
