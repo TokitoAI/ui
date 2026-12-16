@@ -301,7 +301,9 @@ impl Floating {
         } else {
             (placed.available.x - inset.x).max(0.0)
         };
-        let min_w = self.min_width.map(|w| (w - inset.x).max(0.0).min(side_room));
+        let min_w = self
+            .min_width
+            .map(|w| (w - inset.x).max(0.0).min(side_room));
         let max_h = (placed.available.y - inset.y).max(0.0);
         let shown = area.show(ctx, |ui| {
             ui.multiply_opacity(progress);

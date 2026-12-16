@@ -477,11 +477,20 @@ fn arrows_on_a_hover_opened_submenu_trigger_stay_in_the_parent_menu() {
         h.run_steps(2);
         h.hover_at(trigger);
         h.run_steps(8);
-        assert!(h.query_by_label("Email").is_some(), "hover opened the submenu");
-        assert!(item_focused(&h, "Invite users"), "hover focused the parent row");
+        assert!(
+            h.query_by_label("Email").is_some(),
+            "hover opened the submenu"
+        );
+        assert!(
+            item_focused(&h, "Invite users"),
+            "hover focused the parent row"
+        );
         h.key_press(egui::Key::ArrowDown);
         h.run_steps(8);
-        assert!(item_focused(&h, "New team"), "Down moved within the parent menu");
+        assert!(
+            item_focused(&h, "New team"),
+            "Down moved within the parent menu"
+        );
         assert!(
             h.query_by_role_and_label(Role::MenuItem, "Email").is_none(),
             "focus left the submenu's row, so the submenu closed"
@@ -489,7 +498,10 @@ fn arrows_on_a_hover_opened_submenu_trigger_stay_in_the_parent_menu() {
         case.snapshot(&mut h, "overlays/dropdown-submenu-hover-arrow-down");
         h.key_press(egui::Key::ArrowUp);
         h.run_steps(8);
-        assert!(item_focused(&h, "Invite users"), "Up moved back within the parent menu");
+        assert!(
+            item_focused(&h, "Invite users"),
+            "Up moved back within the parent menu"
+        );
     });
 }
 
