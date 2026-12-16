@@ -92,13 +92,14 @@ pub fn notices_view<'a>(
         };
     }
     let w = ui.available_width();
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
 
     crate::components::search_field(
         ui,
         t,
         (id, "filter"),
         &mut st.filter,
-        "Filter by crate or licence",
+        &labels.filter_notices,
         w.min(t.studio.notice_search_width),
     );
     ui.add_space(t.spacing.s3);
@@ -128,7 +129,7 @@ pub fn notices_view<'a>(
     if shown.is_empty() {
         let g = fit_galley(
             ui,
-            "No notices match.",
+            &labels.no_notices,
             text_format(
                 t.typography.label,
                 t.colors.subtle_foreground,

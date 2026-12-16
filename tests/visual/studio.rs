@@ -127,6 +127,21 @@ mod chat_kit;
 #[path = "studio/questionnaire.rs"]
 mod questionnaire;
 
+#[path = "studio/questionnaire_keys.rs"]
+mod questionnaire_keys;
+
+#[path = "studio/labels.rs"]
+mod labels;
+
+#[path = "studio/matrix_chat.rs"]
+mod matrix_chat;
+
+#[path = "studio/matrix_chrome.rs"]
+mod matrix_chrome;
+
+#[path = "studio/review_kit.rs"]
+mod review_kit;
+
 #[path = "studio/message_scroller.rs"]
 mod message_scroller;
 

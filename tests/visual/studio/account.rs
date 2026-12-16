@@ -205,11 +205,7 @@ impl eframe::App for SlotApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg {
-            id: "o1",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o1", "Personal", true)];
         let slot = if self.signed_in {
             AccountSlot::SignedIn(AccountInfo::new("Joel Libni", "joel@x.dev", &orgs))
         } else {
@@ -283,11 +279,7 @@ impl eframe::App for HeaderApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg {
-            id: "o1",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o1", "Personal", true)];
         let slot = if self.slot_signed_in {
             AccountSlot::SignedIn(AccountInfo::new(
                 "Bartholomew Featherstonehaugh-Worthington",
@@ -439,11 +431,7 @@ impl eframe::App for StatusHeader {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let t = theme::tokens(ui.ctx());
 
-        let orgs = [AccountOrg {
-            id: "o1",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o1", "Personal", true)];
         let slot = if self.signed_in {
             AccountSlot::SignedIn(AccountInfo::new(LONG_CHIP, "b@x.dev", &orgs))
         } else {
@@ -576,7 +564,10 @@ fn the_chip_shrinks_before_the_status_label_does() {
             "the chip is narrower: {chip_narrow} vs {chip_wide}"
         );
         // The full text stays the accessible label.
-        assert!(narrow.query_by_label(LONG_STATUS).is_some());
+        // (the live region that announces it carries the text too).
+        assert!(narrow
+            .query_by_role_and_label(egui::accesskit::Role::Button, LONG_STATUS)
+            .is_some());
         case.snapshot(
             &mut narrow,
             "studio/the_chip_shrinks_before_the_status_label_does-2",

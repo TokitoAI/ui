@@ -88,7 +88,12 @@ pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
             .as_ref()
             .map_or(0.0, |g| t.spacing.s1_5 + g.size().x);
     let (rect, response) = ui.allocate_exact_size(vec2(w, ring.diameter), Sense::hover());
-    crate::a11y::describe(&response, egui::Role::Meter, ring.label.unwrap_or("Usage"));
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
+    crate::a11y::describe(
+        &response,
+        egui::Role::Meter,
+        ring.label.unwrap_or(&labels.usage),
+    );
     crate::a11y::node(&response, |n| {
         n.set_numeric_value(f64::from(ring.used_percent.min(100)));
         n.set_min_numeric_value(0.0);
@@ -150,9 +155,10 @@ pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: boo
         Sense::click(),
     );
     crate::focus::ring(ui, &response);
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     let name = match ring.label {
-        Some(l) => format!("Credits: {l}"),
-        None => "Credits".to_owned(),
+        Some(l) => crate::studio::labels::fill(&labels.credits_value, &[("value", l)]),
+        None => labels.credits.clone(),
     };
     response.widget_info(|| crate::a11y::labelled(egui::Role::Button, ui.is_enabled(), &name));
     let hv = crate::motion::hover(ui, response.id, response.hovered() || open);

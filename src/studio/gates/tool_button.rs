@@ -1,4 +1,5 @@
 use crate::lerp_color;
+use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
 use egui::{Color32, Id, Rect, Response, Sense, Stroke, Ui, Vec2};
 use std::hash::Hash;
@@ -36,6 +37,8 @@ pub struct CadToolButtonOptions<'a> {
     variant: CadToolVariant,
     size: CadToolSize,
     disabled: bool,
+    /// `false` for a tool that is not its rail's Tab stop.
+    tab_stop: bool,
 }
 
 impl<'a> CadToolButtonOptions<'a> {
@@ -48,6 +51,7 @@ impl<'a> CadToolButtonOptions<'a> {
             variant: CadToolVariant::Default,
             size: CadToolSize::Md,
             disabled: false,
+            tab_stop: true,
         }
     }
     /// The key that picks this tool, such as "W". It shows in the tooltip and
@@ -109,7 +113,10 @@ where
     F: FnOnce(&egui::Painter, Rect, Color32),
 {
     let id = ui.next_auto_id();
-    let name = if tooltip.is_empty() { "Tool" } else { tooltip };
+    let tool = crate::studio::labels::StudioLabels::get(ui.ctx())
+        .tool
+        .clone();
+    let name = if tooltip.is_empty() { &tool } else { tooltip };
     paint(
         ui,
         t,
@@ -171,8 +178,11 @@ where
         ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::hover());
     let sense = if opts.disabled {
         Sense::hover()
-    } else {
+    } else if opts.tab_stop {
         Sense::click()
+    } else {
+        // Not the rail's Tab stop: reached with the arrow keys.
+        Sense::CLICK
     };
     let response = ui.interact(rect, id, sense);
     crate::focus::ring(ui, &response);
@@ -250,6 +260,9 @@ impl CadToolRail<'_> {
         let id = self.id.with(self.items.len());
         let name = opts.name.to_owned();
         let (enabled, selected) = (!opts.disabled, opts.selected);
+        let widget = self.ui.make_persistent_id(id);
+        let mut opts = opts;
+        opts.tab_stop = TabStop::new(self.id).is_stop(self.ui.ctx(), widget);
         let r = cad_tool_button_with(self.ui, self.t, id, opts, paint_icon);
         self.items.push((r.id, name, enabled, selected));
         r
@@ -263,15 +276,35 @@ impl CadToolRail<'_> {
 /// A group of tool buttons that is one Tab stop: the arrow keys along the
 /// rail's axis move focus between tools, Home and End jump to either end, and
 /// Enter or Space presses the focused one (WAI-ARIA Toolbar pattern). The rail
-/// is a named `Role::Toolbar`.
+/// is a named `Role::Toolbar`. `axis` is the way the tools lie and the arrow
+/// keys that move between them: [`Axis::Vertical`](crate::keyboard::Axis) lays
+/// them top to bottom; any other value lays them along the line of text.
+///
+/// ```
+/// # use tokito_ui::{components::paint_phosphor_glyph, icons::ph, keyboard::Axis, studio::*};
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// cad_tool_rail(ui, &t, "tools", "Schematic tools", Axis::Vertical, |rail| {
+///     let _ = rail.button(
+///         CadToolButtonOptions::new("Select").shortcut("V").selected(true),
+///         paint_phosphor_glyph(ph::CURSOR),
+///     );
+///     let _ = rail.button(
+///         CadToolButtonOptions::new("Wire").shortcut("W"),
+///         paint_phosphor_glyph(ph::PEN_NIB),
+///     );
+/// });
+/// # });
+/// ```
 pub fn cad_tool_rail<R>(
     ui: &mut Ui,
     t: &Tokens,
     id_salt: impl Hash + std::fmt::Debug,
     label: &str,
-    vertical: bool,
+    axis: crate::keyboard::Axis,
     add: impl FnOnce(&mut CadToolRail<'_>) -> R,
 ) -> R {
+    let vertical = axis == crate::keyboard::Axis::Vertical;
     let id = ui.make_persistent_id(id_salt);
     let mut out = None;
     let layout = if vertical {
@@ -301,14 +334,7 @@ pub fn cad_tool_rail<R>(
                 .map(|(i, n, e, _)| (*i, n.as_str(), *e))
                 .collect();
             let selected = items.iter().position(|i| i.3).unwrap_or(0);
-            let axis = if vertical {
-                crate::keyboard::Axis::Vertical
-            } else {
-                crate::keyboard::Axis::Horizontal
-            };
-            crate::keyboard::RovingFocus::new(id, axis)
-                .wrap(false)
-                .update(ui.ctx(), &list, selected);
+            TabStop::new(id).finish(ui.ctx(), &list, selected, axis, false);
         });
     });
     out.expect("the rail closure always runs")

@@ -1,5 +1,7 @@
 use super::shimmer::{one_line, wrapped};
 use crate::components::{text_button_sized, ButtonKind, ButtonSize};
+use crate::studio::labels::{fill, StudioLabels};
+use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -32,6 +34,7 @@ pub enum ItemStatus {
 
 /// One answer. A skipped item has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum Answer {
     /// The value of the chosen fixed answer.
@@ -161,14 +164,20 @@ enum FocusRequest {
 }
 
 /// What the reader has done so far. Keep it between frames. With the `serde`
-/// feature you can save it and restore it to resume.
+/// feature you can save it and restore it to resume: the active item, the
+/// answers and the skipped items are saved. A validation message and a pending
+/// focus request are not; they belong to one session.
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 #[non_exhaustive]
 pub struct QuestionnaireState {
     active: Option<String>,
     answers: BTreeMap<String, Answer>,
     skipped: BTreeSet<String>,
+    #[cfg_attr(feature = "serde", serde(skip))]
     errors: BTreeMap<String, String>,
+    #[cfg_attr(feature = "serde", serde(skip))]
     focus: Option<FocusRequest>,
 }
 
@@ -200,6 +209,20 @@ impl QuestionnaireState {
             self.answers.insert(name.to_owned(), answer);
         }
     }
+    /// Every answer, in item-name order.
+    pub fn answers(&self) -> impl Iterator<Item = (&str, &Answer)> {
+        self.answers.iter().map(|(n, a)| (n.as_str(), a))
+    }
+    /// Mark an optional item as left empty on purpose, for resuming a draft.
+    /// It drops any answer the item had.
+    pub fn set_skipped(&mut self, name: &str) {
+        self.answers.remove(name);
+        self.skipped.insert(name.to_owned());
+    }
+    /// The items left empty on purpose, in item-name order.
+    pub fn skipped(&self) -> impl Iterator<Item = &str> {
+        self.skipped.iter().map(String::as_str)
+    }
     pub fn status(&self, name: &str) -> ItemStatus {
         if self.answers.contains_key(name) {
             ItemStatus::Answered
@@ -219,13 +242,19 @@ impl QuestionnaireState {
 /// choice, multiple choice, freeform, and skippable.
 ///
 /// Behaviour and keys follow shadcn's Questionnaire on top of the WAI-ARIA
-/// Radio Group and Checkbox patterns: Tab moves between answers and actions;
-/// Up and Down move between answers (radios select as they move); Left and
-/// Right go to the previous and next item when focus is not in a radio or text
-/// field (swapped under right-to-left); Space selects or toggles; Enter
-/// continues from a selected choice or a filled input; Ctrl or Cmd with Enter
-/// continues from anywhere, or submits on the last item. Letter and number
-/// shortcuts pause while a text field has focus and never advance.
+/// Radio Group and Checkbox patterns, and apply only while focus is inside the
+/// questionnaire, so a text field elsewhere in the app keeps its own keys. Tab
+/// moves between answers and actions. In a radio group Up, Down, Left and
+/// Right (Left and Right swap under right-to-left) move to the previous or
+/// next answer, select it, and wrap at the ends; with a freeform field after
+/// the choices, Down from the last choice goes to the field instead of
+/// wrapping. Checkboxes move with Up and Down. Space selects or toggles. Enter
+/// picks the radio that has focus, or continues when it is already picked;
+/// it never toggles a checkbox, and continues from one once something is
+/// checked. Left and Right elsewhere go to the previous and next item (swapped
+/// under right-to-left). Ctrl or Cmd with Enter continues from anywhere in the
+/// questionnaire, or submits on the last item. Letter and number shortcuts
+/// pause while a text field has focus and never advance.
 ///
 /// Accessibility: each item is a named group (the question) with its
 /// description and error; fixed answers are radio buttons or checkboxes; the
@@ -297,14 +326,18 @@ fn shortcut_key(shortcuts: QuestionnaireShortcuts, n: usize) -> Option<(Key, Str
     }
 }
 
-fn validate(item: &QuestionnaireItem<'_>, state: &QuestionnaireState) -> Option<String> {
+fn validate(
+    item: &QuestionnaireItem<'_>,
+    state: &QuestionnaireState,
+    labels: &StudioLabels,
+) -> Option<String> {
     if let Some(m) = item.invalid {
         return Some(m.to_owned());
     }
     match state.status(item.name) {
         ItemStatus::Answered | ItemStatus::Skipped => None,
-        ItemStatus::Unanswered if item.required => Some("Choose an answer to continue.".to_owned()),
-        ItemStatus::Unanswered => Some("Answer, or skip this question, to continue.".to_owned()),
+        ItemStatus::Unanswered if item.required => Some(labels.choose_to_continue.clone()),
+        ItemStatus::Unanswered => Some(labels.answer_or_skip.clone()),
     }
 }
 
@@ -322,6 +355,7 @@ impl Questionnaire<'_> {
         } = self;
         let id = ui.make_persistent_id(id_salt);
         let rtl = crate::theme::is_rtl(ui.ctx());
+        let labels = StudioLabels::get(ui.ctx());
         let enabled: Vec<usize> = (0..items.len()).filter(|i| !items[*i].disabled).collect();
         let mut out = QuestionnaireResponse {
             response: ui.interact(Rect::NOTHING, id, Sense::hover()),
@@ -353,11 +387,21 @@ impl Questionnaire<'_> {
             .map(|n| item_id.with(("choice", n)))
             .collect();
         let input_id = item_id.with("input");
+        // Keys belong to the questionnaire only while focus is inside it:
+        // on the item's heading, a choice, the freeform field or a button.
+        // The widgets of the previous frame are the scope, so a focused field
+        // elsewhere in the app keeps its own keys.
+        let scope_key = id.with("focus-scope");
+        let scope: Vec<Id> = ui
+            .data(|d| d.get_temp::<Vec<Id>>(scope_key))
+            .unwrap_or_default();
         let focused = ui.memory(|m| m.focused());
-        let in_text =
-            focused == Some(input_id) || ui.memory(|m| m.focused()).is_some_and(|f| f == input_id);
+        let inside = focused.is_some_and(|f| scope.contains(&f));
+        let in_text = focused == Some(input_id);
         let in_choice = focused.is_some_and(|f| choice_ids.contains(&f));
         let in_radio = in_choice && !item.multiple;
+        let mut new_scope: Vec<Id> = vec![focus_id, input_id];
+        new_scope.extend(choice_ids.iter().copied());
 
         enum Go {
             Next,
@@ -366,29 +410,39 @@ impl Questionnaire<'_> {
         }
         let mut go: Option<Go> = None;
 
-        // Global keys.
-        ui.input_mut(|i| {
-            if i.consume_key(Modifiers::COMMAND, Key::Enter) {
-                go = Some(Go::Next);
-            }
-            if !in_text && !in_radio {
-                let (back, forward) = if rtl {
-                    (Key::ArrowRight, Key::ArrowLeft)
-                } else {
-                    (Key::ArrowLeft, Key::ArrowRight)
-                };
-                if i.consume_key(Modifiers::NONE, back) && !first {
-                    go = Some(Go::Previous);
-                }
-                if state.status(item.name) != ItemStatus::Unanswered
-                    && i.consume_key(Modifiers::NONE, forward)
-                {
+        // Keys for the whole questionnaire. They are taken only when they act,
+        // and only from inside, so a key that does nothing here stays
+        // available to the rest of the app.
+        let (back_key, forward_key) = if rtl {
+            (Key::ArrowRight, Key::ArrowLeft)
+        } else {
+            (Key::ArrowLeft, Key::ArrowRight)
+        };
+        // Enter on a choice is read before the widgets, because egui turns an
+        // Enter on a focused clickable into a click: a checkbox would toggle.
+        let mut enter_on_choice = false;
+        if inside {
+            ui.input_mut(|i| {
+                if i.consume_key(Modifiers::COMMAND, Key::Enter) {
                     go = Some(Go::Next);
                 }
-            }
-        });
+                if in_choice && i.consume_key(Modifiers::NONE, Key::Enter) {
+                    enter_on_choice = true;
+                }
+                if !in_text && !in_radio {
+                    if !first && i.consume_key(Modifiers::NONE, back_key) {
+                        go = Some(Go::Previous);
+                    }
+                    if state.status(item.name) != ItemStatus::Unanswered
+                        && i.consume_key(Modifiers::NONE, forward_key)
+                    {
+                        go = Some(Go::Next);
+                    }
+                }
+            });
+        }
         let mut key_choice: Option<usize> = None;
-        if !in_text && shortcuts != QuestionnaireShortcuts::None {
+        if inside && !in_text && shortcuts != QuestionnaireShortcuts::None {
             let mut n = 0;
             for (ci, c) in item.choices.iter().enumerate() {
                 if c.disabled {
@@ -408,9 +462,9 @@ impl Questionnaire<'_> {
             .min(t.studio.kit.questionnaire_max_width);
         let mut continue_from_enter = false;
         let mut focus_after: Option<Id> = None;
+        let focused_choice = focused.and_then(|f| choice_ids.iter().position(|c| *c == f));
         let mut to_select: Option<usize> = key_choice;
-        let mut freeform_changed = false;
-        egui::Frame::new()
+        let frame = egui::Frame::new()
             .fill(t.colors.card)
             .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
             .corner_radius(t.radius.rounding_md())
@@ -418,7 +472,10 @@ impl Questionnaire<'_> {
             .show(ui, |ui| {
                 ui.set_width(width - t.spacing.s4 * 2.0 - t.sizes.stroke * 2.0);
                 // Progress.
-                let text = format!("Question {} of {}", pos + 1, total);
+                let text = fill(
+                    &labels.questionnaire_progress,
+                    &[("n", &(pos + 1).to_string()), ("total", &total.to_string())],
+                );
                 let galley = one_line(
                     ui,
                     &text,
@@ -438,7 +495,11 @@ impl Questionnaire<'_> {
                     galley,
                     t.colors.muted_foreground,
                 );
-                crate::a11y::describe(&pr, Role::ProgressIndicator, "Questionnaire progress");
+                crate::a11y::describe(
+                    &pr,
+                    Role::ProgressIndicator,
+                    &labels.questionnaire_progress_name,
+                );
                 crate::a11y::node(&pr, |n| {
                     n.set_min_numeric_value(1.0);
                     n.set_max_numeric_value(total as f64);
@@ -514,18 +575,17 @@ impl Questionnaire<'_> {
                         .iter()
                         .position(|s| *s)
                         .or_else(|| item.choices.iter().position(|c| !c.disabled));
+                    let radios = TabStop::new(item_id.with("radios"));
                     ui.memory_mut(|m| {
-                        for (n, id) in choice_ids.iter().enumerate() {
+                        for id in &choice_ids {
                             m.set_focus_lock_filter(
                                 *id,
                                 egui::EventFilter {
                                     vertical_arrows: true,
+                                    horizontal_arrows: !item.multiple,
                                     ..Default::default()
                                 },
                             );
-                            if !item.multiple && Some(n) != active_radio {
-                                m.ignore_focus(*id);
-                            }
                         }
                     });
                     let mut shortcut_n = 0;
@@ -546,10 +606,16 @@ impl Questionnaire<'_> {
                             selected[ci],
                             key_hint.as_deref(),
                             item.invalid.is_some() || state.errors.contains_key(item.name),
+                            if item.multiple {
+                                Sense::click()
+                            } else {
+                                radios.sense(ui.ctx(), choice_ids[ci])
+                            },
                         );
                         if r.clicked() {
                             to_select = Some(ci);
                         }
+                        new_scope.push(r.id);
                         if r.has_focus() {
                             let enabled_choices: Vec<usize> = item
                                 .choices
@@ -559,32 +625,49 @@ impl Questionnaire<'_> {
                                 .map(|(i, _)| i)
                                 .collect();
                             let at = enabled_choices.iter().position(|i| *i == ci);
-                            let (up, down, enter) = ui.input_mut(|i| {
+                            // Radios also move on Left and Right (mirrored
+                            // under right-to-left) and wrap at the ends; a
+                            // freeform field after the choices takes the
+                            // place of the wrap.
+                            let radio = !item.multiple;
+                            let (prev_h, next_h) = if radio {
+                                ui.input_mut(|i| {
+                                    (
+                                        i.consume_key(Modifiers::NONE, back_key),
+                                        i.consume_key(Modifiers::NONE, forward_key),
+                                    )
+                                })
+                            } else {
+                                (false, false)
+                            };
+                            let (up, down) = ui.input_mut(|i| {
                                 (
-                                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
-                                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
-                                    i.consume_key(Modifiers::NONE, Key::Enter),
+                                    i.consume_key(Modifiers::NONE, Key::ArrowUp) || prev_h,
+                                    i.consume_key(Modifiers::NONE, Key::ArrowDown) || next_h,
                                 )
                             });
                             if let Some(at) = at {
+                                let wrap = radio && item.input.is_none();
+                                let count = enabled_choices.len();
                                 let target = if up && at > 0 {
                                     Some(enabled_choices[at - 1])
-                                } else if down && at + 1 < enabled_choices.len() {
+                                } else if up && wrap && count > 1 {
+                                    Some(enabled_choices[count - 1])
+                                } else if down && at + 1 < count {
                                     Some(enabled_choices[at + 1])
+                                } else if down && wrap && count > 1 {
+                                    Some(enabled_choices[0])
                                 } else {
                                     None
                                 };
                                 if let Some(tc) = target {
                                     focus_after = Some(choice_ids[tc]);
-                                    if !item.multiple {
+                                    if radio {
                                         to_select = Some(tc);
                                     }
                                 } else if down && item.input.is_some() {
                                     focus_after = Some(input_id);
                                 }
-                            }
-                            if enter && selected[ci] {
-                                continue_from_enter = true;
                             }
                         }
                         ui.add_space(t.spacing.s1_5);
@@ -603,8 +686,8 @@ impl Questionnaire<'_> {
                             ui.available_width(),
                         );
                         crate::a11y::node(&r, |n| n.set_label(name));
+                        new_scope.push(r.id);
                         if r.changed() {
-                            freeform_changed = true;
                             state.skipped.remove(item.name);
                             state.errors.remove(item.name);
                             if text.trim().is_empty() {
@@ -633,11 +716,32 @@ impl Questionnaire<'_> {
                             continue_from_enter = true;
                         }
                     }
+                    let mut asked_for: Option<usize> = None;
                     if state.focus == Some(FocusRequest::FirstAnswer) {
                         if let Some(first_choice) = item.choices.iter().position(|c| !c.disabled) {
                             ui.memory_mut(|m| m.request_focus(choice_ids[first_choice]));
+                            asked_for = Some(first_choice);
                         } else if item.input.is_some() {
                             ui.memory_mut(|m| m.request_focus(input_id));
+                        }
+                    }
+                    if !item.multiple {
+                        // The one radio in the Tab order is the one focus is
+                        // going to, else the one that has it, else the choice
+                        // made. A radio that is not the stop cannot hold focus.
+                        let moving_to =
+                            focus_after.and_then(|f| choice_ids.iter().position(|c| *c == f));
+                        let has_focus = ui
+                            .memory(|m| m.focused())
+                            .and_then(|f| choice_ids.iter().position(|c| *c == f));
+                        let enabled_choice = |n: &usize| !item.choices[*n].disabled;
+                        if let Some(stop) = moving_to
+                            .or(asked_for)
+                            .or(has_focus)
+                            .or(active_radio)
+                            .filter(enabled_choice)
+                        {
+                            radios.set_stop(ui.ctx(), choice_ids[stop]);
                         }
                     }
                     if let Some(msg) = item
@@ -677,8 +781,9 @@ impl Questionnaire<'_> {
                             t,
                             ButtonKind::Secondary,
                             ButtonSize::Sm,
-                            "Previous",
+                            &labels.previous,
                         );
+                        new_scope.push(r.id);
                         if r.clicked() {
                             go = Some(Go::Previous);
                         }
@@ -689,9 +794,10 @@ impl Questionnaire<'_> {
                         Layout::right_to_left(Align::Center)
                     };
                     ui.with_layout(end, |ui| {
-                        let label = if last { "Submit" } else { "Next" };
+                        let label = if last { &labels.submit } else { &labels.next };
                         let r =
                             text_button_sized(ui, t, ButtonKind::Primary, ButtonSize::Sm, label);
+                        new_scope.push(r.id);
                         if r.clicked() {
                             go = Some(Go::Next);
                         }
@@ -701,8 +807,9 @@ impl Questionnaire<'_> {
                                 t,
                                 ButtonKind::Secondary,
                                 ButtonSize::Sm,
-                                "Skip",
+                                &labels.skip,
                             );
+                            new_scope.push(r.id);
                             if r.clicked() {
                                 go = Some(Go::Skip);
                             }
@@ -710,9 +817,27 @@ impl Questionnaire<'_> {
                     });
                 });
             });
+        out.response = frame.response;
+        ui.data_mut(|d| d.insert_temp(scope_key, new_scope));
         state.focus = None;
         if let Some(id) = focus_after {
             ui.memory_mut(|m| m.request_focus(id));
+        }
+        // Enter on a choice never toggles it. On a radio it picks the one
+        // that has focus, or continues when that one is already picked; on a
+        // checkbox it continues once something is checked.
+        if enter_on_choice && !item.multiple && to_select.is_none() {
+            if let Some(fc) = focused_choice.filter(|fc| !item.choices[*fc].disabled) {
+                let picked = matches!(
+                    state.answers.get(item.name),
+                    Some(Answer::Single(v)) if v == item.choices[fc].value
+                );
+                if picked {
+                    continue_from_enter = true;
+                } else {
+                    to_select = Some(fc);
+                }
+            }
         }
         // Apply selection.
         if let Some(ci) = to_select {
@@ -736,7 +861,13 @@ impl Questionnaire<'_> {
                 }
             }
         }
-        let _ = freeform_changed;
+        if enter_on_choice
+            && item.multiple
+            && focused_choice.is_some_and(|fc| !item.choices[fc].disabled)
+            && state.status(item.name) == ItemStatus::Answered
+        {
+            continue_from_enter = true;
+        }
         if continue_from_enter && go.is_none() {
             go = Some(Go::Next);
         }
@@ -762,7 +893,7 @@ impl Questionnaire<'_> {
                 }
             }
             Some(Go::Next) => {
-                if let Some(msg) = validate(item, state) {
+                if let Some(msg) = validate(item, state, &labels) {
                     failed = Some((pos, msg));
                 } else if last {
                     submit = true;
@@ -777,7 +908,7 @@ impl Questionnaire<'_> {
         if submit {
             // Every enabled item must be valid.
             for (n, i) in enabled.iter().enumerate() {
-                if let Some(msg) = validate(&items[*i], state) {
+                if let Some(msg) = validate(&items[*i], state, &labels) {
                     failed = Some((n, msg));
                     break;
                 }
@@ -854,6 +985,7 @@ fn choice_row(
     selected: bool,
     key_hint: Option<&str>,
     invalid: bool,
+    sense: Sense,
 ) -> Response {
     let rtl = crate::theme::is_rtl(ui.ctx());
     let width = ui.available_width();
@@ -877,11 +1009,7 @@ fn choice_row(
     });
     let text_h = label.size().y + desc.as_ref().map_or(0.0, |d| d.size().y);
     let h = (text_h + pad * 2.0).max(t.studio.kit.questionnaire_choice_height);
-    let sense = if c.disabled {
-        Sense::hover()
-    } else {
-        Sense::click()
-    };
+    let sense = if c.disabled { Sense::hover() } else { sense };
     let (rect, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
     let r = ui.interact(rect, id, sense);
     let hv = if c.disabled {

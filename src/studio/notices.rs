@@ -5,8 +5,21 @@
 //! [`THIRD_PARTY_NOTICES`] lists them; a settings page shows them with
 //! [`notices_view`](crate::studio::settings::notices_view).
 
-/// One component's licence notice.
+/// One component's licence notice. Build it with [`Notice::new`]: the struct is
+/// `#[non_exhaustive]`, so a field can be added without breaking a caller.
+///
+/// ```compile_fail,E0639
+/// # use tokito_ui::studio::notices::Notice;
+/// let _ = Notice { name: "x", summary: "y", text: "z" };
+/// ```
+///
+/// ```
+/// # use tokito_ui::studio::notices::Notice;
+/// let notice = Notice::new("Inter", "OFL", "licence text");
+/// assert_eq!(notice.name, "Inter");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Notice<'a> {
     /// The component ("Phosphor Icons").
     pub name: &'a str,

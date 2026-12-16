@@ -177,11 +177,12 @@ pub fn studio_header_with(
     let mut actions = AppHeaderActions::default();
     let height = t.sizes.header_height;
     let account_width = std::cell::Cell::new(0.0);
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     crate::components::layout::app_header(
         ui,
         t,
         &account_id,
-        "Project controls",
+        &labels.project_controls,
         |ui| {
             let back = icon_button(
                 ui,
@@ -190,7 +191,7 @@ pub fn studio_header_with(
                 t.spacing.s6,
                 t.colors.subtle_foreground,
             );
-            crate::a11y::describe(&back, egui::Role::Button, "Back");
+            crate::a11y::describe(&back, egui::Role::Button, &labels.back);
             if back.clicked() {
                 actions.back = true;
             }
@@ -266,7 +267,7 @@ pub fn studio_header_with(
                         (t.spacing.s1) as i8,
                     )),
                 );
-                crate::a11y::node(&resp, |n| n.set_label("Project name"));
+                crate::a11y::node(&resp, |n| n.set_label(labels.project_name.clone()));
                 crate::focus::ring(ui, &resp);
                 if resp.lost_focus() {
                     *is_editing = false;

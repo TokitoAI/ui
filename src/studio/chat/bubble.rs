@@ -17,13 +17,14 @@ pub enum BubbleKind {
 /// a sparkle glyph; the user variant paints a person glyph.
 pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
     let response = paint_avatar(ui, t, kind);
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     crate::a11y::describe(
         &response,
         egui::Role::Image,
         if kind == BubbleKind::User {
-            "You"
+            &labels.you
         } else {
-            "Assistant"
+            &labels.assistant
         },
     );
     response

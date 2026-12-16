@@ -142,6 +142,8 @@ fn multiple_choice_freeform_skip_resume_and_submit() {
         h.run_steps(3);
         h.get_by_role_and_label(Role::RadioButton, "Component only")
             .click();
+        h.get_by_role_and_label(Role::RadioButton, "Component only")
+            .focus();
         h.run_steps(2);
         h.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
         h.run_steps(4);
@@ -237,6 +239,9 @@ fn letter_and_number_shortcuts_select_without_advancing() {
         ] {
             let mut h = harness(case.tokens, shortcuts, false);
             h.run_steps(3);
+            // Shortcuts work while focus is inside the questionnaire.
+            h.get_by_role(Role::Heading).focus();
+            h.run_steps(2);
             case.snapshot(&mut h, &format!("studio/questionnaire-shortcuts-{name}"));
             h.key_press(key);
             h.run_steps(3);

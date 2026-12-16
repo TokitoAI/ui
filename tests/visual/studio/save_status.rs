@@ -218,7 +218,8 @@ fn clicking_requests_the_popover_which_stays_open_for_inner_clicks() {
             &mut h,
             "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-1-rest",
         );
-        h.get_by_label("Saved").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Saved")
+            .click();
         h.run_steps(3);
         case.snapshot(
             &mut h,
@@ -244,7 +245,8 @@ fn clicking_requests_the_popover_which_stays_open_for_inner_clicks() {
         );
         assert_eq!(h.state().popover_clicks, 2);
         // The trigger toggles it closed.
-        h.get_by_label("Saved").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Saved")
+            .click();
         h.run_steps(3);
         assert!(h.query_by_label("Retry now").is_none());
         case.snapshot(

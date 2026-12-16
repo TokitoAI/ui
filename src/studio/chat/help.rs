@@ -12,7 +12,10 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::click());
     crate::focus::ring(ui, &response);
-    crate::a11y::describe(&response, egui::Role::Button, "Help");
+    let help = crate::studio::labels::StudioLabels::get(ui.ctx())
+        .help
+        .clone();
+    crate::a11y::describe(&response, egui::Role::Button, &help);
     let hv = crate::motion::hover(ui, response.id, response.hovered());
     let fill = lerp_color(t.colors.card, t.colors.card_hover, hv);
     let border = lerp_color(t.colors.border, t.colors.border_strong, hv);
@@ -29,7 +32,7 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
         crate::icons::font(t.typography.body),
         t.colors.subtle_foreground,
     );
-    response.on_hover_text("Help")
+    response.on_hover_text(&help)
 }
 
 /// The help button anchored to the bottom end corner of the screen (the

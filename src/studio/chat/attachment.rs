@@ -1,5 +1,6 @@
 use super::shimmer::{one_line, paint_text};
 use crate::components::AvatarPicture;
+use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -140,11 +141,11 @@ pub struct AttachmentResponse {
     pub actions: Vec<Response>,
 }
 
-fn state_text(state: AttachmentState) -> Option<&'static str> {
+fn state_text(state: AttachmentState, labels: &StudioLabels) -> Option<&str> {
     match state {
-        AttachmentState::Uploading => Some("Uploading"),
-        AttachmentState::Processing => Some("Processing"),
-        AttachmentState::Error => Some("Failed"),
+        AttachmentState::Uploading => Some(&labels.uploading),
+        AttachmentState::Processing => Some(&labels.processing),
+        AttachmentState::Error => Some(&labels.failed),
         _ => None,
     }
 }
@@ -238,8 +239,21 @@ pub fn attachment(
         width - pad * 3.0 - media_side - action_w
     };
     let title = one_line(ui, opts.title, title_font, text_w);
-    let desc_text = opts.description.or_else(|| state_text(opts.state));
-    let desc = desc_text.map(|d| one_line(ui, d, desc_font, text_w));
+    let labels = StudioLabels::get(ui.ctx());
+    // The state is written out, not only shimmered, so it shows under reduced
+    // motion and to a screen reader. A failure keeps the reason alone, because the reason
+    // is what the reader needs and the card is already marked invalid.
+    // The state comes first, so a narrow card cuts the description, not it.
+    let state_word = state_text(opts.state, &labels);
+    let desc_text: Option<String> = match (opts.description, state_word) {
+        (Some(d), Some(w)) if opts.state != AttachmentState::Error => Some(format!("{w} · {d}")),
+        (Some(d), _) => Some(d.to_owned()),
+        (None, Some(w)) => Some(w.to_owned()),
+        (None, None) => None,
+    };
+    let desc = desc_text
+        .as_deref()
+        .map(|d| one_line(ui, d, desc_font, text_w));
     let text_h = title.size().y + desc.as_ref().map_or(0.0, |d| d.size().y);
     let height = if vertical {
         pad * 3.0 + media_side + text_h
@@ -351,17 +365,20 @@ pub fn attachment(
         };
         ui.painter()
             .rect_filled(bar, t.radius.full, t.colors.primary);
+        // The bar is a named progress indicator with a number, so assistive
+        // technology reads the percentage and not a picture of a bar.
+        let pr = ui.interact(track, id.with("progress"), Sense::hover());
+        crate::a11y::progress(&pr, &labels.upload_progress_name, Some(p));
+        let text = crate::studio::labels::fill(
+            &labels.progress_percent,
+            &[("percent", &(p.clamp(0.0, 1.0) * 100.0).round().to_string())],
+        );
+        crate::a11y::node(&pr, move |n| n.set_value(text));
     }
 
     let mut actions = Vec::with_capacity(opts.actions.len());
     for (n, (glyph, name)) in opts.actions.iter().enumerate() {
-        let x = if vertical {
-            if rtl {
-                rect.left() + pad + action_side * n as f32
-            } else {
-                rect.right() - pad - action_side * (n as f32 + 1.0)
-            }
-        } else if rtl {
+        let x = if rtl {
             rect.left() + pad + action_side * n as f32
         } else {
             rect.right() - pad - action_side * (n as f32 + 1.0)
@@ -378,7 +395,7 @@ pub fn attachment(
             r,
             t.radius.rounding_sm(),
             if vertical {
-                t.colors.card.gamma_multiply(1.0)
+                t.colors.card
             } else {
                 Color32::TRANSPARENT
             },
@@ -410,7 +427,7 @@ pub fn attachment(
         }
     }
     let mut name = opts.title.to_owned();
-    if let Some(d) = desc_text {
+    if let Some(d) = &desc_text {
         name.push_str(", ");
         name.push_str(d);
     }
@@ -444,13 +461,9 @@ fn fade(ui: &Ui, rect: Rect, color: Color32, towards_right: bool) {
     ui.painter().add(Shape::mesh(mesh));
 }
 
-/// A horizontally scrolling row of attachments that snaps to items and fades
-/// at the edges that can still scroll.
-///
-/// With `passive` attachments (no trigger, no actions) the row itself is the
-/// Tab stop, a named group that scrolls with Left, Right, Home and End
-/// (swapped under right-to-left). With interactive ones, Tab reaches each item
-/// and brings it into view.
+/// Width an unmeasured right-to-left row is laid out in, once.
+const RTL_UNMEASURED_ROOM: f32 = 100_000.0;
+
 fn group_inner<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -463,8 +476,6 @@ fn group_inner<R>(
     let id = ui.make_persistent_id(id_salt);
     let rtl = crate::theme::is_rtl(ui.ctx());
     let step = t.studio.kit.attachment_width[0] + t.spacing.s2;
-    let area = ui.max_rect();
-    let _ = area;
     let focus = passive.then(|| {
         let r = ui.interact(
             Rect::from_min_size(
@@ -477,49 +488,95 @@ fn group_inner<R>(
         crate::a11y::describe(&r, Role::Group, label);
         r
     });
+    // Left and Right move the content the way the arrow points, so the keys
+    // never swap. What changes under right-to-left is where the row starts: at
+    // the right edge, with Home going there and End going to the left edge.
     let mut dx = 0.0;
     if let Some(r) = &focus {
         if r.has_focus() {
-            let left = if rtl {
-                egui::Key::ArrowRight
+            let (to_start, to_end) = if rtl {
+                (f32::NEG_INFINITY, f32::INFINITY)
             } else {
-                egui::Key::ArrowLeft
-            };
-            let right = if rtl {
-                egui::Key::ArrowLeft
-            } else {
-                egui::Key::ArrowRight
+                (f32::INFINITY, f32::NEG_INFINITY)
             };
             ui.input_mut(|i| {
-                if i.consume_key(egui::Modifiers::NONE, left) {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft) {
                     dx = step;
                 }
-                if i.consume_key(egui::Modifiers::NONE, right) {
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight) {
                     dx = -step;
                 }
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
-                    dx = f32::INFINITY;
+                    dx = to_start;
                 }
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::End) {
-                    dx = f32::NEG_INFINITY;
+                    dx = to_end;
                 }
             });
         }
     }
     let mut out = None;
-    let scroll = egui::ScrollArea::horizontal()
+    // Under right-to-left the row is laid out from the right edge. egui has no
+    // right-to-left horizontal scroll, so the row gets the width it needed last
+    // frame and a one-time offset to its right end.
+    let width_key = id.with("content_width");
+    let started_key = id.with("started");
+    let view_w = ui.available_width();
+    let known_w: f32 = ui.data(|d| d.get_temp(width_key)).unwrap_or(0.0);
+    let area = egui::ScrollArea::horizontal()
         .id_salt(id.with("scroll"))
         .auto_shrink([false, true])
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .show(ui, |ui| {
-            if dx != 0.0 {
-                ui.scroll_with_delta(vec2(dx, 0.0));
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+    let started = ui
+        .data(|d| d.get_temp::<bool>(started_key))
+        .unwrap_or(false);
+    let mut content_w = 0.0;
+    let scroll = area.show(ui, |ui| {
+        if dx != 0.0 {
+            ui.scroll_with_delta(vec2(dx, 0.0));
+        }
+        if rtl {
+            // The first frame has no measure yet: give it room to spare, so
+            // nothing runs off the left edge of a bounded layout.
+            let room = if known_w > 0.0 {
+                known_w.max(view_w) + 1.0
+            } else {
+                RTL_UNMEASURED_ROOM
+            };
+            let size = vec2(room, ui.spacing().interact_size.y);
+            let row = ui.allocate_ui_with_layout(
+                size,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = t.spacing.s2;
+                    out = Some(add(ui));
+                },
+            );
+            content_w = row.response.rect.width();
+            if !started && known_w > view_w {
+                // Start at the right end, where a right-to-left row begins.
+                let end = egui::Rect::from_min_size(
+                    pos2(row.response.rect.right() - 1.0, row.response.rect.top()),
+                    vec2(1.0, row.response.rect.height()),
+                );
+                ui.scroll_to_rect_animation(
+                    end,
+                    Some(egui::Align::RIGHT),
+                    egui::style::ScrollAnimation::none(),
+                );
+                ui.data_mut(|d| d.insert_temp(started_key, true));
             }
+        } else {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = t.spacing.s2;
                 out = Some(add(ui));
             });
-        });
+        }
+    });
+    if rtl && (content_w - known_w).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(width_key, content_w));
+        ui.ctx().request_repaint();
+    }
     let rect = Rect::from_min_size(
         scroll.inner_rect.min,
         vec2(
@@ -530,29 +587,17 @@ fn group_inner<R>(
     let offset = scroll.state.clamped_offset().x;
     let max = (scroll.content_size.x - rect.width()).max(0.0);
     let fade_w = t.studio.kit.fade_width;
+    // The fades follow what is hidden at each physical edge.
     if offset > 0.5 {
         let side = Rect::from_min_size(rect.min, vec2(fade_w, rect.height()));
-        let side = if rtl {
-            Rect::from_min_size(
-                pos2(rect.right() - fade_w, rect.top()),
-                vec2(fade_w, rect.height()),
-            )
-        } else {
-            side
-        };
-        fade(ui, side, fade_color, rtl);
+        fade(ui, side, fade_color, false);
     }
     if offset < max - 0.5 {
         let side = Rect::from_min_size(
             pos2(rect.right() - fade_w, rect.top()),
             vec2(fade_w, rect.height()),
         );
-        let side = if rtl {
-            Rect::from_min_size(rect.min, vec2(fade_w, rect.height()))
-        } else {
-            side
-        };
-        fade(ui, side, fade_color, !rtl);
+        fade(ui, side, fade_color, true);
     }
     if let Some(r) = &focus {
         if crate::focus::is_focus_visible(ui, r) {
@@ -565,17 +610,46 @@ fn group_inner<R>(
     )
 }
 
-/// See [`attachment_group`] above: the row of attachments, wrapped in a named
-/// group when the items are interactive.
+/// How the items of an [`attachment_group`] are used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AttachmentGroupMode {
+    /// Display only: no trigger and no actions. The row itself is the Tab
+    /// stop.
+    Passive,
+    /// The items have triggers or actions. Tab reaches each one.
+    #[default]
+    Interactive,
+}
+
+/// A horizontally scrolling row of attachments that snaps to items and fades
+/// at the edges that can still scroll.
+///
+/// With [`AttachmentGroupMode::Passive`] items (no trigger, no actions) the
+/// row itself is the Tab stop, a named group that scrolls with Left, Right,
+/// Home and End (Left and Right swap under right-to-left). With
+/// [`AttachmentGroupMode::Interactive`] items, the row is a named group, Tab
+/// reaches each item and brings it into view.
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = attachment_group(ui, &t, "files", "Attachments", AttachmentGroupMode::Passive, |ui| {
+///     let _ = attachment(ui, &t, "a", AttachmentOptions::new("report.pdf"));
+///     let _ = attachment(ui, &t, "b", AttachmentOptions::new("data.csv"));
+/// });
+/// # });
+/// ```
 pub fn attachment_group<R>(
     ui: &mut Ui,
     t: &Tokens,
     id_salt: impl Hash + std::fmt::Debug,
     label: &str,
-    passive: bool,
+    mode: AttachmentGroupMode,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
-    attachment_group_over(ui, t, id_salt, label, passive, t.colors.background, add)
+    attachment_group_over(ui, t, id_salt, label, mode, t.colors.background, add)
 }
 
 /// [`attachment_group`] whose edge fade matches the surface it sits on.
@@ -584,11 +658,11 @@ pub(crate) fn attachment_group_over<R>(
     t: &Tokens,
     id_salt: impl Hash + std::fmt::Debug,
     label: &str,
-    passive: bool,
+    mode: AttachmentGroupMode,
     fade_color: Color32,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
-    if passive {
+    if mode == AttachmentGroupMode::Passive {
         return group_inner(ui, t, id_salt, label, true, fade_color, add);
     }
     let id = ui.make_persistent_id(&id_salt);

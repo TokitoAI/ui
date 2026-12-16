@@ -1,4 +1,7 @@
 //! Product-specific primitives. Enable the `studio` feature to use these.
+pub mod labels;
+pub(crate) mod roving;
+pub use labels::StudioLabels;
 pub mod tokens;
 pub use tokens::{KitMetrics, StudioTokens};
 pub mod account;

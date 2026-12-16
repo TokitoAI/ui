@@ -1,5 +1,6 @@
 use super::*;
 use crate::components::*;
+use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Stroke, TextStyle, Ui};
@@ -34,6 +35,11 @@ pub enum AiHelperRailAction {
     /// The user clicked the collapsed glyph → caller should set state to
     /// `Expanded`.
     Expand,
+    /// The remove button of the attachment with this id, when the host put
+    /// attachments in the rail's composer.
+    RemoveAttachment(u64),
+    /// The composer's attach button, when the host enabled it.
+    AttachClicked,
 }
 
 /// AI Helper rail — a slim right-side surface present on every studio tab.
@@ -66,6 +72,7 @@ pub fn ai_helper_rail(
 
 fn collapsed_glyph_rail(ui: &mut Ui, t: &Tokens) -> Option<AiHelperRailAction> {
     let mut out = None;
+    let labels = StudioLabels::get(ui.ctx());
     egui::Frame::new()
         .fill(t.colors.popover)
         .inner_margin(egui::Margin::symmetric(
@@ -74,11 +81,11 @@ fn collapsed_glyph_rail(ui: &mut Ui, t: &Tokens) -> Option<AiHelperRailAction> {
         ))
         .show(ui, |ui| {
             let id = ui.scope_id().with("ai_helper_rail");
-            crate::a11y::group(ui, id, egui::Role::Complementary, "AI Helper", |ui| {
+            crate::a11y::group(ui, id, egui::Role::Complementary, &labels.ai_helper, |ui| {
                 ui.vertical_centered(|ui| {
                     let r = icon_button(ui, t, icons::ph::SPARKLE, t.spacing.s6, t.colors.primary)
-                        .on_hover_text("Open AI helper");
-                    crate::a11y::button(&r, "Open AI helper");
+                        .on_hover_text(&labels.open_ai_helper);
+                    crate::a11y::button(&r, &labels.open_ai_helper);
                     crate::a11y::expanded(&r, false);
                     if r.clicked() {
                         out = Some(AiHelperRailAction::Expand);
@@ -96,6 +103,7 @@ fn expanded_rail(
     composer: &mut ChatComposerState,
 ) -> Option<AiHelperRailAction> {
     let mut out = None;
+    let labels = StudioLabels::get(ui.ctx());
     egui::Frame::new()
         .fill(t.colors.popover)
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
@@ -105,14 +113,14 @@ fn expanded_rail(
                 ui,
                 ui.scope_id().with("ai_helper_rail"),
                 egui::Role::Complementary,
-                "AI Helper",
+                &labels.ai_helper,
                 |ui| {
                     // Header — title + collapse + close.
                     ui.horizontal(|ui| {
                         ui.label(icons::icon_text(
                             icons::ph::SPARKLE,
                             t.typography.body,
-                            "AI Helper",
+                            &labels.ai_helper,
                             t.typography.label,
                             t.colors.foreground,
                         ));
@@ -129,8 +137,8 @@ fn expanded_rail(
                                 t.spacing.s5,
                                 t.colors.subtle_foreground,
                             )
-                            .on_hover_text("Close AI helper");
-                            crate::a11y::button(&r, "Close AI helper");
+                            .on_hover_text(&labels.close_ai_helper);
+                            crate::a11y::button(&r, &labels.close_ai_helper);
                             if r.clicked() {
                                 out = Some(AiHelperRailAction::Close);
                             }
@@ -140,8 +148,8 @@ fn expanded_rail(
                             );
                             let r =
                                 icon_button(ui, t, glyph, t.spacing.s5, t.colors.subtle_foreground)
-                                    .on_hover_text("Collapse AI helper");
-                            crate::a11y::button(&r, "Collapse AI helper");
+                                    .on_hover_text(&labels.collapse_ai_helper);
+                            crate::a11y::button(&r, &labels.collapse_ai_helper);
                             crate::a11y::expanded(&r, true);
                             if r.clicked() {
                                 out = Some(AiHelperRailAction::Collapse);
@@ -150,11 +158,9 @@ fn expanded_rail(
                     });
                     ui.add_space(t.spacing.s2);
                     ui.label(
-                        RichText::new(
-                            "Ask Tokito to modify your design instead of hunting through panels",
-                        )
-                        .size(t.typography.small)
-                        .color(t.colors.muted_foreground),
+                        RichText::new(&labels.ai_helper_welcome)
+                            .size(t.typography.small)
+                            .color(t.colors.muted_foreground),
                     );
                     ui.add_space(t.spacing.s3);
 
@@ -163,7 +169,7 @@ fn expanded_rail(
                         ui,
                         ui.scope_id().with("ai_helper_suggestions"),
                         egui::Role::List,
-                        "Suggestions",
+                        &labels.suggestions,
                         |ui| {
                             for (i, s) in suggestions.iter().enumerate() {
                                 if rail_suggestion(ui, t, s).clicked() {
@@ -179,15 +185,19 @@ fn expanded_rail(
                         Layout::bottom_up(Align::Min).with_cross_justify(true),
                         |ui| {
                             if let Some(action) =
-                                chat_composer(ui, t, composer, "Ask Tokito to change something…")
+                                chat_composer(ui, t, composer, &labels.ai_helper_composer_hint)
                             {
-                                // The rail's quick composer has no attachments.
                                 match action {
                                     ComposerAction::Submit(s) => {
                                         out = Some(AiHelperRailAction::Submit(s))
                                     }
                                     ComposerAction::Stop => out = Some(AiHelperRailAction::Stop),
-                                    _ => {}
+                                    ComposerAction::RemoveAttachment(id) => {
+                                        out = Some(AiHelperRailAction::RemoveAttachment(id))
+                                    }
+                                    ComposerAction::AttachClicked => {
+                                        out = Some(AiHelperRailAction::AttachClicked)
+                                    }
                                 }
                             }
                         },

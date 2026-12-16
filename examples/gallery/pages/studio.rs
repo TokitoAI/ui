@@ -363,6 +363,58 @@ fn chat_kit(ui: &mut egui::Ui, t: &Tokens) {
     });
     ui.add_space(t.spacing.s4);
 
+    ui.label("Message group and bubble group: one sender, a tight gap");
+    message_group(ui, t, "kit-message-group", |ui| {
+        let _ = message(
+            ui,
+            t,
+            "kit-group-1",
+            MessageOptions::new().avatar(MessageAvatar::Spacer),
+            |ui| {
+                ui.label("First of two from the same sender");
+            },
+        );
+        let _ = message(
+            ui,
+            t,
+            "kit-group-2",
+            MessageOptions::new().avatar(MessageAvatar::Role(BubbleKind::Assistant)),
+            |ui| {
+                ui.label("Second, with the avatar");
+            },
+        );
+    });
+    ui.add_space(t.spacing.s2);
+    bubble_group(ui, t, "kit-bubble-group", 3, |group| {
+        for n in 1..=3 {
+            let _ = group.bubble(
+                BubbleOptions::new().variant(BubbleVariant::Secondary),
+                |ui| ui.label(format!("Bubble {n} of 3")),
+            );
+        }
+    });
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Attachment group: scrolls, fades at the edges, Left and Right to move");
+    let _ = attachment_group(
+        ui,
+        t,
+        "kit-attachment-group",
+        "Attachments",
+        AttachmentGroupMode::Passive,
+        |ui| {
+            for n in 0..8 {
+                let _ = attachment(
+                    ui,
+                    t,
+                    ("kit-group-file", n),
+                    AttachmentOptions::new(&format!("file-{n}.pdf")).description("PDF"),
+                );
+            }
+        },
+    );
+    ui.add_space(t.spacing.s4);
+
     ui.label("Marker and trace");
     let _ = marker(
         ui,
@@ -435,6 +487,76 @@ fn chat_kit(ui: &mut egui::Ui, t: &Tokens) {
     });
     ui.add_space(t.spacing.s4);
 
+    ui.label("Composer with attachments, and the AI rail");
+    {
+        let id = ui.make_persistent_id("kit-composer");
+        let mut composer: ChatComposerState = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
+            let mut state = ChatComposerState::default();
+            state.attach_enabled = true;
+            state.attachments = vec![
+                ComposerAttachment::new(1, "report.pdf").description("PDF · 2.4 MB"),
+                ComposerAttachment::new(2, "data.csv")
+                    .description("CSV")
+                    .state(AttachmentState::Uploading),
+            ];
+            state
+        });
+        if let Some(ComposerAction::RemoveAttachment(n)) =
+            chat_composer(ui, t, &mut composer, "Ask a question")
+        {
+            composer.attachments.retain(|a| a.id != n);
+        }
+        ui.data_mut(|d| d.insert_temp(id, composer));
+    }
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Suggestion card: busy while the host applies it");
+    {
+        let ops = [SuggestionOpRow::new(
+            "Add a 100 nF decoupling capacitor",
+            "",
+        )];
+        let mut card = SuggestionCardState::from_selected(vec![true]);
+        let _ = suggestion_card_with(
+            ui,
+            t,
+            "Suggested changes",
+            SuggestionCardStatus::Pending,
+            &ops,
+            &mut card,
+            SuggestionCardOptions::new().busy(true),
+        );
+    }
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Dragging with the keyboard: Space picks up, Tab chooses a target, Space drops");
+    {
+        let _ = drag_source_named(ui, t, "kit-drag", "Bench supply", 1_u32, |ui| {
+            ui.label("Bench supply (drag me, or focus and press Space)");
+        });
+        ui.add_space(t.spacing.s2);
+        let (zone, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().min(360.0), 56.0),
+            egui::Sense::hover(),
+        );
+        ui.painter().text(
+            zone.center(),
+            egui::Align2::CENTER_CENTER,
+            "Archive",
+            egui::FontId::proportional(t.typography.label),
+            t.colors.muted_foreground,
+        );
+        let dropped = drop_zone::<u32>(ui, t, "kit-zone", "Archive", zone, |_| true);
+        if dropped.dropped.is_some() {
+            ui.ctx().request_repaint();
+        }
+    }
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Conversation sidebar, collapsed to its rail");
+    let _ = conversation_sidebar_rail(ui, t, "kit-rail", ConversationSidebarOptions::new());
+    ui.add_space(t.spacing.s4);
+
     ui.label("Conversations and tools");
     thread_list(ui, t, "kit-threads", "Conversations", |list| {
         let _ = list.row(
@@ -453,19 +575,26 @@ fn chat_kit(ui: &mut egui::Ui, t: &Tokens) {
                 .busy(true),
         );
     });
-    cad_tool_rail(ui, t, "kit-tools", "Schematic tools", false, |rail| {
-        for (name, key, glyph, selected) in [
-            ("Select", "Q", icons::ph::CURSOR, true),
-            ("Wire", "W", icons::ph::PEN_NIB, false),
-        ] {
-            let _ = rail.button(
-                CadToolButtonOptions::new(name)
-                    .shortcut(key)
-                    .selected(selected)
-                    .variant(CadToolVariant::Outline),
-                c::paint_phosphor_glyph(glyph),
-            );
-        }
-    });
+    cad_tool_rail(
+        ui,
+        t,
+        "kit-tools",
+        "Schematic tools",
+        tokito_ui::keyboard::Axis::Horizontal,
+        |rail| {
+            for (name, key, glyph, selected) in [
+                ("Select", "Q", icons::ph::CURSOR, true),
+                ("Wire", "W", icons::ph::PEN_NIB, false),
+            ] {
+                let _ = rail.button(
+                    CadToolButtonOptions::new(name)
+                        .shortcut(key)
+                        .selected(selected)
+                        .variant(CadToolVariant::Outline),
+                    c::paint_phosphor_glyph(glyph),
+                );
+            }
+        },
+    );
     ui.add_space(t.spacing.s5);
 }
