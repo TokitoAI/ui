@@ -1836,6 +1836,25 @@ mod tests {
     }
 
     #[test]
+    fn a_quiet_line_wraps_and_is_text() {
+        let t = Tokens::dark();
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(120.0, 200.0))
+            .build_ui(move |ui| {
+                crate::theme::apply(ui.ctx(), &t);
+                crate::components::quiet_line(
+                    ui,
+                    &t,
+                    "Projects are in your personal organization for now.",
+                );
+            });
+        h.run();
+        assert!(h
+            .query_by_label_contains("Projects are in your personal organization")
+            .is_some());
+    }
+
+    #[test]
     fn the_menu_can_be_opened_from_code() {
         let mut h = org_harness(true, None);
         h.run();
