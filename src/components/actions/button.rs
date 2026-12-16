@@ -158,9 +158,7 @@ pub fn text_button_state(
     label: &str,
     state: ButtonState,
 ) -> Response {
-    Button::new(label)
-        .variant(kind_variant(kind))
-        .size(named_size(size))
+    sized_button(label, kind, size, t)
         .busy(state.busy)
         .disabled(!state.enabled)
         .min_width(state.min_width)
@@ -206,10 +204,7 @@ pub fn text_button_sized(
     size: ButtonSize,
     label: &str,
 ) -> Response {
-    Button::new(label)
-        .variant(kind_variant(kind))
-        .size(named_size(size))
-        .show(ui, t)
+    sized_button(label, kind, size, t).show(ui, t)
 }
 
 /// A [`text_button`]'s width for its laid-out label.
@@ -268,7 +263,7 @@ pub fn icon_text_button(
         .variant(kind_variant(kind))
         .height(height);
     if !icon.is_empty() {
-        button = button.leading_icon(icon);
+        button = button.leading_icon(icon).glyph_size(height * 0.46);
     }
     button.show(ui, t)
 }
@@ -283,13 +278,38 @@ pub fn icon_text_button_sized(
     icon: &str,
     label: &str,
 ) -> Response {
+    let mut button = sized_button(label, kind, size, t);
+    if !icon.is_empty() {
+        let height = match size {
+            ButtonSize::Sm => t.sizes.control_sm,
+            ButtonSize::Md => t.sizes.control_md,
+        };
+        let px = if size == ButtonSize::Sm {
+            t.sizes.icon_md
+        } else {
+            height * 0.46
+        };
+        button = button.leading_icon(icon).glyph_size(px);
+        if size == ButtonSize::Sm {
+            button = button.content_gap(t.spacing.s1_5);
+        }
+    }
+    button.show(ui, t)
+}
+
+fn sized_button<'a>(label: &'a str, kind: ButtonKind, size: ButtonSize, t: &Tokens) -> Button<'a> {
     let mut button = Button::new(label)
         .variant(kind_variant(kind))
         .size(named_size(size));
-    if !icon.is_empty() {
-        button = button.leading_icon(icon);
+    if size == ButtonSize::Sm {
+        let weight = if kind != ButtonKind::Secondary {
+            t.typography.weight_semibold
+        } else {
+            t.typography.weight_medium
+        };
+        button = button.label_font(t.typography.label, weight);
     }
-    button.show(ui, t)
+    button
 }
 
 fn kind_variant(kind: ButtonKind) -> ActionVariant {
