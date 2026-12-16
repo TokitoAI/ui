@@ -49,9 +49,14 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     let shown = chosen.map_or(opts.placeholder, |v| v.label);
     let size = c.dimensions(ui, t);
     let available = choices.iter().any(|choice| choice.enabled);
+    let invalid = c.validation.message().is_some();
     let mut r = ui
         .scope_builder(egui::UiBuilder::new().scope_id(c.id), |ui| {
-            ui.add_enabled(c.enabled && available, egui::Button::new("").min_size(size))
+            let mut button = egui::Button::new("").min_size(size);
+            if invalid {
+                button = button.stroke(egui::Stroke::NONE);
+            }
+            ui.add_enabled(c.enabled && available, button)
         })
         .inner;
     let popup_id = c.id.with("list");
@@ -144,23 +149,25 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             accept = !open;
         }
     }
-    if open {
+    if open || invalid {
+        let fill = if open {
+            t.colors.card_hover
+        } else {
+            egui::Color32::TRANSPARENT
+        };
         ui.painter().rect(
             r.rect,
             t.radius.rounding_sm(),
-            t.colors.card_hover,
+            fill,
             egui::Stroke::new(
                 t.sizes.stroke,
                 c.validation.border(t, t.colors.border_strong),
             ),
-            egui::StrokeKind::Inside,
-        );
-    } else if c.validation.message().is_some() {
-        ui.painter().rect_stroke(
-            r.rect,
-            t.radius.rounding_sm(),
-            egui::Stroke::new(t.sizes.stroke, t.colors.destructive),
-            egui::StrokeKind::Inside,
+            if invalid {
+                egui::StrokeKind::Outside
+            } else {
+                egui::StrokeKind::Inside
+            },
         );
     }
     let rtl = crate::theme::is_rtl(ui.ctx());
