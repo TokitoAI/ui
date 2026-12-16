@@ -163,6 +163,15 @@ fn context_menu_stays_on_screen_at_a_corner() {
             screen.contains_rect(sub),
             "the submenu stays inside too: {sub:?}"
         );
+        let parent = h
+            .get_by_role_and_label(Role::MenuItem, "More tools")
+            .rect();
+        assert!(
+            sub.max.x <= parent.min.x || sub.min.x >= parent.max.x,
+            "neither side fits the submenu's minimum width, so it narrows to \
+             the room beside its parent row instead of covering it: \
+             {sub:?} vs {parent:?}"
+        );
         case.snapshot(&mut h, "overlays/context-corner-flip");
     });
 }

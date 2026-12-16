@@ -18,6 +18,9 @@ pub(crate) struct MenuOptions {
     /// The widget that opened the menu, which also receives arrow keys that
     /// start navigation.
     pub trigger: Option<Id>,
+    /// The most content width the menu may take: the room beside its anchor
+    /// for a submenu, so it never covers its parent row.
+    pub max_inner: Option<f32>,
 }
 
 /// A row that arrow keys and typeahead can reach.
@@ -131,7 +134,7 @@ pub(crate) fn begin(ui: &mut Ui, t: &Tokens, popup: Id, inner_w: f32, options: M
             .data(|d| d.get_temp::<(f32, u64)>(menu_widest_key(popup)))
             .filter(|(_, pass)| now.saturating_sub(*pass) <= 2)
             .map_or(0.0, |(w, _)| w);
-        used = prev.clamp(inner_w, row_cap(&ctx, t, inner_w));
+        used = prev.clamp(inner_w, width_cap(&ctx, t, inner_w, &options));
         ui.set_width(used);
     }
     ctx.data_mut(|d| {
@@ -147,10 +150,12 @@ pub(crate) fn begin(ui: &mut Ui, t: &Tokens, popup: Id, inner_w: f32, options: M
     });
 }
 
-/// Reserve the viewport gutters and menu frame before capping a row.
-fn row_cap(ctx: &Context, t: &Tokens, inner_w: f32) -> f32 {
+/// The widest a menu lays out: the token maximum, less the viewport gutters
+/// and menu frame, and no wider than `options.max_inner`; never under `inner_w`.
+fn width_cap(ctx: &Context, t: &Tokens, inner_w: f32, options: &MenuOptions) -> f32 {
     super::popup::menu_inner_width(t.sizes.menu_max_width, t)
         .min(ctx.content_rect().width() - 2.0 * (t.spacing.s2 + t.spacing.s1 + t.sizes.stroke))
+        .min(options.max_inner.unwrap_or(f32::INFINITY))
         .max(inner_w)
 }
 
@@ -174,9 +179,19 @@ pub(crate) fn menu_end(ui: &mut Ui, t: &Tokens, popup: Id, inner_w: f32) {
     if frame.options.grow {
         settle_width(ui, t, &frame, inner_w);
     }
+    // A submenu's trigger is a row of the menu around it: Up/Down there move
+    // through that menu (APG), so only a top-level menu takes them from its
+    // trigger.
+    let trigger_is_parent_row = frame.options.trigger.is_some_and(|trigger| {
+        ctx.data_mut(|d| {
+            d.get_temp_mut_or_default::<Vec<MenuFrame>>(frames_key())
+                .last()
+                .is_some_and(|parent| parent.rows.iter().any(|r| r.id == trigger))
+        })
+    });
     // A pass egui redoes sees the same keys again: navigate in the last one.
     if !ctx.will_discard() {
-        navigate(&ctx, &frame);
+        navigate(&ctx, &frame, trigger_is_parent_row);
         close_unwanted_submenu(&ctx, &frame);
     }
 }
@@ -185,7 +200,9 @@ pub(crate) fn menu_end(ui: &mut Ui, t: &Tokens, popup: Id, inner_w: f32) {
 fn settle_width(ui: &mut Ui, t: &Tokens, frame: &MenuFrame, inner_w: f32) {
     let ctx = ui.ctx().clone();
     let popup = frame.popup;
-    let mut want = frame.widest.clamp(inner_w, row_cap(&ctx, t, inner_w));
+    let mut want = frame
+        .widest
+        .clamp(inner_w, width_cap(&ctx, t, inner_w, &frame.options));
     let now = ctx.cumulative_pass_nr();
     // Two menus sharing one id in one pass (two triggers) agree on the wider.
     ctx.data_mut(|d| {
@@ -220,8 +237,9 @@ fn settle_width(ui: &mut Ui, t: &Tokens, frame: &MenuFrame, inner_w: f32) {
 }
 
 /// Arrow keys, Home/End and typeahead over the rows of `frame`; a pending
-/// focus request from a keyboard open; and Up/Down from no row.
-fn navigate(ctx: &Context, frame: &MenuFrame) {
+/// focus request from a keyboard open; and Up/Down from no row, or from the
+/// trigger unless it is a row of a parent menu.
+fn navigate(ctx: &Context, frame: &MenuFrame, trigger_is_parent_row: bool) {
     let rows = &frame.rows;
     let pending = ctx.data(|d| d.get_temp::<MenuFocus>(pending_key(frame.popup)));
     if rows.is_empty() {
@@ -253,8 +271,13 @@ fn navigate(ctx: &Context, frame: &MenuFrame) {
             .navigate_labels(ctx, frame.popup, &labels, index)
         {
             focus(next);
+            // Focus left the row whose submenu is open: the submenu closes.
+            if let Some(slot) = open_sub(ctx, frame.popup).filter(|s| s.trigger != rows[next].id) {
+                super::engine::set_open(ctx, slot.sub, false);
+                set_open_sub(ctx, frame.popup, None);
+            }
         }
-    } else if (focused.is_none() || focused == frame.options.trigger)
+    } else if (focused.is_none() || (focused == frame.options.trigger && !trigger_is_parent_row))
         && !crate::keyboard::composing(ctx)
     {
         let key = ctx.input_mut(|i| {

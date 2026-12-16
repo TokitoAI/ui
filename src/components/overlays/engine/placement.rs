@@ -45,7 +45,7 @@ impl Side {
         }
     }
 
-    fn vertical(self) -> bool {
+    pub(crate) fn vertical(self) -> bool {
         matches!(self, Self::Top | Self::Bottom)
     }
 }

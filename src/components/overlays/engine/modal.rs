@@ -6,6 +6,11 @@ use super::surface::frame_inset;
 use crate::Tokens;
 use egui::{Align2, Area, Context, Frame, Id, LayerId, Rect, Role, Ui, UiKind, Vec2};
 
+/// Where a modal keeps the overlay it opened from.
+fn parent_key(id: Id) -> Id {
+    id.with("tokito_ui.parent")
+}
+
 fn modal_seen_id() -> Id {
     Id::unique("tokito_ui_modal_seen_pass")
 }
@@ -130,13 +135,18 @@ impl ModalSurface {
         super::focus::settle_return(ctx, id);
         let was_key = id.with("tokito_ui.was_open");
         let return_key = id.with("tokito_ui.return_focus");
+        let parent_key = parent_key(id);
         let was = ctx.data(|d| d.get_temp::<bool>(was_key).unwrap_or(false));
         let mut is_open = open.get(ctx, id);
         let opened = is_open && !was;
         let mut closed = None;
         if opened {
             let previous = ctx.memory(|m| m.focused());
-            ctx.data_mut(|d| d.insert_temp(return_key, previous));
+            let parent = stack::opener(ctx);
+            ctx.data_mut(|d| {
+                d.insert_temp(return_key, previous);
+                d.insert_temp(parent_key, parent);
+            });
             super::focus::want_initial(ctx, id, self.initial_focus);
         } else if is_open {
             let escape = self.dismiss.escape && stack::take_escape(ctx, id);
@@ -174,6 +184,7 @@ impl ModalSurface {
         if was && !out.open {
             super::floating::close_children(ctx, id);
             stack::remove(ctx, id);
+            ctx.data_mut(|d| d.remove::<Option<Id>>(parent_key));
             match ctx
                 .data_mut(|d| d.remove_temp::<Option<Id>>(return_key))
                 .flatten()
@@ -281,10 +292,13 @@ impl ModalSurface {
                 Entry {
                     id,
                     layer,
-                    parent: None,
+                    parent: ctx
+                        .data(|d| d.get_temp::<Option<Id>>(parent_key(id)))
+                        .flatten(),
                     rect: shown.response.rect,
                     anchor: Rect::NOTHING,
                     owns_keys: true,
+                    modal: true,
                     seen: ctx.cumulative_pass_nr(),
                 },
             );

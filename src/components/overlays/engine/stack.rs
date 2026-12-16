@@ -160,6 +160,8 @@ pub(crate) struct Entry {
     /// A press here is not outside (the trigger, or the context-menu target).
     pub anchor: Rect,
     pub owns_keys: bool,
+    /// It blocks the layers beneath it (a dialog, or a modal popover or menu).
+    pub modal: bool,
     pub seen: u64,
 }
 
@@ -207,6 +209,24 @@ pub(crate) fn owner_of(ctx: &Context, layer: LayerId) -> Option<Id> {
     live(ctx).iter().find(|e| e.layer == layer).map(|e| e.id)
 }
 
+/// The overlay a surface opens from: the one that drew the focused widget
+/// (a keyboard open), else the one under the pointer. egui doesn't focus a
+/// clicked button, and a click takes focus away from other widgets, so
+/// after a click only the pointer says where it came from. Ask before the
+/// new surface draws its first frame, so its own layer isn't under the
+/// pointer yet.
+pub(crate) fn opener(ctx: &Context) -> Option<Id> {
+    let focused = ctx
+        .memory(|m| m.focused())
+        .and_then(|f| ctx.read_response(f))
+        .map(|r| r.layer_id);
+    let layer = focused.or_else(|| {
+        ctx.input(|i| i.pointer.latest_pos())
+            .and_then(|pos| ctx.layer_id_at(pos))
+    })?;
+    owner_of(ctx, layer)
+}
+
 /// `id` and every overlay opened from it, directly or through children.
 pub(crate) fn family(entries: &[Entry], id: Id) -> Vec<Entry> {
     let mut out: Vec<Entry> = entries.iter().filter(|e| e.id == id).copied().collect();
@@ -234,7 +254,12 @@ pub(crate) fn take_escape(ctx: &Context, id: Id) -> bool {
 }
 
 /// Whether a pointer press this pass landed outside `id`, its children and
-/// its anchor.
+/// its anchor, with nothing above `id` to take it.
+///
+/// Only the topmost layer acts on a press. An overlay opened above `id`
+/// that is not one of its children owns the press, and so does a modal
+/// child, whose backdrop covers `id`. A press outside a chain of non-modal
+/// children closes the whole chain.
 pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     let Some(pos) = ctx.input(|i| {
         i.pointer
@@ -245,8 +270,15 @@ pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
         return false;
     };
     let entries = live(ctx);
+    let Some(at) = entries.iter().position(|e| e.id == id) else {
+        return false;
+    };
     let fam = family(&entries, id);
-    !fam.is_empty()
+    let in_family = |e: &Entry| fam.iter().any(|f| f.id == e.id);
+    let covered = entries[at + 1..]
+        .iter()
+        .any(|e| e.modal || !in_family(e));
+    !covered
         && !fam
             .iter()
             .any(|e| e.rect.contains(pos) || e.anchor.contains(pos))
