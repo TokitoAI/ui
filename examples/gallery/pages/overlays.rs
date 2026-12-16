@@ -1,3 +1,5 @@
+#[path = "overlays/dates.rs"]
+mod overlays_dates;
 #[path = "overlays/dialogs.rs"]
 mod overlays_dialogs;
 #[path = "overlays/floating.rs"]
@@ -6,8 +8,6 @@ mod overlays_floating;
 mod overlays_menus;
 #[path = "overlays/pickers.rs"]
 mod overlays_pickers;
-#[path = "overlays/dates.rs"]
-mod overlays_dates;
 use super::super::*;
 impl Gallery {
     pub(crate) fn overlays(&mut self, ui: &mut egui::Ui, t: &Tokens) {

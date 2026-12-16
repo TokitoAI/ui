@@ -160,6 +160,7 @@ impl Floating {
         add: impl FnOnce(&mut Ui, &Placed) -> R,
     ) -> FloatingOutput<R> {
         let id = self.id;
+        super::focus::settle_return(ctx, id);
         let was_key = id.with("tokito_ui.was_open");
         let was = ctx.data(|d| d.get_temp::<bool>(was_key).unwrap_or(false));
         let mut closed = None;
@@ -269,7 +270,7 @@ impl Floating {
             return out;
         }
         if opened {
-            prepare_focus(ctx, self.initial_focus);
+            super::focus::want_initial(ctx, id, self.initial_focus);
         }
         if self.modal && is_open {
             ctx.memory_mut(|m| m.set_modal_layer(layer));
@@ -300,7 +301,8 @@ impl Floating {
         );
         let shown = area.show(ctx, |ui| {
             ui.multiply_opacity(progress);
-            self.frame
+            let inner = self
+                .frame
                 .show(ui, |ui| {
                     if forced {
                         ui.set_width(content_w);
@@ -312,7 +314,9 @@ impl Floating {
                     }
                     add(ui, &placed)
                 })
-                .inner
+                .inner;
+            super::surface::set_node_bounds(ui.ctx(), ui.unique_id(), ui.min_rect());
+            inner
         });
         if layer.order == self.parent_layer.order && self.parent_layer.order != Order::Background {
             ctx.set_sublayer(self.parent_layer, layer);
@@ -344,11 +348,7 @@ impl Floating {
             if shown.response.should_close() && out.closed.is_none() {
                 out.closed = Some(self.close_reason);
             }
-            if opened {
-                if let InitialFocus::Widget(w) = self.initial_focus {
-                    ctx.memory_mut(|m| m.request_focus(w));
-                }
-            }
+            super::focus::settle_initial(ctx, id, layer);
         }
         out.inner = Some(shown.inner);
         out.response = Some(shown.response);
@@ -365,10 +365,11 @@ impl Floating {
             Some(_) => true,
             None => within,
         };
-        if self.return_focus && give_back {
-            if let Some(trigger) = self.trigger {
-                ctx.memory_mut(|m| m.request_focus(trigger));
+        match self.trigger {
+            Some(trigger) if self.return_focus && give_back => {
+                super::focus::want_return(ctx, self.id, trigger);
             }
+            _ => super::focus::forget(ctx, self.id),
         }
     }
 }
@@ -390,20 +391,6 @@ fn edge_point(placed: &Placed) -> egui::Pos2 {
         super::placement::Side::Top => egui::pos2(r.center().x, r.bottom()),
         super::placement::Side::Right => egui::pos2(r.left(), r.center().y),
         _ => egui::pos2(r.right(), r.center().y),
-    }
-}
-
-/// Clear egui's focus and ask for the next focusable widget, so the first
-/// widget that registers after this call (the overlay's first control)
-/// takes focus.
-pub(crate) fn prepare_focus(ctx: &Context, focus: InitialFocus) {
-    if focus == InitialFocus::FirstFocusable {
-        ctx.memory_mut(|m| {
-            if let Some(f) = m.focused() {
-                m.surrender_focus(f);
-            }
-            m.move_focus(egui::FocusDirection::Next);
-        });
     }
 }
 

@@ -18,12 +18,12 @@
 //! # });
 //! ```
 
-use crate::components::CheckState;
 pub(crate) use super::menu_nav::{
     begin, clear_menu_focus, menu_end, menu_has_focus, open_sub, request_menu_focus, set_open_sub,
     MenuFocus, MenuOptions, SubSlot,
 };
 use super::menu_nav::{focus_pass_key, menu_measure, with_frame, RowRef};
+use crate::components::CheckState;
 use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
 use egui::{

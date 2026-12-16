@@ -64,10 +64,6 @@ pub(super) struct Style {
     /// `popup_menu` keeps its plain hover).
     pub hover_focus: bool,
     pub trigger: Option<Id>,
-    /// After a row is chosen, put focus back on the trigger. The surface
-    /// engine does it in the closing pass, but a modal menu's layer still
-    /// blocks the trigger then, so it is done again on the next pass.
-    pub refocus: bool,
 }
 
 /// The frame of every menu surface.
@@ -86,16 +82,6 @@ pub(super) fn show<R>(
     open: &mut Open<'_>,
     content: impl FnOnce(&mut Ui, &Placed) -> R,
 ) -> FloatingOutput<R> {
-    let refocus_key = id.with("tokito_ui.menu_refocus");
-    if style.refocus
-        && ctx
-            .data_mut(|d| d.remove_temp::<bool>(refocus_key))
-            .is_some()
-    {
-        if let Some(trigger) = style.trigger {
-            ctx.memory_mut(|m| m.request_focus(trigger));
-        }
-    }
     let (min_width, width) = match style.width {
         MenuWidth::Auto => (Some(style.min_width), None),
         MenuWidth::Px(w) => (None, Some(w)),
@@ -128,10 +114,6 @@ pub(super) fn show<R>(
             menu_end(ui, t, id, inner_w);
             r
         });
-    if style.refocus && out.closed == Some(DismissReason::ItemSelected) {
-        ctx.data_mut(|d| d.insert_temp(refocus_key, true));
-        ctx.request_repaint();
-    }
     out
 }
 

@@ -4,7 +4,6 @@ use super::engine::{
     Side, Surface,
 };
 use super::overlay_tokens;
-use super::popover::{begin_focus, end_focus, want_focus};
 use crate::icons::{self, ph};
 use crate::keyboard::{Axis, Roving};
 use crate::theme::{weighted_galley, Direction};
@@ -405,7 +404,7 @@ impl NavigationMenuUi<'_> {
             let key = open_key(self.config);
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-                want_focus(ctx, self.panel_id(index));
+                ctx.data_mut(|d| d.insert_temp(keyboard_open_key(self.panel_id(index)), true));
                 self.state.set_open(Some(index), now, viewport);
                 return;
             }
@@ -461,6 +460,9 @@ impl NavigationMenuUi<'_> {
         let mut frame = surface_frame(t, Surface::Popover);
         frame = frame.inner_margin(Margin::same(t.spacing.s2 as i8));
         let id = self.panel_id(index);
+        let by_keyboard = ctx
+            .data_mut(|d| d.remove_temp::<bool>(keyboard_open_key(id)))
+            .unwrap_or(false);
         let anchor = if config.viewport {
             self.state.root.unwrap_or(trigger.rect)
         } else {
@@ -471,7 +473,11 @@ impl NavigationMenuUi<'_> {
             .role(Role::Group)
             .name(Some(label.to_owned()))
             .dismiss(Dismiss::default().focus_outside(true))
-            .initial_focus(InitialFocus::None);
+            .initial_focus(if by_keyboard {
+                InitialFocus::FirstFocusable
+            } else {
+                InitialFocus::None
+            });
         let mut flag = self.state.open == Some(index);
         let was_open = flag;
         let trigger_rect = trigger.rect;
@@ -479,7 +485,6 @@ impl NavigationMenuUi<'_> {
         let content_width = config.content_width;
         let viewport = config.viewport;
         let orientation = config.orientation;
-        begin_focus(ctx, id);
         let out = floating.show(ctx, t, &mut Open::Controlled(&mut flag), |ui, placed| {
             indicator(ui, &arrow, placed, trigger_rect, orientation, frame);
             let body = |ui: &mut Ui| add(&mut NavigationContentUi { ui, t });
@@ -490,7 +495,6 @@ impl NavigationMenuUi<'_> {
                 body(ui)
             }
         });
-        end_focus(ctx, id, out.response.as_ref().map(|r| r.layer_id));
         if was_open {
             crate::a11y::set_controls(ctx, trigger.id, &[id]);
         }
@@ -744,4 +748,10 @@ impl NavigationContentUi<'_> {
     pub fn ui(&mut self) -> &mut Ui {
         self.ui
     }
+}
+
+/// Set for one pass when a panel opens from the keyboard, so its first link
+/// takes focus; a panel opened by hover leaves focus on the trigger.
+fn keyboard_open_key(panel: Id) -> Id {
+    panel.with("tokito_ui.keyboard_open")
 }

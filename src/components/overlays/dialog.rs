@@ -280,17 +280,10 @@ impl<'a> Dialog<'a> {
         )
         .closable(closable)
         .dismiss(Dismiss::default().pointer_outside(dismiss_on_backdrop))
-        .initial_focus(if legacy {
-            initial_focus
-        } else {
-            engine_focus(initial_focus)
-        })
+        .initial_focus(initial_focus)
         .close_reason(DismissReason::CloseButton)
         .show(ctx, t, &mut state, |ui| {
             let node = ui.unique_id();
-            if !legacy && initial_focus == InitialFocus::FirstFocusable {
-                settle_focus_start(ui, id, true);
-            }
             let result = match chrome {
                 DialogChrome::Padded => {
                     let head = header(ui, t, &title, description.as_deref(), show_x);
@@ -365,9 +358,6 @@ impl<'a> Dialog<'a> {
             };
             result
         });
-        if !out.open {
-            settle_focus_reset(ctx, id);
-        }
         DialogResponse {
             inner: out.inner,
             rect: out.rect,
@@ -647,66 +637,4 @@ fn footer_row(ui: &mut Ui, t: &Tokens, id: Id, narrow: bool, add: Slot<'_>) {
         ui.data_mut(|d| d.insert_temp(key, used));
         ui.ctx().request_discard("dialog footer width changed");
     }
-}
-
-#[derive(Clone, Copy, Default)]
-struct Settled {
-    done: bool,
-    pass: u64,
-}
-
-/// Whether keyboard focus sits on a widget drawn in `ui`'s layer.
-fn focus_in_layer(ui: &Ui) -> bool {
-    let ctx = ui.ctx();
-    ctx.memory(|m| m.focused())
-        .and_then(|f| ctx.read_response(f))
-        .is_some_and(|r| r.layer_id == ui.layer_id())
-}
-
-/// Start of the pass that draws a modal surface's content: while focus has
-/// not yet landed inside the surface, clear it and, with `advance`, ask for
-/// the next focusable widget. Egui draws a new surface in a sizing pass and
-/// may redraw it, so a single request at the moment of opening can be
-/// spent on a pass that is thrown away. Asking every pass until focus is
-/// inside is robust to that. A request counts as landed only when focus is
-/// seen inside at the start of a later pass, because a discarded pass drops
-/// the focus it gave. Returns whether focus is still to be placed.
-pub(crate) fn settle_focus_start(ui: &Ui, id: Id, advance: bool) -> bool {
-    let ctx = ui.ctx();
-    let key = id.with("tokito_ui.focus_settled");
-    let now = ctx.cumulative_pass_nr();
-    let mut st = ctx.data(|d| d.get_temp::<Settled>(key)).unwrap_or_default();
-    if now.saturating_sub(st.pass) > 2 {
-        st = Settled::default();
-    }
-    st.pass = now;
-    st.done |= focus_in_layer(ui);
-    ctx.data_mut(|d| d.insert_temp(key, st));
-    if st.done {
-        return false;
-    }
-    ctx.memory_mut(|m| {
-        if let Some(f) = m.focused() {
-            m.surrender_focus(f);
-        }
-        if advance {
-            m.move_focus(egui::FocusDirection::Next);
-        }
-    });
-    true
-}
-
-/// The engine's focus request for a surface whose `wanted` focus is placed by
-/// [`settle_focus_start`] instead.
-pub(crate) fn engine_focus(wanted: InitialFocus) -> InitialFocus {
-    match wanted {
-        InitialFocus::FirstFocusable => InitialFocus::None,
-        other => other,
-    }
-}
-
-/// Forget where focus landed once the surface is closed, so it is placed
-/// again the next time it opens.
-pub(crate) fn settle_focus_reset(ctx: &Context, id: Id) {
-    ctx.data_mut(|d| d.remove_temp::<Settled>(id.with("tokito_ui.focus_settled")));
 }

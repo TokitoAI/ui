@@ -3,7 +3,6 @@ use super::{
     day_id, CalendarLocale, CalendarOptions, CalendarSelection, CaptionLayout, CivilDate,
     DateRange, State, Weekday, DEFAULT_YEARS_AFTER, DEFAULT_YEARS_BEFORE,
 };
-use crate::components::overlays::overlay_tokens;
 use crate::tokens::Tokens;
 use egui::accesskit::Live;
 use egui::{
@@ -309,9 +308,13 @@ impl Look<'_> {
             ui.painter().galley(pos, galley, t.colors.foreground);
             return shift;
         }
-        let o = overlay_tokens(&ctx);
-        let month_w = o.calendar_cell * 2.5;
-        let year_w = o.calendar_cell * 2.25;
+        let month_w = super::super::select::trigger_width_for(
+            ui,
+            t,
+            self.locale.month_short.iter().map(String::as_str),
+        );
+        let year_w =
+            super::super::select::trigger_width_for(ui, t, [shown.year().to_string().as_str()]);
         let gap = t.spacing.s1;
         let text_w = |ui: &Ui, text: &str| {
             crate::theme::weighted_galley(

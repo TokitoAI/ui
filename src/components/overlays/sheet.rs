@@ -1,7 +1,5 @@
 //! Sheet: a panel that slides in from a screen edge.
-use super::dialog::{
-    body_and_footer, close_button, header, settle_focus_reset, settle_focus_start, Body, Slot,
-};
+use super::dialog::{body_and_footer, close_button, header, Body, Slot};
 use super::engine::floating::Floating;
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{
@@ -251,7 +249,6 @@ impl<'a> Sheet<'a> {
         };
         let content = |ui: &mut Ui| {
             let node = ui.unique_id();
-            settle_focus_start(ui, id, true);
             let titled = title.is_some() || show_x;
             let head = titled.then(|| {
                 header(
@@ -290,12 +287,9 @@ impl<'a> Sheet<'a> {
             let out =
                 ModalSurface::new(id, name, frame, ModalPlacement::Edge { side, size: extent })
                     .dismiss(Dismiss::default())
-                    .initial_focus(InitialFocus::None)
+                    .initial_focus(InitialFocus::FirstFocusable)
                     .close_reason(DismissReason::CloseButton)
                     .show(ctx, t, &mut state, content);
-            if !out.open {
-                settle_focus_reset(ctx, id);
-            }
             return SheetResponse {
                 rect: out.rect,
                 inner: out.inner,
@@ -355,7 +349,7 @@ impl<'a> Sheet<'a> {
             .name(Some(name))
             .width(Some(width))
             .dismiss(Dismiss::default().pointer_outside(false))
-            .initial_focus(InitialFocus::None)
+            .initial_focus(InitialFocus::FirstFocusable)
             .return_focus(false)
             .close_reason(DismissReason::CloseButton)
             .show(ctx, t, &mut state, |ui, _| {
@@ -363,9 +357,6 @@ impl<'a> Sheet<'a> {
                 ui.set_max_height(height);
                 content(ui)
             });
-        if !out.open {
-            settle_focus_reset(ctx, id);
-        }
         SheetResponse {
             rect: out.response.map(|r| r.rect),
             inner: out.inner,

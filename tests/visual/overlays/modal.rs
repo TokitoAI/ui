@@ -191,6 +191,12 @@ fn select_options_open_above_modal() {
         assert_eq!(harness.state().picked, Some(2));
         assert!(harness.state().open, "picking a net closed the modal");
         assert!(harness.state().rows.is_empty(), "select stayed open");
+        assert!(
+            harness
+                .get_by_role(egui::accesskit::Role::ComboBox)
+                .is_focused(),
+            "picking a net hands focus back to the select"
+        );
 
         case.snapshot(&mut harness, "overlays/net-selected");
         // Escape still dismisses the modal after the popup closed.

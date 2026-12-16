@@ -161,7 +161,6 @@ impl<'a> ContextMenu<'a> {
             name: self.label.map(crate::a11y::name),
             hover_focus: true,
             trigger: Some(target.id),
-            refocus: true,
         };
         let out = surface::show(floating, &ctx, t, id, &style, &mut open, |ui, _| {
             add(&mut MenuUi::new(ui, t, id))

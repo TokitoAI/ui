@@ -681,6 +681,30 @@ pub(super) struct Look<'a> {
     pub disabled: bool,
 }
 
+/// The trigger width that shows each of `labels` in full: the widest label
+/// plus the trigger's padding, gap and caret.
+pub(crate) fn trigger_width_for<'a>(
+    ui: &Ui,
+    t: &Tokens,
+    labels: impl IntoIterator<Item = &'a str>,
+) -> f32 {
+    let widest = labels
+        .into_iter()
+        .map(|text| {
+            weighted_galley(
+                ui,
+                text,
+                t.typography.label,
+                t.typography.weight_regular,
+                Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
+        })
+        .fold(0.0, f32::max);
+    t.spacing.s3 + widest + t.spacing.s2 + t.sizes.icon_base + t.spacing.s3
+}
+
 /// The select trigger: a bordered box with the value and a caret.
 pub(super) fn paint_trigger(ui: &Ui, t: &Tokens, rect: Rect, response: &Response, look: &Look<'_>) {
     let fade = if look.disabled {

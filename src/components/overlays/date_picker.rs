@@ -25,7 +25,7 @@ use super::engine::trigger::wire_trigger;
 use super::engine::{surface_frame, Align, DismissReason, Open, Placement, Surface};
 use crate::components::{ButtonKind, ButtonSize};
 use crate::tokens::Tokens;
-use egui::{pos2, vec2, Color32, Context, Id, Key, Modifiers, Response, Role, Sense, Ui};
+use egui::{pos2, vec2, Color32, Id, Key, Modifiers, Response, Role, Sense, Ui};
 use std::hash::Hash;
 
 /// What a picker did this pass.
@@ -333,7 +333,6 @@ fn run<V: PickerValue>(
         .name(Some(V::dialog_name(labels).to_owned()))
         .modal(true)
         .close_reason(DismissReason::ItemSelected)
-        .return_focus(false)
         .show(
             &ctx,
             t,
@@ -388,7 +387,6 @@ fn run<V: PickerValue>(
                 }
             },
         );
-    return_focus(&ctx, popup, &trigger, out.closed, out.open);
     wire_trigger(&trigger, popup, egui::accesskit::HasPopup::Dialog, out.open);
     if out.response.is_none() {
         forget(&ctx, calendar_id);
@@ -420,38 +418,6 @@ fn run<V: PickerValue>(
         open: out.open,
         closed: out.closed,
     }
-}
-
-/// Hand focus back to the trigger once the dialog is gone. The engine's modal
-/// layer outlives the closing pass by one pass, and a trigger it blocks drops
-/// any focus it was given in that pass, so the request waits until the layer
-/// is gone. A close caused by a press or focus move elsewhere keeps focus
-/// where the user put it.
-fn return_focus(
-    ctx: &Context,
-    popup: Id,
-    trigger: &Response,
-    closed: Option<DismissReason>,
-    open: bool,
-) {
-    let key = popup.with("return_focus");
-    if closed.is_some_and(|r| {
-        !matches!(
-            r,
-            DismissReason::PointerOutside | DismissReason::FocusOutside
-        )
-    }) {
-        ctx.data_mut(|d| d.insert_temp(key, true));
-    }
-    if open || !ctx.data(|d| d.get_temp::<bool>(key).unwrap_or(false)) {
-        return;
-    }
-    if ctx.memory(|m| m.top_modal_layer()).is_some() {
-        ctx.request_repaint();
-        return;
-    }
-    ctx.memory_mut(|m| m.request_focus(trigger.id));
-    ctx.data_mut(|d| d.remove::<bool>(key));
 }
 
 #[allow(clippy::too_many_arguments)]
