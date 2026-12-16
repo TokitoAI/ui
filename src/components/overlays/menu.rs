@@ -18,7 +18,7 @@
 //! # });
 //! ```
 
-use super::menu_item::CheckState;
+use crate::components::CheckState;
 pub(crate) use super::menu_nav::{
     begin, clear_menu_focus, menu_end, menu_has_focus, open_sub, request_menu_focus, set_open_sub,
     MenuFocus, MenuOptions, SubSlot,
@@ -480,10 +480,10 @@ fn describe_row(response: &Response, row: &MenuRow<'_>, enabled: bool) {
     };
     crate::a11y::describe(response, role, row.label);
     let toggled = match row.toggle {
-        Some(RowToggle::Checkbox(CheckState::Checked)) | Some(RowToggle::Radio(true)) => {
+        Some(RowToggle::Checkbox(CheckState::On)) | Some(RowToggle::Radio(true)) => {
             Some(Toggled::True)
         }
-        Some(RowToggle::Checkbox(CheckState::Indeterminate)) => Some(Toggled::Mixed),
+        Some(RowToggle::Checkbox(CheckState::Mixed)) => Some(Toggled::Mixed),
         Some(_) => Some(Toggled::False),
         None => row.checked.then_some(Toggled::True),
     };
@@ -529,7 +529,7 @@ fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, 
     let centre = pos2(flow.start(lead, isz) + isz / 2.0, flow.rect.center().y);
     let painter = ui.painter();
     match toggle {
-        RowToggle::Checkbox(CheckState::Checked) => {
+        RowToggle::Checkbox(CheckState::On) => {
             painter.text(
                 centre,
                 Align2::CENTER_CENTER,
@@ -538,7 +538,7 @@ fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, 
                 ink,
             );
         }
-        RowToggle::Checkbox(CheckState::Indeterminate) => {
+        RowToggle::Checkbox(CheckState::Mixed) => {
             let half = isz / 4.0;
             painter.hline(
                 (centre.x - half)..=(centre.x + half),

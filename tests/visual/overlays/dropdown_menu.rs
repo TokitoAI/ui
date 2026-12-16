@@ -22,7 +22,7 @@ struct St {
 fn state() -> St {
     St {
         status_bar: true,
-        activity: CheckState::Indeterminate,
+        activity: CheckState::Mixed,
         side: 1,
         ..St::default()
     }
@@ -235,7 +235,7 @@ fn dropdown_menu_checkbox_and_radio_items_toggle_and_close() {
         case.snapshot(&mut h, "overlays/dropdown-checkbox-off");
         h.get_by_label("Activity bar").click();
         h.run_steps(6);
-        assert_eq!(h.state().activity, CheckState::Checked, "mixed turns on");
+        assert_eq!(h.state().activity, CheckState::On, "mixed turns on");
         open_with_click(&mut h);
         h.get_by_label("Right").click();
         h.run_steps(6);

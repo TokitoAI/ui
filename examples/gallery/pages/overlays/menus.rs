@@ -23,7 +23,7 @@ impl Default for Choices {
     fn default() -> Self {
         Self {
             status_bar: true,
-            activity_bar: CheckState::Indeterminate,
+            activity_bar: CheckState::Mixed,
             panel: 1,
             bookmarks: false,
             profile: 0,
