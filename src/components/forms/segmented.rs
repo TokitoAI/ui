@@ -6,6 +6,20 @@ use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, 
 /// `*selected` is the index of the active segment; clicking a segment sets it.
 /// Segments split `width` evenly. Returns the row [`Response`]; `.changed()`
 /// fires on a new selection.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, view: &mut usize) {
+/// segmented(
+///     ui,
+///     t,
+///     "View",
+///     &["Front", "Back"],
+///     view,
+///     t.sizes.menu_min_width,
+/// );
+/// # }
+/// ```
 pub fn segmented(
     ui: &mut Ui,
     t: &Tokens,

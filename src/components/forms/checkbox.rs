@@ -1,3 +1,4 @@
+use super::{CheckState, Control};
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
@@ -7,8 +8,21 @@ use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
 /// Clicking anywhere on the row flips `*value`; the box eases an animated tick
 /// in. `description` is muted helper text under the label. Returns the row's
 /// [`Response`] — test `.changed()` to react to a flip. Use this (not
-/// [`toggle`](crate::components::toggle)(crate::components::toggle)) when the control is one of several settings in a form; reach
-/// for [`toggle`](crate::components::toggle)(crate::components::toggle) for a single prominent on/off switch.
+/// [`toggle`](crate::components::toggle)) when the control is one of several settings in a form; reach
+/// for [`toggle`](crate::components::toggle) for a single prominent on/off switch.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, snap: &mut bool) {
+/// checkbox(
+///     ui,
+///     t,
+///     snap,
+///     "Snap to grid",
+///     Some("Align items while dragging."),
+/// );
+/// # }
+/// ```
 pub fn checkbox(
     ui: &mut Ui,
     t: &Tokens,
@@ -16,6 +30,26 @@ pub fn checkbox(
     label: &str,
     description: Option<&str>,
 ) -> Response {
+    let mut state = if *value {
+        CheckState::On
+    } else {
+        CheckState::Off
+    };
+    let c = Control::new(ui.next_auto_id(), label);
+    let r = check_row(ui, t, c, &mut state, description, 0.0);
+    *value = state == CheckState::On;
+    r
+}
+
+pub(super) fn check_row(
+    ui: &mut Ui,
+    t: &Tokens,
+    c: Control<'_>,
+    value: &mut CheckState,
+    description: Option<&str>,
+    min_height: f32,
+) -> Response {
+    let label = c.name;
     let box_side = t.sizes.icon_button;
     let gap = t.spacing.s2_5;
     let label_galley = ui.painter().layout_no_wrap(
@@ -39,27 +73,61 @@ pub fn checkbox(
         + desc_galley
             .as_ref()
             .map_or(0.0, |g| (t.spacing.s1 - t.sizes.stroke) + g.size().y);
-    let row_h = box_side.max(text_h);
+    let row_h = box_side.max(text_h).max(min_height);
 
-    let (rect, mut response) = ui.allocate_exact_size(
-        crate::focus::target(t, vec2(box_side + gap + text_w, row_h)),
-        Sense::click(),
+    let (_, rect) = ui.allocate_space(crate::focus::target(
+        t,
+        vec2(box_side + gap + text_w, row_h),
+    ));
+    let mut response = ui.interact(
+        rect,
+        c.id,
+        if c.read_only {
+            Sense::focusable_noninteractive()
+        } else {
+            Sense::click()
+        },
     );
     crate::focus::ring(ui, &response);
-    if response.clicked() {
-        *value = !*value;
+    if response.clicked() && !c.read_only {
+        *value = if *value == CheckState::On {
+            CheckState::Off
+        } else {
+            CheckState::On
+        };
         response.mark_changed();
     }
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     crate::a11y::describe(&response, egui::Role::CheckBox, label);
-    crate::a11y::checked(&response, *value);
-    let on = crate::motion::animate(ui.ctx(), response.id, *value, t.motion.fast);
+    crate::a11y::node(&response, |n| {
+        n.set_toggled(match value {
+            CheckState::Off => egui::accesskit::Toggled::False,
+            CheckState::On => egui::accesskit::Toggled::True,
+            CheckState::Mixed => egui::accesskit::Toggled::Mixed,
+        });
+        if let Some(desc) = description {
+            n.set_description(desc);
+        }
+    });
+    let on = crate::motion::animate(
+        ui.ctx(),
+        response.id,
+        *value != CheckState::Off,
+        t.motion.fast,
+    );
     let hv = crate::motion::hover(ui, response.id.with("hover"), response.hovered());
 
     let box_rect = Rect::from_min_size(
-        pos2(rect.left(), rect.center().y - box_side / 2.0),
+        pos2(
+            if crate::theme::is_rtl(ui.ctx()) {
+                rect.right() - box_side
+            } else {
+                rect.left()
+            },
+            rect.center().y - box_side / 2.0,
+        ),
         Vec2::splat(box_side),
     );
     // A checkbox box reads as a square — `radius_sm` on an 18 px box looks
@@ -86,23 +154,36 @@ pub fn checkbox(
             t.sizes.stroke_heavy,
             t.colors.primary_foreground.gamma_multiply(on),
         );
-        ui.painter().line_segment(
-            [
-                pos2(c.x - box_side * 0.24, c.y + box_side * 0.02),
-                pos2(c.x - box_side * 0.04, c.y + box_side * 0.20),
-            ],
-            stroke,
-        );
-        ui.painter().line_segment(
-            [
-                pos2(c.x - box_side * 0.04, c.y + box_side * 0.20),
-                pos2(c.x + box_side * 0.26, c.y - box_side * 0.18),
-            ],
-            stroke,
-        );
+        if *value == CheckState::Mixed {
+            ui.painter().line_segment(
+                [
+                    c - vec2(box_side * 0.25, 0.0),
+                    c + vec2(box_side * 0.25, 0.0),
+                ],
+                stroke,
+            );
+        } else {
+            ui.painter().line_segment(
+                [
+                    pos2(c.x - box_side * 0.24, c.y + box_side * 0.02),
+                    pos2(c.x - box_side * 0.04, c.y + box_side * 0.20),
+                ],
+                stroke,
+            );
+            ui.painter().line_segment(
+                [
+                    pos2(c.x - box_side * 0.04, c.y + box_side * 0.20),
+                    pos2(c.x + box_side * 0.26, c.y - box_side * 0.18),
+                ],
+                stroke,
+            );
+        }
     }
-
-    let text_x = rect.left() + box_side + gap;
+    let text_x = if crate::theme::is_rtl(ui.ctx()) {
+        rect.left()
+    } else {
+        rect.left() + box_side + gap
+    };
     let text_top = rect.top() + (row_h - text_h) / 2.0;
     ui.painter()
         .galley(pos2(text_x, text_top), label_galley, t.colors.foreground);

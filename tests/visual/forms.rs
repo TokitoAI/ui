@@ -210,3 +210,6 @@ fn number_input_commits_once_after_the_configured_pause() {
         assert_eq!(h.state(), &[7]);
     });
 }
+
+#[path = "forms/family.rs"]
+mod family;

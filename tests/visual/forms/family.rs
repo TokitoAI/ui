@@ -1,0 +1,1031 @@
+use egui::{Id, Key, Role};
+use egui_kittest::kittest::{NodeT, Queryable};
+use tokito_ui::{components::*, keyboard::Axis, testing, theme};
+
+fn control<'a>(key: &str, label: &'a str) -> Control<'a> {
+    Control::new(Id::unique(key), label)
+}
+fn options() -> [Choice<'static, u8>; 4] {
+    [
+        Choice::new(0, "Alpha").group("Basic"),
+        Choice::new(1, "Archived").group("Basic").enabled(false),
+        Choice::new(2, "Beta").group("Current"),
+        Choice::new(3, "Gamma").group("Current"),
+    ]
+}
+#[test]
+fn editor_variants_and_field_states() {
+    testing::steps(|case| {
+        for status in ["rest", "required", "invalid", "disabled", "read-only"] {
+            case.render(&format!("forms/editors-{status}"), [820.0, 890.0], |ui, t| {
+                for (column, size) in [FieldSize::Small, FieldSize::Default, FieldSize::Large].into_iter().enumerate() {
+                    ui.push_id(column, |ui| {
+                        let id = ui.scope_id();
+                        let ctl = |key: &str, label: &'static str| {
+                            Control::new(id.with(key), label)
+                                .size(size).width(170.0).required(status == "required")
+                                .enabled(status != "disabled").read_only(status == "read-only")
+                                .validation(if status == "invalid" { Validation::Invalid("Check this value.") } else { Validation::Valid })
+                        };
+                        ui.horizontal(|ui| {
+                            for (key, kind) in [("Text", InputKind::Text), ("Search", InputKind::Search), ("Secret", InputKind::Secret)] {
+                                ui.vertical(|ui| {
+                                    ui.set_width(190.0);
+                                    field(ui, t, FieldOptions::new(ctl(key,key)), |ui, c| {
+                                        input(ui, t, InputOptions::new(c).kind(kind).hint("Enter value"), &mut "Example".into())
+                                    })
+                                });
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            for (key, pre, post) in [("Plain", "", ""), ("Leading","$",""), ("Trailing","","kg"), ("Both","$","USD")] {
+                                input(ui,t,InputOptions::new(ctl(key,key)).prefix(pre).suffix(post).hint("Amount"), &mut String::new());
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            for (key, height) in [("fixed", TextareaHeight::Fixed(2.try_into().unwrap())), ("auto", TextareaHeight::Auto { min: 1.try_into().unwrap(), max: 3.try_into().unwrap() })] {
+                                textarea(ui, t, TextareaOptions::new(ctl(key, "Notes")).height(height), &mut "A line that wraps across the narrow field.\nAnother line.".to_owned());
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            for (key, alphabet, separators, sample) in [("Digits", OtpAlphabet::AsciiDigits, &[][..], "12"), ("Code", OtpAlphabet::AsciiAlphanumeric, &[2][..], "A3")] {
+                                let opts = OtpOptions::new(ctl(key,key), 4.try_into().unwrap()).alphabet(alphabet).separators_after(separators);
+                                let _ = input_otp(ui, t, opts, &mut sample.to_owned());
+                            }
+                        });
+                    });
+                }
+            });
+        }
+    });
+}
+#[test]
+fn field_relationships_on_submission_and_recovery() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([440.0, 220.0])
+            .build_ui_state(
+                move |ui, st: &mut (String, bool)| {
+                    form(
+                        ui,
+                        &t,
+                        FormOptions::new(Id::unique("form"), "Shipping").busy(st.1),
+                        |ui| {
+                            field_set(ui, &t, Id::unique("set"), "Address", |ui| {
+                                let c = control("postal", "Postal code")
+                                    .description("Use your billing address.")
+                                    .required(true)
+                                    .validation(if st.1 && st.0.is_empty() {
+                                        Validation::Invalid("Enter a postal code.")
+                                    } else {
+                                        Validation::Valid
+                                    });
+                                field(
+                                    ui,
+                                    &t,
+                                    FieldOptions::new(c).layout(FieldLayout::Responsive),
+                                    |ui, c| input(ui, &t, InputOptions::new(c), &mut st.0),
+                                );
+                            });
+                            if ui.button("Validate").clicked() {
+                                st.1 = true;
+                            }
+                        },
+                    );
+                },
+                (String::new(), false),
+            );
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/form-ready");
+        h.get_by_label("Validate").click();
+        h.run_steps(3);
+        {
+            let e = h.get_by_role(Role::TextInput).accesskit_node();
+            assert!(e.data().is_required());
+            assert!(e.data().invalid().is_some());
+            assert!(e.data().error_message().is_some());
+            assert!(!e.data().described_by().is_empty());
+        }
+        assert!(h.get_by_role(Role::Form).accesskit_node().data().is_busy());
+        case.snapshot(&mut h, "forms/form-invalid");
+        h.get_by_role(Role::TextInput).focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/form-invalid-focus");
+        h.event(egui::Event::Text("AB12".into()));
+        h.run_steps(3);
+        assert_eq!(h.state().0, "AB12");
+        assert!(h
+            .get_by_role(Role::TextInput)
+            .accesskit_node()
+            .data()
+            .error_message()
+            .is_none());
+        case.snapshot(&mut h, "forms/form-corrected");
+    });
+}
+#[test]
+fn addon_positions_and_actions() {
+    testing::steps(|case| {
+        for (name, dir) in [
+            ("ltr", theme::Direction::Ltr),
+            ("rtl", theme::Direction::Rtl),
+        ] {
+            case.render(&format!("forms/addons-{name}"), [550.0, 1340.0], |ui, t| {
+                if theme::direction(ui.ctx()) != dir {
+                    theme::set_direction(ui.ctx(), dir);
+                }
+                for (i, side) in [
+                    AddonAlign::InlineStart,
+                    AddonAlign::InlineEnd,
+                    AddonAlign::BlockStart,
+                    AddonAlign::BlockEnd,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    for (j, size) in [
+                        AddonButtonSize::Xs,
+                        AddonButtonSize::Sm,
+                        AddonButtonSize::IconXs,
+                        AddonButtonSize::IconSm,
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let c = Control::new(ui.scope_id().with((i, j)), "Amount").width(360.0);
+                        let group = InputGroup::new(c)
+                            .text(side, "USD")
+                            .icon(side, tokito_ui::icons::ph::MAGNIFYING_GLASS)
+                            .button(
+                                side,
+                                AddonButton::new(c.id.with("action"), "Lookup")
+                                    .size(size)
+                                    .icon(tokito_ui::icons::ph::MAGNIFYING_GLASS),
+                            );
+                        let _group = input_group(ui, t, group, |ui, c| {
+                            input(ui, t, InputOptions::new(c), &mut "23".into())
+                        });
+                    }
+                }
+            });
+        }
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([340.0, 130.0])
+            .build_ui_state(
+                move |ui, s: &mut String| {
+                    let c = control("filter", "Filter");
+                    let clear = c.id.with("clear");
+                    let group = input_group(
+                        ui,
+                        &t,
+                        InputGroup::new(c)
+                            .button(AddonAlign::InlineEnd, AddonButton::new(clear, "Clear")),
+                        |ui, c| input(ui, &t, InputOptions::new(c), s),
+                    );
+                    if group.clicked == Some(clear) {
+                        s.clear();
+                    }
+                },
+                "Widget".to_owned(),
+            );
+        h.run_steps(3);
+        h.get_by_label("Clear").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/addon-focus");
+        h.key_press(Key::Space);
+        h.run_steps(2);
+        assert!(h.state().is_empty());
+        case.snapshot(&mut h, "forms/addon-activated");
+    });
+}
+#[test]
+fn otp_paste_and_replace_use_one_editor() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size([320.0, 90.0]).build_ui_state(
+            move |ui, st: &mut (String, bool, bool, bool)| {
+                let r = input_otp(
+                    ui,
+                    &t,
+                    OtpOptions::new(control("otp", "Verification code"), 6.try_into().unwrap())
+                        .separators_after(&[3]),
+                    &mut st.0,
+                );
+                st.1 |= r.non_ascii_digits;
+                st.2 = r.complete;
+                st.3 |= r.submitted;
+            },
+            (String::new(), false, false, false),
+        );
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/otp-empty");
+        h.get_by_role(Role::TextInput).focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/otp-caret");
+        h.event(egui::Event::Paste("12-٣3 4567".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().0, "123456");
+        assert!(h.state().1 && h.state().2);
+        case.snapshot(&mut h, "forms/otp-paste-complete");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/otp-selection");
+        h.event(egui::Event::Text("71".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().0, "71");
+        assert!(!h.state().2);
+        case.snapshot(&mut h, "forms/otp-partial");
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert!(h.state().3);
+        case.snapshot(&mut h, "forms/otp-enter");
+    });
+}
+#[test]
+fn select_and_radio_skip_unavailable_choices() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([360.0, 330.0])
+            .build_ui_state(
+                move |ui, st: &mut [Option<u8>; 2]| {
+                    radio_group(
+                        ui,
+                        &t,
+                        control("units", "Units"),
+                        Axis::Horizontal,
+                        &options(),
+                        &mut st[0],
+                    );
+                    native_select(
+                        ui,
+                        &t,
+                        NativeSelectOptions::new(control("select", "Format"))
+                            .placeholder("Choose format"),
+                        &options(),
+                        &mut st[1],
+                    );
+                    ui.button("After").on_hover_text("Next field");
+                },
+                [Some(0), Some(0)],
+            );
+        h.run_steps(3);
+        h.get_by_role(Role::ComboBox).focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/select-focus");
+        h.key_press(Key::ArrowDown);
+        h.run_steps(2);
+        assert_eq!(h.state()[1], Some(2));
+        assert_eq!(
+            h.get_by_role(Role::ComboBox)
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(false)
+        );
+        case.snapshot(&mut h, "forms/select-closed-arrow");
+        h.event(egui::Event::Text("g".into()));
+        h.run_steps(2);
+        assert_eq!(h.state()[1], Some(3));
+        case.snapshot(&mut h, "forms/select-closed-type");
+        h.key_press_modifiers(egui::Modifiers::ALT, Key::ArrowDown);
+        h.run_steps(3);
+        h.get_by_role(Role::ListBox);
+        case.snapshot(&mut h, "forms/select-open");
+        h.key_press(Key::Home);
+        h.run_steps(2);
+        assert_eq!(h.state()[1], Some(3));
+        case.snapshot(&mut h, "forms/select-active-first");
+        h.key_press(Key::Escape);
+        h.run_steps(2);
+        assert_eq!(h.state()[1], Some(3));
+        case.snapshot(&mut h, "forms/select-cancelled");
+        h.get_by_label("Alpha").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/radio-focus");
+        h.key_press(Key::ArrowRight);
+        h.run_steps(3);
+        assert_eq!(h.state()[0], Some(2));
+        case.snapshot(&mut h, "forms/radio-next");
+    });
+}
+#[test]
+fn check_switch_and_numeric_keys() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([350.0, 230.0])
+            .build_ui_state(
+                move |ui, st: &mut (CheckState, bool, u64)| {
+                    check_field(ui, &t, control("all", "All layers"), &mut st.0);
+                    switch_field(
+                        ui,
+                        &t,
+                        control("snap", "Snap"),
+                        SwitchLabel::Visible,
+                        &mut st.1,
+                    );
+                    if let Some(n) = number_field(
+                        ui,
+                        &t,
+                        NumberOptions::new(control("qty", "Boards"), 1..=u64::MAX),
+                        st.2,
+                    )
+                    .committed
+                    {
+                        st.2 = n;
+                    }
+                },
+                (CheckState::Mixed, false, 5),
+            );
+        h.run_steps(3);
+        assert_eq!(
+            h.get_by_role(Role::CheckBox)
+                .accesskit_node()
+                .data()
+                .toggled(),
+            Some(egui::accesskit::Toggled::Mixed)
+        );
+        case.snapshot(&mut h, "forms/checkbox-mixed");
+        h.get_by_label("All layers").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/checkbox-focus");
+        h.key_press(Key::Space);
+        h.run_steps(3);
+        assert_eq!(h.state().0, CheckState::On);
+        case.snapshot(&mut h, "forms/checkbox-on");
+        h.get_by_label("Snap").hover();
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/switch-hover");
+        h.get_by_label("Snap").click();
+        h.run_steps(3);
+        assert!(h.state().1);
+        case.snapshot(&mut h, "forms/switch-on");
+        h.get_by_role(Role::SpinButton).increment_accesskit();
+        h.run_steps(2);
+        assert_eq!(h.state().2, 6);
+        case.snapshot(&mut h, "forms/spin-increment");
+        h.get_by_role(Role::SpinButton).focus();
+        h.run_steps(2);
+        h.key_press(Key::End);
+        h.run_steps(2);
+        assert_eq!(h.state().2, u64::MAX);
+        case.snapshot(&mut h, "forms/spin-max");
+    });
+}
+#[test]
+fn range_thumbs_keep_their_identity_and_bounds() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([330.0, 220.0])
+            .build_ui_state(
+                move |ui, st: &mut (f64, f64, f64)| {
+                    let _range = range_slider(
+                        ui,
+                        &t,
+                        SliderOptions::new(control("range", "Range").width(230.0), 0.0..=10.0)
+                            .step(1.0),
+                        "Minimum",
+                        "Maximum",
+                        &mut st.0,
+                        &mut st.1,
+                    );
+                    slider_field(
+                        ui,
+                        &t,
+                        SliderOptions::new(control("gain", "Gain").width(135.0), 0.0..=10.0)
+                            .axis(Axis::Vertical)
+                            .step(2.0),
+                        &mut st.2,
+                    );
+                },
+                (2.0, 7.0, 4.0),
+            );
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/sliders-rest");
+        h.get_by_label("Minimum").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/range-lower-focus");
+        h.key_press(Key::End);
+        h.run_steps(2);
+        assert_eq!(h.state().0, 7.0);
+        case.snapshot(&mut h, "forms/range-touching");
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert!(h.get_by_label("Maximum").is_focused());
+        case.snapshot(&mut h, "forms/range-upper-focus");
+        h.key_press(Key::ArrowLeft);
+        h.run_steps(2);
+        assert_eq!(h.state().1, 7.0);
+        case.snapshot(&mut h, "forms/range-constrained");
+        h.get_by_label("Maximum").set_value_accesskit(10.0);
+        h.run_steps(2);
+        assert_eq!(h.state().1, 10.0);
+        case.snapshot(&mut h, "forms/range-at-max");
+        h.get_by_label("Gain").increment_accesskit();
+        h.run_steps(2);
+        assert_eq!(h.state().2, 6.0);
+        case.snapshot(&mut h, "forms/vertical-increment");
+    });
+}
+
+#[test]
+fn selection_and_slider_state_matrices() {
+    testing::steps(|case| {
+        for state in ["rest", "invalid", "disabled", "read-only"] {
+            for size in [FieldSize::Small, FieldSize::Default, FieldSize::Large] {
+                let name = format!("forms/choices-{size:?}-{state}");
+                case.render(&name, [720.0, 770.0], |ui, t| {
+                    let id = ui.scope_id();
+                    let ctl = |key: &str, name: &'static str| {
+                        Control::new(id.with(key), name)
+                            .width(165.0)
+                            .enabled(state != "disabled")
+                            .read_only(state == "read-only")
+                            .size(size)
+                            .validation(if state == "invalid" {
+                                Validation::Invalid("Please check this choice")
+                            } else {
+                                Validation::Unchecked
+                            })
+                    };
+                    ui.horizontal(|ui| {
+                        for (name, mut value) in [
+                            ("Off", CheckState::Off),
+                            ("On", CheckState::On),
+                            ("Mixed", CheckState::Mixed),
+                        ] {
+                            check_field(ui, t, ctl(name, name), &mut value);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        for (i, (label, value)) in [
+                            (SwitchLabel::Visible, false),
+                            (SwitchLabel::Visible, true),
+                            (SwitchLabel::External, false),
+                            (SwitchLabel::External, true),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            let mut value = value;
+                            switch_field(
+                                ui,
+                                t,
+                                ctl(&format!("switch-{i}"), "Updates"),
+                                label,
+                                &mut value,
+                            );
+                        }
+                    });
+                    for (key, axis) in [("row", Axis::Horizontal), ("column", Axis::Vertical)] {
+                        radio_group(ui, t, ctl(key, "Units"), axis, &options(), &mut Some(2));
+                    }
+                    ui.horizontal(|ui| {
+                        for (key, selected) in [("empty", None), ("chosen", Some(2))] {
+                            let mut selected = selected;
+                            native_select(
+                                ui,
+                                t,
+                                NativeSelectOptions::new(ctl(key, "File format"))
+                                    .placeholder("Choose an option"),
+                                &options(),
+                                &mut selected,
+                            );
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        for (key, style) in [
+                            ("inline", NumberInputStyle::Inline),
+                            ("field", NumberInputStyle::Field),
+                        ] {
+                            let _n = number_field(
+                                ui,
+                                t,
+                                NumberOptions::new(ctl(key, "Quantity"), 0..=100).style(style),
+                                42,
+                            );
+                        }
+                    });
+                    for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            for stepped in [false, true] {
+                                let slider = |tag| {
+                                    let mut opts = SliderOptions::new(
+                                        ctl(&format!("{tag}-{i}-{stepped}"), "Range").width(128.0),
+                                        0.0..=10.0,
+                                    )
+                                    .axis(axis);
+                                    if stepped {
+                                        opts = opts.step(1.0);
+                                    }
+                                    opts
+                                };
+                                slider_field(ui, t, slider("single"), &mut 3.0);
+                                let _r = range_slider(
+                                    ui,
+                                    t,
+                                    slider("dual"),
+                                    "Low",
+                                    "High",
+                                    &mut 3.0,
+                                    &mut 8.0,
+                                );
+                            }
+                        });
+                    }
+                    let stops = [2, 4, 8].map(|value| TierStop {
+                        value,
+                        label: value.to_string(),
+                        detail: format!("{value} units"),
+                    });
+                    let _tier =
+                        tier_field(ui, t, ctl("tier", "Boards"), &stops, 3, "Custom", Some(1));
+                });
+            }
+        }
+    });
+}
+#[test]
+fn native_select_opens_commits_and_handles_no_choices() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([320.0, 260.0])
+            .build_ui_state(
+                move |ui, selected: &mut Option<u8>| {
+                    native_select(
+                        ui,
+                        &t,
+                        NativeSelectOptions::new(control("format", "Format")).placeholder("Choose"),
+                        &options(),
+                        selected,
+                    );
+                },
+                None,
+            );
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/select-placeholder");
+        h.get_by_role(Role::ComboBox).focus();
+        h.run_steps(2);
+        h.key_press(Key::Space);
+        h.run_steps(3);
+        case.snapshot(&mut h, "forms/select-space");
+        h.key_press(Key::End);
+        h.run_steps(2);
+        assert!(h.state().is_none());
+        case.snapshot(&mut h, "forms/select-end");
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        assert_eq!(*h.state(), Some(3));
+        case.snapshot(&mut h, "forms/select-committed");
+        case.render("forms/select-no-choices", [320.0, 120.0], |ui, t| {
+            native_select(
+                ui,
+                t,
+                NativeSelectOptions::new(control("none", "No options")).placeholder("No options"),
+                &[] as &[Choice<u8>],
+                &mut None,
+            );
+            native_select(
+                ui,
+                t,
+                NativeSelectOptions::new(control("disabled-choices", "Unavailable"))
+                    .placeholder("Unavailable"),
+                &[Choice::new(1, "One").enabled(false)],
+                &mut None,
+            );
+        });
+    });
+}
+#[test]
+fn textarea_grows_shrinks_and_readonly_accepts_no_edits() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([370.0, 320.0])
+            .build_ui_state(
+                move |ui, st: &mut (String, String)| {
+                    textarea(
+                        ui,
+                        &t,
+                        TextareaOptions::new(control("notes", "Notes").width(180.0)).height(
+                            TextareaHeight::Auto {
+                                min: 1.try_into().unwrap(),
+                                max: 3.try_into().unwrap(),
+                            },
+                        ),
+                        &mut st.0,
+                    );
+                    input(
+                        ui,
+                        &t,
+                        InputOptions::new(control("readonly", "Reference").read_only(true)),
+                        &mut st.1,
+                    );
+                },
+                (String::new(), "ABC".to_owned()),
+            );
+        h.run_steps(3);
+        let start = h.get_by_label("Reference").rect().top();
+        case.snapshot(&mut h, "forms/textarea-min");
+        h.get_by_role(Role::MultilineTextInput).focus();
+        h.run_steps(2);
+        h.event(egui::Event::Paste(
+            "first\nsecond\nthird\nfourth\nfifth".into(),
+        ));
+        h.run_steps(3);
+        assert!(h.get_by_label("Reference").rect().top() > start);
+        case.snapshot(&mut h, "forms/textarea-overflow");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(2);
+        h.key_press(Key::Backspace);
+        h.run_steps(3);
+        assert!(h.state().0.is_empty());
+        assert_eq!(h.get_by_label("Reference").rect().top(), start);
+        case.snapshot(&mut h, "forms/textarea-shrunk");
+        h.get_by_label("Reference").focus();
+        h.run_steps(2);
+        h.event(egui::Event::Text("X".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().1, "ABC");
+        case.snapshot(&mut h, "forms/readonly-focus");
+    });
+}
+
+#[test]
+fn range_pointer_drag_mirrors_in_rtl() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size([300.0, 90.0]).build_ui_state(
+            move |ui, st: &mut (f64, f64)| {
+                let _r = range_slider(
+                    ui,
+                    &t,
+                    SliderOptions::new(control("range-drag", "Levels").width(230.0), 0.0..=10.0)
+                        .step(1.0),
+                    "Lower",
+                    "Upper",
+                    &mut st.0,
+                    &mut st.1,
+                );
+            },
+            (2.0, 8.0),
+        );
+        h.run_steps(2);
+        theme::set_direction(&h.ctx, theme::Direction::Rtl);
+        h.run_steps(2);
+        let low = h.get_by_label("Lower").rect().center();
+        let high = h.get_by_label("Upper").rect().center();
+        assert!(low.x > high.x);
+        case.snapshot(&mut h, "forms/range-rtl");
+        h.hover_at(low);
+        h.run_steps(1);
+        case.snapshot(&mut h, "forms/range-hover");
+        h.event(egui::Event::PointerButton {
+            pos: low,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+        case.snapshot(&mut h, "forms/range-pressed");
+        let middle = low.lerp(high, 0.5);
+        h.hover_at(middle);
+        h.run_steps(2);
+        assert!(h.state().0 > 2.0 && h.state().0 < 8.0);
+        assert_eq!(h.state().1, 8.0);
+        case.snapshot(&mut h, "forms/range-drag");
+        h.event(egui::Event::PointerButton {
+            pos: middle,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/range-release");
+    });
+}
+#[test]
+fn addon_textarea_and_field_orientations() {
+    testing::steps(|case| {
+        for (name, width) in [("narrow", 190.0), ("wide", 580.0)] {
+            for (mode, layout) in [
+                ("stack", FieldLayout::Vertical),
+                ("side", FieldLayout::Horizontal),
+                ("responsive", FieldLayout::Responsive),
+            ] {
+                case.render(
+                    &format!("forms/field-{mode}-{name}"),
+                    [width, 270.0],
+                    |ui, t| {
+                        field_group(ui, t, ui.scope_id().with("group"), "Deployment", |ui| {
+                            let c = control("query", "Query")
+                                .description("Use at least two characters.")
+                                .required(true);
+                            field(ui, t, FieldOptions::new(c).layout(layout), |ui, c| {
+                                let _r = input_group(
+                                    ui,
+                                    t,
+                                    InputGroup::new(c)
+                                        .text(AddonAlign::BlockStart, "Search notes")
+                                        .button(
+                                            AddonAlign::BlockEnd,
+                                            AddonButton::new(c.id.with("copy"), "Copy"),
+                                        ),
+                                    |ui, c| {
+                                        textarea(
+                                            ui,
+                                            t,
+                                            TextareaOptions::new(c),
+                                            &mut "board\nlayout".into(),
+                                        )
+                                    },
+                                );
+                            });
+                            field_separator(ui, t, ui.scope_id().with("sep"), Some("Settings"));
+                        });
+                    },
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn pointer_and_keyboard_frames_for_individual_controls() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for kind in [
+            "input", "search", "secret", "textarea", "otp", "check", "switch", "radio", "number",
+            "select", "slider",
+        ] {
+            let mut h = testing::builder(t)
+                .with_size([260.0, 140.0])
+                .build_ui(|ui| {
+                    let c = control("tested", "Control").width(200.0);
+                    match kind {
+                        "input" | "search" | "secret" => {
+                            let style = match kind {
+                                "search" => InputKind::Search,
+                                "secret" => InputKind::Secret,
+                                _ => InputKind::Text,
+                            };
+                            input(
+                                ui,
+                                &t,
+                                InputOptions::new(c).kind(style),
+                                &mut "Sample".into(),
+                            );
+                        }
+                        "textarea" => {
+                            textarea(ui, &t, TextareaOptions::new(c), &mut "Notes".into());
+                        }
+                        "otp" => {
+                            let _ = input_otp(
+                                ui,
+                                &t,
+                                OtpOptions::new(c, 4.try_into().unwrap()),
+                                &mut "42".into(),
+                            );
+                        }
+                        "check" => {
+                            check_field(ui, &t, c, &mut CheckState::Mixed);
+                        }
+                        "switch" => {
+                            switch_field(ui, &t, c, SwitchLabel::Visible, &mut false);
+                        }
+                        "radio" => {
+                            radio_group(ui, &t, c, Axis::Vertical, &options(), &mut Some(0));
+                        }
+                        "number" => {
+                            let _ = number_field(ui, &t, NumberOptions::new(c, 1..=20), 5);
+                        }
+                        "select" => {
+                            native_select(
+                                ui,
+                                &t,
+                                NativeSelectOptions::new(c),
+                                &options(),
+                                &mut Some(0),
+                            );
+                        }
+                        "slider" => {
+                            slider_field(ui, &t, SliderOptions::new(c, 0.0..=10.0), &mut 4.0);
+                        }
+                        _ => unreachable!(),
+                    }
+                });
+            h.run_steps(3);
+            let label = if kind == "radio" { "Alpha" } else { "Control" };
+            h.get_by_label(label).focus();
+            h.run_steps(2);
+            assert!(h.get_by_label(label).is_focused(), "{kind} focus");
+            case.snapshot(&mut h, &format!("forms/{kind}-keyboard-focus"));
+            h.get_by_label(label).hover();
+            h.run_steps(2);
+            case.snapshot(&mut h, &format!("forms/{kind}-pointer-hover"));
+            let pos = h.get_by_label(label).rect().center();
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+            case.snapshot(&mut h, &format!("forms/{kind}-pointer-down"));
+        }
+    });
+}
+
+#[test]
+fn picker_commits_on_tab_and_dismisses_on_outside_click() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let choices: Vec<_> = (1..=32).map(|n| format!("Preset {n}")).collect();
+        let mut h = testing::builder(t)
+            .with_size([400.0, 300.0])
+            .build_ui_state(
+                move |ui, selected| {
+                    let rows: Vec<_> = choices
+                        .iter()
+                        .enumerate()
+                        .map(|(i, text)| Choice::new(i, text))
+                        .collect();
+                    native_select(
+                        ui,
+                        &t,
+                        NativeSelectOptions::new(control("preset", "Preset").width(200.0)),
+                        &rows,
+                        selected,
+                    );
+                    let _ = ui.button("Continue");
+                },
+                Some(0),
+            );
+        h.run_steps(3);
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(3);
+        assert!(h
+            .get_by_role(Role::ComboBox)
+            .accesskit_node()
+            .is_focused_in_tree());
+        h.key_press(Key::End);
+        h.run_steps(3);
+        assert_eq!(*h.state(), Some(0));
+        let active = h
+            .get_by_role(Role::ComboBox)
+            .accesskit_node()
+            .data()
+            .active_descendant();
+        assert!(active.is_some());
+        case.snapshot(&mut h, "forms/select-scroll-end");
+        h.key_press(Key::Tab);
+        h.run_steps(3);
+        assert_eq!(*h.state(), Some(31));
+        assert!(h.get_by_label("Continue").is_focused());
+        case.snapshot(&mut h, "forms/select-tab");
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(3);
+        h.key_press(Key::Home);
+        h.run_steps(3);
+        let outside = egui::pos2(370.0, 265.0);
+        h.hover_at(outside);
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: outside,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+        }
+        h.run_steps(3);
+        assert_eq!(*h.state(), Some(31));
+        assert_eq!(
+            h.get_by_role(Role::ComboBox)
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(false)
+        );
+        case.snapshot(&mut h, "forms/select-click-outside");
+    });
+}
+
+#[test]
+fn boolean_transitions_respect_motion_and_direction() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for (direction, dir) in [
+            ("ltr", theme::Direction::Ltr),
+            ("rtl", theme::Direction::Rtl),
+        ] {
+            for reduced in [true, false] {
+                let mode = if reduced { "reduced" } else { "animated" };
+                let mut h = testing::builder(t)
+                    .with_size([230.0, 125.0])
+                    .build_ui_state(
+                        move |ui, active: &mut bool| {
+                            let mut check = if *active {
+                                CheckState::On
+                            } else {
+                                CheckState::Off
+                            };
+                            check_field(ui, &t, control("check", "Enabled"), &mut check);
+                            switch_field(
+                                ui,
+                                &t,
+                                control("switch", "Switch"),
+                                SwitchLabel::Visible,
+                                active,
+                            );
+                        },
+                        false,
+                    );
+                theme::set_direction(&h.ctx, dir);
+                if !reduced {
+                    testing::enable_motion(&h);
+                }
+                h.run_steps(3);
+                h.get_by_role(Role::Switch).focus();
+                h.run_steps(2);
+                h.key_press(Key::Space);
+                h.run_steps(2);
+                assert!(*h.state());
+                case.snapshot(
+                    &mut h,
+                    &format!("forms/switch-{direction}-{mode}-transition"),
+                );
+                h.run_steps((t.motion.fast / testing::STEP_SECONDS).ceil() as usize + 2);
+                case.snapshot(&mut h, &format!("forms/switch-{direction}-{mode}-settled"));
+            }
+        }
+    });
+}
+
+#[test]
+fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([310.0, 130.0])
+            .build_ui_state(
+                move |ui, commits: &mut Vec<u64>| {
+                    let value = commits.last().copied().unwrap_or(10);
+                    let edit = number_field(
+                        ui,
+                        &t,
+                        NumberOptions::new(control("count", "Count"), 0..=u64::MAX),
+                        value,
+                    );
+                    if let Some(new) = edit.committed {
+                        commits.push(new);
+                    }
+                    let _ = ui.button("Apply");
+                },
+                Vec::new(),
+            );
+        h.run_steps(3);
+        for (name, input, exit, expected) in [
+            ("cancel", "72", Key::Escape, None),
+            ("overflow", "18446744073709551616", Key::Enter, None),
+            ("empty", "", Key::Tab, None),
+            (
+                "u64",
+                "18446744073709551614",
+                Key::Enter,
+                Some(u64::MAX - 1),
+            ),
+            ("blur", "26", Key::Tab, Some(26)),
+        ] {
+            h.get_by_role(Role::SpinButton).focus();
+            h.run_steps(2);
+            h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+            h.run_steps(2);
+            if input.is_empty() {
+                h.key_press(Key::Backspace);
+            } else {
+                h.event(egui::Event::Paste(input.into()));
+            }
+            h.run_steps(2);
+            let before = h.state().len();
+            case.snapshot(&mut h, &format!("forms/number-{name}-editing"));
+            h.key_press(exit);
+            h.run_steps(3);
+            assert_eq!(
+                h.state().len(),
+                before + usize::from(expected.is_some()),
+                "{name}"
+            );
+            if let Some(value) = expected {
+                assert_eq!(h.state().last(), Some(&value));
+            }
+            case.snapshot(&mut h, &format!("forms/number-{name}-finished"));
+        }
+    });
+}

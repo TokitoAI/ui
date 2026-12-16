@@ -9,6 +9,13 @@ use std::hash::Hash;
 /// `TextEdit`'s identity (focus, cursor, undo history) is keyed off it. Pass
 /// something like `"project_name"`, never a value derived from layout
 /// position. `width` fixes the field width. Returns the `TextEdit` response.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, name: &mut String) {
+/// text_input(ui, t, "name", name, "Project name", t.sizes.menu_min_width);
+/// # }
+/// ```
 pub fn text_input(
     ui: &mut Ui,
     t: &Tokens,
@@ -32,6 +39,13 @@ pub fn text_input(
 
 /// The same bordered [`text_input`] with a bounded, scrollable multiline body.
 /// `rows` controls visible height, not how much text the user can enter.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, notes: &mut String) {
+/// text_input_with_rows(ui, t, "notes", notes, "Notes", t.sizes.menu_min_width, 3);
+/// # }
+/// ```
 pub fn text_input_with_rows(
     ui: &mut Ui,
     t: &Tokens,
@@ -58,6 +72,13 @@ pub fn text_input_with_rows(
 ///
 /// Identical to [`text_input`] but the characters render as dots. Same
 /// stable-`id_source` rule.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, key: &mut String) {
+/// secret_input(ui, t, "key", key, "Access key", t.sizes.menu_min_width);
+/// # }
+/// ```
 pub fn secret_input(
     ui: &mut Ui,
     t: &Tokens,

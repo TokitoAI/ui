@@ -48,6 +48,25 @@ pub enum NumberInputStyle {
 ///
 /// `id_source` must be stable and unique per row (e.g. `("bom_qty",
 /// line_id)`) — the edit buffer is keyed off it.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, boards: &mut u64) {
+/// let edit = number_input(
+///     ui,
+///     t,
+///     "boards",
+///     *boards,
+///     1,
+///     100,
+///     t.sizes.menu_min_width,
+///     NumberInputStyle::Field,
+/// );
+/// if let Some(value) = edit.committed {
+///     *boards = value;
+/// }
+/// # }
+/// ```
 pub fn number_input(
     ui: &mut Ui,
     t: &Tokens,
@@ -58,20 +77,49 @@ pub fn number_input(
     width: f32,
     style: NumberInputStyle,
 ) -> NumberInputResponse {
-    let id = egui::Id::unique(id_source);
-    let buf_id = id.with("number_input_buf");
-    let last_edit_id = id.with("number_input_last_edit");
-    let last_committed_id = id.with("number_input_committed_buf");
     let height = match style {
         NumberInputStyle::Inline => t.sizes.control_compact,
         NumberInputStyle::Field => t.sizes.control_md,
     };
+    integer_editor(
+        ui,
+        t,
+        egui::Id::unique(id_source),
+        value,
+        min,
+        max,
+        width,
+        style,
+        height,
+        9,
+        false,
+        None,
+    )
+}
+
+fn integer_editor(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: egui::Id,
+    value: u64,
+    min: u64,
+    max: u64,
+    width: f32,
+    style: NumberInputStyle,
+    height: f32,
+    limit: usize,
+    readonly: bool,
+    step: Option<u64>,
+) -> NumberInputResponse {
+    let buf_id = id.with("number_input_buf");
+    let last_edit_id = id.with("number_input_last_edit");
+    let last_committed_id = id.with("number_input_committed_buf");
     let (rect, frame_resp) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::hover());
     let focused = ui.memory(|m| m.has_focus(id));
     let hv = crate::motion::hover(ui, id.with("hover"), frame_resp.hovered() || focused);
 
-    let mut buf: String = if focused {
+    let mut buf: String = if !readonly && (focused || ui.memory(|m| m.had_focus_last_frame(id))) {
         ui.data(|d| d.get_temp::<String>(buf_id))
             .unwrap_or_else(|| value.to_string())
     } else {
@@ -105,13 +153,15 @@ pub fn number_input(
             .layout(Layout::right_to_left(Align::Center)),
     );
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+    let mut immutable = buf.as_str();
+    let edit_buffer: &mut dyn egui::TextBuffer = if readonly { &mut immutable } else { &mut buf };
     let response = edit_ui.add(
-        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(&mut buf))
+        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(edit_buffer))
             .clip_text(true)
             .id(id)
             .frame(egui::Frame::NONE)
             .align(egui::Align2::RIGHT_CENTER)
-            .char_limit(9)
+            .char_limit(limit)
             .desired_width(edit_rect.width()),
     );
     crate::a11y::node(&response, |node| {
@@ -126,6 +176,59 @@ pub fn number_input(
     crate::focus::ring_at(ui, &response, rect);
     buf.retain(|c| c.is_ascii_digit());
 
+    if readonly || !ui.is_enabled() {
+        ui.data_mut(|d| {
+            d.remove::<String>(buf_id);
+            d.remove::<f64>(last_edit_id);
+            d.remove::<String>(last_committed_id);
+        });
+        return NumberInputResponse {
+            response,
+            committed: None,
+        };
+    }
+    if let Some(step) = step {
+        use egui::accesskit::{Action, ActionData};
+        crate::a11y::node(&response, |n| {
+            n.set_numeric_value_step(step as f64);
+            n.add_action(Action::Increment);
+            n.add_action(Action::Decrement);
+            n.add_action(Action::SetValue);
+        });
+        let base = buf.parse::<u64>().unwrap_or(value);
+        let next = ui.input(|input| {
+            for a in input.accesskit_action_requests(id, Action::SetValue) {
+                match &a.data {
+                    Some(ActionData::NumericValue(n)) if n.is_finite() => return Some(*n as u64),
+                    Some(ActionData::Value(text)) => return text.parse::<u64>().ok(),
+                    _ => {}
+                }
+            }
+            let inc = input.num_accesskit_action_requests(id, Action::Increment);
+            let dec = input.num_accesskit_action_requests(id, Action::Decrement);
+            if focused && input.key_pressed(egui::Key::Home) {
+                Some(min)
+            } else if focused && input.key_pressed(egui::Key::End) {
+                Some(max)
+            } else if inc > 0 || focused && input.key_pressed(egui::Key::ArrowUp) {
+                Some(base.saturating_add(step))
+            } else if dec > 0 || focused && input.key_pressed(egui::Key::ArrowDown) {
+                Some(base.saturating_sub(step))
+            } else {
+                None
+            }
+        });
+        if let Some(next) = next.map(|v| v.clamp(min, max)) {
+            ui.data_mut(|d| {
+                d.insert_temp(buf_id, next.to_string());
+                d.insert_temp(last_committed_id, next.to_string());
+            });
+            return NumberInputResponse {
+                response,
+                committed: (next != value).then_some(next),
+            };
+        }
+    }
     let mut committed = None;
     if response.lost_focus() {
         let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -163,7 +266,7 @@ pub fn number_input(
                 }
             }
             ui.data_mut(|d| d.insert_temp(last_committed_id, buf));
-        } else {
+        } else if elapsed < debounce && buf != already_committed {
             // A focused `TextEdit` already repaints for cursor blink, but
             // don't depend on that happening to land this check — ask
             // explicitly for a repaint right when the debounce window ends.
@@ -177,4 +280,79 @@ pub fn number_input(
         response,
         committed,
     }
+}
+
+/// Numeric field constraints and commit style.
+#[must_use]
+#[non_exhaustive]
+pub struct NumberOptions<'a> {
+    pub control: super::Control<'a>,
+    pub limits: std::ops::RangeInclusive<u64>,
+    pub style: NumberInputStyle,
+    pub step: std::num::NonZeroU64,
+}
+impl<'a> NumberOptions<'a> {
+    pub fn new(control: super::Control<'a>, limits: std::ops::RangeInclusive<u64>) -> Self {
+        Self {
+            control,
+            limits,
+            style: NumberInputStyle::Field,
+            step: std::num::NonZeroU64::MIN,
+        }
+    }
+    pub fn style(mut self, value: NumberInputStyle) -> Self {
+        self.style = value;
+        self
+    }
+    pub fn step(mut self, value: std::num::NonZeroU64) -> Self {
+        self.step = value;
+        self
+    }
+}
+/// Named integer editor. Returns a value only when the user commits.
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut u64) {
+/// let options = NumberOptions::new(
+///     Control::new(ui.scope_id().with("boards"), "Boards"),
+///     1..=100,
+/// );
+/// if let Some(next) = number_field(ui, t, options, *v).committed {
+///     *v = next;
+/// }
+/// # }
+/// ```
+pub fn number_field(
+    ui: &mut Ui,
+    t: &Tokens,
+    opts: NumberOptions<'_>,
+    value: u64,
+) -> NumberInputResponse {
+    let c = opts.control;
+    let (min, max) = opts.limits.into_inner();
+    let valid = min <= max;
+    let mut result = ui
+        .add_enabled_ui(c.enabled && valid, |ui| {
+            integer_editor(
+                ui,
+                t,
+                c.id,
+                value,
+                min,
+                max.max(min),
+                c.dimensions(ui, t).x,
+                opts.style,
+                c.size.height(t),
+                usize::MAX,
+                c.read_only,
+                Some(opts.step.get()),
+            )
+        })
+        .inner;
+    c.decorate(ui, t, &result.response, egui::Role::SpinButton);
+    if !valid {
+        crate::a11y::invalid(&result.response);
+        result.committed = None;
+    }
+    result
 }

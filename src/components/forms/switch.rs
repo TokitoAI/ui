@@ -6,6 +6,13 @@ use egui::{pos2, vec2, Color32, Rect, Response, Sense, TextStyle, Ui};
 ///
 /// Flips `*value` on click and animates the knob + track. Returns the row's
 /// [`Response`].
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, enabled: &mut bool) {
+/// toggle(ui, t, enabled, "Show grid");
+/// # }
+/// ```
 pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
     let track = vec2(
         t.sizes.control_lg - t.spacing.half,
@@ -31,7 +38,15 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     crate::a11y::checked(&response, *value);
     let on = crate::motion::animate(ui.ctx(), response.id, *value, t.motion.fast);
 
-    let track_rect = Rect::from_min_size(rect.min, track);
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let track_rect = Rect::from_min_size(
+        if rtl {
+            pos2(rect.right() - track.x, rect.top())
+        } else {
+            rect.min
+        },
+        track,
+    );
     ui.painter().rect_filled(
         track_rect,
         egui::CornerRadius::same((track.y / 2.0) as u8),
@@ -39,7 +54,11 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     );
     let knob_x = egui::lerp(
         (track_rect.left() + track.y / 2.0)..=(track_rect.right() - track.y / 2.0),
-        on,
+        if crate::theme::is_rtl(ui.ctx()) {
+            1.0 - on
+        } else {
+            on
+        },
     );
     ui.painter().circle_filled(
         pos2(knob_x, track_rect.center().y),
@@ -48,7 +67,11 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     );
     ui.painter().galley(
         pos2(
-            track_rect.right() + (t.spacing.s2 + t.sizes.stroke),
+            if rtl {
+                rect.left()
+            } else {
+                track_rect.right() + (t.spacing.s2 + t.sizes.stroke)
+            },
             rect.center().y - galley.size().y / 2.0,
         ),
         galley,
@@ -60,6 +83,13 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
 /// A bare 32 x 18 switch for a settings row: `primary` track when on, a 14 pt
 /// knob, no label (the row carries it). Flips `*value` on click. Use
 /// [`toggle`] when the switch has its own trailing label.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, enabled: &mut bool) {
+/// switch(ui, t, enabled, "Show grid");
+/// # }
+/// ```
 pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
     let size = vec2(t.spacing.s6, t.sizes.icon_md + t.spacing.half);
     let (hit, mut response) = ui.allocate_exact_size(crate::focus::target(t, size), Sense::click());
@@ -81,7 +111,11 @@ pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     let knob_x = egui::lerp(
         (rect.left() + (t.spacing.s2 + t.sizes.stroke))
             ..=(rect.right() - (t.spacing.s2 + t.sizes.stroke)),
-        on,
+        if crate::theme::is_rtl(ui.ctx()) {
+            1.0 - on
+        } else {
+            on
+        },
     );
     ui.painter().circle_filled(
         pos2(knob_x, rect.center().y),
