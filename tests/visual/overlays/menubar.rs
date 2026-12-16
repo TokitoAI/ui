@@ -285,3 +285,31 @@ fn menubar_checkbox_item_in_a_bar_menu() {
         case.snapshot(&mut h, "overlays/menubar-view-checked");
     });
 }
+
+#[test]
+fn menu_labels_name_the_separator_of_a_menubar_menu() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([620.0, 360.0])
+            .build_ui(move |ui| {
+                let mut labels = MenuLabels::default();
+                labels.separator = "Séparateur".to_owned();
+                let _ = Menubar::new("bar").labels(labels).show(ui, &t, |bar| {
+                    bar.menu("File", |m| {
+                        m.item(MenuItem::new("New tab"));
+                        m.separator();
+                        m.item(MenuItem::new("Print"));
+                    });
+                });
+            });
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::MenuItem, "File").click();
+        h.run_steps(8);
+        h.get_by_role_and_label(Role::Splitter, "Séparateur");
+        assert!(h
+            .query_by_role_and_label(Role::Splitter, "Separator")
+            .is_none());
+        case.snapshot(&mut h, "overlays/menubar-labels");
+    });
+}

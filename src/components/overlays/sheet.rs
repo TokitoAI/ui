@@ -1,5 +1,5 @@
 //! Sheet: a panel that slides in from a screen edge.
-use super::dialog::{body_and_footer, close_button, header, Body, Slot};
+use super::dialog::{body_and_footer, close_button, header, Body, DialogLabels, Slot};
 use super::engine::floating::Floating;
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{
@@ -126,6 +126,7 @@ pub struct Sheet<'a> {
     open: Option<&'a mut bool>,
     default_open: bool,
     footer: Option<Slot<'a>>,
+    labels: DialogLabels,
 }
 
 impl<'a> Sheet<'a> {
@@ -142,7 +143,14 @@ impl<'a> Sheet<'a> {
             open: None,
             default_open: false,
             footer: None,
+            labels: DialogLabels::default(),
         }
+    }
+
+    /// The words the sheet announces. Defaults to English.
+    pub fn labels(mut self, labels: DialogLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// The title, also the sheet's accessible name.
@@ -238,9 +246,10 @@ impl<'a> Sheet<'a> {
             open,
             default_open,
             footer,
+            labels,
             ..
         } = self;
-        let name = title.clone().unwrap_or_else(|| "Sheet".to_owned());
+        let name = title.clone().unwrap_or_else(|| labels.sheet.clone());
         let mut state = match open {
             Some(flag) => Open::Controlled(flag),
             None => Open::Uncontrolled {
@@ -271,7 +280,7 @@ impl<'a> Sheet<'a> {
             };
             let r = body_and_footer(ui, t, &spec, add, footer);
             if let Some(slot) = head.and_then(|h| h.x_slot) {
-                close_button(ui, slot, |ui| {
+                close_button(ui, slot, &labels.close, |ui| {
                     icon_button(
                         ui,
                         t,

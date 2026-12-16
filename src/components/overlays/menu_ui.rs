@@ -3,8 +3,8 @@
 use super::engine::floating::Floating;
 use super::engine::{Align, DismissReason, Open, Placement, Side};
 use super::menu::{
-    label_row, menu_row, menu_scroll, menu_separator, open_sub, request_menu_focus, set_open_sub,
-    MenuFocus, RowToggle, SubSlot,
+    label_row, menu_row, menu_scroll, menu_separator_named, open_sub, request_menu_focus,
+    set_open_sub, MenuFocus, RowToggle, SubSlot,
 };
 use super::menu_item::MenuItem;
 use super::menu_nav::frame_focused;
@@ -13,6 +13,28 @@ use crate::components::CheckState;
 use crate::Tokens;
 use egui::{Id, Key, Modifiers, Response, Role, Ui, UiBuilder};
 use std::hash::Hash;
+
+/// The words a menu announces.
+///
+/// ```
+/// use tokito_ui::components::overlays::MenuLabels;
+/// let mut labels = MenuLabels::default();
+/// labels.separator = "Séparateur".to_owned();
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct MenuLabels {
+    /// The accessible name of a separator.
+    pub separator: String,
+}
+
+impl Default for MenuLabels {
+    fn default() -> Self {
+        Self {
+            separator: "Separator".to_owned(),
+        }
+    }
+}
 
 /// Builds the rows of a menu. Every menu, [`DropdownMenu`](super::DropdownMenu),
 /// [`ContextMenu`](super::ContextMenu), a [`Menubar`](super::Menubar) menu and a
@@ -51,11 +73,17 @@ pub struct MenuUi<'u> {
     ui: &'u mut Ui,
     t: &'u Tokens,
     menu: Id,
+    labels: &'u MenuLabels,
 }
 
 impl<'u> MenuUi<'u> {
-    pub(super) fn new(ui: &'u mut Ui, t: &'u Tokens, menu: Id) -> Self {
-        Self { ui, t, menu }
+    pub(super) fn new(ui: &'u mut Ui, t: &'u Tokens, menu: Id, labels: &'u MenuLabels) -> Self {
+        Self {
+            ui,
+            t,
+            menu,
+            labels,
+        }
     }
 
     /// A row. Test the returned [`Response`] with `.clicked()`.
@@ -89,14 +117,14 @@ impl<'u> MenuUi<'u> {
         value: &mut V,
         add: impl FnOnce(&mut RadioGroupUi<'_, '_, V>),
     ) {
-        let (t, menu) = (self.t, self.menu);
+        let (t, menu, labels) = (self.t, self.menu, self.labels);
         self.ui.scope_builder(
             UiBuilder::new()
                 .id_salt("tokito_ui.radio_group")
                 .accessibility_role(Role::RadioGroup),
             |ui| {
                 let mut group = RadioGroupUi {
-                    menu: MenuUi::new(ui, t, menu),
+                    menu: MenuUi::new(ui, t, menu, labels),
                     value,
                 };
                 add(&mut group);
@@ -117,13 +145,13 @@ impl<'u> MenuUi<'u> {
 
     /// A hairline between sections. Assistive technology sees a separator.
     pub fn separator(&mut self) {
-        menu_separator(self.ui, self.t);
+        menu_separator_named(self.ui, self.t, &self.labels.separator);
     }
 
     /// Rows that belong together. Assistive technology announces `label`
     /// when focus enters the group.
     pub fn group<R>(&mut self, label: Option<&str>, add: impl FnOnce(&mut MenuUi<'_>) -> R) -> R {
-        let (t, menu) = (self.t, self.menu);
+        let (t, menu, labels) = (self.t, self.menu, self.labels);
         let name = label.map(crate::a11y::name);
         self.ui
             .scope_builder(
@@ -138,7 +166,7 @@ impl<'u> MenuUi<'u> {
                     if let Some(text) = label {
                         label_row(ui, t, text, "", false);
                     }
-                    add(&mut MenuUi::new(ui, t, menu))
+                    add(&mut MenuUi::new(ui, t, menu, labels))
                 },
             )
             .inner
@@ -155,8 +183,10 @@ impl<'u> MenuUi<'u> {
         id: impl Hash + std::fmt::Debug,
         add: impl FnOnce(&mut MenuUi<'_>) -> R,
     ) -> R {
-        let (t, menu) = (self.t, self.menu);
-        menu_scroll(self.ui, t, id, |ui| add(&mut MenuUi::new(ui, t, menu)))
+        let (t, menu, labels) = (self.t, self.menu, self.labels);
+        menu_scroll(self.ui, t, id, |ui| {
+            add(&mut MenuUi::new(ui, t, menu, labels))
+        })
     }
 
     /// The raw [`Ui`], for a custom row. Rows it adds with [`menu_row`] still
@@ -175,7 +205,7 @@ impl<'u> MenuUi<'u> {
         add: impl FnOnce(&mut MenuUi<'_>) -> R,
     ) -> Option<R> {
         let ctx = self.ui.ctx().clone();
-        let t = self.t;
+        let (t, labels) = (self.t, self.labels);
         let row_id = self.ui.next_auto_id();
         let sub = row_id.with("tokito_ui.submenu");
         let mut open = Open::Uncontrolled { default: false };
@@ -248,7 +278,7 @@ impl<'u> MenuUi<'u> {
         .toggle(false);
         let trigger = response.id;
         let out = surface::show(floating, &ctx, t, sub, &style, &mut open, |ui, _| {
-            let r = add(&mut MenuUi::new(ui, t, sub));
+            let r = add(&mut MenuUi::new(ui, t, sub, labels));
             if frame_focused(&ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, away)) {
                 super::engine::set_open(&ctx, sub, false);
                 ctx.memory_mut(|m| m.request_focus(trigger));

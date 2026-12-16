@@ -409,3 +409,35 @@ fn open_with_keyboard(h: &mut Harness<'_, State>, trigger: &str) {
     h.key_press(Key::Enter);
     h.run_steps(5);
 }
+
+#[test]
+fn dialog_labels_name_the_close_button_in_both_chromes() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for (chrome, name) in [
+            (DialogChrome::Padded, "overlays/dialog-labels-padded"),
+            (DialogChrome::Bar, "overlays/dialog-labels-bar"),
+        ] {
+            let mut h = testing::builder(t)
+                .with_size(vec2(640.0, 400.0))
+                .build_ui_state(
+                    move |ui, open: &mut bool| {
+                        let mut labels = DialogLabels::default();
+                        labels.close = "Fermer".to_owned();
+                        let _ = Dialog::new("rename", "Renommer")
+                            .chrome(chrome)
+                            .labels(labels)
+                            .open(open)
+                            .show(ui.ctx(), &t, |ui| {
+                                ui.label("Nom");
+                            });
+                    },
+                    true,
+                );
+            h.run_steps(4);
+            h.get_by_role_and_label(Role::Button, "Fermer");
+            assert!(h.query_by_label("Close").is_none(), "the default is gone");
+            case.snapshot(&mut h, name);
+        }
+    });
+}

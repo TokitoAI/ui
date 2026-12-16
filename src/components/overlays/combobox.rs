@@ -4,7 +4,7 @@
 //! It follows the WAI-ARIA combobox with list autocomplete: focus stays in the
 //! text field, the list highlight is virtual, and Down, Up, Enter and Escape
 //! drive the list while every other key edits the text.
-use super::command::{empty_state, input_row, loading_row, match_score};
+use super::command::{empty_state, input_row, loading_row, match_score, PickerLabels};
 use super::engine::floating::Floating;
 use super::engine::trigger::wire_trigger;
 use super::engine::{
@@ -130,6 +130,7 @@ pub struct Combobox<'a, V: PartialEq + Clone> {
     disabled: bool,
     trigger: ComboTrigger,
     label: Option<&'a str>,
+    labels: PickerLabels,
 }
 
 /// What a row of the list stands for.
@@ -156,6 +157,7 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
             disabled: false,
             trigger: ComboTrigger::Input,
             label: None,
+            labels: PickerLabels::default(),
         }
     }
     /// One value. `None` shows the placeholder.
@@ -218,6 +220,11 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
     /// The accessible name, for a combobox with no visible label.
     pub fn label(mut self, text: &'a str) -> Self {
         self.label = Some(text);
+        self
+    }
+    /// The words the combobox shows and announces. Defaults to English.
+    pub fn labels(mut self, labels: PickerLabels) -> Self {
+        self.labels = labels;
         self
     }
 
@@ -648,7 +655,7 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
             flat.push(Pick::Create);
         }
         if self.loading {
-            loading_row(ui, t);
+            loading_row(ui, t, &self.labels.loading);
         } else if flat.is_empty() {
             empty_state(ui, t, self.empty_text);
         }
@@ -761,7 +768,7 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
                 Sense::hover()
             },
         );
-        a11y::describe(&chev_resp, Role::Button, "Toggle options");
+        a11y::describe(&chev_resp, Role::Button, &self.labels.toggle_options);
         ui.painter().text(
             chev.center(),
             egui::Align2::CENTER_CENTER,

@@ -64,6 +64,38 @@ pub struct DialogResponse<R> {
 
 pub(crate) type Slot<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
+/// The words a dialog, sheet and drawer announce.
+///
+/// ```
+/// use tokito_ui::components::overlays::DialogLabels;
+/// let mut labels = DialogLabels::default();
+/// labels.close = "Fermer".to_owned();
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DialogLabels {
+    /// The accessible name of the close button.
+    pub close: String,
+    /// The accessible name of an untitled sheet.
+    pub sheet: String,
+    /// The accessible name of an untitled drawer.
+    pub drawer: String,
+    /// The accessible name of a drawer's resize handle.
+    pub resize_drawer: String,
+}
+
+impl Default for DialogLabels {
+    fn default() -> Self {
+        let s = |text: &str| text.to_owned();
+        Self {
+            close: s("Close"),
+            sheet: s("Sheet"),
+            drawer: s("Drawer"),
+            resize_drawer: s("Resize drawer"),
+        }
+    }
+}
+
 /// A centred modal dialog: a title, an optional description, a scrolling
 /// body and a footer of actions, over a dimmed backdrop.
 ///
@@ -72,7 +104,7 @@ pub(crate) type Slot<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 /// reacts). Focus lands on the first control and returns to the trigger on
 /// close. The dialog reports role `Dialog`, `modal`, and the title as its
 /// name; the description is its accessible description. The close button
-/// is named "Close" and sits last in Tab order.
+/// is named by [`DialogLabels::close`] ("Close") and sits last in Tab order.
 ///
 /// A dialog fades in and out (instantly with reduced motion). A narrow
 /// window stacks the footer's buttons in a column. Direction follows
@@ -118,6 +150,7 @@ pub struct Dialog<'a> {
     initial_focus: InitialFocus,
     footer: Option<Slot<'a>>,
     legacy_width: Option<f32>,
+    labels: DialogLabels,
 }
 
 impl<'a> Dialog<'a> {
@@ -138,7 +171,14 @@ impl<'a> Dialog<'a> {
             initial_focus: InitialFocus::FirstFocusable,
             footer: None,
             legacy_width: None,
+            labels: DialogLabels::default(),
         }
+    }
+
+    /// The words the dialog announces. Defaults to English.
+    pub fn labels(mut self, labels: DialogLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// A line of supporting text under the title; the dialog's accessible
@@ -263,6 +303,7 @@ impl<'a> Dialog<'a> {
             dismiss_on_backdrop,
             initial_focus,
             footer,
+            labels,
             ..
         } = self;
         let mut state = match open {
@@ -303,7 +344,7 @@ impl<'a> Dialog<'a> {
                         body_and_footer(ui, t, &spec, add, footer)
                     };
                     if let Some(slot) = head.x_slot {
-                        close_button(ui, slot, |ui| {
+                        close_button(ui, slot, &labels.close, |ui| {
                             icon_button(
                                 ui,
                                 t,
@@ -343,7 +384,7 @@ impl<'a> Dialog<'a> {
                         body_and_footer(ui, t, &spec, add, footer)
                     };
                     if show_x {
-                        close_button(ui, x_slot, |ui| {
+                        close_button(ui, x_slot, &labels.close, |ui| {
                             ghost_icon_button(
                                 ui,
                                 t,
@@ -512,10 +553,15 @@ pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> Rect {
 /// The close button in `slot`. It is drawn after the content, so opening
 /// the surface focuses the first content control and the button comes last
 /// in Tab order. A click closes the surface through `ui.close()`.
-pub(crate) fn close_button(ui: &mut Ui, slot: Rect, draw: impl FnOnce(&mut Ui) -> egui::Response) {
+pub(crate) fn close_button(
+    ui: &mut Ui,
+    slot: Rect,
+    label: &str,
+    draw: impl FnOnce(&mut Ui) -> egui::Response,
+) {
     let mut x_ui = ui.new_child(UiBuilder::new().max_rect(slot));
     let x = draw(&mut x_ui);
-    x.widget_info(|| crate::a11y::labelled(egui::Role::Button, true, "Close"));
+    x.widget_info(|| crate::a11y::labelled(egui::Role::Button, true, label));
     if x.clicked() {
         ui.close();
     }

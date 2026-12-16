@@ -1,5 +1,5 @@
 //! Drawer: a modal panel from a screen edge that you drag between snap points.
-use super::dialog::{body_and_footer, header, Body};
+use super::dialog::{body_and_footer, header, Body, DialogLabels};
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{surface_frame, Dismiss, DismissReason, InitialFocus, Open, Surface};
 use super::overlay_tokens;
@@ -51,7 +51,8 @@ fn state_key(id: Id) -> Id {
 /// (a [`dismissible`](Drawer::dismissible) drawer only). Without a handle the drawer
 /// stays at its largest snap point.
 ///
-/// The handle is a focusable `Slider` named "Resize drawer". The arrow keys
+/// The handle is a focusable `Slider` named by [`DialogLabels::resize_drawer`]
+/// ("Resize drawer"). The arrow keys
 /// along the drawer's axis move between snap points (the arrow that points
 /// into the screen grows the drawer), Home goes to the smallest and End to the
 /// largest. The surface behaves as a modal [`Dialog`](super::Dialog) otherwise:
@@ -87,6 +88,7 @@ pub struct Drawer<'a> {
     dismissible: bool,
     open: Option<&'a mut bool>,
     default_open: bool,
+    labels: DialogLabels,
 }
 
 impl<'a> Drawer<'a> {
@@ -103,7 +105,14 @@ impl<'a> Drawer<'a> {
             dismissible: true,
             open: None,
             default_open: false,
+            labels: DialogLabels::default(),
         }
+    }
+
+    /// The words the drawer announces. Defaults to English.
+    pub fn labels(mut self, labels: DialogLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// The edge the drawer comes from. Defaults to [`SheetSide::Bottom`].
@@ -244,9 +253,10 @@ impl<'a> Drawer<'a> {
             dismissible,
             open,
             default_open,
+            labels,
             ..
         } = self;
-        let name = title.clone().unwrap_or_else(|| "Drawer".to_owned());
+        let name = title.clone().unwrap_or_else(|| labels.drawer.clone());
         let mut open_state = match open {
             Some(flag) => Open::Controlled(flag),
             None => Open::Uncontrolled {
@@ -277,6 +287,7 @@ impl<'a> Drawer<'a> {
                             st,
                             dismissible,
                             extent,
+                            &labels.resize_drawer,
                         );
                         next.set(st);
                     }
@@ -333,6 +344,7 @@ fn drag_handle(
     mut st: State,
     dismissible: bool,
     extent: f32,
+    label: &str,
 ) -> State {
     use super::engine::Side;
     let strip = match side {
@@ -431,7 +443,7 @@ fn drag_handle(
     let count = sizes.len();
     crate::a11y::node(&response, |n| {
         n.set_role(AkRole::Slider);
-        n.set_label("Resize drawer");
+        n.set_label(label);
         n.set_min_numeric_value(0.0);
         n.set_max_numeric_value(count.saturating_sub(1) as f64);
         n.set_numeric_value_step(1.0);

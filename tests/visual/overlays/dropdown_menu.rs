@@ -662,3 +662,52 @@ fn legacy_menus_keep_their_looks_and_roles() {
         );
     });
 }
+
+#[test]
+fn menu_labels_name_every_separator_including_a_submenus() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([420.0, 420.0])
+            .build_ui(move |ui| {
+                let trigger = ui.button("Account");
+                let mut labels = MenuLabels::default();
+                labels.separator = "Séparateur".to_owned();
+                let _ = DropdownMenu::new("acct")
+                    .labels(labels)
+                    .show(&trigger, &t, |m| {
+                        m.item(MenuItem::new("Profile"));
+                        m.separator();
+                        m.group(None, |m| {
+                            m.item(MenuItem::new("Billing"));
+                            m.separator();
+                        });
+                        m.scroll("rows", |m| {
+                            m.item(MenuItem::new("Scrolled"));
+                            m.separator();
+                        });
+                        m.sub_menu(MenuItem::new("Invite"), |m| {
+                            m.item(MenuItem::new("Email"));
+                            m.separator();
+                        });
+                    });
+            });
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "Account").click();
+        h.run_steps(8);
+        h.get_by_role_and_label(Role::MenuItem, "Invite").click();
+        h.run_steps(8);
+        h.get_by_role_and_label(Role::MenuItem, "Email");
+        let named = h
+            .get_all_by_role_and_label(Role::Splitter, "Séparateur")
+            .count();
+        assert_eq!(named, 4, "top level, group, scroll and submenu");
+        assert!(
+            h.query_all_by_role_and_label(Role::Splitter, "Separator")
+                .next()
+                .is_none(),
+            "no separator keeps the default name"
+        );
+        case.snapshot(&mut h, "overlays/dropdown-labels");
+    });
+}

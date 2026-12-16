@@ -252,6 +252,7 @@ pub struct Command<'a> {
     max_height: Option<MaxHeight>,
     width: Option<f32>,
     framed: bool,
+    labels: PickerLabels,
 }
 
 impl<'a> Command<'a> {
@@ -268,7 +269,13 @@ impl<'a> Command<'a> {
             max_height: None,
             width: None,
             framed: true,
+            labels: PickerLabels::default(),
         }
+    }
+    /// The words the list shows and announces. Defaults to English.
+    pub fn labels(mut self, labels: PickerLabels) -> Self {
+        self.labels = labels;
+        self
     }
     pub fn placeholder(mut self, text: &'a str) -> Self {
         self.placeholder = text;
@@ -403,7 +410,7 @@ impl<'a> Command<'a> {
                             !self.query.is_empty(),
                         );
                         if self.loading {
-                            loading_row(ui, t);
+                            loading_row(ui, t, &self.labels.loading);
                         } else if flat.is_empty() {
                             empty_state(ui, t, self.empty_text);
                         }
@@ -591,12 +598,39 @@ pub(super) fn empty_state(ui: &mut Ui, t: &Tokens, text: &str) {
     );
 }
 
-pub(super) fn loading_row(ui: &mut Ui, t: &Tokens) {
+/// The words a [`Command`], [`CommandDialog`] and [`Combobox`] announce and
+/// show.
+///
+/// ```
+/// use tokito_ui::components::overlays::PickerLabels;
+/// let mut labels = PickerLabels::default();
+/// labels.loading = "Chargement".to_owned();
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PickerLabels {
+    /// The name and the text of the loading row.
+    pub loading: String,
+    /// The accessible name of a combobox's chevron button.
+    pub toggle_options: String,
+}
+
+impl Default for PickerLabels {
+    fn default() -> Self {
+        let s = |text: &str| text.to_owned();
+        Self {
+            loading: s("Loading"),
+            toggle_options: s("Toggle options"),
+        }
+    }
+}
+
+pub(super) fn loading_row(ui: &mut Ui, t: &Tokens, label: &str) {
     let (rect, response) = ui.allocate_exact_size(
         crate::focus::target(t, vec2(ui.available_width(), t.sizes.menu_row_height)),
         Sense::hover(),
     );
-    a11y::progress(&response, "Loading", None);
+    a11y::progress(&response, label, None);
     let flow = Flow::new(rect, crate::theme::is_rtl(ui.ctx()));
     crate::components::actions::paint_spinner(
         ui,
@@ -607,7 +641,7 @@ pub(super) fn loading_row(ui: &mut Ui, t: &Tokens) {
     );
     let g = crate::theme::weighted_galley(
         ui,
-        "Loading",
+        label,
         t.typography.label,
         t.typography.weight_regular,
         Color32::PLACEHOLDER,
@@ -744,6 +778,11 @@ impl<'a> CommandDialog<'a> {
     }
     pub fn loading(mut self, yes: bool) -> Self {
         self.command = self.command.loading(yes);
+        self
+    }
+    /// The words the list shows and announces. Defaults to English.
+    pub fn labels(mut self, labels: PickerLabels) -> Self {
+        self.command = self.command.labels(labels);
         self
     }
 

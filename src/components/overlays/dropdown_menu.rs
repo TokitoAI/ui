@@ -4,7 +4,7 @@ use super::engine::trigger::wire_trigger;
 use super::engine::{DismissReason, MatchWidth, Open, Placement};
 use super::menu::{clear_menu_focus, menu_has_focus, request_menu_focus, MenuFocus};
 use super::menu_surface::{self as surface, default_placement, MenuResponse, MenuWidth};
-use super::menu_ui::MenuUi;
+use super::menu_ui::{MenuLabels, MenuUi};
 use crate::Tokens;
 use egui::{Context, FocusDirection, Id, Key, Modifiers, Response};
 use std::hash::Hash;
@@ -47,6 +47,7 @@ pub struct DropdownMenu<'a> {
     open: Option<&'a mut bool>,
     default_open: bool,
     label: Option<&'a str>,
+    labels: MenuLabels,
 }
 
 impl<'a> DropdownMenu<'a> {
@@ -64,7 +65,14 @@ impl<'a> DropdownMenu<'a> {
             open: None,
             default_open: false,
             label: None,
+            labels: MenuLabels::default(),
         }
+    }
+
+    /// The words the menu announces. Defaults to English.
+    pub fn labels(mut self, labels: MenuLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// Where the menu goes. The default is below the trigger, aligned to its
@@ -177,8 +185,9 @@ impl<'a> DropdownMenu<'a> {
             hover_focus: true,
             trigger: Some(trigger.id),
         };
+        let labels = &self.labels;
         let out = surface::show(floating, &ctx, t, id, &style, &mut open, |ui, _| {
-            add(&mut MenuUi::new(ui, t, id))
+            add(&mut MenuUi::new(ui, t, id, labels))
         });
         wire_trigger(trigger, id, egui::accesskit::HasPopup::Menu, out.open);
         if out.open {
