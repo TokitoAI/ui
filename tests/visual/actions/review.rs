@@ -914,6 +914,39 @@ fn disabled_ink_loses_and_busy_does_not_hover() {
     });
 }
 
+#[test]
+fn rtl_busy_spinner_sits_to_the_right_of_the_label() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(220.0, 64.0))
+            .build_ui(|ui| {
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let _ = Button::new("Saving").busy(true).show(ui, &t);
+            });
+        h.run_steps(2);
+        let (label_x, label_w) = testing::painted_text(&h)
+            .into_iter()
+            .find(|(text, _, _)| text == "Saving")
+            .map(|(_, pos, width)| (pos.x, width))
+            .expect("busy button paints its label");
+        let mut spinner_x = None;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Circle(circle) = shape {
+                if circle.stroke.width > 0.0 {
+                    spinner_x = Some(circle.center.x);
+                }
+            }
+        });
+        let spinner_x = spinner_x.expect("busy button paints a spinner");
+        assert!(
+            spinner_x > label_x + label_w,
+            "RTL busy spinner ({spinner_x}) sits to the right of the label ({label_x} + {label_w})"
+        );
+        case.snapshot(&mut h, "actions/review-busy-rtl");
+    });
+}
+
 #[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "an icon-only toggle group item requires a name")]
