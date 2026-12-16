@@ -4,7 +4,7 @@ use egui_kittest::{
     Harness,
 };
 use tokito_ui::{
-    components::{ComboItem, ComboTrigger, Combobox, PickerSize},
+    components::{ComboItem, ComboTrigger, Combobox, PickerLabels, PickerSize},
     testing, Tokens,
 };
 
@@ -452,5 +452,44 @@ fn combobox_button_trigger_opens_a_searchable_popover() {
         assert_eq!(h.state().value, Some("swift"));
         assert!(h.query_by_role(Role::ListBox).is_none());
         case.snapshot(&mut h, "overlays/combobox-button-picked");
+    });
+}
+
+#[test]
+fn picker_labels_name_the_chevron_and_the_loading_row() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([360.0, 400.0])
+            .build_ui_state(
+                move |ui, value: &mut Option<&'static str>| {
+                    ui.set_width(280.0);
+                    let items = items();
+                    let mut labels = PickerLabels::default();
+                    labels.loading = "Chargement".to_owned();
+                    labels.toggle_options = "Basculer les options".to_owned();
+                    let _ = Combobox::single("lang", value)
+                        .items(&items)
+                        .label("Langage")
+                        .loading(true)
+                        .labels(labels)
+                        .show(ui, &t);
+                },
+                None,
+            );
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "Basculer les options")
+            .click();
+        h.run_steps(5);
+        h.get_by_role_and_label(Role::ProgressIndicator, "Chargement");
+        let painted = testing::painted_text(&h);
+        assert!(painted.iter().any(|(text, _, _)| text == "Chargement"));
+        assert!(
+            painted.iter().all(|(text, _, _)| text != "Loading"),
+            "the default is not painted"
+        );
+        assert!(h.query_by_label("Toggle options").is_none());
+        assert!(h.query_by_label("Loading").is_none());
+        case.snapshot(&mut h, "overlays/combobox-labels");
     });
 }

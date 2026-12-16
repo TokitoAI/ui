@@ -288,3 +288,48 @@ fn context_menu_opens_on_long_press() {
         case.snapshot(&mut h, "overlays/context-long-press");
     });
 }
+
+#[test]
+fn menu_labels_name_the_separator_of_a_context_menu() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([460.0, 360.0])
+            .build_ui(move |ui| {
+                let target = ui.interact(
+                    target_rect([460.0, 360.0], false),
+                    egui::Id::unique("ctx_target"),
+                    egui::Sense::click(),
+                );
+                let mut labels = MenuLabels::default();
+                labels.separator = "Séparateur".to_owned();
+                let _ = ContextMenu::new("ctx")
+                    .labels(labels)
+                    .show(&target, &t, |m| {
+                        m.item(MenuItem::new("Back"));
+                        m.separator();
+                        m.item(MenuItem::new("Reload"));
+                    });
+            });
+        h.run_steps(3);
+        // reuse the St-typed helper's input sequence
+        let at = egui::pos2(110.0, 70.0);
+        h.hover_at(at);
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+        }
+        h.run_steps(6);
+        h.get_by_role_and_label(Role::Splitter, "Séparateur");
+        assert!(h
+            .query_by_role_and_label(Role::Splitter, "Separator")
+            .is_none());
+        case.snapshot(&mut h, "overlays/context-labels");
+    });
+}

@@ -276,3 +276,32 @@ fn the_docked_side_sheet_narrows_the_content_beside_it() {
         }
     });
 }
+
+#[test]
+fn dialog_labels_name_an_untitled_sheet_and_its_close_button() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(640.0, 420.0))
+            .build_ui_state(
+                move |ui, open: &mut bool| {
+                    let mut labels = DialogLabels::default();
+                    labels.close = "Fermer".to_owned();
+                    labels.sheet = "Panneau".to_owned();
+                    let _ = Sheet::new("filters", SheetSide::End)
+                        .labels(labels)
+                        .open(open)
+                        .show(ui.ctx(), &t, |ui| {
+                            ui.label("Statut");
+                        });
+                },
+                true,
+            );
+        h.run_steps(5);
+        h.get_by_role_and_label(Role::Dialog, "Panneau");
+        h.get_by_role_and_label(Role::Button, "Fermer");
+        assert!(h.query_by_label("Sheet").is_none(), "the default is gone");
+        assert!(h.query_by_label("Close").is_none(), "the default is gone");
+        case.snapshot(&mut h, "overlays/sheet-labels");
+    });
+}

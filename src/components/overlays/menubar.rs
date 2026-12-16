@@ -3,7 +3,7 @@ use super::dropdown_menu::DropdownMenu;
 use super::engine::{Align, Placement};
 use super::menu::{menu_has_focus, request_menu_focus, MenuFocus};
 use super::menu_item::MenuItem;
-use super::menu_ui::MenuUi;
+use super::menu_ui::{MenuLabels, MenuUi};
 use crate::keyboard::{Axis, RovingFocus};
 use crate::theme::weighted_galley;
 use crate::Tokens;
@@ -46,6 +46,7 @@ use std::hash::Hash;
 #[must_use]
 pub struct Menubar {
     id: Id,
+    labels: MenuLabels,
 }
 
 /// What a [`Menubar`] did.
@@ -68,7 +69,16 @@ struct BarState {
 impl Menubar {
     /// A bar keyed by `id`, which must be stable and unique.
     pub fn new(id: impl Hash + std::fmt::Debug) -> Self {
-        Self { id: Id::unique(id) }
+        Self {
+            id: Id::unique(id),
+            labels: MenuLabels::default(),
+        }
+    }
+
+    /// The words the bar's menus announce. Defaults to English.
+    pub fn labels(mut self, labels: MenuLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// Draw the bar. `add` adds one [`MenubarUi::menu`] per trigger.
@@ -79,7 +89,7 @@ impl Menubar {
         add: impl FnOnce(&mut MenubarUi<'_>) -> R,
     ) -> MenubarResponse<R> {
         let ctx = ui.ctx().clone();
-        let id = self.id;
+        let Self { id, labels } = self;
         let state: BarState = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
         let frame = Frame::new()
             .fill(t.colors.background)
@@ -106,6 +116,7 @@ impl Menubar {
                                 state,
                                 index: 0,
                                 items: Vec::new(),
+                                labels,
                             };
                             let r = add(&mut bar);
                             (r, bar.state, bar.items)
@@ -156,6 +167,7 @@ pub struct MenubarUi<'u> {
     state: BarState,
     index: usize,
     items: Vec<BarItem>,
+    labels: MenuLabels,
 }
 
 impl MenubarUi<'_> {
@@ -209,6 +221,7 @@ impl MenubarUi<'_> {
         let out = DropdownMenu::from_id(menu)
             .modal(false)
             .placement(placement)
+            .labels(self.labels.clone())
             .open(&mut open)
             .show(&response, t, add);
         if open {

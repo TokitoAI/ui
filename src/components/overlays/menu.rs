@@ -23,6 +23,7 @@ pub(crate) use super::menu_nav::{
     MenuFocus, MenuOptions, SubSlot,
 };
 use super::menu_nav::{focus_pass_key, menu_measure, with_frame, RowRef};
+use super::menu_ui::MenuLabels;
 use crate::components::CheckState;
 use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
@@ -621,15 +622,16 @@ fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, 
 /// shadcn/ui dropdown, so it spans the whole card. It is a non-focusable
 /// separator to assistive technology.
 pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
+    menu_separator_named(ui, t, &MenuLabels::default().separator);
+}
+
+/// [`menu_separator`] with the accessible name `name`.
+pub(super) fn menu_separator_named(ui: &mut Ui, t: &Tokens, name: &str) {
     let (rect, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), t.spacing.s2 + t.sizes.stroke),
         Sense::hover(),
     );
-    crate::a11y::separator(
-        &response,
-        "Separator",
-        egui::accesskit::Orientation::Horizontal,
-    );
+    crate::a11y::separator(&response, name, egui::accesskit::Orientation::Horizontal);
     let y = rect.center().y.floor() + 0.5;
     ui.painter().hline(
         (rect.left() - t.spacing.s1)..=(rect.right() + t.spacing.s1),

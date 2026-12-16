@@ -6,6 +6,7 @@ use egui_kittest::{
 use tokito_ui::{
     components::{
         command_shortcut_pressed, Command, CommandDialog, CommandItem, CommandResponse, CommandUi,
+        PickerLabels,
     },
     testing, Tokens,
 };
@@ -324,5 +325,33 @@ fn command_shortcut_stays_quiet_under_another_modal() {
             "Ctrl+K does not toggle while the dialog is open"
         );
         case.snapshot(&mut h, "overlays/command-dialog-shortcut-quiet");
+    });
+}
+
+#[test]
+fn picker_labels_name_and_paint_the_command_loading_row() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([420.0, 380.0])
+            .build_ui_state(
+                move |ui, query: &mut String| {
+                    let mut labels = PickerLabels::default();
+                    labels.loading = "Chargement".to_owned();
+                    let _ = Command::new("palette", query)
+                        .loading(true)
+                        .labels(labels)
+                        .width(380.0)
+                        .show(ui, &t, commands);
+                },
+                String::new(),
+            );
+        h.run_steps(4);
+        h.get_by_role_and_label(Role::ProgressIndicator, "Chargement");
+        let painted = testing::painted_text(&h);
+        assert!(painted.iter().any(|(text, _, _)| text == "Chargement"));
+        assert!(painted.iter().all(|(text, _, _)| text != "Loading"));
+        assert!(h.query_by_label("Loading").is_none());
+        case.snapshot(&mut h, "overlays/command-labels");
     });
 }

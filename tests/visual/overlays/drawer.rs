@@ -326,3 +326,34 @@ fn a_drawer_that_is_not_dismissible_ignores_escape_and_the_backdrop() {
         case.snapshot(&mut h, "overlays/drawer-not-dismissible");
     });
 }
+
+#[test]
+fn dialog_labels_name_an_untitled_drawer_and_its_handle() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t).with_size(WINDOW).build_ui_state(
+            move |ui, open: &mut bool| {
+                let mut labels = DialogLabels::default();
+                labels.drawer = "Tiroir".to_owned();
+                labels.resize_drawer = "Redimensionner le tiroir".to_owned();
+                let _ = Drawer::new("details")
+                    .labels(labels)
+                    .open(open)
+                    .show(ui.ctx(), &t, |ui| {
+                        ui.label("Contenu");
+                    });
+            },
+            true,
+        );
+        h.run_steps(5);
+        h.get_by_role_and_label(Role::Dialog, "Tiroir");
+        let handle = h.get_by_role_and_label(Role::Slider, "Redimensionner le tiroir");
+        assert_eq!(handle.accesskit_node().data().role(), Role::Slider);
+        assert!(h.query_by_label("Drawer").is_none(), "the default is gone");
+        assert!(
+            h.query_by_label("Resize drawer").is_none(),
+            "the default is gone"
+        );
+        case.snapshot(&mut h, "overlays/drawer-labels");
+    });
+}

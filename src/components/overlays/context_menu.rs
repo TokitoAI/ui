@@ -6,7 +6,7 @@ use super::engine::trigger::wire_trigger;
 use super::engine::{Align, DismissReason, MatchWidth, Open, Placement};
 use super::menu::{clear_menu_focus, request_menu_focus, MenuFocus};
 use super::menu_surface::{self as surface, MenuResponse, MenuWidth};
-use super::menu_ui::MenuUi;
+use super::menu_ui::{MenuLabels, MenuUi};
 use super::overlay_tokens;
 use crate::Tokens;
 use egui::{pos2, Context, Id, Key, Modifiers, Pos2, Rect, Response};
@@ -43,6 +43,7 @@ pub struct ContextMenu<'a> {
     modal: bool,
     open: Option<&'a mut bool>,
     label: Option<&'a str>,
+    labels: MenuLabels,
 }
 
 impl<'a> ContextMenu<'a> {
@@ -55,7 +56,14 @@ impl<'a> ContextMenu<'a> {
             modal: true,
             open: None,
             label: None,
+            labels: MenuLabels::default(),
         }
+    }
+
+    /// The words the menu announces. Defaults to English.
+    pub fn labels(mut self, labels: MenuLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// Where the menu goes against the point it opened at. The default puts
@@ -162,8 +170,9 @@ impl<'a> ContextMenu<'a> {
             hover_focus: true,
             trigger: Some(target.id),
         };
+        let labels = &self.labels;
         let out = surface::show(floating, &ctx, t, id, &style, &mut open, |ui, _| {
-            add(&mut MenuUi::new(ui, t, id))
+            add(&mut MenuUi::new(ui, t, id, labels))
         });
         wire_trigger(target, id, egui::accesskit::HasPopup::Menu, out.open);
         if out.open {
