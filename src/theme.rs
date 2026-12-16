@@ -36,11 +36,11 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
 }
 
 /// Text weight of regular body text.
-pub const W_REGULAR: f32 = 400.0;
+pub const W_REGULAR: f32 = crate::tokens::metrics::W_REGULAR;
 /// Text weight of labels and names (`wght` 500).
-pub const W_MEDIUM: f32 = 500.0;
+pub const W_MEDIUM: f32 = crate::tokens::metrics::W_MEDIUM;
 /// Text weight of titles (`wght` 600).
-pub const W_SEMIBOLD: f32 = 600.0;
+pub const W_SEMIBOLD: f32 = crate::tokens::metrics::W_SEMIBOLD;
 
 /// `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
 /// weight; this is how a title is actually bold. A font with no `wght` axis
@@ -94,22 +94,29 @@ pub(crate) fn elided_weighted_galley(
 
 /// Apply tokens to the context: visuals, the named type scale and spacing.
 ///
-/// The theme (light / dark) comes from [`Tokens::dark`] — one source of truth.
-/// Fonts are the consumer's responsibility (see [`add_phosphor`]); this only
-/// touches [`egui::Style`] and [`egui::Visuals`].
+/// The palette's dark flag selects the active style. The host controls fonts
+/// (see [`add_phosphor`]), global interaction size and animation time.
 pub fn apply(ctx: &Context, t: &Tokens) {
     install(ctx, t);
-    ctx.set_theme(if t.dark {
+    ctx.set_theme(if t.colors.dark {
         egui::Theme::Dark
     } else {
         egui::Theme::Light
     });
 }
 
-/// Install both styles once. egui switches between them when the OS changes.
-pub fn follow_system(ctx: &Context) {
-    install(ctx, &Tokens::dark());
-    install(ctx, &Tokens::light());
+/// Install a chosen pair of palettes and follow the OS preference.
+/// Custom fields and high-contrast palettes survive subsequent changes.
+///
+/// # Panics
+/// The first palette must be dark and the second light.
+pub fn follow_system(ctx: &Context, dark: &Tokens, light: &Tokens) {
+    assert!(
+        dark.colors.dark && !light.colors.dark,
+        "expected a dark and a light theme"
+    );
+    install(ctx, dark);
+    install(ctx, light);
     ctx.set_theme(egui::ThemePreference::System);
 }
 
@@ -164,55 +171,56 @@ pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
 }
 
 fn install(ctx: &Context, t: &Tokens) {
-    ctx.data_mut(|d| d.insert_temp(palette_id(t.dark), *t));
-    let mut visuals = if t.dark {
+    ctx.data_mut(|d| d.insert_temp(palette_id(t.colors.dark), *t));
+    let mut visuals = if t.colors.dark {
         Visuals::dark()
     } else {
         Visuals::light()
     };
 
-    visuals.override_text_color = Some(t.text);
-    visuals.window_fill = t.bg_chrome;
-    visuals.panel_fill = t.bg;
-    visuals.extreme_bg_color = t.card; // editable widget backgrounds
-    visuals.faint_bg_color = t.card;
-    visuals.hyperlink_color = t.accent;
+    visuals.override_text_color = Some(t.colors.foreground);
+    visuals.window_fill = t.colors.popover;
+    visuals.panel_fill = t.colors.background;
+    visuals.extreme_bg_color = t.colors.card; // editable widget backgrounds
+    visuals.faint_bg_color = t.colors.card;
+    visuals.hyperlink_color = t.colors.primary;
 
-    visuals.widgets.noninteractive.bg_fill = t.card;
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(t.stroke, t.text_3);
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(t.stroke, t.border_soft);
-    visuals.widgets.noninteractive.corner_radius = t.rounding_sm();
+    visuals.widgets.noninteractive.bg_fill = t.colors.card;
+    visuals.widgets.noninteractive.fg_stroke =
+        Stroke::new(t.sizes.stroke, t.colors.muted_foreground);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+    visuals.widgets.noninteractive.corner_radius = t.radius.rounding_sm();
 
-    visuals.widgets.inactive.bg_fill = t.card;
-    visuals.widgets.inactive.weak_bg_fill = t.bg_chrome;
-    visuals.widgets.inactive.fg_stroke = Stroke::new(t.stroke, t.text_2);
-    visuals.widgets.inactive.bg_stroke = Stroke::new(t.stroke, t.border);
-    visuals.widgets.inactive.corner_radius = t.rounding_sm();
+    visuals.widgets.inactive.bg_fill = t.colors.card;
+    visuals.widgets.inactive.weak_bg_fill = t.colors.popover;
+    visuals.widgets.inactive.fg_stroke = Stroke::new(t.sizes.stroke, t.colors.subtle_foreground);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+    visuals.widgets.inactive.corner_radius = t.radius.rounding_sm();
 
-    visuals.widgets.hovered.bg_fill = t.card_hover;
-    visuals.widgets.hovered.fg_stroke = Stroke::new(t.stroke, t.text);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(t.stroke, t.border_strong);
-    visuals.widgets.hovered.corner_radius = t.rounding_sm();
+    visuals.widgets.hovered.bg_fill = t.colors.card_hover;
+    visuals.widgets.hovered.fg_stroke = Stroke::new(t.sizes.stroke, t.colors.foreground);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
+    visuals.widgets.hovered.corner_radius = t.radius.rounding_sm();
 
-    visuals.widgets.active.bg_fill = t.card_hover;
-    visuals.widgets.active.fg_stroke = Stroke::new(t.stroke, t.text);
-    visuals.widgets.active.bg_stroke = Stroke::new(t.stroke, t.accent);
-    visuals.widgets.active.corner_radius = t.rounding_sm();
+    visuals.widgets.active.bg_fill = t.colors.card_hover;
+    visuals.widgets.active.fg_stroke = Stroke::new(t.sizes.stroke, t.colors.foreground);
+    visuals.widgets.active.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.primary);
+    visuals.widgets.active.corner_radius = t.radius.rounding_sm();
 
-    visuals.widgets.open.bg_fill = t.card;
-    visuals.widgets.open.bg_stroke = Stroke::new(t.stroke, t.border_strong);
-    visuals.widgets.open.corner_radius = t.rounding_sm();
+    visuals.widgets.open.bg_fill = t.colors.card;
+    visuals.widgets.open.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
+    visuals.widgets.open.corner_radius = t.radius.rounding_sm();
 
-    visuals.selection.bg_fill = t.accent_soft;
-    visuals.selection.stroke = Stroke::new(t.stroke, t.accent);
+    visuals.selection.bg_fill = t.colors.primary_soft;
+    visuals.selection.stroke = Stroke::new(t.sizes.stroke, t.colors.primary);
 
-    visuals.window_corner_radius = t.rounding_md();
-    visuals.menu_corner_radius = t.rounding_sm();
-    visuals.window_stroke = Stroke::new(t.stroke, t.border_strong);
+    visuals.window_corner_radius = t.radius.rounding_md();
+    visuals.menu_corner_radius = t.radius.rounding_sm();
+    visuals.window_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
     visuals.window_shadow = egui::epaint::Shadow::NONE;
-    visuals.popup_shadow = t.popup_shadow();
+    visuals.popup_shadow = t.elevation.md;
 
-    let theme = if t.dark {
+    let theme = if t.colors.dark {
         egui::Theme::Dark
     } else {
         egui::Theme::Light
@@ -245,16 +253,14 @@ fn install(ctx: &Context, t: &Tokens) {
             .insert(TextStyle::Small, proportional(t.typography.small));
         style.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(t.type_mono(), FontFamily::Monospace),
+            FontId::new(t.typography.mono, FontFamily::Monospace),
         );
 
-        style.spacing.item_spacing = egui::vec2(t.space_3, t.space_3);
-        style.spacing.button_padding = egui::vec2(t.space_3, t.space_2);
-        style.spacing.window_margin = egui::Margin::same(t.space_2 as i8);
-        style.spacing.menu_margin = egui::Margin::same(t.space_2 as i8);
-        style.spacing.indent = t.space_4 + t.space_half;
-        style.spacing.interact_size = crate::focus::target(t, style.spacing.interact_size);
-        style.animation_time = if t.motion.reduced { 0.0 } else { t.motion.fast };
+        style.spacing.item_spacing = egui::vec2(t.spacing.s3, t.spacing.s3);
+        style.spacing.button_padding = egui::vec2(t.spacing.s3, t.spacing.s2);
+        style.spacing.window_margin = egui::Margin::same(t.spacing.s2 as i8);
+        style.spacing.menu_margin = egui::Margin::same(t.spacing.s2 as i8);
+        style.spacing.indent = t.spacing.s4 + t.spacing.half;
     });
 }
 

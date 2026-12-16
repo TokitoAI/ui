@@ -1,0 +1,192 @@
+use super::*;
+use crate::components::*;
+use crate::tokens::Tokens;
+use crate::{icons, lerp_color};
+use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Stroke, TextStyle, Ui};
+
+/// Visibility / size state of the [`ai_helper_rail`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AiHelperRailState {
+    /// Not rendered at all.
+    Hidden,
+    /// Thin (~44 px) icon-only rail with a single sparkle button to expand.
+    CollapsedGlyph,
+    /// Full ~280 px rail with suggestions and a quick composer.
+    Expanded,
+}
+
+/// Action emitted by the [`ai_helper_rail`] in a single frame.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum AiHelperRailAction {
+    /// The user clicked a suggestion chip; index into the slice passed in.
+    SuggestionClicked(usize),
+    /// The rail's quick composer submitted.
+    Submit(String),
+    /// The rail's quick composer Stop button pressed.
+    Stop,
+    /// The user hit the `×` to fully hide the rail.
+    Close,
+    /// The user hit the collapse button → caller should set state to
+    /// `CollapsedGlyph`.
+    Collapse,
+    /// The user clicked the collapsed glyph → caller should set state to
+    /// `Expanded`.
+    Expand,
+}
+
+/// AI Helper rail — a slim right-side surface present on every studio tab.
+///
+/// Three visual states:
+///
+/// - [`AiHelperRailState::Hidden`] — the primitive returns immediately
+///   without drawing.
+/// - [`AiHelperRailState::CollapsedGlyph`] — paints a single ~44 px column
+///   with a sparkle icon button; clicking emits `Expand`.
+/// - [`AiHelperRailState::Expanded`] — paints the full rail: header with
+///   close + collapse, a stack of suggestion chips, and a quick composer.
+///
+/// The caller is expected to host this in an [`egui::Panel::right`] (or
+/// equivalent) and adjust the panel's `exact_size` to match the current
+/// state.
+pub fn ai_helper_rail(
+    ui: &mut Ui,
+    t: &Tokens,
+    state: AiHelperRailState,
+    suggestions: &[&str],
+    composer: &mut ChatComposerState,
+) -> Option<AiHelperRailAction> {
+    match state {
+        AiHelperRailState::Hidden => None,
+        AiHelperRailState::CollapsedGlyph => collapsed_glyph_rail(ui, t),
+        AiHelperRailState::Expanded => expanded_rail(ui, t, suggestions, composer),
+    }
+}
+
+fn collapsed_glyph_rail(ui: &mut Ui, t: &Tokens) -> Option<AiHelperRailAction> {
+    let mut out = None;
+    egui::Frame::new()
+        .fill(t.colors.popover)
+        .inner_margin(egui::Margin::symmetric(
+            (t.spacing.s1_5) as i8,
+            (t.spacing.s3) as i8,
+        ))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                if icon_button(ui, t, icons::ph::SPARKLE, t.spacing.s6, t.colors.primary).clicked()
+                {
+                    out = Some(AiHelperRailAction::Expand);
+                }
+            });
+        });
+    out
+}
+
+fn expanded_rail(
+    ui: &mut Ui,
+    t: &Tokens,
+    suggestions: &[&str],
+    composer: &mut ChatComposerState,
+) -> Option<AiHelperRailAction> {
+    let mut out = None;
+    egui::Frame::new()
+        .fill(t.colors.popover)
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .inner_margin(egui::Margin::same((t.spacing.s3) as i8))
+        .show(ui, |ui| {
+            // Header — title + collapse + close.
+            ui.horizontal(|ui| {
+                ui.label(icons::icon_text(
+                    icons::ph::SPARKLE,
+                    t.typography.body,
+                    "AI Helper",
+                    t.typography.label,
+                    t.colors.foreground,
+                ));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if icon_button(
+                        ui,
+                        t,
+                        icons::ph::X,
+                        t.spacing.s5,
+                        t.colors.subtle_foreground,
+                    )
+                    .clicked()
+                    {
+                        out = Some(AiHelperRailAction::Close);
+                    }
+                    if icon_button(
+                        ui,
+                        t,
+                        icons::ph::CARET_DOUBLE_RIGHT,
+                        t.spacing.s5,
+                        t.colors.subtle_foreground,
+                    )
+                    .clicked()
+                    {
+                        out = Some(AiHelperRailAction::Collapse);
+                    }
+                });
+            });
+            ui.add_space(t.spacing.s2);
+            ui.label(
+                RichText::new("Ask Tokito to modify your design instead of hunting through panels")
+                    .size(t.typography.small)
+                    .color(t.colors.muted_foreground),
+            );
+            ui.add_space(t.spacing.s3);
+
+            // Suggestion chips — stacked vertically.
+            for (i, s) in suggestions.iter().enumerate() {
+                if rail_suggestion(ui, t, s).clicked() {
+                    out = Some(AiHelperRailAction::SuggestionClicked(i));
+                }
+                ui.add_space(t.spacing.s1);
+            }
+
+            // Composer at bottom — push to bottom of available space.
+            ui.with_layout(
+                Layout::bottom_up(Align::Min).with_cross_justify(true),
+                |ui| {
+                    if let Some(action) =
+                        chat_composer(ui, t, composer, "Ask Tokito to change something…")
+                    {
+                        out = Some(match action {
+                            ComposerAction::Submit(s) => AiHelperRailAction::Submit(s),
+                            ComposerAction::Stop => AiHelperRailAction::Stop,
+                        });
+                    }
+                },
+            );
+        });
+    out
+}
+
+fn rail_suggestion(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
+    let h = t.sizes.control_lg - t.spacing.half;
+    let (rect, response) = ui.allocate_exact_size(
+        crate::focus::target(t, vec2(ui.available_width(), h)),
+        Sense::click(),
+    );
+    crate::focus::ring(ui, &response);
+    crate::a11y::describe(&response, egui::Role::Button, label);
+    let hv = crate::motion::hover(ui, response.id, response.hovered());
+    let fill = lerp_color(t.colors.card, t.colors.card_hover, hv);
+    let border = lerp_color(t.colors.border, t.colors.border_strong, hv);
+    ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
+    ui.painter().rect_stroke(
+        rect.shrink(t.sizes.stroke * 0.5),
+        t.radius.rounding_sm(),
+        Stroke::new(t.sizes.stroke, border),
+        egui::StrokeKind::Outside,
+    );
+    ui.painter().text(
+        pos2(rect.left() + t.spacing.s3, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        TextStyle::Body.resolve(ui.style()),
+        t.colors.foreground,
+    );
+    response
+}

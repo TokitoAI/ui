@@ -15,7 +15,7 @@ fn transcript_activity_and_long_draft() {
             assert_eq!(draft.text.lines().count(), 50);
             assert!(
                 ui.cursor().top() - before
-                    <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + t.space_5
+                    <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + t.spacing.s5
             );
         },
         |h, _| {
@@ -31,7 +31,8 @@ fn transcript_activity_and_long_draft() {
 #[test]
 fn composing_enter_confirms_text_before_submit() {
     use egui::{Event, ImeEvent, Key};
-    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+    testing::steps(|case| {
+        let t = case.tokens;
         let mut h = testing::builder(t)
             .with_size([430.0, 130.0])
             .build_ui_state(
@@ -47,7 +48,7 @@ fn composing_enter_confirms_text_before_submit() {
         h.run_steps(3);
         h.get_by_label("Message").focus();
         h.run_steps(2);
-        testing::assert_snapshot(&mut h, "studio/ime-focused", &t);
+        case.snapshot(&mut h, "studio/ime-focused");
         h.event(Event::Ime(ImeEvent::Preedit {
             text: "cafe".into(),
             active_range_chars: None,
@@ -56,20 +57,67 @@ fn composing_enter_confirms_text_before_submit() {
         assert!(tokito_ui::keyboard::composing(&h.ctx));
         assert_eq!(h.state().0.text, "cafe");
         assert!(h.get_by_label("Message").rect().top() >= 0.0);
-        testing::assert_snapshot(&mut h, "studio/ime-preedit", &t);
+        case.snapshot(&mut h, "studio/ime-preedit");
         h.key_press(Key::Enter);
         h.run_steps(3);
         assert!(h.state().1.is_empty());
         assert!(!h.state().0.text.contains('\n'));
-        testing::assert_snapshot(&mut h, "studio/ime-confirm", &t);
+        case.snapshot(&mut h, "studio/ime-confirm");
         h.event(Event::Ime(ImeEvent::Commit("café".into())));
         h.run_steps(3);
         assert_eq!(h.state().0.text, "café");
         assert!(!tokito_ui::keyboard::composing(&h.ctx));
-        testing::assert_snapshot(&mut h, "studio/ime-committed", &t);
+        case.snapshot(&mut h, "studio/ime-committed");
         h.key_press(Key::Enter);
         h.run_steps(3);
         assert_eq!(h.state().1, ["café"]);
-        testing::assert_snapshot(&mut h, "studio/ime-submitted", &t);
-    }
+        case.snapshot(&mut h, "studio/ime-submitted");
+    });
 }
+
+#[path = "studio/chat_composer.rs"]
+mod chat_composer;
+
+#[path = "studio/settings_facts_count.rs"]
+mod settings_facts_count;
+
+#[path = "studio/billing_visual.rs"]
+mod billing_visual;
+
+#[path = "studio/browser.rs"]
+mod browser;
+
+#[path = "studio/short_status_label.rs"]
+mod short_status_label;
+
+#[path = "studio/billing.rs"]
+mod billing;
+
+#[path = "studio/settings.rs"]
+mod settings;
+
+#[path = "studio/account_views.rs"]
+mod account_views;
+
+#[path = "studio/notices.rs"]
+mod notices;
+
+#[path = "studio/billing_interaction.rs"]
+mod billing_interaction;
+
+#[path = "studio/save_status.rs"]
+mod save_status;
+
+#[path = "studio/blocked_suggestion.rs"]
+mod blocked_suggestion;
+
+#[path = "studio/plan_icon.rs"]
+mod plan_icon;
+
+#[path = "studio/account.rs"]
+mod account;
+
+#[path = "studio/inline_gate.rs"]
+mod inline_gate;
+
+mod avatar_helpers;

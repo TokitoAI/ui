@@ -4,27 +4,44 @@ use tokito_ui::{a11y, components::*, testing, theme, Tokens};
 
 #[test]
 fn segmented_skips_disabled_groups_and_mirrors_arrows() {
-    for t in [Tokens::dark(), Tokens::light()] {
+    testing::steps(|case| {
+        let t = case.tokens;
         let mut h = testing::builder(t)
             .with_size([360.0, 130.0])
             .build_ui_state(
                 move |ui, state: &mut [usize; 2]| {
-                    segmented(ui, &t, &["One", "Two", "Three"], &mut state[0], 310.0);
+                    segmented(
+                        ui,
+                        &t,
+                        "Number",
+                        &["One", "Two", "Three"],
+                        &mut state[0],
+                        310.0,
+                    );
                     ui.add_enabled_ui(false, |ui| {
-                        segmented(ui, &t, &["Red", "Green", "Blue"], &mut state[1], 310.0);
+                        segmented(
+                            ui,
+                            &t,
+                            "Colour",
+                            &["Red", "Green", "Blue"],
+                            &mut state[1],
+                            310.0,
+                        );
                     });
                 },
                 [0, 0],
             );
         h.run_steps(3);
+        h.get_by_label("Number");
+        h.get_by_label("Colour");
         assert!(h.get_by_label("Blue").accesskit_node().is_disabled());
         h.get_by_label("Blue").click();
         h.run_steps(3);
         assert_eq!(h.state()[1], 0);
-        testing::assert_snapshot(&mut h, "forms/segmented", &t);
+        case.snapshot(&mut h, "forms/segmented");
         h.get_by_label("One").focus();
         h.run_steps(2);
-        testing::assert_snapshot(&mut h, "forms/segmented-focused", &t);
+        case.snapshot(&mut h, "forms/segmented-focused");
         for (key, index) in [
             (Key::ArrowLeft, 2),
             (Key::Home, 0),
@@ -34,19 +51,19 @@ fn segmented_skips_disabled_groups_and_mirrors_arrows() {
             h.key_press(key);
             h.run_steps(2);
             assert_eq!(h.state()[0], index);
-            testing::assert_snapshot(&mut h, &format!("forms/segmented-{key:?}"), &t);
+            case.snapshot(&mut h, &format!("forms/segmented-{key:?}"));
         }
         h.event(egui::Event::Text("tw".into()));
         h.run_steps(2);
         assert!(h.get_by_label("Two").is_focused());
-        testing::assert_snapshot(&mut h, "forms/segmented-typeahead", &t);
+        case.snapshot(&mut h, "forms/segmented-typeahead");
         theme::set_direction(&h.ctx, theme::Direction::Rtl);
         h.key_press(Key::ArrowRight);
         h.run_steps(3);
         assert!(h.get_by_label("One").is_focused());
         assert!(h.get_by_label("One").rect().left() > h.get_by_label("Three").rect().left());
-        testing::assert_snapshot(&mut h, "forms/segmented-rtl", &t);
-    }
+        case.snapshot(&mut h, "forms/segmented-rtl");
+    });
 }
 
 #[test]
@@ -66,10 +83,16 @@ fn relationships_are_on_the_editable_node_in_the_group() {
                     let control =
                         text_input(ui, t, "email", &mut "a".to_string(), "Account email", 300.0);
                     let help = ui.label("Used for receipts");
-                    let error = ui.colored_label(t.destructive(), "Enter a valid email");
-                    targets.set(Some((help.id.accesskit_id(), error.id.accesskit_id())));
+                    let detail = ui.label("Required for billing");
+                    let error = ui.colored_label(t.colors.destructive, "Enter a valid email");
+                    targets.set(Some((
+                        help.id.accesskit_id(),
+                        detail.id.accesskit_id(),
+                        error.id.accesskit_id(),
+                    )));
                     a11y::labelled_by(&control, label.id);
                     a11y::described_by(&control, help.id);
+                    a11y::set_described_by(ui.ctx(), control.id, detail.id);
                     a11y::error_message(&control, error.id);
                     a11y::required(&control);
                 },
@@ -79,8 +102,8 @@ fn relationships_are_on_the_editable_node_in_the_group() {
             let editor = h.get_by_role(Role::TextInput);
             let node = editor.accesskit_node();
             assert_eq!(node.label().as_deref(), Some("Email"));
-            let (help, error) = targets.get().unwrap();
-            assert_eq!(node.data().described_by(), &[help]);
+            let (help, detail, error) = targets.get().unwrap();
+            assert_eq!(node.data().described_by(), &[help, detail]);
             assert_eq!(node.data().error_message(), Some(error));
             assert!(node.data().is_required());
             assert!(node.data().invalid().is_some());
@@ -98,11 +121,12 @@ fn relationships_are_on_the_editable_node_in_the_group() {
 
 #[test]
 fn switch_exposes_its_state_and_keyboard_focus() {
-    for t in [Tokens::dark(), Tokens::light()] {
+    testing::steps(|case| {
+        let t = case.tokens;
         let mut h = testing::builder(t).with_size([210.0, 80.0]).build_ui_state(
             move |ui, value: &mut bool| {
                 ui.horizontal(|ui| {
-                    let control = switch(ui, &t, value);
+                    let control = switch(ui, &t, value, "Automatic updates");
                     let label = ui.label("Automatic updates");
                     a11y::labelled_by(&control, label.id);
                 });
@@ -119,7 +143,7 @@ fn switch_exposes_its_state_and_keyboard_focus() {
         control.click();
         h.run_steps(3);
         assert!(*h.state());
-        testing::assert_snapshot(&mut h, "forms/switch-pointer", &t);
+        case.snapshot(&mut h, "forms/switch-pointer");
         h.get_by_role(Role::Switch).focus();
         h.key_press(Key::Space);
         h.run_steps(3);
@@ -130,6 +154,12 @@ fn switch_exposes_its_state_and_keyboard_focus() {
             Some(egui::accesskit::Toggled::False)
         );
         assert!(!*h.state());
-        testing::assert_snapshot(&mut h, "forms/switch-keyboard", &t);
-    }
+        case.snapshot(&mut h, "forms/switch-keyboard");
+    });
 }
+
+#[path = "forms/multiline_input.rs"]
+mod multiline_input;
+
+#[path = "forms/tier_slider.rs"]
+mod tier_slider;

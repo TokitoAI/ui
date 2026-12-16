@@ -45,7 +45,7 @@ pub fn avatar_color(t: &Tokens, seed: &str) -> Color32 {
         h ^= u32::from(b);
         h = h.wrapping_mul(0x0100_0193);
     }
-    t.avatar_palette[(h as usize) % t.avatar_palette.len()]
+    t.colors.avatar_palette[(h as usize) % t.colors.avatar_palette.len()]
 }
 
 /// A round avatar showing the initials of `seed` (a display name or email)
@@ -140,7 +140,7 @@ pub(crate) fn picture_mesh(rect: Rect, pic: AvatarPicture, feather: f32) -> Mesh
     mesh.vertices.push(Vertex {
         pos: rect.center(),
         uv: uv_at(rect.center()),
-        color: Color32::WHITE,
+        color: crate::tokens::TEXTURE_TINT,
     });
     for ring in [r - feather, r + feather] {
         for i in 0..PICTURE_SEGMENTS {
@@ -150,7 +150,7 @@ pub(crate) fn picture_mesh(rect: Rect, pic: AvatarPicture, feather: f32) -> Mesh
                 pos,
                 uv: uv_at(pos),
                 color: if ring < r {
-                    Color32::WHITE
+                    crate::tokens::TEXTURE_TINT
                 } else {
                     Color32::TRANSPARENT
                 },
@@ -185,7 +185,7 @@ pub(crate) fn paint_avatar(
         ui.painter().circle_stroke(
             rect.center(),
             rect.width() * 0.5 - 0.5 / ppp,
-            Stroke::new(t.stroke / ppp, t.border.gamma_multiply(0.6)),
+            Stroke::new(t.sizes.stroke / ppp, t.colors.border.gamma_multiply(0.6)),
         );
         return;
     }
@@ -197,10 +197,13 @@ pub(crate) fn paint_avatar(
         &initials(initials_of),
         d * 0.40,
         W_SEMIBOLD,
-        t.avatar_foreground,
+        t.colors.avatar_foreground,
     );
-    ui.painter()
-        .galley(rect.center() - g.size() / 2.0, g, t.avatar_foreground);
+    ui.painter().galley(
+        rect.center() - g.size() / 2.0,
+        g,
+        t.colors.avatar_foreground,
+    );
 }
 
 /// One member of an [`avatar_group`]. Pictures are supplied by the caller.
@@ -240,7 +243,7 @@ impl<'a> AvatarMember<'a> {
 /// # fn members(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
 /// use tokito_ui::components::{avatar_group, AvatarMember};
 /// let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
-/// let _ = avatar_group(ui, t, "Authors", &people, 2, t.control_icon_md);
+/// let _ = avatar_group(ui, t, "Authors", &people, 2, t.sizes.control_md);
 /// # }
 /// ```
 #[must_use]
@@ -255,8 +258,8 @@ pub fn avatar_group(
     let visible = members.len().min(max_visible);
     let hidden = members.len() - visible;
     let count = visible + usize::from(hidden > 0);
-    let side = diameter.max(t.hit_min());
-    let step = (side - t.space_2).max(side * 0.5);
+    let side = diameter.max(t.sizes.target_size.max(Tokens::MIN_TARGET));
+    let step = (side - t.spacing.s2).max(side * 0.5);
     let size = if count == 0 {
         egui::Vec2::ZERO
     } else {
@@ -277,8 +280,11 @@ pub fn avatar_group(
             egui::Vec2::splat(side),
         );
         let image = child.interact(disc, group.id.with(i), Sense::hover());
-        ui.painter()
-            .circle_filled(disc.center(), side * 0.5 + t.stroke, t.bg);
+        ui.painter().circle_filled(
+            disc.center(),
+            side * 0.5 + t.sizes.stroke,
+            t.colors.background,
+        );
         if let Some(member) = shown.get(i) {
             let name = if member.name.trim().is_empty() {
                 member.colour_seed
@@ -290,13 +296,13 @@ pub fn avatar_group(
         } else {
             crate::a11y::describe(&image, egui::Role::Image, &format!("{hidden} more"));
             ui.painter()
-                .circle_filled(disc.center(), side * 0.5, t.secondary);
+                .circle_filled(disc.center(), side * 0.5, t.colors.muted);
             ui.painter().text(
                 disc.center(),
                 egui::Align2::CENTER_CENTER,
                 format!("+{hidden}"),
                 egui::FontId::proportional(t.typography.small),
-                t.secondary_foreground,
+                t.colors.foreground,
             );
         }
     }

@@ -8,7 +8,7 @@ impl Gallery {
             t,
             "format",
             formats[self.format],
-            t.space_8 * 4.0,
+            t.spacing.s8 * 4.0,
             |ui| {
                 for (i, format) in formats.iter().enumerate() {
                     if c::select_option(ui, t, format, i == self.format) {
@@ -33,7 +33,7 @@ impl Gallery {
             t,
             &mut self.dialog,
             "Export design",
-            t.space_8 * 8.0,
+            t.spacing.s8 * 8.0,
             |ui| {
                 ui.label(format!("Save as {}", formats[self.format]));
             },

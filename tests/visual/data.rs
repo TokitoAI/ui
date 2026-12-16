@@ -32,3 +32,6 @@ fn stats_and_selected_result() {
         },
     );
 }
+
+#[path = "data/data_table.rs"]
+mod data_table;

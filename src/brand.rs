@@ -12,8 +12,7 @@
 //! Tokito mark (`PlanIcon::Mark`).
 
 use egui::{
-    pos2, Color32, ColorImage, Context, Id, Rect, Response, Sense, TextureHandle, TextureOptions,
-    Ui,
+    pos2, ColorImage, Context, Id, Rect, Response, Sense, TextureHandle, TextureOptions, Ui,
 };
 
 #[cfg(feature = "studio")]
@@ -54,7 +53,7 @@ pub fn brand_mark(ui: &mut Ui, side: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, side), Sense::hover());
     crate::a11y::describe(&response, egui::Role::Image, "Tokito");
     ui.painter()
-        .image(handle.id(), rect, FULL_UV, Color32::WHITE);
+        .image(handle.id(), rect, FULL_UV, crate::tokens::TEXTURE_TINT);
     response
 }
 
@@ -69,7 +68,7 @@ pub fn brand_tile(ui: &mut Ui, side: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
     crate::a11y::describe(&response, egui::Role::Image, "Tokito");
     let painter = ui.painter();
-    let tile_fill = crate::theme::tokens(ui.ctx()).brand_tile;
+    let tile_fill = crate::theme::tokens(ui.ctx()).colors.brand_tile;
     let radius = side * 0.235; // matches the Figma's 36 / 150 corner ratio.
     painter.rect_filled(rect, egui::CornerRadius::same(radius as u8), tile_fill);
 
@@ -80,14 +79,16 @@ pub fn brand_tile(ui: &mut Ui, side: f32) -> Response {
     let mark_w = mark_h * MARK_ASPECT;
     let mark_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(mark_w, mark_h));
     let handle = texture(ui.ctx());
-    painter.image(handle.id(), mark_rect, FULL_UV, Color32::WHITE);
+    painter.image(handle.id(), mark_rect, FULL_UV, crate::tokens::TEXTURE_TINT);
     response
 }
 
 #[cfg(feature = "studio")]
-pub use plans::*;
+pub(crate) use plans::paint_plan_icon;
 #[cfg(feature = "studio")]
-mod plans {
+pub use plans::{plan_icon, plan_icon_width, Plan, PlanIcon, PLAN_ICON_ASPECT};
+#[cfg(feature = "studio")]
+pub(crate) mod plans {
     use super::*;
     use egui::vec2;
     // ---------------------------------------------------------------------------
@@ -96,7 +97,7 @@ mod plans {
 
     /// The pixel heights each plan icon is rendered at: 14, 16, 24 and 28 pt at
     /// 1x and 2x.
-    const PLAN_PX: [u32; 7] = [14, 16, 24, 28, 32, 48, 56];
+    pub const PLAN_PX: [u32; 7] = [14, 16, 24, 28, 32, 48, 56];
 
     macro_rules! plan_pngs {
         ($name:literal) => {
@@ -112,9 +113,9 @@ mod plans {
         };
     }
 
-    const FREE_PNG: [&[u8]; 7] = plan_pngs!("free");
-    const PRO_PNG: [&[u8]; 7] = plan_pngs!("pro");
-    const TEAM_PNG: [&[u8]; 7] = plan_pngs!("team");
+    pub const FREE_PNG: [&[u8]; 7] = plan_pngs!("free");
+    pub const PRO_PNG: [&[u8]; 7] = plan_pngs!("pro");
+    pub const TEAM_PNG: [&[u8]; 7] = plan_pngs!("team");
 
     /// The plan icons' shared box, `viewBox="0 -32 178 222"`: width / height.
     /// The mark body (178 × 190) sits at the bottom; only Team draws in the
@@ -154,7 +155,7 @@ mod plans {
 
         /// The smallest rendering at least `px_h` tall (the largest if none is),
         /// with its height.
-        fn png(self, px_h: u32) -> (u32, &'static [u8]) {
+        pub(crate) fn png(self, px_h: u32) -> (u32, &'static [u8]) {
             let set = match self {
                 Plan::Free => &FREE_PNG,
                 Plan::Pro => &PRO_PNG,
@@ -220,9 +221,9 @@ mod plans {
         match icon {
             PlanIcon::Bundled(plan) => {
                 let tint = if plan.mono() {
-                    t.text_2
+                    t.colors.subtle_foreground
                 } else {
-                    Color32::WHITE
+                    crate::tokens::TEXTURE_TINT
                 };
                 let tex = plan_texture(ui.ctx(), plan, size);
                 ui.painter().image(tex.id(), box_rect, FULL_UV, tint);
@@ -238,8 +239,12 @@ mod plans {
                     ),
                     vec2(h * MARK_ASPECT, h),
                 );
-                ui.painter()
-                    .image(texture(ui.ctx()).id(), body, FULL_UV, Color32::WHITE);
+                ui.painter().image(
+                    texture(ui.ctx()).id(),
+                    body,
+                    FULL_UV,
+                    crate::tokens::TEXTURE_TINT,
+                );
             }
         }
     }
@@ -265,7 +270,7 @@ mod plans {
         handle
     }
 
-    fn decode(png: &[u8]) -> ColorImage {
+    pub fn decode(png: &[u8]) -> ColorImage {
         let image = image::load_from_memory(png)
             .expect("tokito_ui: a bundled plan icon is invalid PNG")
             .to_rgba8();
@@ -273,101 +278,5 @@ mod plans {
             [image.width() as usize, image.height() as usize],
             image.as_raw(),
         )
-    }
-
-    #[cfg(all(test, feature = "testing"))]
-    mod plan_icon_tests {
-        use super::*;
-
-        const ALL: [Plan; 3] = [Plan::Free, Plan::Pro, Plan::Team];
-
-        #[test]
-        fn only_the_launch_keys_have_a_bundled_icon() {
-            crate::testing::both(|| {
-                assert_eq!(PlanIcon::for_key("free"), PlanIcon::Bundled(Plan::Free));
-                assert_eq!(PlanIcon::for_key("pro"), PlanIcon::Bundled(Plan::Pro));
-                assert_eq!(PlanIcon::for_key("team"), PlanIcon::Bundled(Plan::Team));
-                assert_eq!(PlanIcon::for_key("enterprise"), PlanIcon::Mark);
-                crate::testing::picture(
-                    "studio/only_the_launch_keys_have_a_bundled_icon",
-                    [360.0, 100.0],
-                    |ui, t| {
-                        ui.horizontal(|ui| {
-                            for key in ["free", "pro", "team", "unknown"] {
-                                super::plan_icon(ui, t, PlanIcon::for_key(key), 32.0);
-                            }
-                        });
-                    },
-                );
-            });
-        }
-
-        #[test]
-        fn every_rendering_decodes_at_its_height_and_the_box_aspect() {
-            crate::testing::both(|| {
-                for plan in ALL {
-                    let set = match plan {
-                        Plan::Free => &FREE_PNG,
-                        Plan::Pro => &PRO_PNG,
-                        Plan::Team => &TEAM_PNG,
-                    };
-                    for (i, px_h) in PLAN_PX.into_iter().enumerate() {
-                        let (h, png) = plan.png(px_h);
-                        assert_eq!(h, px_h);
-                        assert_eq!(png, set[i], "{plan:?} @ {px_h}");
-                        let img = decode(png);
-                        assert_eq!(img.resolution()[1], px_h as usize, "{plan:?} #{i}");
-                        let w = (px_h as f32 * PLAN_ICON_ASPECT).round() as usize;
-                        assert_eq!(img.resolution()[0], w, "{plan:?} @ {px_h}");
-                        assert!(img.pixels().iter().any(|p| p.a() > 0), "{plan:?} @ {px_h}");
-                        // Free is a white mask, tinted at paint; the others carry colour.
-                        let coloured = img
-                            .pixels()
-                            .iter()
-                            .any(|p| p.a() > 0 && (p.r() != p.g() || p.g() != p.b()));
-                        assert_eq!(coloured, !plan.mono(), "{plan:?} @ {px_h}");
-                        if plan.mono() {
-                            // White, alpha = coverage: premultiplied, every channel
-                            // equals alpha.
-                            assert!(
-                                img.pixels().iter().all(|p| p.r() == p.a()),
-                                "{plan:?} @ {px_h}"
-                            );
-                        }
-                    }
-                }
-                crate::testing::picture(
-                    "studio/every_rendering_decodes_at_its_height_and_the_box_aspect",
-                    [360.0, 100.0],
-                    |ui, t| {
-                        ui.horizontal(|ui| {
-                            for key in ["free", "pro", "team", "unknown"] {
-                                super::plan_icon(ui, t, PlanIcon::for_key(key), 32.0);
-                            }
-                        });
-                    },
-                );
-            });
-        }
-
-        #[test]
-        fn a_size_between_renderings_uses_the_next_larger_one() {
-            crate::testing::both(|| {
-                assert_eq!(Plan::Pro.png(20).0, 24);
-                assert_eq!(Plan::Pro.png(1).0, 14);
-                assert_eq!(Plan::Pro.png(200).0, 56);
-                crate::testing::picture(
-                    "studio/a_size_between_renderings_uses_the_next_larger_one",
-                    [360.0, 100.0],
-                    |ui, t| {
-                        ui.horizontal(|ui| {
-                            for key in ["free", "pro", "team", "unknown"] {
-                                super::plan_icon(ui, t, PlanIcon::for_key(key), 32.0);
-                            }
-                        });
-                    },
-                );
-            });
-        }
     }
 }

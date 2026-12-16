@@ -1,0 +1,40 @@
+use crate::theme::{weighted_galley, W_REGULAR};
+use crate::{lerp_color, Tokens};
+use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
+
+/// A quiet text link: 12.5 in `text_2` with a `border_strong` underline 3 pt
+/// below the baseline; `text` on hover. Beside a button in a row or a gate
+/// ("Reopen checkout", "See usage"), where an accent [`link`](crate::components::link)
+/// would compete with the button.
+pub fn quiet_link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
+    let g = weighted_galley(
+        ui,
+        label,
+        t.typography.compact,
+        W_REGULAR,
+        Color32::PLACEHOLDER,
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        crate::focus::target(t, g.size() + vec2(0.0, t.spacing.half)),
+        Sense::click(),
+    );
+    crate::focus::ring(ui, &response);
+    response.widget_info(|| crate::a11y::labelled(egui::Role::Link, true, label));
+    let hv = crate::motion::hover(ui, response.id, response.hovered());
+    let ink = lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv);
+    let base = rect.top() + g.rows.first().map_or(g.size().y, |r| r.row.height())
+        - t.typography.compact * 0.24;
+    ui.painter().galley(rect.min, g, ink);
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        (base + (t.spacing.s1 - t.sizes.stroke)).round() + 0.5,
+        Stroke::new(
+            t.sizes.stroke,
+            lerp_color(t.colors.border_strong, t.colors.subtle_foreground, hv),
+        ),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}

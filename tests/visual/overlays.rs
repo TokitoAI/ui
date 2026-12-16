@@ -3,33 +3,87 @@ use tokito_ui::{components::*, testing};
 
 #[test]
 fn select_opens_and_dismisses() {
-    testing::steps(
-        "overlays/select",
-        egui::vec2(350.0, 240.0),
-        |ui, t| {
-            select(ui, t, "formats", "Choose format", 230.0, |ui| {
-                for label in ["CSV", "PDF", "SVG"] {
-                    select_option(ui, t, label, false);
-                }
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let t = &palette;
+        let mut harness = testing::builder(*t)
+            .with_size(egui::vec2(350.0, 240.0))
+            .build_ui(|ui| {
+                select(ui, t, "formats", "Choose format", 230.0, |ui| {
+                    for label in ["CSV", "PDF", "SVG"] {
+                        select_option(ui, t, label, false);
+                    }
+                });
             });
-        },
-        |h, _, capture| {
-            capture(h, "closed");
-            h.get_by_label("Choose format").click();
-            h.run_steps(5);
-            assert_eq!(
-                h.get_by_label("Choose format")
-                    .accesskit_node()
-                    .data()
-                    .is_expanded(),
-                Some(true)
+        harness.run_steps(3);
+        let h = &mut harness;
+
+        case.snapshot(h, "overlays/select-closed");
+        h.get_by_label("Choose format").click();
+        h.run_steps(5);
+        assert_eq!(
+            h.get_by_label("Choose format")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+        h.get_by_label("PDF");
+        case.snapshot(h, "overlays/select-open");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(5);
+        assert!(h.query_by_label("PDF").is_none());
+        case.snapshot(h, "overlays/select-dismissed");
+    });
+}
+
+#[path = "overlays/menu.rs"]
+mod menu;
+
+#[path = "overlays/modal.rs"]
+mod modal;
+
+#[path = "overlays/any_modal.rs"]
+mod any_modal;
+
+#[test]
+fn modal_honours_explicit_close_while_a_child_owns_escape() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([420.0, 280.0])
+            .build_ui_state(
+                |ui, open| {
+                    ui.label("Document");
+                    modal_with(
+                        ui.ctx(),
+                        &t,
+                        open,
+                        "Changes",
+                        280.0,
+                        true,
+                        ModalChrome::Padded,
+                        |ui| {
+                            tokito_ui::keyboard::claim_escape(ui.ctx(), ui.scope_id());
+                            if ui.button("Apply").clicked() {
+                                ui.close();
+                            }
+                        },
+                    );
+                },
+                true,
             );
-            h.get_by_label("PDF");
-            capture(h, "open");
-            h.key_press(egui::Key::Escape);
-            h.run_steps(5);
-            assert!(h.query_by_label("PDF").is_none());
-            capture(h, "dismissed");
-        },
-    );
+        h.run_steps(4);
+        assert!(*h.state());
+        case.snapshot(&mut h, "overlays/escape-owner-open");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(*h.state());
+        case.snapshot(&mut h, "overlays/escape-owner-escape");
+        h.get_by_label("Apply").click();
+        h.run_steps(4);
+        assert!(!*h.state());
+        assert!(h.query_by_label("Apply").is_none());
+        case.snapshot(&mut h, "overlays/escape-owner-closed");
+    });
 }

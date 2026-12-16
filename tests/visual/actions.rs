@@ -3,59 +3,62 @@ use tokito_ui::{components::*, icons::ph, testing};
 
 #[test]
 fn button_states_and_icon_names() {
-    testing::steps(
-        "actions/buttons",
-        egui::vec2(340.0, 140.0),
-        |ui, t| {
-            ui.horizontal(|ui| {
-                text_button(ui, t, ButtonKind::Primary, "Save", t.control_md);
-                text_button(ui, t, ButtonKind::Secondary, "Cancel", t.control_md);
-                icon_button(ui, t, ph::GEAR_SIX, t.icon_md, t.text);
-            });
-            ui.horizontal(|ui| {
-                text_button_state(
-                    ui,
-                    t,
-                    ButtonKind::Danger,
-                    ButtonSize::Sm,
-                    "Delete",
-                    ButtonState::disabled(),
-                );
-                text_button_state(
-                    ui,
-                    t,
-                    ButtonKind::Primary,
-                    ButtonSize::Md,
-                    "Saving",
-                    ButtonState::busy(),
-                );
-            });
-        },
-        |h, _, capture| {
-            assert!(h.get_by_label("Saving").accesskit_node().is_busy());
-            assert!(h.get_by_label("Delete").accesskit_node().is_disabled());
-            assert!(h.get_by_label("Settings").rect().size().min_elem() >= 24.0);
-            capture(h, "rest");
-            h.key_press(egui::Key::Tab);
-            h.run_steps(3);
-            assert!(h.get_by_label("Save").is_focused());
-            capture(h, "focused");
-            let pos = h.get_by_label("Cancel").rect().center();
-            h.hover_at(pos);
-            h.run_steps(2);
-            capture(h, "hover");
-            for (pressed, name) in [(true, "pressed"), (false, "released")] {
-                h.event(egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let t = &palette;
+        let mut harness = testing::builder(*t)
+            .with_size(egui::vec2(340.0, 140.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    text_button(ui, t, ButtonKind::Primary, "Save", t.sizes.control_md);
+                    text_button(ui, t, ButtonKind::Secondary, "Cancel", t.sizes.control_md);
+                    icon_button(ui, t, ph::GEAR_SIX, t.sizes.icon_md, t.colors.foreground);
                 });
-                h.run_steps(2);
-                capture(h, name);
-            }
-        },
-    );
+                ui.horizontal(|ui| {
+                    text_button_state(
+                        ui,
+                        t,
+                        ButtonKind::Danger,
+                        ButtonSize::Sm,
+                        "Delete",
+                        ButtonState::disabled(),
+                    );
+                    text_button_state(
+                        ui,
+                        t,
+                        ButtonKind::Primary,
+                        ButtonSize::Md,
+                        "Saving",
+                        ButtonState::busy(),
+                    );
+                });
+            });
+        harness.run_steps(3);
+        let h = &mut harness;
+
+        assert!(h.get_by_label("Saving").accesskit_node().is_busy());
+        assert!(h.get_by_label("Delete").accesskit_node().is_disabled());
+        assert!(h.get_by_label("Settings").rect().size().min_elem() >= 24.0);
+        case.snapshot(h, "actions/buttons-rest");
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        assert!(h.get_by_label("Save").is_focused());
+        case.snapshot(h, "actions/buttons-focused");
+        let pos = h.get_by_label("Cancel").rect().center();
+        h.hover_at(pos);
+        h.run_steps(2);
+        case.snapshot(h, "actions/buttons-hover");
+        for (pressed, name) in [(true, "pressed"), (false, "released")] {
+            h.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(2);
+            case.snapshot(h, &format!("actions/buttons-{}", name));
+        }
+    });
 }
 
 #[test]
@@ -65,39 +68,35 @@ fn action_metrics_and_accessible_groups() {
         egui::vec2(460.0, 280.0),
         |ui, t| {
             assert_eq!(
-                [
-                    t.control_height_sm(),
-                    t.control_height_md(),
-                    t.control_height_lg()
-                ],
+                [t.sizes.control_sm, t.sizes.control_md, t.sizes.control_lg],
                 [30.0, 34.0, 40.0]
             );
             assert_eq!(
                 [
-                    t.control_icon_sm,
-                    t.control_icon_md,
-                    t.control_icon_lg,
-                    t.hit_min()
+                    t.sizes.control_xs,
+                    t.sizes.control_md,
+                    t.sizes.control_lg,
+                    t.sizes.target_size
                 ],
                 [24.0, 34.0, 40.0, 24.0]
             );
             assert_eq!(
                 [
-                    t.type_h1(),
-                    t.type_h2(),
-                    t.type_h3(),
-                    t.type_body(),
-                    t.type_button(),
-                    t.type_small(),
-                    t.type_mono()
+                    t.typography.display,
+                    t.typography.subtitle,
+                    t.typography.label,
+                    t.typography.body,
+                    t.typography.button,
+                    t.typography.small,
+                    t.typography.mono
                 ],
                 [27.0, 16.0, 13.0, 14.0, 13.5, 12.0, 12.0]
             );
-            assert_eq!(t.motion_hover(), 0.11);
+            assert_eq!(t.motion.fast, 0.11);
             assert_eq!(tokito_ui::motion::spin(ui, 1.0), 0.0);
             section_header(ui, t, "Contributors", None);
             let members = ["Jane Lee", "Ajay Gupta", "Sam", "Rory"].map(AvatarMember::new);
-            let _ = avatar_group(ui, t, "Reviewers", &members, 2, t.control_icon_md);
+            let _ = avatar_group(ui, t, "Reviewers", &members, 2, t.sizes.control_md);
             let divider = ui.separator();
             tokito_ui::a11y::separator(
                 &divider,
@@ -107,18 +106,19 @@ fn action_metrics_and_accessible_groups() {
             ui.horizontal(|ui| {
                 chip(ui, t, "Pinned", true);
                 link(ui, t, "History");
-                let status = ui.add(egui::ProgressBar::new(0.75).desired_width(t.menu_min_width));
+                let status =
+                    ui.add(egui::ProgressBar::new(0.75).desired_width(t.sizes.menu_min_width));
                 tokito_ui::a11y::progress(&status, "Indexing", Some(0.75));
             });
             ui.horizontal(|ui| {
                 for (name, fg, bg) in [
-                    ("Error", t.destructive(), t.destructive_soft),
-                    ("Success", t.success, t.success_soft),
-                    ("Info", t.info, t.info_soft),
+                    ("Error", t.colors.destructive, t.colors.destructive_soft),
+                    ("Success", t.colors.success, t.colors.success_soft),
+                    ("Info", t.colors.info, t.colors.info_soft),
                 ] {
                     egui::Frame::new()
                         .fill(bg)
-                        .inner_margin(t.space_2 as i8)
+                        .inner_margin(t.spacing.s2 as i8)
                         .show(ui, |ui| ui.colored_label(fg, name));
                 }
             });
@@ -164,3 +164,11 @@ fn action_metrics_and_accessible_groups() {
         },
     );
 }
+
+#[path = "actions/avatar.rs"]
+mod avatar;
+
+#[path = "actions/buttons.rs"]
+mod buttons;
+
+mod avatar_helpers;

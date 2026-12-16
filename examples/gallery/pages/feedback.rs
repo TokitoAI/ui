@@ -28,6 +28,6 @@ impl Gallery {
             "Can't move a folder inside itself.",
             true,
         );
-        ui.add_space(t.space_5 + t.space_half);
+        ui.add_space(t.spacing.s5 + t.spacing.half);
     }
 }

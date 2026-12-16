@@ -30,9 +30,12 @@ Run `cargo run --example gallery` to browse the generic families. Add
 `chat_activity`, the account controls and the save indicator are exported
 from `tokito_ui::studio` with this opt-in feature.
 
-Use `theme::apply(ctx, &tokens)` to switch presets, `theme::follow_system(ctx)`
-to follow the OS, and `theme::tokens(ctx)` to read the active palette.
-The `serde` feature enables serialization and deserialization of `Tokens`.
+Use `theme::apply(ctx, &tokens)` to switch presets. Pass a dark and a light
+palette to `theme::follow_system(ctx, &dark, &light)` to follow the OS with
+custom colours or high contrast. Read the active palette with `theme::tokens(ctx)`.
+Both functions preserve the host's interaction size and animation time.
+Tokito controls use `focus::target` for the 24-point minimum.
+With `serde`, missing groups and fields inherit the dark preset's defaults.
 
 Run `just ci` to compare dark and light PNGs under `tests/snapshots/<family>/`.
 The `testing` feature bundles Inter Variable under the SIL Open Font License
@@ -47,6 +50,24 @@ The harness trims unused transparent space on the right and bottom after renderi
 This preserves widget positions and takes no extra input steps. Full-bleed panels
 and blank frames after dismissal keep the original viewport.
 
+Each `testing::steps` case gets its own theme and a 1/60-second input step.
+Use `testing::enable_motion(&h)` after building to sample a transition.
+
+```rust
+use tokito_ui::testing;
+
+testing::steps(|case| {
+    let mut h = testing::builder(case.tokens)
+        .with_size([240.0, 100.0])
+        .build_ui(|ui| { let _ = ui.button("Save"); });
+    h.run_steps(3);
+    case.snapshot(&mut h, "actions/save-rest");
+    h.key_press(egui::Key::Tab);
+    h.run_steps(3);
+    case.snapshot(&mut h, "actions/save-focused");
+});
+```
+
 ---
 
 ## Install
@@ -56,7 +77,7 @@ and blank frames after dismissal keep the original viewport.
 tokito_ui = { git = "https://github.com/TokitoAI/ui" }
 ```
 
-`tokito_ui` pins `egui` **0.38** and `egui-phosphor` **0.15.x**. Bump all three
+`tokito_ui` pins `egui` **0.38** and `egui-phosphor` **0.15.x**. Bump both
 together — check crates.io for the `egui-phosphor` release that depends on
 your target `egui` version before bumping either.
 
@@ -95,30 +116,28 @@ if card.clicked() { /* open it */ }
 
 ## Tokens
 
-`Tokens` is a flat, `Copy` struct of colours + metrics. Construct from a
-preset and assign fields to customise:
+Start with `Tokens::dark()`, `light()`, `high_contrast_dark()` or
+`high_contrast_light()`. The structs are `Copy` and non-exhaustive.
 
 ```rust
 let mut t = tokito_ui::Tokens::dark();
-t.accent = egui::Color32::from_rgb(0xff, 0x6b, 0x35);
+t.colors.primary = egui::Color32::from_rgb(0xff, 0x6b, 0x35);
+t.sizes.control_md = 36.0;
+t.motion.reduced = true;
 ```
 
-It is `#[non_exhaustive]` — new fields can be added without breaking you.
-Groups: surfaces (`bg`, `bg_chrome`, `card`, `card_hover`), borders
-(`border`, `border_soft`, `border_strong`), text (`text`, `text_2`, `text_3`,
-`text_disabled`), accents (`accent`, `accent_ink`, `accent_soft`, `accent_2`,
-`accent_2_soft`), status (`danger`, `warning`, `success`), metrics
-(`radius_*`, `space_1..5`), and a **schematic palette** for CAD canvas use
-(`canvas_bg`, `canvas_grid_minor`, `canvas_grid_major`, `canvas_frame`,
-`sym_ink`, `sym_body_fill`, `sym_ink_hover`, `sym_ink_selected`,
-`sym_outline`, `sym_sel_ring`, `wire`, `wire_highlight`, `wire_selected`,
-`label_ink`, `refdes_ink`, `pin_ink`, `pin_hot`, `selection`, `preview_bg`).
-Non-canvas consumers can ignore the schematic fields.
+Use `colors` for semantic fills and inks, `spacing` for gaps, `sizes` for
+control dimensions, `radius` for corners, `typography` for type and `elevation`
+for shadows. The `motion`, `keyboard` and `feedback` groups set interaction
+timing. The optional `studio` group holds `schematic`, `chat` and product timing.
 
 ## Components
 
-All live in `tokito_ui::components` (aliased `c` above). Each takes
-`ui: &mut Ui` and `t: &Tokens`.
+Generic families are re-exported from `tokito_ui::components`. Enable `studio`
+and import `tokito_ui::studio` for account, code input, billing, settings, chat,
+save status and other product controls. `components::app_header` takes a label
+and three slots. `studio::studio_header` supplies the desktop content.
+Use constructors or `Default` for non-exhaustive options and assign overrides.
 
 | Component | Signature (abbreviated) | What it is |
 |---|---|---|
@@ -143,15 +162,15 @@ All live in `tokito_ui::components` (aliased `c` above). Each takes
 | `org_mark` | `org_mark(ui, t, name, side) -> Response` | A small rounded square with an organization's initial. |
 | `popover` | `popover(&trigger, id_source, width, \|ui\| …)` | A click-to-toggle panel under a trigger that **stays open** while its contents are clicked; closes on click outside, Escape, or the trigger again. Modal-aware like `popup_menu`. |
 | `save_status` | `save_status(ui, t, id_source, &SaveStatusView { glyph, label, tone, busy }) -> Response` | The header save status: a glyph, optional short label and optional attention dot (`SaveTone::Attention`), always in calm `text_2` ink. Pure view: the app passes state in each frame. The label cross-fades over 300 ms with its width easing; `busy` spins the glyph. `response.clicked()` means "popover requested" — pair with `popover`. |
-| `action_banner_with` | `action_banner_with(ui, t, kind, glyph, title, body, BannerActions { primary, secondary, dismissible }) -> BannerResponse` | `action_banner` with up to two actions and an optional dismiss ✕ (accessible label "Dismiss"). The actions are laid out from the right edge first and the text wraps in what is left, so a narrow window never pushes a button out of the banner. `action_banner` delegates to it. |
+| `action_banner_with` | `action_banner_with(ui, t, kind, glyph, title, body, actions: BannerActions) -> BannerResponse` | `action_banner` with up to two actions and an optional dismiss ✕ (accessible label "Dismiss"). The actions are laid out from the right edge first and the text wraps in what is left, so a narrow window never pushes a button out of the banner. `action_banner` delegates to it. |
 | `avatar` · `avatar_named` | `avatar(ui, t, seed, diameter) -> Response` · `avatar_named(ui, t, colour_seed, initials_of, diameter)` | A round avatar with the initials of a name or email (`avatar_named` takes the colour from an email and the initials from a display name) on one of eight fixed colours (white text at 4.5:1 or better) picked from it (`initials`, `avatar_color`). |
-| `account_slot` | `account_slot(ui, t, id_source, &AccountSlot) -> Option<AccountAction>` | The header's top-right slot: a settings gear, "Sign in" + a gear, or the avatar + org chip (`account_chip`) opening the account menu (`account_menu`: identity, organizations, Account, Settings, Sign out). `app_header` takes one. |
+| `account_slot` | `account_slot(ui, t, id_source, &AccountSlot) -> Option<AccountAction>` | The header's top-right slot: a settings gear, "Sign in" + a gear, or the avatar + org chip (`account_chip`) opening the account menu (`account_menu`: identity, organizations, Account, Settings, Sign out). `studio_header` takes one. |
 | `menu_item_with_hint` | `menu_item_with_hint(ui, t, glyph, label, hint) -> bool` | A `menu_item` with a right-aligned muted shortcut hint. |
 | `provider_button` | `provider_button(ui, t, ProviderMark, label, width, height, enabled) -> Response` | A full-width "Continue with Google / GitHub" button; dimmed and inert when not `enabled`. |
 | `or_divider` | `or_divider(ui, t, label, width)` | A rule with a centred "or". |
 | `code_input` | `code_input(ui, t, id_source, &mut String, width) -> CodeInputResponse` | One field for an 8-digit sign-in code; a paste with spaces or hyphens is normalised (`normalize_code`) and reports `complete` / `submitted`. |
 | `toolbar` | `toolbar(ui, t, height, \|ui\| left…, \|ui\| right…) -> Response` | One full-width row, every control on one centre line: a left group (chips, a filter field that shrinks first) and a right-to-left action group. |
-| `tab_bar` | `tab_bar(ui, t, items, selected) -> Option<usize>` | Labeled navigation with icons when there is room. Narrow strips preserve labels, omit decorative icons and dividers, and wrap as needed. |
+| `tab_bar` | `tab_bar(ui, t, label, items, selected) -> Option<usize>` | Labeled navigation with icons when there is room. Narrow strips preserve labels, omit decorative icons and dividers, and wrap as needed. |
 | `modal` | `modal(ctx, t, &mut bool, title, width, \|ui\| …)` | A centred dialog over a dimmed backdrop; the title and a close button, then the content in a 16 pt inset. `modal_with(…, ModalChrome::Bar, …)` is a 48 pt title bar over a hairline with an unpadded body, for a dialog with a full-height sidebar (Settings). Escape is left to a focused `inline_text_field`. |
 | `modal_closable` | `modal_closable(ctx, t, &mut bool, title, width, closable, \|ui\| …)` | `modal` that can be locked: with `closable` false, Escape, the scrim and the close button do nothing. |
 | `any_modal_open` | `any_modal_open(ctx) -> bool` | Whether a `modal` was on screen last frame; global shortcuts check it before acting. |
@@ -159,12 +178,12 @@ All live in `tokito_ui::components` (aliased `c` above). Each takes
 | `section_header` | `section_header(ui, t, title, action) -> Option<Response>` | An `h2` with an optional right-aligned action link. |
 | `nav_item` | `nav_item(ui, t, label, selected) -> Response` | A 30 pt sidebar nav row; selection is quiet (a `row_selected` fill and a medium-weight label), hover is `row_hover`. `nav_item_icon(ui, t, glyph, label, selected)` adds a leading icon; `nav_account_item(ui, t, Option<&AccountInfo>, selected)` is the person row at the top of a settings sidebar; `nav_group_label` labels a group. |
 | `settings_page` / `settings_section` / `settings_card` / `settings_row` / `settings_footnote` | `settings_row(ui, t, SettingsRow { label, description, clickable, leading, prominent, error }, \|ui\| control) -> Response` | A settings page: a title, section labels, cards of label-left / control-right rows (at least 56 pt, hairlines between, `Leading` avatar / glyph / provider mark / brand tile), footnotes. `settings_shell` lays out the sidebar and the scrolling body. |
-| `pill` · `switch` | `pill(ui, t, text)` · `switch(ui, t, &mut bool)` | A neutral round pill (a plan); a bare 32 × 18 switch. |
+| `pill` · `switch` | `pill(ui, t, text)` · `switch(ui, t, &mut bool, label)` | A neutral round pill (a plan); a bare 32 × 18 switch. |
 | `inline_text_field` + `FieldStatus` | `inline_text_field(ui, t, id_source, &mut String, hint, width, FieldStatus) -> Response` | A single-line field that saves itself: focus ring, trailing Saving / Saved / failed state, `Invalid` ring; the caller commits on Enter or blur and reverts on Escape. The message goes in the row (`FieldStatus::message`). |
 | `notices_view` + `Notice` | `notices_view(ui, t, notices)` | A licence-notices page: a section per `Notice { name, summary, text }`. `tokito_ui::THIRD_PARTY_NOTICES` lists this crate's (Phosphor Icons, egui-phosphor, the GitHub mark); each text is an upstream file vendored unmodified under `licenses/`. |
 | `ghost_icon_button` · `text_button_sized` | `ghost_icon_button(ui, t, glyph, side, ink)` · `text_button_sized(ui, t, kind, ButtonSize::Sm \| Md, label)` | A frameless icon button with a `row_hover` hover; a button at a named size (`Sm` is 30 pt with 13 pt text). |
 | `checkbox` | `checkbox(ui, t, &mut bool, label, description) -> Response` | A square checkbox with a label and optional description line. |
-| `segmented` | `segmented(ui, t, options, &mut usize, width) -> Response` | A horizontal segmented control (mutually-exclusive options). |
+| `segmented` | `segmented(ui, t, label, options, &mut usize, width) -> Response` | A horizontal segmented control (mutually-exclusive options). |
 | `tier_slider` + `TierStop` | `tier_slider(ui, t, id_source, caption, &stops, current, current_detail, marked) -> TierSliderResponse` | A full-width log-scaled slider that snaps to fixed stops (price tiers): caption + value, ticks with compact labels (skipped when they'd collide), one detail line that previews the stop under a drag / hover. Commits only on release, click, or ←/→ / Home / End while focused; Escape cancels a drag. Named `caption` with a slider role for accessibility. |
 | `select` | `select(ui, t, id_source, current, width, \|ui\| …) -> Response` | A dropdown — trigger box + popup of `select_option`s. |
 | `select_option` | `select_option(ui, t, label, selected) -> bool` | One option row inside a `select` popup. |
@@ -190,8 +209,8 @@ All live in `tokito_ui::components` (aliased `c` above). Each takes
 
 ```rust
 use tokito_ui::icons;
-icons::icon(icons::ph::FOLDER, 16.0, t.text_2);              // RichText
-icons::icon_text(icons::ph::PLUS, 14.0, "New", 13.0, t.text); // LayoutJob
+icons::icon(icons::ph::FOLDER, 16.0, t.colors.subtle_foreground);              // RichText
+icons::icon_text(icons::ph::PLUS, 14.0, "New", 13.0, t.colors.foreground); // LayoutJob
 ```
 
 `icons::ph` re-exports the Phosphor Regular glyph constants. Icons render
@@ -202,10 +221,10 @@ text font.
 
 ## Design rules
 
-- **No global theme.** Every component takes `&Tokens`.
+- **Context-scoped theme.** Pass the installed palette to controls that take `&Tokens`.
 - **Primitives, not finished widgets.** `card` is a container; a "project
   card" is something *you* compose.
-- **Hover animates** via `egui::Context::animate_bool_with_time`.
+- **Hover animates** via `motion::hover`, respecting reduced motion.
 - **Stable ids.** Anything with internal state (`text_input`, `search_field`,
   `menu_button`) takes an explicit `id_source` — never derive a widget id
   from layout position.

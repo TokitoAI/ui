@@ -1,0 +1,120 @@
+use crate::icons;
+use crate::tokens::Tokens;
+use egui::{Align, Color32, Layout, Response, Sense, Stroke, Ui, Vec2};
+
+/// The party a [`chat_bubble`] or [`chat_avatar`] belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BubbleKind {
+    Assistant,
+    /// Structured assistant content that needs a contained surface, such as
+    /// an engineering plan or an approval gate.
+    AssistantPanel,
+    User,
+}
+
+/// Avatar disc shown next to a [`chat_bubble`]. The assistant variant paints
+/// a sparkle glyph; the user variant paints a person glyph.
+pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
+    let side = t.sizes.control_compact;
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+    crate::a11y::describe(
+        &response,
+        egui::Role::Image,
+        if kind == BubbleKind::User {
+            "You"
+        } else {
+            "Assistant"
+        },
+    );
+    let (fill, ink, glyph_size) = match kind {
+        BubbleKind::Assistant | BubbleKind::AssistantPanel => {
+            (t.studio.chat.avatar_bg, t.colors.primary, t.spacing.s3_5)
+        }
+        BubbleKind::User => (
+            t.studio.chat.avatar_bg_user,
+            t.colors.foreground,
+            t.spacing.s3,
+        ),
+    };
+    ui.painter().circle_filled(rect.center(), side * 0.5, fill);
+    match kind {
+        BubbleKind::Assistant | BubbleKind::AssistantPanel => {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                icons::ph::SPARKLE,
+                icons::font(glyph_size),
+                ink,
+            );
+        }
+        BubbleKind::User => {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                icons::ph::USER,
+                icons::font(glyph_size),
+                ink,
+            );
+        }
+    }
+    response
+}
+
+/// A single chat message bubble.
+///
+/// The bubble is left-aligned with the assistant avatar for `Assistant`, and
+/// right-aligned (avatar on the right) for `User`. `body` runs inside the
+/// bubble's content rect — it can render plain text, markdown later, or
+/// stacked widgets (tool-call cards, mutation cards). The bubble grows to
+/// fit; the caller controls the column width via the surrounding `Ui`.
+pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(&mut Ui)) {
+    let layout = match kind {
+        BubbleKind::Assistant | BubbleKind::AssistantPanel => Layout::left_to_right(Align::Min),
+        BubbleKind::User => Layout::right_to_left(Align::Min),
+    };
+    ui.with_layout(layout, |ui| {
+        chat_avatar(ui, t, kind);
+        ui.add_space(t.spacing.s3);
+        let fill = match kind {
+            BubbleKind::Assistant => Color32::TRANSPARENT,
+            BubbleKind::AssistantPanel => t.studio.chat.bubble_bg,
+            BubbleKind::User => t.studio.chat.bubble_bg_user,
+        };
+        let stroke = if kind == BubbleKind::AssistantPanel {
+            Stroke::new(t.sizes.stroke, t.colors.border)
+        } else {
+            Stroke::NONE
+        };
+        let margin = match kind {
+            BubbleKind::Assistant => egui::Margin::ZERO,
+            BubbleKind::AssistantPanel => {
+                egui::Margin::symmetric((t.spacing.s4) as i8, (t.spacing.s4) as i8)
+            }
+            BubbleKind::User => egui::Margin::symmetric((t.spacing.s4) as i8, (t.spacing.s3) as i8),
+        };
+        let max_bubble_width = if kind == BubbleKind::User {
+            (ui.available_width() * 0.72).min(t.sizes.content_width)
+        } else {
+            ui.available_width()
+        };
+        ui.scope(|ui| {
+            ui.set_max_width(max_bubble_width);
+            egui::Frame::new()
+                .fill(fill)
+                .stroke(stroke)
+                .corner_radius(if kind == BubbleKind::User {
+                    egui::CornerRadius::same((t.radius.lg) as u8)
+                } else {
+                    t.radius.rounding_md()
+                })
+                .inner_margin(margin)
+                .show(ui, |ui| {
+                    // The outer user row is right-to-left only to anchor the
+                    // bubble. Message content itself retains normal
+                    // left-to-right reading order and left alignment.
+                    ui.with_layout(Layout::top_down(Align::Min), body);
+                });
+        });
+    });
+}
