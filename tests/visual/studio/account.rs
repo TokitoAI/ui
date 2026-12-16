@@ -268,6 +268,44 @@ fn signed_in_chip_opens_the_menu_and_sign_out_is_reported() {
     });
 }
 
+/// Whether the chip is painted with its hover fill: a `row_hover` rectangle
+/// over `chip`. The menu's rows sit below the chip, so none overlaps it.
+fn chip_has_fill(h: &Harness<'_, SlotApp>, chip: egui::Rect, t: &Tokens) -> bool {
+    let mut found = false;
+    testing::visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Rect(r) = shape {
+            found |= r.fill == t.colors.row_hover && r.rect.intersects(chip);
+        }
+    });
+    found
+}
+
+/// The chip keeps its hover fill while its menu is open, even with the
+/// pointer elsewhere: it reads the overlay engine, not egui's popup memory.
+#[test]
+fn the_chip_draws_its_open_state_while_the_menu_is_open() {
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let mut h = harness(palette, true);
+        let away = egui::pos2(790.0, 590.0);
+        h.run();
+        let chip = h.get_by_label("Joel Libni").rect();
+        h.hover_at(away);
+        h.run();
+        assert!(!chip_has_fill(&h, chip, &palette), "closed chip is at rest");
+        h.get_by_label("Joel Libni").click();
+        h.run();
+        h.hover_at(away);
+        h.run();
+        assert!(h.query_by_label_contains("joel@x.dev").is_some());
+        assert!(
+            chip_has_fill(&h, chip, &palette),
+            "an open menu holds the chip's fill"
+        );
+        case.snapshot(&mut h, "studio/the_chip_draws_its_open_state-open");
+    });
+}
+
 struct HeaderApp {
     slot_signed_in: bool,
     name: String,

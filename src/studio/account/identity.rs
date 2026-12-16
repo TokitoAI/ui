@@ -4,21 +4,33 @@ use crate::components::actions::avatar::*;
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 
-/// One organization row in the account menu. Build it with [`AccountOrg::new`]:
-/// the struct is `#[non_exhaustive]`, so a field can be added without breaking
-/// a caller.
+/// One organization row in the account menu. Build it with [`AccountOrg::new`]
+/// and the chained setters: the struct is `#[non_exhaustive]`, so a field can
+/// be added without breaking a caller.
 ///
 /// ```compile_fail,E0639
 /// # use tokito_ui::studio::AccountOrg;
-/// let _ = AccountOrg { id: "o", name: "Personal", active: true };
+/// let _ = AccountOrg {
+///     id: "o",
+///     name: "Personal",
+///     active: true,
+///     caption: String::new(),
+///     switching: false,
+/// };
 /// ```
 ///
 /// ```
 /// # use tokito_ui::studio::AccountOrg;
 /// let org = AccountOrg::new("o", "Personal", true);
-/// assert!(org.active);
+/// assert!(org.active && !org.switching && org.caption.is_empty());
+///
+/// let pro = AccountOrg::new("p", "Acme", false)
+///     .caption("Admin · Pro")
+///     .switching(true);
+/// assert_eq!(pro.caption, "Admin · Pro");
+/// assert!(pro.switching);
 /// ```
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct AccountOrg<'a> {
     pub id: &'a str,
@@ -26,11 +38,37 @@ pub struct AccountOrg<'a> {
     pub name: &'a str,
     /// The org the person is acting in; gets the check mark.
     pub active: bool,
+    /// A muted second line under the name, composed by the caller ("Admin ·
+    /// Pro"). Empty shows none.
+    pub caption: String,
+    /// A switch to this org is in flight: the row reads "Switching…" and
+    /// cannot be picked.
+    pub switching: bool,
 }
 
 impl<'a> AccountOrg<'a> {
     pub fn new(id: &'a str, name: &'a str, active: bool) -> Self {
-        Self { id, name, active }
+        Self {
+            id,
+            name,
+            active,
+            caption: String::new(),
+            switching: false,
+        }
+    }
+
+    /// A muted second line under the name.
+    #[must_use]
+    pub fn caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = caption.into();
+        self
+    }
+
+    /// Mark a switch to this org as in flight.
+    #[must_use]
+    pub fn switching(mut self, yes: bool) -> Self {
+        self.switching = yes;
+        self
     }
 }
 

@@ -57,6 +57,9 @@ pub struct MenuRow<'a> {
     /// Leave an empty icon slot, so the label lines up with iconed rows.
     pub indent: bool,
     pub label: &'a str,
+    /// A muted second line under the label ("Admin · Pro"). A row with a
+    /// caption is `sizes.menu_row_caption_height` tall. Empty paints nothing.
+    pub caption: &'a str,
     /// A muted keyboard-shortcut hint, right-aligned. Empty paints nothing.
     pub hint: &'a str,
     /// A check mark in `primary` at the right edge (the active choice).
@@ -95,6 +98,7 @@ impl Default for MenuRow<'_> {
             mark: None,
             indent: false,
             label: "",
+            caption: "",
             hint: "",
             checked: false,
             interactive: true,
@@ -134,6 +138,11 @@ impl<'a> MenuRow<'a> {
     /// Leave the icon slot empty so the label lines up with iconed rows.
     pub fn indent(mut self, yes: bool) -> Self {
         self.indent = yes;
+        self
+    }
+    /// A muted second line under the label, in the detail size.
+    pub fn caption(mut self, caption: &'a str) -> Self {
+        self.caption = caption;
         self
     }
     /// A muted shortcut hint at the end.
@@ -223,6 +232,18 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         t.typography.weight_regular,
         Color32::PLACEHOLDER,
     );
+    let caption_g = (!row.caption.is_empty()).then(|| {
+        weighted_galley(
+            ui,
+            row.caption,
+            t.typography.detail,
+            t.typography.weight_regular,
+            Color32::PLACEHOLDER,
+        )
+    });
+    let text_w = caption_g
+        .as_ref()
+        .map_or(label_g.size().x, |c| label_g.size().x.max(c.size().x));
     let hint_g = (!row.hint.is_empty()).then(|| {
         let mut fmt = text_format(
             t.typography.small,
@@ -265,7 +286,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let caret_w = if row.submenu { slot } else { 0.0 };
     let natural = t.spacing.s2 * 2.0
         + lead_w
-        + label_g.size().x
+        + text_w
         + hint_g
             .as_ref()
             .map_or(0.0, |g| t.spacing.s2_5 + g.size().x + spin_w)
@@ -274,7 +295,17 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     menu_measure(&ctx, natural);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(
-        crate::focus::target(t, vec2(width, t.sizes.menu_row_height)),
+        crate::focus::target(
+            t,
+            vec2(
+                width,
+                if caption_g.is_some() {
+                    t.sizes.menu_row_caption_height
+                } else {
+                    t.sizes.menu_row_height
+                },
+            ),
+        ),
         sense,
     );
     crate::focus::ring(ui, &response);
@@ -450,8 +481,34 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         label_g
     };
     let gw = g.size().x;
-    ui.painter()
-        .galley(pos2(flow.start(lead, gw), cy - g.size().y / 2.0), g, ink);
+    if let Some(cg) = caption_g {
+        let cg = if cg.size().x > room + 0.5 {
+            elided_weighted_galley(
+                ui,
+                row.caption,
+                t.typography.detail,
+                t.typography.weight_regular,
+                Color32::PLACEHOLDER,
+                room,
+            )
+        } else {
+            cg
+        };
+        let top = cy - (g.size().y + t.spacing.half + cg.size().y) / 2.0;
+        let caption_y = top + g.size().y + t.spacing.half;
+        let caption_ink = if enabled {
+            t.colors.muted_foreground
+        } else {
+            t.colors.disabled_foreground
+        };
+        let cw = cg.size().x;
+        ui.painter().galley(pos2(flow.start(lead, gw), top), g, ink);
+        ui.painter()
+            .galley(pos2(flow.start(lead, cw), caption_y), cg, caption_ink);
+    } else {
+        ui.painter()
+            .galley(pos2(flow.start(lead, gw), cy - g.size().y / 2.0), g, ink);
+    }
     if live && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -478,7 +535,13 @@ fn describe_row(response: &Response, row: &MenuRow<'_>, enabled: bool) {
         (_, Some(RowToggle::Radio(_)), _) | (_, None, true) => Role::MenuItemRadio,
         _ => Role::MenuItem,
     };
-    crate::a11y::describe(response, role, row.label);
+    // The caption is part of the accessible name: AccessKit has no helper
+    // here that sets a description.
+    if row.caption.is_empty() {
+        crate::a11y::describe(response, role, row.label);
+    } else {
+        crate::a11y::describe(response, role, &format!("{}, {}", row.label, row.caption));
+    }
     let toggled = match row.toggle {
         Some(RowToggle::Checkbox(CheckState::On)) | Some(RowToggle::Radio(true)) => {
             Some(Toggled::True)
@@ -579,12 +642,19 @@ pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
 /// 4 below, 8 in from the start). Not [`caption_label`](crate::components::caption_label),
 /// which is the upper-case table-header style.
 pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
-    label_row(ui, t, text, false);
+    label_row(ui, t, text, "", false);
+}
+
+/// A [`menu_label`] with a muted, right-aligned keyboard-shortcut `hint`
+/// (the shortcut that opens the section). Empty paints nothing. The hint
+/// mirrors under RTL.
+pub fn menu_label_with_hint(ui: &mut Ui, t: &Tokens, text: &str, hint: &str) {
+    label_row(ui, t, text, hint, false);
 }
 
 /// A [`menu_label`], optionally inset to line up with rows that have an icon
-/// or a check slot.
-pub(crate) fn label_row(ui: &mut Ui, t: &Tokens, text: &str, inset: bool) {
+/// or a check slot, with an optional end-aligned `hint`.
+pub(crate) fn label_row(ui: &mut Ui, t: &Tokens, text: &str, hint: &str, inset: bool) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), t.spacing.s5), Sense::hover());
     response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
@@ -595,24 +665,39 @@ pub(crate) fn label_row(ui: &mut Ui, t: &Tokens, text: &str, inset: bool) {
         t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
+    let hint_g = (!hint.is_empty()).then(|| {
+        weighted_galley(
+            ui,
+            hint,
+            t.typography.detail,
+            t.typography.weight_regular,
+            Color32::PLACEHOLDER,
+        )
+    });
     let slot = if inset {
         t.sizes.icon_md + t.spacing.s2_5
     } else {
         0.0
     };
-    menu_measure(ui.ctx(), g.size().x + slot + t.spacing.s2 * 2.0);
+    let hint_w = hint_g.as_ref().map_or(0.0, |h| h.size().x + t.spacing.s2_5);
+    menu_measure(ui.ctx(), g.size().x + hint_w + slot + t.spacing.s2 * 2.0);
     let flow = Flow {
         rtl: crate::theme::is_rtl(ui.ctx()),
         rect,
     };
+    let top = rect.top() + t.spacing.s1_5;
     ui.painter().galley(
-        pos2(
-            flow.start(t.spacing.s2 + slot, g.size().x),
-            rect.top() + t.spacing.s1_5,
-        ),
+        pos2(flow.start(t.spacing.s2 + slot, g.size().x), top),
         g,
         t.colors.muted_foreground,
     );
+    if let Some(h) = hint_g {
+        ui.painter().galley(
+            pos2(flow.end(t.spacing.s2, h.size().x), top),
+            h,
+            t.colors.muted_foreground,
+        );
+    }
 }
 
 /// A small rounded square carrying the initial of an organization, `side`

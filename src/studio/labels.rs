@@ -236,6 +236,8 @@ labels! {
     sign_in_to_sync: "Sign in to sync",
     /// Heading for several organizations.
     organizations: "Organizations",
+    /// Hint on an organization row while a switch to it is in flight.
+    switching: "Switching…",
     /// Heading for one organization.
     organization: "Organization",
     /// Account menu entry.

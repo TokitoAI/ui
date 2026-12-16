@@ -17,13 +17,16 @@ pub enum AccountSlot<'a> {
 }
 
 /// A choice made in the account slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccountAction {
     SignIn,
     OpenAccount,
     OpenSettings,
     SignOut,
+    /// Switch to the org with this id: a click on its row, or ⌃1–9 in the
+    /// open menu.
+    SelectOrg(String),
 }
 
 /// The settings shortcut as the menu prints it.
@@ -33,6 +36,33 @@ pub fn settings_shortcut_hint() -> &'static str {
     } else {
         "Ctrl+,"
     }
+}
+
+/// The hint beside the "Organizations" label: the shortcut that opens the
+/// menu at the org list.
+pub fn org_menu_shortcut_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "⌘⇧O"
+    } else {
+        "Ctrl+Shift+O"
+    }
+}
+
+/// The hint on the `n`th org row (1-based): the shortcut that picks it while
+/// the menu is open.
+pub fn org_row_shortcut_hint(n: usize) -> String {
+    if cfg!(target_os = "macos") {
+        format!("⌃{n}")
+    } else {
+        format!("Ctrl+{n}")
+    }
+}
+
+/// Open the account menu `id_source` from code. It pairs with the app's
+/// ⌘⇧O (see [`org_menu_shortcut_hint`]). `id_source` is the one given to
+/// [`account_slot`].
+pub fn open_account_menu(ctx: &egui::Context, id_source: impl Hash + std::fmt::Debug) {
+    crate::components::overlays::set_open(ctx, egui::Id::unique(&id_source), true);
 }
 
 /// Draw the header's account slot and return what was chosen this frame.
@@ -174,7 +204,7 @@ pub fn account_slot_with(
             } else {
                 max_w
             };
-            let open = egui::Popup::is_id_open(ui.ctx(), egui::Id::unique(&id_source));
+            let open = crate::components::overlays::is_open(ui.ctx(), egui::Id::unique(&id_source));
             let chip = account_chip_attention(ui, t, info, chip_max, open, extras.attention);
             if show_ring {
                 if let Some(ring) = extras.usage {

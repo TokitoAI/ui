@@ -118,6 +118,9 @@ mod plan_icon;
 #[path = "studio/account.rs"]
 mod account;
 
+#[path = "studio/org_switcher.rs"]
+mod org_switcher;
+
 #[path = "studio/inline_gate.rs"]
 mod inline_gate;
 
