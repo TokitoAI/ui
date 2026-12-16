@@ -245,7 +245,7 @@ fn install(ctx: &Context, t: &Tokens) {
             .insert(TextStyle::Small, proportional(t.typography.small));
         style.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(t.typography.small, FontFamily::Monospace),
+            FontId::new(t.type_mono(), FontFamily::Monospace),
         );
 
         style.spacing.item_spacing = egui::vec2(t.space_3, t.space_3);

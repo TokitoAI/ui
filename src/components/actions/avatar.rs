@@ -84,7 +84,12 @@ pub fn avatar_with_picture(
     diameter: f32,
 ) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(diameter, diameter), Sense::hover());
-    crate::a11y::describe(&response, egui::Role::Image, initials_of);
+    let name = if initials_of.trim().is_empty() {
+        colour_seed
+    } else {
+        initials_of
+    };
+    crate::a11y::describe(&response, egui::Role::Image, name);
     paint_avatar(ui, t, rect, colour_seed, initials_of, picture);
     response
 }
@@ -194,4 +199,104 @@ pub(crate) fn paint_avatar(
     );
     ui.painter()
         .galley(rect.center() - g.size() / 2.0, g, t.avatar_foreground);
+}
+
+/// One member of an [`avatar_group`]. Pictures are supplied by the caller.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
+pub struct AvatarMember<'a> {
+    pub name: &'a str,
+    pub colour_seed: &'a str,
+    pub picture: Option<AvatarPicture>,
+}
+
+impl<'a> AvatarMember<'a> {
+    pub fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            colour_seed: name,
+            picture: None,
+        }
+    }
+
+    pub fn seed(mut self, seed: &'a str) -> Self {
+        self.colour_seed = seed;
+        self
+    }
+
+    pub fn picture(mut self, picture: Option<AvatarPicture>) -> Self {
+        self.picture = picture;
+        self
+    }
+}
+
+/// Overlapping member pictures or initials, with a named overflow disc.
+/// This is a read-only group, with no extra keyboard stops.
+///
+/// ```
+/// # fn members(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
+/// use tokito_ui::components::{avatar_group, AvatarMember};
+/// let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
+/// let _ = avatar_group(ui, t, "Authors", &people, 2, t.control_icon_md);
+/// # }
+/// ```
+#[must_use]
+pub fn avatar_group(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    members: &[AvatarMember<'_>],
+    max_visible: usize,
+    diameter: f32,
+) -> Response {
+    let visible = members.len().min(max_visible);
+    let hidden = members.len() - visible;
+    let count = visible + usize::from(hidden > 0);
+    let side = diameter.max(t.hit_min());
+    let step = (side - t.space_2).max(side * 0.5);
+    let size = if count == 0 {
+        egui::Vec2::ZERO
+    } else {
+        vec2(side + step * (count - 1) as f32, side)
+    };
+    let (rect, group) = ui.allocate_exact_size(size, Sense::hover());
+    crate::a11y::describe(&group, egui::Role::Group, label);
+    let child = ui.new_child(crate::a11y::parent(
+        egui::UiBuilder::new().max_rect(rect),
+        group.id,
+    ));
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let shown = &members[..visible];
+    for i in 0..count {
+        let offset = if rtl { count - 1 - i } else { i };
+        let disc = Rect::from_min_size(
+            rect.min + vec2(step * offset as f32, 0.0),
+            egui::Vec2::splat(side),
+        );
+        let image = child.interact(disc, group.id.with(i), Sense::hover());
+        ui.painter()
+            .circle_filled(disc.center(), side * 0.5 + t.stroke, t.bg);
+        if let Some(member) = shown.get(i) {
+            let name = if member.name.trim().is_empty() {
+                member.colour_seed
+            } else {
+                member.name
+            };
+            crate::a11y::describe(&image, egui::Role::Image, name);
+            paint_avatar(ui, t, disc, member.colour_seed, name, member.picture);
+        } else {
+            crate::a11y::describe(&image, egui::Role::Image, &format!("{hidden} more"));
+            ui.painter()
+                .circle_filled(disc.center(), side * 0.5, t.secondary);
+            ui.painter().text(
+                disc.center(),
+                egui::Align2::CENTER_CENTER,
+                format!("+{hidden}"),
+                egui::FontId::proportional(t.typography.small),
+                t.secondary_foreground,
+            );
+        }
+    }
+    group
 }

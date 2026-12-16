@@ -1624,7 +1624,6 @@ mod action_banner_tests {
     #[test]
     fn each_control_reports_its_click() {
         crate::testing::both(|| {
-            let mut captured = false;
             for (label, check) in [
                 (
                     "Sign in",
@@ -1649,10 +1648,7 @@ mod action_banner_tests {
                     "{label}: {:?}",
                     h.state().out
                 );
-                if !captured {
-                    crate::testing::capture(&mut h, "feedback/each_control_reports_its_click");
-                    captured = true;
-                }
+                crate::testing::capture(&mut h, &format!("feedback/banner-click-{label}"));
             }
         });
     }
@@ -2057,6 +2053,10 @@ mod keyed_toast_tests {
                     stack,
                 );
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "feedback/a_card_toast_shows_the_message_without_a_header_word-1-rest",
+            );
             h.get_all_by_label("Couldn't save the part")
                 .find(|n| n.accesskit_node().role() == egui::Role::Label)
                 .expect("visible toast text");
@@ -2072,6 +2072,10 @@ mod keyed_toast_tests {
             let pos = egui::pos2(area.right() - 12.0 - 10.0, area.top() + 10.0 + 10.0);
             h.hover_at(pos);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "feedback/a_card_toast_shows_the_message_without_a_header_word-2-hover",
+            );
             for pressed in [true, false] {
                 h.event(egui::Event::PointerButton {
                     pos,

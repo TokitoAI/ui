@@ -100,6 +100,10 @@ mod card_hit_target_tests {
                     State::default(),
                 );
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "layout/captions_open_card_but_nested_buttons_do_not_47-1-rest",
+            );
             for (point, expected) in [(h.state().label.center(), 1), (h.state().body, 2)] {
                 h.hover_at(point);
                 h.run_steps(1);
@@ -112,8 +116,16 @@ mod card_hit_target_tests {
             let point = h.state().child.center();
             h.hover_at(point);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "layout/captions_open_card_but_nested_buttons_do_not_47-5-hover",
+            );
             h.drag_at(point);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "layout/captions_open_card_but_nested_buttons_do_not_47-6-drag",
+            );
             h.drop_at(point);
             h.run_steps(2);
             assert_eq!(h.state().child_clicks, 1);
@@ -233,12 +245,13 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
 
 /// A page header: a large title over a muted subtitle.
 pub fn page_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: &str) {
-    ui.label(crate::theme::weight(
+    let heading = ui.label(crate::theme::weight(
         RichText::new(title)
             .text_style(TextStyle::Heading)
             .color(t.text),
         crate::theme::W_SEMIBOLD,
     ));
+    crate::a11y::heading(&heading, title, 1);
     ui.add_space(t.space_1_5);
     ui.label(
         RichText::new(subtitle)
@@ -259,12 +272,13 @@ pub fn section_header(
 ) -> Option<Response> {
     let mut action_resp = None;
     ui.horizontal(|ui| {
-        ui.label(crate::theme::weight(
+        let heading = ui.label(crate::theme::weight(
             RichText::new(title)
                 .text_style(TextStyle::Name("h2".into()))
                 .color(t.text),
             crate::theme::W_SEMIBOLD,
         ));
+        crate::a11y::heading(&heading, title, 2);
         if let Some(action) = action {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 action_resp = Some(link(ui, t, action));
@@ -1142,7 +1156,6 @@ mod tab_bar_tests {
     #[test]
     fn studio_tabs_keep_labels_and_actions_reachable_when_narrow() {
         crate::testing::both(|| {
-            let mut captured = false;
             let items = [
                 TabItem::Tab {
                     icon: ph::CHAT_CIRCLE,
@@ -1196,16 +1209,11 @@ mod tab_bar_tests {
                 let chat = harness.get_by_label("Chat").rect();
                 let export = harness.get_by_label("Export").rect();
                 assert_eq!(export.top() > chat.top(), width == 240.0);
+                crate::testing::capture(&mut harness, &format!("layout/tabs-{width}-rest"));
                 harness.get_by_label("Export").click();
                 harness.run();
                 assert_eq!(*harness.state(), Some(5));
-                if !captured {
-                    crate::testing::capture(
-                        &mut harness,
-                        "layout/studio_tabs_keep_labels_and_actions_reachable_when_narrow",
-                    );
-                    captured = true;
-                }
+                crate::testing::capture(&mut harness, &format!("layout/tabs-{width}-clicked"));
             }
         });
     }

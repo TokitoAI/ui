@@ -134,6 +134,10 @@ mod fixtures {
 #[cfg(all(test, feature = "testing"))]
 pub(crate) use fixtures::*;
 
+/// A static grid may cover multiple variants and sizes when every combination
+/// is visible. Capture each interaction state separately (hover, focus, pressed,
+/// open, invalid or after a key press). Keep the two themes in separate files.
+///
 /// Exercise a sequence in both themes. The callback owns the harness for
 /// this theme, so each call to `capture` records a named interaction state.
 /// Use `builder` directly for an app that also needs explicit state.

@@ -27,5 +27,9 @@ impl Gallery {
             c::spinner(ui, t, t.icon_lg);
             c::skeleton(ui, t, egui::vec2(t.space_8 * 3.0, t.icon_md));
         });
+        c::section_header(ui, t, "Avatars", None);
+        let members =
+            ["Jane Lee", "Avery Diaz", "Sam Park", "Flo Kapoor"].map(c::AvatarMember::new);
+        let _ = c::avatar_group(ui, t, "Collaborators", &members, 3, t.control_icon_md);
     }
 }

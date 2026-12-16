@@ -172,6 +172,10 @@ fn a_display_only_menu_row_does_not_click() {
             S { clicked: false },
         );
         h.run();
+        crate::testing::capture(
+            &mut h,
+            "studio/a_display_only_menu_row_does_not_click-1-rest",
+        );
         h.get_by_label("Personal").click();
         h.run();
         assert!(!h.state().clicked);
@@ -238,6 +242,10 @@ fn settings_rows_are_56_tall_and_only_clickable_rows_click() {
         assert!((link.top() - plain.top() - plain.height()).abs() < 0.6);
         h.get_by_label("Plain row").click();
         h.run();
+        crate::testing::capture(
+            &mut h,
+            "studio/settings_rows_are_56_tall_and_only_clickable_rows_click-1-click",
+        );
         assert!(!h.state().plain);
         h.get_by_label("Link row").click();
         h.run();
@@ -598,57 +606,55 @@ fn a_field_in_a_row_is_centred_on_the_row() {
 #[test]
 fn a_menu_grows_for_a_long_label_and_cuts_past_its_cap() {
     crate::testing::both(|| {
-        let mut captured = false;
         let t = crate::testing::test_tokens();
         for (label, cut) in [
-        ("Review selected footprint’s 3D model…", false),
-        (
-            "Sync from schematic · 12 not on BOM and a good deal more words that go on and on and on and on",
-            true,
-        ),
-    ] {
-        let mut done = false;
-        let mut h = crate::testing::case_builder()
-            .with_size(egui::vec2(800.0, 300.0))
-            .build_ui(move |ui| {
-                if !themed(ui, &t, &mut done) {
-                    return;
-                }
-                let trigger = ui.button("open");
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
-                popup_menu(&trigger, &t, "m", |ui| {
-                    menu_row(
-                        ui,
-                        &t,
-                        MenuRow {
-                            icon: Some(crate::icons::ph::TREE_STRUCTURE),
-                            label,
-                            ..Default::default()
-                        },
-                    );
+            ("Review selected footprint’s 3D model…", false),
+            (
+                "Sync from schematic · 12 not on BOM and a good deal more words that go on and on and on and on",
+                true,
+            ),
+        ] {
+            let mut done = false;
+            let mut h = crate::testing::case_builder()
+                .with_size(egui::vec2(800.0, 300.0))
+                .build_ui(move |ui| {
+                    if !themed(ui, &t, &mut done) {
+                        return;
+                    }
+                    let trigger = ui.button("open");
+                    egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                    popup_menu(&trigger, &t, "m", |ui| {
+                        menu_row(
+                            ui,
+                            &t,
+                            MenuRow {
+                                icon: Some(crate::icons::ph::TREE_STRUCTURE),
+                                label,
+                                ..Default::default()
+                            },
+                        );
+                    });
                 });
-            });
-        for _ in 0..8 {
-            h.step();
+            for _ in 0..8 {
+                h.step();
+            }
+            let natural = {
+                let text = painted_text(&h);
+                let l = text.iter().find(|(s, ..)| s == label).expect("painted");
+                l.2
+            };
+            let row = h.get_by_label(label).rect();
+            // Icon 16 + gap 10 + padding 8 + 8, and the menu's 4 + 1 either side.
+            let room = row.width() - 8.0 - 26.0 - 8.0;
+            if cut {
+                assert!(natural <= room + 0.5, "cut label {natural} in room {room}");
+                assert!(row.width() <= 420.0 + 0.5, "{}", row.width());
+            } else {
+                assert!(row.width() > MENU_W - 10.0, "the menu grew: {}", row.width());
+                assert!(natural >= room - 0.5 && natural <= room + 0.5, "{natural} vs {room}");
+            }
+            crate::testing::capture(&mut h, &format!("studio/menu-width-cut-{cut}"));
         }
-        let natural = {
-            let text = painted_text(&h);
-            let l = text.iter().find(|(s, ..)| s == label).expect("painted");
-            l.2
-        };
-        let row = h.get_by_label(label).rect();
-        // Icon 16 + gap 10 + padding 8 + 8, and the menu's 4 + 1 either side.
-        let room = row.width() - 8.0 - 26.0 - 8.0;
-        if cut {
-            assert!(natural <= room + 0.5, "cut label {natural} in room {room}");
-            assert!(row.width() <= 420.0 + 0.5, "{}", row.width());
-        } else {
-            assert!(row.width() > MENU_W - 10.0, "the menu grew: {}", row.width());
-            assert!(natural >= room - 0.5 && natural <= room + 0.5, "{natural} vs {room}");
-        }
-if !captured { crate::testing::capture(&mut h,"studio/a_menu_grows_for_a_long_label_and_cuts_past_its_cap");
- captured=true; }
-    }
     });
 }
 
@@ -1566,7 +1572,6 @@ fn a_shared_popup_id_and_an_oscillating_label_settle() {
 #[test]
 fn a_select_in_a_narrow_window_stays_on_screen() {
     crate::testing::both(|| {
-        let mut captured = false;
         for win_w in [900.0_f32, 330.0] {
             let t = crate::testing::test_tokens();
             let mut done = false;
@@ -1589,13 +1594,7 @@ fn a_select_in_a_narrow_window_stays_on_screen() {
                 row.left() >= 0.0 && row.right() <= win_w,
                 "win {win_w}: {row:?}"
             );
-            if !captured {
-                crate::testing::capture(
-                    &mut h,
-                    "studio/a_select_in_a_narrow_window_stays_on_screen",
-                );
-                captured = true;
-            }
+            crate::testing::capture(&mut h, &format!("studio/select-window-{win_w}"));
         }
     });
 }
@@ -1769,10 +1768,11 @@ fn keyboard_focus_scrolls_into_view() {
             h.step();
         }
         h.get_by_label("Option 0").focus();
-        for _ in 0..12 {
+        for i in 1..=12 {
             h.key_press(egui::Key::ArrowDown);
             h.step();
             h.step();
+            crate::testing::capture(&mut h, &format!("studio/select-arrow-down-{i}"));
         }
         for _ in 0..4 {
             h.step();
@@ -2160,7 +2160,6 @@ fn notices_harness(
 #[test]
 fn the_notices_view_lays_out_only_what_is_near_the_viewport() {
     crate::testing::both(|| {
-        let mut captured = false;
         let notices = many_notices(300);
         for offset in [0.0, 6_000.0] {
             let mut h = notices_harness(notices, offset);
@@ -2172,13 +2171,7 @@ fn the_notices_view_lays_out_only_what_is_near_the_viewport() {
                 per_frame > 0 && per_frame <= 20,
                 "offset {offset}: {per_frame} rows laid out per frame"
             );
-            if !captured {
-                crate::testing::capture(
-                    &mut h,
-                    "studio/the_notices_view_lays_out_only_what_is_near_the_viewport",
-                );
-                captured = true;
-            }
+            crate::testing::capture(&mut h, &format!("studio/notices-offset-{offset}"));
         }
     });
 }

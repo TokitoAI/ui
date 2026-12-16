@@ -278,6 +278,10 @@ mod tests {
         crate::testing::both(|| {
             let mut h = harness();
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "studio/a_draggable_card_still_clicks_and_drops_its_payload-1-rest",
+            );
             let card = h.state().card.center();
             click(&mut h, card);
             assert_eq!(h.state().card_clicks, 1);
@@ -285,8 +289,16 @@ mod tests {
             let target = h.state().target.center();
             h.hover_at(card);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "studio/a_draggable_card_still_clicks_and_drops_its_payload-2-hover",
+            );
             h.drag_at(card);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "studio/a_draggable_card_still_clicks_and_drops_its_payload-3-drag",
+            );
             for step in 1..=6 {
                 h.hover_at(card + (target - card) * (step as f32 / 6.0));
                 h.run_steps(1);

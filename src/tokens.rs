@@ -58,6 +58,7 @@ pub struct Typography {
     pub compact: f32,
     pub lead: f32,
     pub small: f32,
+    pub mono: f32,
     pub label: f32,
     pub button: f32,
     pub body: f32,
@@ -140,7 +141,13 @@ pub struct Tokens {
     pub accent_surface: Color32,
     pub accent_surface_foreground: Color32,
     pub accent_foreground: Color32,
-    pub destructive: Color32,
+    /// Muted status backgrounds. The destructive ink uses the existing `danger` slot.
+    pub destructive_soft: Color32,
+    pub success_soft: Color32,
+    pub info_soft: Color32,
+    pub control_icon_sm: f32,
+    pub control_icon_md: f32,
+    pub control_icon_lg: f32,
     pub destructive_foreground: Color32,
     pub success_foreground: Color32,
     pub warning_foreground: Color32,
@@ -406,7 +413,12 @@ impl Tokens {
             muted: Color32::from_rgb(0x1c, 0x1f, 0x26),
             muted_foreground: Color32::from_rgb(0x9c, 0xa4, 0xb0),
             accent_foreground: Color32::from_rgb(0x03, 0x24, 0x1d),
-            destructive: Color32::from_rgb(0xff, 0x85, 0x8e),
+            destructive_soft: Color32::from_rgb(0x37, 0x19, 0x23),
+            success_soft: Color32::from_rgb(0x0b, 0x31, 0x24),
+            info_soft: Color32::from_rgb(0x12, 0x28, 0x40),
+            control_icon_sm: 24.0,
+            control_icon_md: 34.0,
+            control_icon_lg: 40.0,
             destructive_foreground: Color32::from_rgb(0x19, 0x04, 0x08),
             success_foreground: Color32::from_rgb(0x04, 0x1f, 0x13),
             warning_foreground: Color32::from_rgb(0x25, 0x17, 0x05),
@@ -439,6 +451,7 @@ impl Tokens {
                 compact: 12.5,
                 lead: 15.0,
                 small: 12.0,
+                mono: 12.0,
                 label: 13.0,
                 button: 13.5,
                 body: 14.0,
@@ -584,7 +597,12 @@ impl Tokens {
             muted: Color32::from_rgb(0xe5, 0xea, 0xf0),
             muted_foreground: Color32::from_rgb(0x57, 0x60, 0x6f),
             accent_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
-            destructive: Color32::from_rgb(0xb0, 0x24, 0x37),
+            destructive_soft: Color32::from_rgb(0xff, 0xeb, 0xee),
+            success_soft: Color32::from_rgb(0xe0, 0xf7, 0xed),
+            info_soft: Color32::from_rgb(0xe6, 0xf2, 0xff),
+            control_icon_sm: 24.0,
+            control_icon_md: 34.0,
+            control_icon_lg: 40.0,
             destructive_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
             success_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
             warning_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
@@ -617,6 +635,7 @@ impl Tokens {
                 compact: 12.5,
                 lead: 15.0,
                 small: 12.0,
+                mono: 12.0,
                 label: 13.0,
                 button: 13.5,
                 body: 14.0,
@@ -720,12 +739,58 @@ impl Tokens {
         }
     }
 
-    /// Minimum interactive dimension in logical points.
+    /// Default lifetime of a transient toast.
     pub const TOAST_DURATION: std::time::Duration = std::time::Duration::from_secs(4);
     pub const ACTION_TOAST_DURATION: std::time::Duration = std::time::Duration::from_secs(10);
+    /// Minimum interactive dimension in logical points.
     pub const MIN_TARGET: f32 = 24.0;
 
-    /// Short forms for consumers that call foreground inks "fg".
+    /// The existing danger ink is also the destructive surface.
+    pub fn destructive(&self) -> Color32 {
+        self.danger
+    }
+    pub fn danger_ink(&self) -> Color32 {
+        self.destructive_foreground
+    }
+    pub fn danger_soft(&self) -> Color32 {
+        self.destructive_soft
+    }
+    pub fn control_height_sm(&self) -> f32 {
+        self.control_sm
+    }
+    pub fn control_height_md(&self) -> f32 {
+        self.control_md
+    }
+    pub fn control_height_lg(&self) -> f32 {
+        self.control_lg
+    }
+    pub fn hit_min(&self) -> f32 {
+        self.target_size.max(Self::MIN_TARGET)
+    }
+    pub fn type_h1(&self) -> f32 {
+        self.typography.display
+    }
+    pub fn type_h2(&self) -> f32 {
+        self.typography.subtitle
+    }
+    pub fn type_h3(&self) -> f32 {
+        self.typography.label
+    }
+    pub fn type_body(&self) -> f32 {
+        self.typography.body
+    }
+    pub fn type_button(&self) -> f32 {
+        self.typography.button
+    }
+    pub fn type_small(&self) -> f32 {
+        self.typography.small
+    }
+    pub fn type_mono(&self) -> f32 {
+        self.typography.mono
+    }
+    pub fn motion_hover(&self) -> f32 {
+        self.motion.fast
+    }
     pub fn popover_fg(&self) -> Color32 {
         self.popover_foreground
     }

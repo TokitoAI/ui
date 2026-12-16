@@ -923,7 +923,7 @@ pub fn inline_text_field(
     );
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
     let response = edit_ui.add(
-        egui::TextEdit::singleline(value)
+        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(value))
             .clip_text(true)
             .id(id)
             .font(egui::FontId::proportional(t.typography.label))

@@ -50,3 +50,9 @@ pub fn value(ctx: &Context, id: Id, target: f32, seconds: f32) -> f32 {
         ctx.animate_value_with_time(id, target, seconds)
     }
 }
+
+/// Clockwise phase in radians. Reduced motion uses a static leading arc.
+#[must_use]
+pub fn spin(ui: &Ui, revolutions_per_second: f32) -> f32 {
+    time(ui) * std::f32::consts::TAU * revolutions_per_second
+}

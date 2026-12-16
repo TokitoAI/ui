@@ -5,7 +5,7 @@ use egui::{Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 /// Clamp both axes. An application can increase the minimum for touch use.
 #[must_use]
 pub fn target(t: &Tokens, size: Vec2) -> Vec2 {
-    size.max(Vec2::splat(t.target_size.max(Tokens::MIN_TARGET)))
+    size.max(Vec2::splat(t.hit_min()))
 }
 
 /// Paint the shared focus indicator around a control's interactive bounds.

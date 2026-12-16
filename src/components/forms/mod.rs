@@ -208,9 +208,9 @@ fn bordered_input(
     }));
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
     let edit = if rows == 1 {
-        egui::TextEdit::singleline(value)
+        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(value))
     } else {
-        egui::TextEdit::multiline(value)
+        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::multiline(value))
     };
     let edit = edit
         .id(id)
@@ -516,8 +516,7 @@ pub fn segmented(
         if i != (*selected).min(n - 1) {
             child.memory_mut(|m| m.ignore_focus(id));
         }
-        crate::a11y::describe(&r, egui::Role::RadioButton, label);
-        crate::a11y::checked(&r, active);
+        crate::a11y::radio(&r, label, active);
         let fill = if active {
             t.primary.gamma_multiply(opacity)
         } else {
@@ -643,7 +642,7 @@ pub fn number_input(
     );
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
     let response = edit_ui.add(
-        egui::TextEdit::singleline(&mut buf)
+        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(&mut buf))
             .clip_text(true)
             .id(id)
             .frame(egui::Frame::NONE)
@@ -1438,12 +1437,24 @@ mod tier_slider_tests {
         crate::testing::both(|| {
             let mut h = harness(&[1, 10, 25, 100, 250, 500, 1000], 10);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/a_drag_previews_each_stop_but_commits_once_on_release-1-rest",
+            );
             let y = track_y(&h);
             let start = pos2(stop_x(&h, 1), y);
             h.hover_at(start);
             h.run_steps(1);
+            crate::testing::capture(
+                &mut h,
+                "forms/a_drag_previews_each_stop_but_commits_once_on_release-2-hover",
+            );
             h.drag_at(start);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/a_drag_previews_each_stop_but_commits_once_on_release-3-drag",
+            );
             // Sweep right across several stops, a few frames each.
             for i in 2..=5 {
                 let p = pos2(stop_x(&h, i) + 3.0, y);
@@ -1473,6 +1484,10 @@ mod tier_slider_tests {
         crate::testing::both(|| {
             let mut h = harness(&[1, 10, 25, 100], 10);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/a_click_on_a_stop_commits_it_and_the_current_stop_commits_nothing-1-rest",
+            );
             let y = track_y(&h);
             let click = |h: &mut Harness<'_, St>, x: f32| {
                 h.hover_at(pos2(x, y));
@@ -1517,19 +1532,39 @@ mod tier_slider_tests {
         crate::testing::both(|| {
             let mut h = harness(&[1, 10, 25, 100], 1);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-1-rest",
+            );
             let y = track_y(&h);
             let start = pos2(stop_x(&h, 0), y);
             h.hover_at(start);
             h.drag_at(start);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-2-drag",
+            );
             h.hover_at(pos2(stop_x(&h, 3), y));
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-3-hover",
+            );
             assert_eq!(*h.state().previews.last().unwrap(), Some(3));
             h.key_press(egui::Key::Escape);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-4-escape",
+            );
             assert_eq!(h.state().host_escapes, 0, "the host took the drag's Escape");
             h.drop_at(pos2(stop_x(&h, 3), y));
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-5-drop",
+            );
             assert_eq!(h.state().commits, Vec::<usize>::new());
             assert_eq!(h.state().current, 1);
             // At rest, Escape is the host's again (one press blurs the slider
@@ -1550,27 +1585,55 @@ mod tier_slider_tests {
             // Boards typed as 37, between the 25 and 100 stops.
             let mut h = harness(&[1, 10, 25, 100, 1000], 37);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-1-rest",
+            );
             // Not focused: arrows do nothing.
             h.key_press(egui::Key::ArrowRight);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-2-arrowright",
+            );
             assert_eq!(h.state().commits, Vec::<usize>::new());
 
             h.get_by_label("Boards").focus();
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-3-focus",
+            );
             assert!(
                 h.get_by_label("Boards").is_focused(),
                 "slider isn't focusable"
             );
             h.key_press(egui::Key::ArrowRight);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-4-arrowright",
+            );
             assert_eq!(h.state().commits, vec![3], "37 → up lands on 100");
             h.key_press(egui::Key::ArrowLeft);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-5-arrowleft",
+            );
             h.key_press(egui::Key::ArrowLeft);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-6-arrowleft",
+            );
             assert_eq!(h.state().commits, vec![3, 2, 1]);
             h.key_press(egui::Key::End);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/arrow_keys_step_between_stops_and_commit_when_focused-7-end",
+            );
             h.key_press(egui::Key::ArrowRight);
             h.run_steps(2);
             assert_eq!(
@@ -1596,9 +1659,17 @@ mod tier_slider_tests {
         crate::testing::both(|| {
             let mut h = harness(&[1, 10, 100], 1);
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/hovering_previews_the_nearest_stop_without_committing-1-rest",
+            );
             let y = track_y(&h);
             h.hover_at(pos2(stop_x(&h, 2) - 2.0, y));
             h.run_steps(2);
+            crate::testing::capture(
+                &mut h,
+                "forms/hovering_previews_the_nearest_stop_without_committing-2-hover",
+            );
             assert_eq!(*h.state().previews.last().unwrap(), Some(2));
             assert_eq!(h.state().commits, Vec::<usize>::new());
             assert_eq!(slider_value(&h), Some(100.0));
