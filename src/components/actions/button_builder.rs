@@ -258,22 +258,38 @@ impl<'a> Button<'a> {
                 Stroke::new(t.sizes.stroke, ink),
             );
         }
+        let rtl = crate::theme::is_rtl(ui.ctx());
         let mut cursor = rect.center().x - content * 0.5;
+        if rtl {
+            cursor = rect.center().x + content * 0.5;
+        }
         let advance = |cursor: &mut f32, w: f32| {
-            let x = *cursor;
-            *cursor += w + gap;
+            let x = if rtl { *cursor - w } else { *cursor };
+            if rtl {
+                *cursor -= w + gap;
+            } else {
+                *cursor += w + gap;
+            }
             x
         };
         if self.busy {
-            let x = cursor;
-            cursor += spin_d + spin_gap;
+            let x = if rtl { cursor - spin_d } else { cursor };
+            if rtl {
+                cursor -= spin_d + spin_gap;
+            } else {
+                cursor += spin_d + spin_gap;
+            }
             paint_spinner(ui, t, pos2(x + spin_d * 0.5, rect.center().y), spin_d, ink);
         }
         if let Some(glyph) = self.leading {
             let x = advance(&mut cursor, icon_px);
             ui.painter().text(
-                pos2(x, rect.center().y),
-                egui::Align2::LEFT_CENTER,
+                pos2(x + if rtl { icon_px } else { 0.0 }, rect.center().y),
+                if rtl {
+                    egui::Align2::RIGHT_CENTER
+                } else {
+                    egui::Align2::LEFT_CENTER
+                },
                 glyph,
                 icons::font(icon_px),
                 ink,
@@ -290,8 +306,12 @@ impl<'a> Button<'a> {
         if let Some(glyph) = self.trailing {
             let x = advance(&mut cursor, icon_px);
             ui.painter().text(
-                pos2(x, rect.center().y),
-                egui::Align2::LEFT_CENTER,
+                pos2(x + if rtl { icon_px } else { 0.0 }, rect.center().y),
+                if rtl {
+                    egui::Align2::RIGHT_CENTER
+                } else {
+                    egui::Align2::LEFT_CENTER
+                },
                 glyph,
                 icons::font(icon_px),
                 ink,

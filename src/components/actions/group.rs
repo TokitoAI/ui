@@ -188,13 +188,13 @@ pub fn button_group_separator(ui: &mut Ui, t: &crate::Tokens) -> egui::Response 
     response
 }
 
-/// Focus ring on the widget's own layer, clipped to the current UI.
+/// Focus ring on the widget's own layer, so a scroll view clips it.
 pub(crate) fn ring_above(ui: &Ui, response: &Response, rect: Rect) {
     if !crate::focus::is_focus_visible(ui, response) {
         return;
     }
     let t = crate::theme::tokens(ui.ctx());
-    let painter = ui.painter().with_clip_rect(ui.clip_rect());
+    let painter = ui.painter();
     painter.rect_stroke(
         rect.expand(t.sizes.ring_offset),
         t.radius.rounding_sm(),

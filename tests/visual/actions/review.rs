@@ -914,6 +914,19 @@ fn disabled_ink_loses_and_busy_does_not_hover() {
     });
 }
 
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "an icon-only toggle group item requires a name")]
+fn icon_only_toggle_group_item_without_a_name_panics() {
+    let t = Tokens::dark();
+    let mut harness = testing::builder(t).build_ui(|ui| {
+        let items = [ToggleGroupItem::new("").icon(ph::PLUS)];
+        let mut selected = 0usize;
+        let _ = ToggleGroup::new("unnamed", "Unnamed", &items).show_single(ui, &t, &mut selected);
+    });
+    harness.run();
+}
+
 #[test]
 fn focus_ring_stays_inside_the_scroll_viewport() {
     testing::steps(|case| {
