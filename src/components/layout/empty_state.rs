@@ -258,11 +258,15 @@ fn draw_empty_media(
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
             ui.painter()
                 .circle_filled(rect.center(), side * 0.5, t.colors.primary_soft);
+            let glyph_size = match size {
+                EmptySize::Sm => t.sizes.icon_lg,
+                EmptySize::Default => t.sizes.icon_xl,
+            };
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
                 glyph,
-                icons::font(side * 0.45),
+                icons::font(glyph_size),
                 t.colors.primary,
             );
         }

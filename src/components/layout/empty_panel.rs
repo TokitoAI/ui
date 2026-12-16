@@ -40,7 +40,9 @@ pub fn empty_panel(
     let width_id = id.with("empty_panel_actions_w");
     crate::a11y::group(ui, id, egui::Role::Region, heading, |ui| {
         ui.allocate_ui_with_layout(avail, Layout::top_down(Align::Center), |ui| {
-            ui.add_space((avail.y * 0.22).max(t.spacing.s5));
+            let top_space = ((avail.y - t.sizes.menu_scroll_height) * 0.5)
+                .clamp(t.spacing.s5, t.sizes.empty_icon + t.spacing.s8);
+            ui.add_space(top_space);
             icon_avatar(ui, t, glyph, t.sizes.empty_icon);
             ui.add_space(t.spacing.s4);
             let h_resp = ui.label(crate::theme::weight(

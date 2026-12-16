@@ -387,8 +387,43 @@ impl<'a> Tabs<'a> {
                 let mut changed = false;
                 ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = t.spacing.s4;
-                    let list_w = (ui.available_width() * 0.28)
+                    let font = TextStyle::Body.resolve(ui.style());
+                    let small_font = TextStyle::Small.resolve(ui.style());
+                    let pad_x = self.size.pad_x(t);
+                    let widest_tab = tabs
+                        .iter()
+                        .map(|tab| {
+                            let label_w = ui
+                                .painter()
+                                .layout_no_wrap(
+                                    tab.label.to_owned(),
+                                    font.clone(),
+                                    t.colors.foreground,
+                                )
+                                .size()
+                                .x;
+                            let icon_w = if tab.icon.is_some() {
+                                t.sizes.icon_md + t.spacing.s1_5
+                            } else {
+                                0.0
+                            };
+                            let badge_w = tab.badge.map_or(0.0, |b| {
+                                ui.painter()
+                                    .layout_no_wrap(
+                                        b.to_owned(),
+                                        small_font.clone(),
+                                        t.colors.muted_foreground,
+                                    )
+                                    .size()
+                                    .x
+                                    + t.spacing.s4
+                            });
+                            pad_x * 2.0 + icon_w + label_w + badge_w + t.spacing.s2
+                        })
+                        .fold(0.0f32, f32::max);
+                    let max_list_w = (ui.available_width() - t.sizes.menu_min_width)
                         .clamp(t.sizes.menu_min_width, t.sizes.sidebar_width);
+                    let list_w = widest_tab.clamp(t.sizes.menu_min_width, max_list_w);
                     let list_r = ui
                         .allocate_ui_with_layout(
                             vec2(list_w, 0.0),

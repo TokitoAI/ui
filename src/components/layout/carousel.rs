@@ -29,18 +29,39 @@ pub enum CarouselControls {
     None,
 }
 
-/// Caller-owned slide index for [`Carousel`].
+/// Caller-owned slide index and autoplay state for [`Carousel`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CarouselState {
     /// Zero-based active slide index.
     pub index: usize,
+    /// `true` when automatic slide progression is paused by the user.
+    pub autoplay_paused: bool,
 }
 
 impl CarouselState {
-    /// Create state starting at `index`.
+    /// Create state starting at `index` with autoplay unpaused.
     #[must_use]
     pub fn new(index: usize) -> Self {
-        Self { index }
+        Self {
+            index,
+            autoplay_paused: false,
+        }
+    }
+
+    /// Returns `true` if autoplay is paused.
+    #[must_use]
+    pub fn is_autoplay_paused(&self) -> bool {
+        self.autoplay_paused
+    }
+
+    /// Pause or resume autoplay.
+    pub fn set_autoplay_paused(&mut self, paused: bool) {
+        self.autoplay_paused = paused;
+    }
+
+    /// Toggle autoplay between paused and running.
+    pub fn toggle_autoplay(&mut self) {
+        self.autoplay_paused = !self.autoplay_paused;
     }
 
     /// Returns `true` if stepping backwards is permitted.
@@ -111,6 +132,10 @@ pub struct Carousel<'a> {
     items_per_view: usize,
     gap: Option<f32>,
     height: Option<f32>,
+    autoplay_interval: Option<f32>,
+    pause_on_hover: bool,
+    pause_on_focus: bool,
+    allow_autoplay_under_reduced_motion: bool,
     accessible_label: &'a str,
 }
 
@@ -123,6 +148,8 @@ pub struct CarouselResponse {
     pub index: usize,
     /// `true` if the active slide changed this frame.
     pub changed: bool,
+    /// `true` if autoplay is actively advancing (not paused, hovered, focused, or suppressed by reduced motion).
+    pub autoplay_active: bool,
 }
 
 impl<'a> Carousel<'a> {
@@ -137,6 +164,10 @@ impl<'a> Carousel<'a> {
             items_per_view: 1,
             gap: None,
             height: None,
+            autoplay_interval: None,
+            pause_on_hover: true,
+            pause_on_focus: true,
+            allow_autoplay_under_reduced_motion: false,
             accessible_label: "Carousel",
         }
     }
@@ -189,6 +220,35 @@ impl<'a> Carousel<'a> {
         self
     }
 
+    /// Enable automatic slide advancement every `interval_secs` seconds.
+    ///
+    /// Renders a Play/Pause toggle button (`"Start automatic slide show"` /
+    /// `"Stop automatic slide show"`), pauses on hover, focus, or manual slide
+    /// navigation, and stays paused under reduced motion unless
+    /// [`Self::allow_autoplay_under_reduced_motion`] is set or the user presses Play.
+    pub fn autoplay(mut self, interval_secs: f32) -> Self {
+        self.autoplay_interval = Some(interval_secs.max(0.1));
+        self
+    }
+
+    /// Pause autoplay while the pointer hovers over the carousel (default `true`).
+    pub fn pause_on_hover(mut self, pause: bool) -> Self {
+        self.pause_on_hover = pause;
+        self
+    }
+
+    /// Pause autoplay while any carousel control has keyboard focus (default `true`).
+    pub fn pause_on_focus(mut self, pause: bool) -> Self {
+        self.pause_on_focus = pause;
+        self
+    }
+
+    /// Allow autoplay to run by default even when reduced motion is active (default `false`).
+    pub fn allow_autoplay_under_reduced_motion(mut self, allow: bool) -> Self {
+        self.allow_autoplay_under_reduced_motion = allow;
+        self
+    }
+
     /// Render the carousel.
     pub fn show(
         self,
@@ -211,6 +271,7 @@ impl<'a> Carousel<'a> {
         let gap = self.gap.unwrap_or(t.spacing.s3);
         let viewport_h = self.height.unwrap_or(t.sizes.menu_scroll_height);
         let btn_side = t.sizes.control_sm;
+        let mut autoplay_active = false;
 
         let region_resp = crate::a11y::group(
             ui,
@@ -233,8 +294,14 @@ impl<'a> Carousel<'a> {
 
                 let prev_id = self.id.with("prev");
                 let next_id = self.id.with("next");
+                let play_id = self.id.with("autoplay_toggle");
                 let viewport_id = self.id.with("viewport");
                 let drag_key = self.id.with("drag_px");
+                let last_tick_key = self.id.with("autoplay_last_tick");
+                let rm_override_key = self.id.with("autoplay_rm_override");
+
+                let mut user_interacted = false;
+                let mut any_hovered = false;
 
                 // Handle keyboard navigation when viewport or any control has focus.
                 let focused = ui.memory(|m| m.focused());
@@ -242,6 +309,7 @@ impl<'a> Carousel<'a> {
                     fid == viewport_id
                         || fid == prev_id
                         || fid == next_id
+                        || fid == play_id
                         || (0..page_count).any(|i| fid == self.id.with(("dot", i)))
                 });
                 if enabled && carousel_focused && !crate::keyboard::composing(ui.ctx()) {
@@ -257,12 +325,16 @@ impl<'a> Carousel<'a> {
                     ui.input_mut(|i| {
                         if i.consume_key(Modifiers::NONE, next_key) {
                             state.next(page_count, self.loop_slides);
+                            user_interacted = true;
                         } else if i.consume_key(Modifiers::NONE, prev_key) {
                             state.prev(page_count, self.loop_slides);
+                            user_interacted = true;
                         } else if i.consume_key(Modifiers::NONE, Key::Home) {
                             state.index = 0;
+                            user_interacted = true;
                         } else if i.consume_key(Modifiers::NONE, Key::End) {
                             state.index = max_index;
+                            user_interacted = true;
                         }
                     });
                 }
@@ -271,7 +343,9 @@ impl<'a> Carousel<'a> {
                     |ui: &mut Ui,
                      state: &mut CarouselState,
                      avail_w: f32,
-                     overlay_controls: bool| {
+                     overlay_controls: bool,
+                     user_interacted: &mut bool,
+                     any_hovered: &mut bool| {
                         let (vp_rect, _) = ui.allocate_exact_size(
                             vec2(avail_w.max(t.sizes.target_size), viewport_h),
                             Sense::hover(),
@@ -285,6 +359,9 @@ impl<'a> Carousel<'a> {
                                 Sense::hover()
                             },
                         );
+                        if vp_resp.hovered() || ui.rect_contains_pointer(vp_rect) {
+                            *any_hovered = true;
+                        }
 
                         // Pointer swipe/drag support.
                         let mut drag_offset =
@@ -309,13 +386,16 @@ impl<'a> Carousel<'a> {
                                 (CarouselOrientation::Vertical, _) => d.y,
                             };
                             drag_offset += delta;
+                            *user_interacted = true;
                             ui.data_mut(|d| d.insert_temp(drag_key, drag_offset));
                         } else if vp_resp.drag_stopped() {
-                            let threshold = slide_extent * 0.25;
+                            let threshold = t.sizes.control_lg.min(slide_extent * 0.5);
                             if drag_offset < -threshold {
                                 state.next(page_count, self.loop_slides);
+                                *user_interacted = true;
                             } else if drag_offset > threshold {
                                 state.prev(page_count, self.loop_slides);
+                                *user_interacted = true;
                             }
                             drag_offset = 0.0;
                             ui.data_mut(|d| d.insert_temp(drag_key, 0.0f32));
@@ -403,7 +483,7 @@ impl<'a> Carousel<'a> {
                             };
                             let prev_rect =
                                 Rect::from_center_size(prev_pos, vec2(btn_side, btn_side));
-                            if draw_carousel_btn_at(
+                            let pr = draw_carousel_btn_at(
                                 ui,
                                 t,
                                 prev_rect,
@@ -411,14 +491,17 @@ impl<'a> Carousel<'a> {
                                 prev_glyph,
                                 "Previous slide",
                                 enabled && state.can_prev(page_count, self.loop_slides),
-                            )
-                            .clicked()
-                            {
+                            );
+                            if pr.hovered() {
+                                *any_hovered = true;
+                            }
+                            if pr.clicked() {
                                 state.prev(page_count, self.loop_slides);
+                                *user_interacted = true;
                             }
                             let next_rect =
                                 Rect::from_center_size(next_pos, vec2(btn_side, btn_side));
-                            if draw_carousel_btn_at(
+                            let nr = draw_carousel_btn_at(
                                 ui,
                                 t,
                                 next_rect,
@@ -426,10 +509,13 @@ impl<'a> Carousel<'a> {
                                 next_glyph,
                                 "Next slide",
                                 enabled && state.can_next(page_count, self.loop_slides),
-                            )
-                            .clicked()
-                            {
+                            );
+                            if nr.hovered() {
+                                *any_hovered = true;
+                            }
+                            if nr.clicked() {
                                 state.next(page_count, self.loop_slides);
+                                *user_interacted = true;
                             }
                         }
                     };
@@ -445,7 +531,7 @@ impl<'a> Carousel<'a> {
                                 crate::theme::horizontal(ui.ctx(), Align::Center),
                                 |ui| {
                                     ui.spacing_mut().item_spacing.x = t.spacing.s2;
-                                    if draw_carousel_btn(
+                                    let pr = draw_carousel_btn(
                                         ui,
                                         t,
                                         prev_id,
@@ -453,13 +539,23 @@ impl<'a> Carousel<'a> {
                                         "Previous slide",
                                         enabled && state.can_prev(page_count, self.loop_slides),
                                         btn_side,
-                                    )
-                                    .clicked()
-                                    {
-                                        state.prev(page_count, self.loop_slides);
+                                    );
+                                    if pr.hovered() {
+                                        any_hovered = true;
                                     }
-                                    render_viewport(ui, state, vp_w, false);
-                                    if draw_carousel_btn(
+                                    if pr.clicked() {
+                                        state.prev(page_count, self.loop_slides);
+                                        user_interacted = true;
+                                    }
+                                    render_viewport(
+                                        ui,
+                                        state,
+                                        vp_w,
+                                        false,
+                                        &mut user_interacted,
+                                        &mut any_hovered,
+                                    );
+                                    let nr = draw_carousel_btn(
                                         ui,
                                         t,
                                         next_id,
@@ -467,10 +563,13 @@ impl<'a> Carousel<'a> {
                                         "Next slide",
                                         enabled && state.can_next(page_count, self.loop_slides),
                                         btn_side,
-                                    )
-                                    .clicked()
-                                    {
+                                    );
+                                    if nr.hovered() {
+                                        any_hovered = true;
+                                    }
+                                    if nr.clicked() {
                                         state.next(page_count, self.loop_slides);
+                                        user_interacted = true;
                                     }
                                 },
                             );
@@ -479,7 +578,7 @@ impl<'a> Carousel<'a> {
                             let avail_w = ui.available_width();
                             ui.vertical_centered(|ui| {
                                 ui.spacing_mut().item_spacing.y = t.spacing.s2;
-                                if draw_carousel_btn(
+                                let pr = draw_carousel_btn(
                                     ui,
                                     t,
                                     prev_id,
@@ -487,13 +586,23 @@ impl<'a> Carousel<'a> {
                                     "Previous slide",
                                     enabled && state.can_prev(page_count, self.loop_slides),
                                     btn_side,
-                                )
-                                .clicked()
-                                {
-                                    state.prev(page_count, self.loop_slides);
+                                );
+                                if pr.hovered() {
+                                    any_hovered = true;
                                 }
-                                render_viewport(ui, state, avail_w, false);
-                                if draw_carousel_btn(
+                                if pr.clicked() {
+                                    state.prev(page_count, self.loop_slides);
+                                    user_interacted = true;
+                                }
+                                render_viewport(
+                                    ui,
+                                    state,
+                                    avail_w,
+                                    false,
+                                    &mut user_interacted,
+                                    &mut any_hovered,
+                                );
+                                let nr = draw_carousel_btn(
                                     ui,
                                     t,
                                     next_id,
@@ -501,97 +610,234 @@ impl<'a> Carousel<'a> {
                                     "Next slide",
                                     enabled && state.can_next(page_count, self.loop_slides),
                                     btn_side,
-                                )
-                                .clicked()
-                                {
+                                );
+                                if nr.hovered() {
+                                    any_hovered = true;
+                                }
+                                if nr.clicked() {
                                     state.next(page_count, self.loop_slides);
+                                    user_interacted = true;
                                 }
                             });
                         }
                     },
                     CarouselControls::Overlay => {
                         let avail_w = ui.available_width();
-                        render_viewport(ui, state, avail_w, true);
+                        render_viewport(
+                            ui,
+                            state,
+                            avail_w,
+                            true,
+                            &mut user_interacted,
+                            &mut any_hovered,
+                        );
                     }
                     CarouselControls::None => {
                         let avail_w = ui.available_width();
-                        render_viewport(ui, state, avail_w, false);
+                        render_viewport(
+                            ui,
+                            state,
+                            avail_w,
+                            false,
+                            &mut user_interacted,
+                            &mut any_hovered,
+                        );
                     }
                 }
 
-                if self.show_dots && page_count > 1 {
+                let show_play = self.autoplay_interval.is_some() && page_count > 1;
+                let show_dots = self.show_dots && page_count > 1;
+                let reduced = crate::motion::reduced(ui.ctx());
+                let rm_override = ui.data(|d| d.get_temp::<bool>(rm_override_key).unwrap_or(false));
+                let suppressed_by_rm =
+                    reduced && !self.allow_autoplay_under_reduced_motion && !rm_override;
+
+                if show_dots || show_play {
                     ui.add_space(t.spacing.s2);
                     let dot_hit = t.sizes.target_size;
-                    let total_dots_w = page_count as f32 * dot_hit
-                        + (page_count.saturating_sub(1)) as f32 * t.spacing.s1;
-                    let pad = ((ui.available_width() - total_dots_w) * 0.5).max(0.0);
+                    let dots_w = if show_dots {
+                        page_count as f32 * dot_hit
+                            + (page_count.saturating_sub(1)) as f32 * t.spacing.s1
+                    } else {
+                        0.0
+                    };
+                    let play_w = if show_play {
+                        t.sizes.target_size + if show_dots { t.spacing.s2 } else { 0.0 }
+                    } else {
+                        0.0
+                    };
+                    let pad = ((ui.available_width() - (dots_w + play_w)) * 0.5).max(0.0);
                     ui.horizontal(|ui| {
                         ui.add_space(pad);
-                        ui.spacing_mut().item_spacing.x = t.spacing.s1;
-                        crate::a11y::group(
-                            ui,
-                            self.id.with("dots"),
-                            egui::Role::TabList,
-                            "Slide pagination",
-                            |ui| {
-                                for i in 0..page_count {
-                                    let active = i == state.index;
-                                    let (rect, _) = ui.allocate_exact_size(
-                                        vec2(dot_hit, dot_hit),
-                                        Sense::hover(),
-                                    );
-                                    let resp = ui.interact(
-                                        rect,
-                                        self.id.with(("dot", i)),
-                                        if enabled {
-                                            Sense::click()
+                        ui.spacing_mut().item_spacing.x = t.spacing.s2;
+                        if show_play {
+                            let effectively_paused = state.autoplay_paused || suppressed_by_rm;
+                            let glyph = if effectively_paused {
+                                icons::ph::PLAY
+                            } else {
+                                icons::ph::PAUSE
+                            };
+                            let label = if effectively_paused {
+                                "Start automatic slide show"
+                            } else {
+                                "Stop automatic slide show"
+                            };
+                            let pr = draw_carousel_btn(
+                                ui,
+                                t,
+                                play_id,
+                                glyph,
+                                label,
+                                enabled,
+                                t.sizes.target_size,
+                            );
+                            if pr.hovered() {
+                                any_hovered = true;
+                            }
+                            if enabled && pr.clicked() {
+                                if effectively_paused {
+                                    state.autoplay_paused = false;
+                                    if reduced && !self.allow_autoplay_under_reduced_motion {
+                                        ui.data_mut(|d| d.insert_temp(rm_override_key, true));
+                                    }
+                                } else {
+                                    state.autoplay_paused = true;
+                                    ui.data_mut(|d| d.insert_temp(rm_override_key, false));
+                                }
+                                let now = ui.input(|i| i.time);
+                                ui.data_mut(|d| d.insert_temp(last_tick_key, now));
+                            }
+                        }
+                        if show_dots {
+                            ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                            crate::a11y::group(
+                                ui,
+                                self.id.with("dots"),
+                                egui::Role::TabList,
+                                "Slide pagination",
+                                |ui| {
+                                    for i in 0..page_count {
+                                        let active = i == state.index;
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            vec2(dot_hit, dot_hit),
+                                            Sense::hover(),
+                                        );
+                                        let resp = ui.interact(
+                                            rect,
+                                            self.id.with(("dot", i)),
+                                            if enabled {
+                                                Sense::click()
+                                            } else {
+                                                Sense::hover()
+                                            },
+                                        );
+                                        if resp.hovered() {
+                                            any_hovered = true;
+                                        }
+                                        crate::a11y::describe(
+                                            &resp,
+                                            egui::Role::Tab,
+                                            &format!("Go to slide {}", i + 1),
+                                        );
+                                        crate::a11y::selected(&resp, active);
+                                        if active {
+                                            crate::a11y::node(&resp, |n| {
+                                                n.set_aria_current(
+                                                    egui::accesskit::AriaCurrent::True,
+                                                );
+                                            });
+                                        }
+                                        if !enabled {
+                                            crate::a11y::disabled(&resp);
+                                        }
+                                        let hv = if enabled {
+                                            crate::motion::hover(ui, resp.id, resp.hovered())
                                         } else {
-                                            Sense::hover()
-                                        },
+                                            0.0
+                                        };
+                                        let dot_color = if !enabled {
+                                            t.colors.disabled_foreground
+                                        } else if active {
+                                            t.colors.primary
+                                        } else {
+                                            lerp_color(
+                                                t.colors.border_strong,
+                                                t.colors.foreground,
+                                                hv,
+                                            )
+                                        };
+                                        let dot_r = if active {
+                                            t.spacing.s1 + t.sizes.stroke
+                                        } else {
+                                            t.spacing.s1
+                                        };
+                                        ui.painter().circle_filled(rect.center(), dot_r, dot_color);
+                                        crate::focus::ring(ui, &resp);
+                                        if enabled && resp.hovered() {
+                                            ui.ctx()
+                                                .set_cursor_icon(egui::CursorIcon::PointingHand);
+                                        }
+                                        if enabled && resp.clicked() {
+                                            state.index = i;
+                                            user_interacted = true;
+                                        }
+                                    }
+                                },
+                            );
+                        }
+                    });
+                }
+
+                // Autoplay timer: pauses on hover, focus, user interaction, or reduced motion.
+                if let Some(interval) = self.autoplay_interval {
+                    let now = ui.input(|i| i.time);
+                    if user_interacted {
+                        state.autoplay_paused = true;
+                        ui.data_mut(|d| d.insert_temp(last_tick_key, now));
+                    } else {
+                        let rm_blocked = reduced
+                            && !self.allow_autoplay_under_reduced_motion
+                            && !ui.data(|d| d.get_temp::<bool>(rm_override_key).unwrap_or(false));
+                        let hovered_pause = self.pause_on_hover && any_hovered;
+                        let focused_pause = self.pause_on_focus && carousel_focused;
+                        let can_advance = enabled
+                            && page_count > 1
+                            && !state.autoplay_paused
+                            && !rm_blocked
+                            && !hovered_pause
+                            && !focused_pause
+                            && state.can_next(page_count, self.loop_slides);
+                        if can_advance {
+                            autoplay_active = true;
+                            let last = ui.data(|d| d.get_temp::<f64>(last_tick_key));
+                            match last {
+                                None => {
+                                    ui.data_mut(|d| d.insert_temp(last_tick_key, now));
+                                    ui.ctx().request_repaint_after(
+                                        std::time::Duration::from_secs_f32(interval),
                                     );
-                                    crate::a11y::describe(
-                                        &resp,
-                                        egui::Role::Tab,
-                                        &format!("Go to slide {}", i + 1),
-                                    );
-                                    crate::a11y::selected(&resp, active);
-                                    if active {
-                                        crate::a11y::node(&resp, |n| {
-                                            n.set_aria_current(egui::accesskit::AriaCurrent::True);
-                                        });
-                                    }
-                                    if !enabled {
-                                        crate::a11y::disabled(&resp);
-                                    }
-                                    let hv = if enabled {
-                                        crate::motion::hover(ui, resp.id, resp.hovered())
+                                }
+                                Some(prev_t) => {
+                                    let elapsed = now - prev_t;
+                                    if elapsed >= f64::from(interval) {
+                                        state.next(page_count, self.loop_slides);
+                                        ui.data_mut(|d| d.insert_temp(last_tick_key, now));
+                                        ui.ctx().request_repaint_after(
+                                            std::time::Duration::from_secs_f32(interval),
+                                        );
                                     } else {
-                                        0.0
-                                    };
-                                    let dot_color = if !enabled {
-                                        t.colors.disabled_foreground
-                                    } else if active {
-                                        t.colors.primary
-                                    } else {
-                                        lerp_color(t.colors.border_strong, t.colors.foreground, hv)
-                                    };
-                                    let dot_r = if active {
-                                        t.spacing.s1 + t.sizes.stroke
-                                    } else {
-                                        t.spacing.s1
-                                    };
-                                    ui.painter().circle_filled(rect.center(), dot_r, dot_color);
-                                    crate::focus::ring(ui, &resp);
-                                    if enabled && resp.hovered() {
-                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                    }
-                                    if enabled && resp.clicked() {
-                                        state.index = i;
+                                        let rem = (f64::from(interval) - elapsed).max(0.02) as f32;
+                                        ui.ctx().request_repaint_after(
+                                            std::time::Duration::from_secs_f32(rem),
+                                        );
                                     }
                                 }
-                            },
-                        );
-                    });
+                            }
+                        } else {
+                            // Keep timestamp fresh while suspended so resume waits a full interval.
+                            ui.data_mut(|d| d.insert_temp(last_tick_key, now));
+                        }
+                    }
                 }
             },
         )
@@ -601,6 +847,7 @@ impl<'a> Carousel<'a> {
             response: region_resp,
             index: state.index,
             changed: state.index != original,
+            autoplay_active,
         }
     }
 }

@@ -10,10 +10,11 @@ fn sidebar_desktop_variants_and_icon_rail() {
         struct SState {
             sb: SidebarState,
             action_clicks: usize,
+            disabled_clicks: usize,
             active_route: usize,
         }
         let mut h = testing::builder(t)
-            .with_size(vec2(640.0, 340.0))
+            .with_size(vec2(640.0, 380.0))
             .build_ui_state(
                 |ui, st: &mut SState| {
                     let _ = Sidebar::new(ui, "desk_sb")
@@ -51,6 +52,23 @@ fn sidebar_desktop_variants_and_icon_rail() {
                                                 st.action_clicks += 1;
                                             } else if r.response.clicked() {
                                                 st.active_route = 0;
+                                            }
+                                            let hr = m.item(
+                                                SidebarMenuItem::new("Templates")
+                                                    .icon(ph::SQUARES_FOUR)
+                                                    .action(ph::PLUS, "New template")
+                                                    .show_action_on_hover(true),
+                                            );
+                                            if hr.action_response.is_some_and(|a| a.clicked()) {
+                                                st.action_clicks += 1;
+                                            }
+                                            let dr = m.item(
+                                                SidebarMenuItem::new("Archived")
+                                                    .icon(ph::ARCHIVE)
+                                                    .disabled(true),
+                                            );
+                                            if dr.response.clicked() {
+                                                st.disabled_clicks += 1;
                                             }
                                             let _ = m.sub_menu(
                                                 "libs",
@@ -92,11 +110,15 @@ fn sidebar_desktop_variants_and_icon_rail() {
                 SState {
                     sb: SidebarState::new(true),
                     action_clicks: 0,
+                    disabled_clicks: 0,
                     active_route: 0,
                 },
             );
         h.run_steps(3);
-        h.get_by_label("Sidebar navigation");
+        assert_eq!(
+            h.get_by_label("Sidebar navigation").accesskit_node().role(),
+            egui::accesskit::Role::Navigation
+        );
         assert_eq!(
             h.get_by_label("Projects")
                 .accesskit_node()
@@ -104,7 +126,19 @@ fn sidebar_desktop_variants_and_icon_rail() {
                 .aria_current(),
             Some(egui::accesskit::AriaCurrent::Page)
         );
+        assert!(h.get_by_label("Archived").accesskit_node().is_disabled());
         case.snapshot(&mut h, "layout/sidebar-inset-expanded");
+
+        // Disabled item ignores clicks.
+        h.get_by_label("Archived").click();
+        h.run_steps(2);
+        assert_eq!(h.state().disabled_clicks, 0);
+
+        // Hover row with show_action_on_hover reveals its trailing action.
+        let tpl_pos = h.get_by_label("Templates").rect().center();
+        h.hover_at(tpl_pos);
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/sidebar-action-hover");
 
         // Trigger independent trailing action on Projects item.
         h.get_by_label("Project options").click();
@@ -116,6 +150,12 @@ fn sidebar_desktop_variants_and_icon_rail() {
         h.run_steps(3);
         assert!(!h.state().sb.open);
         case.snapshot(&mut h, "layout/sidebar-icon-rail");
+
+        // Hover icon-rail button shows tooltip.
+        let proj_icon_pos = h.get_by_label("Projects").rect().center();
+        h.hover_at(proj_icon_pos);
+        h.run_steps(3);
+        case.snapshot(&mut h, "layout/sidebar-icon-rail-tooltip");
 
         // Floating variant on Right side.
         case.render("layout/sidebar-floating-right", [640.0, 260.0], |ui, t| {
@@ -175,7 +215,16 @@ fn sidebar_mobile_sheet_and_focus_trap() {
                             });
                         },
                         |ui, state| {
-                            let _ = sidebar_trigger(ui, &t, state);
+                            ui.horizontal(|ui| {
+                                let _ = sidebar_trigger(ui, &t, state);
+                                let _ = text_button(
+                                    ui,
+                                    &t,
+                                    ButtonKind::Secondary,
+                                    "Outside action",
+                                    t.sizes.control_sm,
+                                );
+                            });
                             ui.label("Narrow viewport content");
                         },
                     );
@@ -187,18 +236,277 @@ fn sidebar_mobile_sheet_and_focus_trap() {
         assert!(!h.state().open_mobile);
         case.snapshot(&mut h, "layout/sidebar-mobile-closed");
 
-        h.get_by_label("Toggle sidebar").click();
+        // Focus trigger before opening so FocusTrap captures it as return point.
+        h.get_by_label("Toggle sidebar").focus();
+        h.run_steps(1);
+        h.key_press(Key::Enter);
         h.run_steps(3);
         assert!(h.state().open_mobile);
         assert_eq!(
             h.get_by_label("Sidebar navigation").accesskit_node().role(),
             egui::accesskit::Role::Dialog
         );
+        assert!(h
+            .get_by_label("Close sidebar")
+            .accesskit_node()
+            .is_focused());
         case.snapshot(&mut h, "layout/sidebar-mobile-open");
 
+        // Tab wraps inside the modal sheet and never escapes to Outside action.
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert!(h.get_by_label("Home").accesskit_node().is_focused());
+        case.snapshot(&mut h, "layout/sidebar-mobile-trap-tab");
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert!(h
+            .get_by_label("Close sidebar")
+            .accesskit_node()
+            .is_focused());
+        assert!(!h
+            .get_by_label("Outside action")
+            .accesskit_node()
+            .is_focused());
+
+        // Escape closes the sheet and restores focus to the Toggle sidebar trigger.
         h.key_press(Key::Escape);
         h.run_steps(3);
         assert!(!h.state().open_mobile);
+        assert!(h
+            .get_by_label("Toggle sidebar")
+            .accesskit_node()
+            .is_focused());
+    });
+}
+
+#[test]
+fn sidebar_rail_collapsible_group_offcanvas_resizable_rtl_and_breakpoint() {
+    testing::steps(|case| {
+        let t = case.tokens;
+
+        // 1. Collapsible group + sub_menu state persists across desktop <-> mobile breakpoint resize.
+        let mut bh = testing::builder(t)
+            .with_size(vec2(640.0, 320.0))
+            .build_ui_state(
+                |ui, sb: &mut SidebarState| {
+                    let _ = Sidebar::new(ui, "bp_sb")
+                        .collapsible(SidebarCollapsible::Offcanvas)
+                        .mobile_breakpoint(480.0)
+                        .show(
+                            ui,
+                            &t,
+                            sb,
+                            |s| {
+                                s.content(|c| {
+                                    c.collapsible_group("tools", "Tools", false, |g| {
+                                        g.menu(|m| {
+                                            let _ = m.item(
+                                                SidebarMenuItem::new("DRC check").icon(ph::CHECK),
+                                            );
+                                        });
+                                    });
+                                    c.group(Some("Refs"), |g| {
+                                        g.menu(|m| {
+                                            let _ = m.sub_menu(
+                                                "docs",
+                                                SidebarMenuItem::new("Guides").icon(ph::BOOKS),
+                                                false,
+                                                |sub| {
+                                                    let _ = sub.sub_item("Stackup", false, false);
+                                                },
+                                            );
+                                        });
+                                    });
+                                });
+                            },
+                            |ui, state| {
+                                let _ = sidebar_trigger(ui, &t, state);
+                                ui.label("Workspace");
+                            },
+                        );
+                },
+                SidebarState::new(true),
+            );
+        bh.run_steps(2);
+        assert!(!bh.state().is_mobile);
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Tools")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(false)
+        );
+        // Open both the collapsible group and the submenu on desktop.
+        bh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Tools")
+            .click();
+        bh.run_steps(3);
+        bh.get_by_role_and_label(egui::accesskit::Role::Button, "Guides")
+            .click();
+        bh.run_steps(3);
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Tools")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::Button, "Guides")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+        case.snapshot(&mut bh, "layout/sidebar-collapsible-group");
+
+        // Resize below mobile breakpoint -> open mobile sheet -> both states MUST still be expanded.
+        bh.set_size(vec2(360.0, 320.0));
+        bh.run_steps(2);
+        assert!(bh.state().is_mobile);
+        bh.get_by_label("Toggle sidebar").click();
+        bh.run_steps(3);
+        assert!(bh.state().open_mobile);
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Tools")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::Button, "Guides")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+        // Resize back to desktop -> desktop open state + group/submenu remain preserved.
+        bh.key_press(Key::Escape);
+        bh.run_steps(2);
+        bh.set_size(vec2(640.0, 320.0));
+        bh.run_steps(3);
+        assert!(!bh.state().is_mobile);
+        assert!(bh.state().open);
+        assert_eq!(
+            bh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Tools")
+                .accesskit_node()
+                .data()
+                .is_expanded(),
+            Some(true)
+        );
+
+        // 2. rail() hover + click collapses Offcanvas sidebar completely.
+        let mut rh = testing::builder(t)
+            .with_size(vec2(560.0, 240.0))
+            .build_ui_state(
+                |ui, sb: &mut SidebarState| {
+                    let mut rail_state = sb.clone();
+                    let _ = Sidebar::new(ui, "rail_sb")
+                        .collapsible(SidebarCollapsible::Offcanvas)
+                        .mobile_breakpoint(320.0)
+                        .show(
+                            ui,
+                            &t,
+                            sb,
+                            |s| {
+                                s.content(|c| {
+                                    c.group(Some("Nav"), |g| {
+                                        g.menu(|m| {
+                                            let _ = m.item(
+                                                SidebarMenuItem::new("Overview")
+                                                    .icon(ph::HOUSE)
+                                                    .active(true),
+                                            );
+                                        });
+                                    });
+                                });
+                                let _ = s.rail(&mut rail_state);
+                            },
+                            |ui, _| {
+                                ui.label("Offcanvas main");
+                            },
+                        );
+                },
+                SidebarState::new(true),
+            );
+        rh.run_steps(3);
+        let rail_pos = rh.get_by_label("Toggle sidebar").rect().center();
+        rh.hover_at(rail_pos);
+        rh.run_steps(2);
+        case.snapshot(&mut rh, "layout/sidebar-rail-hover");
+        rh.get_by_label("Toggle sidebar").click();
+        rh.run_steps(3);
+        assert!(!rh.state().open);
+        case.snapshot(&mut rh, "layout/sidebar-offcanvas-collapsed");
+
+        // 3. Resizable sidebar snapshot.
+        case.render("layout/sidebar-resizable", [600.0, 240.0], |ui, t| {
+            let mut sb = SidebarState::new(true);
+            let _ = Sidebar::new(ui, "res_sb")
+                .resizable(true)
+                .mobile_breakpoint(320.0)
+                .show(
+                    ui,
+                    t,
+                    &mut sb,
+                    |s| {
+                        s.content(|c| {
+                            c.group(Some("Resizable"), |g| {
+                                g.menu(|m| {
+                                    let _ = m.item(
+                                        SidebarMenuItem::new("Schematics")
+                                            .icon(ph::CPU)
+                                            .active(true),
+                                    );
+                                });
+                            });
+                        });
+                    },
+                    |ui, _| {
+                        ui.label("Resizable main view");
+                    },
+                );
+        });
+
+        // 4. RTL sidebar mirrors Left side to the right edge.
+        let mut rtl_h = testing::builder(t)
+            .with_size(vec2(600.0, 240.0))
+            .build_ui(|ui| {
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let mut sb = SidebarState::new(true);
+                let _ = Sidebar::new(ui, "rtl_sb")
+                    .side(SidebarSide::Left)
+                    .mobile_breakpoint(320.0)
+                    .show(
+                        ui,
+                        &t,
+                        &mut sb,
+                        |s| {
+                            s.content(|c| {
+                                c.group(Some("RTL Nav"), |g| {
+                                    g.menu(|m| {
+                                        let _ = m.item(
+                                            SidebarMenuItem::new("Boards")
+                                                .icon(ph::FOLDER)
+                                                .active(true),
+                                        );
+                                    });
+                                });
+                            });
+                        },
+                        |ui, _| {
+                            ui.label("RTL Canvas");
+                        },
+                    );
+            });
+        rtl_h.run_steps(3);
+        let nav_r = rtl_h.get_by_label("Boards").rect();
+        let main_r = rtl_h.get_by_label("RTL Canvas").rect();
+        assert!(
+            nav_r.left() > main_r.right(),
+            "RTL Left sidebar item ({nav_r:?}) should sit right of main ({main_r:?})"
+        );
+        case.snapshot(&mut rtl_h, "layout/sidebar-rtl");
     });
 }
 
@@ -261,7 +569,10 @@ fn app_header_and_editable_title() {
                 },
             );
         h.run_steps(2);
-        h.get_by_label("Workspace bar");
+        assert_eq!(
+            h.get_by_label("Workspace bar").accesskit_node().role(),
+            egui::accesskit::Role::Banner
+        );
         case.snapshot(&mut h, "layout/app-header-rest");
 
         h.get_by_label("Rename Document: Power rev A").click();

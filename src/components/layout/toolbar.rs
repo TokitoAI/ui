@@ -2,6 +2,8 @@ use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Response, Sense, Stroke, Ui, UiBuilder};
 use std::hash::Hash;
 
+const DEFAULT_TOOLBAR_LABEL: &str = "Toolbar";
+
 /// Orientation of a [`Toolbar`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -13,10 +15,80 @@ pub enum ToolbarOrientation {
     Vertical,
 }
 
-/// Accessible toolbar container (`Role::Toolbar`) with guaranteed logical Tab
-/// order (`start` before `end`, both reading inline-start to inline-end),
-/// shrink-start sizing, RTL mirroring, and optional WAI-ARIA Toolbar roving
-/// arrow navigation.
+/// Slot builder passed to [`Toolbar::show`] closures so focusable controls
+/// participate in the toolbar's single-Tab-stop WAI-ARIA roving keyboard order.
+pub struct ToolbarSlot<'a> {
+    ui: &'a mut Ui,
+    items: &'a mut Vec<(egui::Id, bool, bool)>,
+    expected_active: Option<egui::Id>,
+    was_in_toolbar: bool,
+}
+
+impl<'a> ToolbarSlot<'a> {
+    /// Access the underlying [`Ui`] for non-focusable chrome (labels, dividers, spacers).
+    pub fn ui(&mut self) -> &mut Ui {
+        self.ui
+    }
+
+    /// Register a focusable toolbar control's [`Response`] with the toolbar's
+    /// APG roving focus order and return it unchanged.
+    pub fn item(&mut self, response: Response) -> Response {
+        let id = response.id;
+        let enabled = response.enabled();
+        let clicked = response.clicked();
+        self.items.push((id, enabled, clicked));
+
+        // Keep the toolbar a single Tab stop: if an inactive control caught Tab
+        // while leaving the toolbar, forward Tab past the toolbar; if entering
+        // from outside, redirect to the remembered active stop.
+        if enabled && self.expected_active.is_some_and(|active| active != id) {
+            let via = self.ui.memory(|m| {
+                if m.focused() == Some(id) {
+                    m.focused_via()
+                } else {
+                    None
+                }
+            });
+            match via {
+                Some(egui::FocusDirection::Next) if self.was_in_toolbar => {
+                    self.ui.memory_mut(|m| {
+                        m.ignore_focus(id);
+                        m.move_focus(egui::FocusDirection::Next);
+                    });
+                }
+                Some(egui::FocusDirection::Previous) if self.was_in_toolbar => {
+                    self.ui.memory_mut(|m| {
+                        m.ignore_focus(id);
+                        m.move_focus(egui::FocusDirection::Previous);
+                    });
+                }
+                Some(egui::FocusDirection::Next | egui::FocusDirection::Previous) => {
+                    if let Some(active) = self.expected_active {
+                        self.ui.memory_mut(|m| {
+                            m.ignore_focus(id);
+                            m.request_focus(active);
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        response
+    }
+
+    /// Render a focusable toolbar control via `add_widget` and register it with
+    /// the toolbar's APG roving focus order.
+    pub fn add(&mut self, add_widget: impl FnOnce(&mut Ui) -> Response) -> Response {
+        let response = add_widget(self.ui);
+        self.item(response)
+    }
+}
+
+/// Accessible toolbar container (`Role::Toolbar`) with guaranteed logical order
+/// (`start` before `end`, both reading inline-start to inline-end), shrink-start
+/// sizing, RTL mirroring, and WAI-ARIA Toolbar APG single-Tab-stop roving
+/// keyboard navigation (`ArrowLeft`/`ArrowRight` in horizontal mode, mirrored
+/// in RTL; `ArrowUp`/`ArrowDown` in vertical mode; plus `Home`/`End`).
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -26,8 +98,8 @@ pub enum ToolbarOrientation {
 ///     .show(
 ///         ui,
 ///         &t,
-///         |ui| { let _ = ui.button("Filter"); },
-///         |ui| { let _ = ui.button("Export"); },
+///         |slot| { let _ = slot.add(|ui| ui.button("Filter")); },
+///         |slot| { let _ = slot.add(|ui| ui.button("Export")); },
 ///     );
 /// # });
 /// ```
@@ -60,7 +132,7 @@ impl<'a> Toolbar<'a> {
             orientation: ToolbarOrientation::default(),
             height: None,
             bordered: false,
-            accessible_label: "Toolbar",
+            accessible_label: DEFAULT_TOOLBAR_LABEL,
         }
     }
 
@@ -88,17 +160,60 @@ impl<'a> Toolbar<'a> {
         self
     }
 
-    /// Render the `start` slot first and the `end` slot second so Tab order
-    /// always matches visual reading order (`start` shrinks to fit remaining width).
+    /// Render the `start` slot first and the `end` slot second so logical order
+    /// always matches visual reading order, with single-Tab-stop APG roving
+    /// arrow/Home/End navigation across every item registered via [`ToolbarSlot`].
     pub fn show<S, E>(
         self,
         ui: &mut Ui,
         t: &Tokens,
-        add_start: impl FnOnce(&mut Ui) -> S,
-        add_end: impl FnOnce(&mut Ui) -> E,
+        add_start: impl FnOnce(&mut ToolbarSlot<'_>) -> S,
+        add_end: impl FnOnce(&mut ToolbarSlot<'_>) -> E,
     ) -> ToolbarResponse<S, E> {
+        let items_key = self.id.with("roving_items");
+        let active_key = self.id.with("roving_active");
+
+        // Process APG roving keys before drawing so egui cannot also shift focus.
+        let prev_items: Vec<(egui::Id, bool)> =
+            ui.data(|d| d.get_temp(items_key).unwrap_or_default());
+        let mut active_id: Option<egui::Id> = ui.data(|d| d.get_temp(active_key));
+        let prev_enabled: Vec<egui::Id> = prev_items
+            .iter()
+            .filter_map(|&(id, en)| en.then_some(id))
+            .collect();
+        let (focused, was_in_toolbar) = ui.memory(|m| {
+            (
+                m.focused(),
+                prev_enabled.iter().any(|&id| m.had_focus_last_frame(id)),
+            )
+        });
+        let axis = match self.orientation {
+            ToolbarOrientation::Horizontal => crate::keyboard::Axis::Horizontal,
+            ToolbarOrientation::Vertical => crate::keyboard::Axis::Vertical,
+        };
+        if let Some(fid) = focused {
+            if let Some(cur_pos) = prev_enabled.iter().position(|&id| id == fid) {
+                active_id = Some(fid);
+                if !ui.ctx().text_edit_focused() {
+                    if let Some(next_pos) = crate::keyboard::Roving::new(axis).navigate(
+                        ui.ctx(),
+                        prev_enabled.len(),
+                        cur_pos,
+                    ) {
+                        let target = prev_enabled[next_pos];
+                        active_id = Some(target);
+                        ui.memory_mut(|m| m.request_focus(target));
+                    }
+                }
+            }
+        }
+        let expected_active = active_id
+            .filter(|id| prev_enabled.contains(id))
+            .or_else(|| prev_enabled.first().copied());
+
         let mut start_out = None;
         let mut end_out = None;
+        let mut collected: Vec<(egui::Id, bool, bool)> = Vec::new();
 
         let group_resp = crate::a11y::group(
             ui,
@@ -142,7 +257,7 @@ impl<'a> Toolbar<'a> {
                         let gap = if prev_end_w > 0.0 { t.spacing.s4 } else { 0.0 };
                         let start_w = (row.width() - prev_end_w - gap).max(0.0);
 
-                        // 1. Lay out `start` FIRST so Tab order visits start controls first.
+                        // 1. Lay out `start` FIRST so logical order visits start controls first.
                         let start_rect = if rtl {
                             Rect::from_min_max(pos2(row.right() - start_w, row.top()), row.max)
                         } else {
@@ -156,7 +271,15 @@ impl<'a> Toolbar<'a> {
                         );
                         start_ui.set_clip_rect(start_rect.intersect(clip));
                         start_ui.spacing_mut().item_spacing.x = t.spacing.s2;
-                        start_out = Some(add_start(&mut start_ui));
+                        {
+                            let mut slot = ToolbarSlot {
+                                ui: &mut start_ui,
+                                items: &mut collected,
+                                expected_active,
+                                was_in_toolbar,
+                            };
+                            start_out = Some(add_start(&mut slot));
+                        }
 
                         // 2. Lay out `end` SECOND in natural reading order aligned to the trailing edge.
                         let end_rect = if rtl {
@@ -184,7 +307,15 @@ impl<'a> Toolbar<'a> {
                         );
                         end_ui.set_clip_rect(clip);
                         end_ui.spacing_mut().item_spacing.x = t.spacing.s2;
-                        end_out = Some(add_end(&mut end_ui));
+                        {
+                            let mut slot = ToolbarSlot {
+                                ui: &mut end_ui,
+                                items: &mut collected,
+                                expected_active,
+                                was_in_toolbar,
+                            };
+                            end_out = Some(add_end(&mut slot));
+                        }
 
                         let measured_end_w = end_ui.min_rect().width();
                         if (measured_end_w - prev_end_w).abs() > 0.5 {
@@ -193,16 +324,63 @@ impl<'a> Toolbar<'a> {
                         }
                     }
                     ToolbarOrientation::Vertical => {
-                        ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                        ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = t.spacing.s2;
-                            start_out = Some(add_start(ui));
+                            {
+                                let mut slot = ToolbarSlot {
+                                    ui,
+                                    items: &mut collected,
+                                    expected_active,
+                                    was_in_toolbar,
+                                };
+                                start_out = Some(add_start(&mut slot));
+                            }
                             ui.add_space(t.spacing.s2);
-                            end_out = Some(add_end(ui));
+                            {
+                                let mut slot = ToolbarSlot {
+                                    ui,
+                                    items: &mut collected,
+                                    expected_active,
+                                    was_in_toolbar,
+                                };
+                                end_out = Some(add_end(&mut slot));
+                            }
                         });
                     }
                 });
             },
         );
+
+        // Maintain single Tab stop across registered controls.
+        if !collected.is_empty() {
+            let enabled_now: Vec<egui::Id> = collected
+                .iter()
+                .filter_map(|&(id, en, _)| en.then_some(id))
+                .collect();
+            if let Some((clicked_id, _, _)) = collected.iter().find(|&&(_, en, ck)| en && ck) {
+                active_id = Some(*clicked_id);
+            }
+            let resolved_active = active_id
+                .filter(|id| enabled_now.contains(id))
+                .or_else(|| enabled_now.first().copied());
+            ui.memory_mut(|m| {
+                for &(id, _, _) in &collected {
+                    if Some(id) != resolved_active {
+                        m.ignore_focus(id);
+                    }
+                }
+            });
+            let stored: Vec<(egui::Id, bool)> =
+                collected.iter().map(|&(id, en, _)| (id, en)).collect();
+            ui.data_mut(|d| {
+                d.insert_temp(items_key, stored);
+                if let Some(aid) = resolved_active {
+                    d.insert_temp(active_key, aid);
+                } else {
+                    d.remove::<egui::Id>(active_key);
+                }
+            });
+        }
 
         ToolbarResponse {
             response: group_resp.response,
@@ -212,33 +390,35 @@ impl<'a> Toolbar<'a> {
     }
 }
 
-/// One full-width toolbar row, `height` tall, every control on one vertical
-/// centre line: `add_left` lays out from the inline-start edge and is visited
-/// **first** in Tab order; `add_right` lays out against the opposite edge and
-/// is visited **second** (fixing WCAG 2.4.3 focus order while preserving
-/// shrink-left sizing via one-frame remembered trailing width).
+/// One full-width toolbar row, `height` tall, with a caller-provided accessible
+/// name (`None` falls back to `"Toolbar"`): `add_left` lays out from the
+/// inline-start edge and is visited **first** in Tab order; `add_right` lays
+/// out against the opposite edge and is visited **second**.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
-/// let _ = tokito_ui::components::toolbar(
+/// let _ = tokito_ui::components::toolbar_labeled(
 ///     ui,
 ///     &t,
+///     Some("Part list actions"),
 ///     t.sizes.control_md,
 ///     |ui| { let _ = ui.button("Filter"); },
 ///     |ui| { let _ = ui.button("Add part"); },
 /// );
 /// # });
 /// ```
-pub fn toolbar(
+pub fn toolbar_labeled(
     ui: &mut Ui,
     t: &Tokens,
+    accessible_label: Option<&str>,
     height: f32,
     add_left: impl FnOnce(&mut Ui),
     add_right: impl FnOnce(&mut Ui),
 ) -> Response {
     let id = ui.next_auto_id();
-    crate::a11y::group(ui, id, egui::Role::Toolbar, "Toolbar", |ui| {
+    let label = accessible_label.unwrap_or(DEFAULT_TOOLBAR_LABEL);
+    crate::a11y::group(ui, id, egui::Role::Toolbar, label, |ui| {
         let uid = ui.unique_id();
         crate::a11y::node_by_id(ui.ctx(), uid, |n| {
             n.set_orientation(egui::accesskit::Orientation::Horizontal);
@@ -298,4 +478,35 @@ pub fn toolbar(
         response
     })
     .inner
+}
+
+/// One full-width toolbar row, `height` tall, every control on one vertical
+/// centre line: `add_left` lays out from the inline-start edge and is visited
+/// **first** in Tab order; `add_right` lays out against the opposite edge and
+/// is visited **second** (fixing WCAG 2.4.3 focus order while preserving
+/// shrink-left sizing via one-frame remembered trailing width).
+///
+/// For a custom accessible label or APG roving focus, prefer [`toolbar_labeled`]
+/// or [`Toolbar`].
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = tokito_ui::components::toolbar(
+///     ui,
+///     &t,
+///     t.sizes.control_md,
+///     |ui| { let _ = ui.button("Filter"); },
+///     |ui| { let _ = ui.button("Add part"); },
+/// );
+/// # });
+/// ```
+pub fn toolbar(
+    ui: &mut Ui,
+    t: &Tokens,
+    height: f32,
+    add_left: impl FnOnce(&mut Ui),
+    add_right: impl FnOnce(&mut Ui),
+) -> Response {
+    toolbar_labeled(ui, t, None, height, add_left, add_right)
 }
