@@ -65,6 +65,9 @@ pub enum ModalChrome {
 
 /// [`modal_closable`] with a choice of [`ModalChrome`]. A thin call into
 /// [`Dialog`](super::Dialog) with the compact pre-1.0 frame.
+///
+/// Like before 1.0, opening it moves no focus: the first Tab goes into the
+/// modal. A [`Dialog`](super::Dialog) focuses its first control on open.
 #[allow(clippy::too_many_arguments)]
 pub fn modal_with(
     ctx: &egui::Context,
@@ -84,6 +87,7 @@ pub fn modal_with(
         .legacy(width)
         .chrome(chrome)
         .closable(closable)
+        .initial_focus(super::InitialFocus::None)
         .open(open)
         .show(ctx, t, add_contents);
 }
