@@ -329,24 +329,7 @@ impl ResizableGroup {
             let a_spec = specs[h_idx];
             let b_spec = specs[h_idx + 1];
             let pair_total = sizes[h_idx] + sizes[h_idx + 1];
-            let min_a = if a_spec.collapsible {
-                a_spec.collapsed_size
-            } else {
-                a_spec.min_size
-            }
-            .max(pair_total - b_spec.max_size)
-            .clamp(0.0, pair_total);
-            let max_a = a_spec
-                .max_size
-                .min(
-                    pair_total
-                        - if b_spec.collapsible {
-                            b_spec.collapsed_size
-                        } else {
-                            b_spec.min_size
-                        },
-                )
-                .clamp(min_a, pair_total);
+            let (min_a, max_a) = pair_accessible_bounds(pair_total, a_spec, b_spec);
 
             let label = format!("Resize panels {} and {}", h_idx + 1, h_idx + 2);
             crate::a11y::splitter(
@@ -364,8 +347,10 @@ impl ResizableGroup {
                 crate::a11y::disabled(&hresp);
             }
 
+            let drag_virtual_key = hid.with("drag_virtual_a");
             let mut delta_pct = 0.0f32;
             let mut explicit_target: Option<f32> = None;
+            let mut drag_target: Option<f32> = None;
 
             if enabled {
                 if hresp.dragged() {
@@ -375,12 +360,48 @@ impl ResizableGroup {
                         (ResizableDirection::Horizontal, false) => d.x,
                         (ResizableDirection::Vertical, _) => d.y,
                     };
-                    delta_pct += (axis_px / total_axis) * 100.0;
+                    let step = (axis_px / total_axis) * 100.0;
+                    let base = if hresp.drag_started() {
+                        sizes[h_idx]
+                    } else {
+                        ui.data(|data| data.get_temp::<f32>(drag_virtual_key))
+                            .unwrap_or(sizes[h_idx])
+                    };
+                    let next_virtual = (base + step).clamp(min_a, max_a);
+                    ui.data_mut(|data| data.insert_temp(drag_virtual_key, next_virtual));
+                    drag_target = Some(next_virtual);
+                } else {
+                    ui.data_mut(|data| data.remove::<f32>(drag_virtual_key));
                 }
                 if hresp.double_clicked() {
-                    let target_a = defaults[h_idx].clamp(min_a, max_a);
-                    explicit_target = Some(target_a);
+                    explicit_target = Some(defaults[h_idx]);
                 }
+
+                // AccessKit actions (Increment / Decrement / SetValue) work even when unfocused.
+                ui.input(|i| {
+                    for ev in &i.events {
+                        if let egui::Event::AccessKitActionRequest(req) = ev {
+                            if req.target_node == hresp.id.accesskit_id() {
+                                match req.action {
+                                    egui::accesskit::Action::Increment => {
+                                        delta_pct += self.step_percent;
+                                    }
+                                    egui::accesskit::Action::Decrement => {
+                                        delta_pct -= self.step_percent;
+                                    }
+                                    egui::accesskit::Action::SetValue => {
+                                        if let Some(egui::accesskit::ActionData::NumericValue(v)) =
+                                            req.data
+                                        {
+                                            explicit_target = Some(v as f32);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                });
 
                 // Keyboard control when handle is focused (WAI-ARIA Window Splitter APG).
                 if hresp.has_focus() && !crate::keyboard::composing(ui.ctx()) {
@@ -421,70 +442,65 @@ impl ResizableGroup {
                                     .data(|d| d.get_temp::<f32>(prev_size_key_base.with(h_idx)))
                                     .unwrap_or(defaults[h_idx])
                                     .max(a_spec.min_size);
-                                explicit_target = Some(restored.clamp(min_a, max_a));
+                                explicit_target = Some(restored);
                             } else {
                                 ui.data_mut(|d| {
                                     d.insert_temp(prev_size_key_base.with(h_idx), sizes[h_idx]);
                                 });
                                 explicit_target = Some(a_spec.collapsed_size);
                             }
+                        } else if b_spec.collapsible {
+                            let collapsed = sizes[h_idx + 1] <= b_spec.collapsed_size + 0.1;
+                            if collapsed {
+                                let restored = ui
+                                    .data(|d| d.get_temp::<f32>(prev_size_key_base.with(h_idx)))
+                                    .unwrap_or(defaults[h_idx]);
+                                explicit_target = Some(restored);
+                            } else {
+                                ui.data_mut(|d| {
+                                    d.insert_temp(prev_size_key_base.with(h_idx), sizes[h_idx]);
+                                });
+                                explicit_target = Some(pair_total - b_spec.collapsed_size);
+                            }
                         } else {
-                            explicit_target = Some(defaults[h_idx].clamp(min_a, max_a));
+                            explicit_target = Some(defaults[h_idx]);
                         }
                     }
-                    // AccessKit actions (Increment / Decrement / SetValue).
-                    ui.input(|i| {
-                        for ev in &i.events {
-                            if let egui::Event::AccessKitActionRequest(req) = ev {
-                                if req.target_node == hresp.id.accesskit_id() {
-                                    match req.action {
-                                        egui::accesskit::Action::Increment => {
-                                            delta_pct += self.step_percent;
-                                        }
-                                        egui::accesskit::Action::Decrement => {
-                                            delta_pct -= self.step_percent;
-                                        }
-                                        egui::accesskit::Action::SetValue => {
-                                            if let Some(
-                                                egui::accesskit::ActionData::NumericValue(v),
-                                            ) = req.data
-                                            {
-                                                explicit_target = Some(v as f32);
-                                            }
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                            }
-                        }
-                    });
                 }
 
-                if let Some(target_a) = explicit_target {
-                    let clamped_a = target_a.clamp(min_a, max_a);
-                    if (clamped_a - sizes[h_idx]).abs() > 0.01 {
-                        sizes[h_idx] = clamped_a;
-                        sizes[h_idx + 1] = (pair_total - clamped_a).max(0.0);
-                        changed = true;
-                    }
+                let resolved = if let Some(target_a) = explicit_target {
+                    Some(resolve_pair_size(
+                        target_a,
+                        sizes[h_idx],
+                        0,
+                        pair_total,
+                        a_spec,
+                        b_spec,
+                    ))
+                } else if let Some(virtual_a) = drag_target {
+                    Some(resolve_pair_size(
+                        virtual_a,
+                        sizes[h_idx],
+                        0,
+                        pair_total,
+                        a_spec,
+                        b_spec,
+                    ))
                 } else if delta_pct.abs() > 0.001 {
-                    let raw_a = sizes[h_idx] + delta_pct;
-                    let new_a = if a_spec.collapsible && raw_a < a_spec.min_size * 0.5 {
-                        a_spec.collapsed_size
-                    } else if a_spec.collapsible
-                        && sizes[h_idx] <= a_spec.collapsed_size + 0.1
-                        && delta_pct > 0.0
-                    {
-                        a_spec.min_size.min(max_a)
-                    } else {
-                        raw_a.clamp(a_spec.min_size.max(min_a), max_a)
-                    };
-                    let new_b = (pair_total - new_a).max(0.0);
-                    let final_a = if b_spec.collapsible && new_b < b_spec.min_size * 0.5 {
-                        (pair_total - b_spec.collapsed_size).clamp(min_a, max_a)
-                    } else {
-                        new_a.clamp(min_a, max_a)
-                    };
+                    let dir = if delta_pct > 0.0 { 1 } else { -1 };
+                    Some(resolve_pair_size(
+                        sizes[h_idx] + delta_pct,
+                        sizes[h_idx],
+                        dir,
+                        pair_total,
+                        a_spec,
+                        b_spec,
+                    ))
+                } else {
+                    None
+                };
+
+                if let Some(final_a) = resolved {
                     if (final_a - sizes[h_idx]).abs() > 0.01 {
                         sizes[h_idx] = final_a;
                         sizes[h_idx + 1] = (pair_total - final_a).max(0.0);
@@ -575,6 +591,92 @@ impl ResizableGroup {
             changed,
         }
     }
+}
+
+fn pane_accepts(spec: PanelSpec, size: f32) -> bool {
+    (size >= spec.min_size - 0.01 && size <= spec.max_size + 0.01)
+        || (spec.collapsible && (size - spec.collapsed_size).abs() <= 0.05)
+}
+
+fn pair_collapse_targets(
+    pair_total: f32,
+    a_spec: PanelSpec,
+    b_spec: PanelSpec,
+) -> (Option<f32>, Option<f32>, f32, f32) {
+    let exp_min_a = a_spec
+        .min_size
+        .max(pair_total - b_spec.max_size)
+        .clamp(0.0, pair_total);
+    let exp_max_a = a_spec
+        .max_size
+        .min(pair_total - b_spec.min_size)
+        .clamp(0.0, pair_total);
+    let a_coll = a_spec
+        .collapsible
+        .then(|| a_spec.collapsed_size.clamp(0.0, pair_total))
+        .filter(|&cand| pane_accepts(b_spec, (pair_total - cand).max(0.0)));
+    let b_coll = b_spec
+        .collapsible
+        .then(|| (pair_total - b_spec.collapsed_size).clamp(0.0, pair_total))
+        .filter(|&cand| pane_accepts(a_spec, cand));
+    (a_coll, b_coll, exp_min_a, exp_max_a)
+}
+
+fn pair_accessible_bounds(pair_total: f32, a_spec: PanelSpec, b_spec: PanelSpec) -> (f32, f32) {
+    let (a_coll, b_coll, exp_min_a, exp_max_a) = pair_collapse_targets(pair_total, a_spec, b_spec);
+    let min_a = a_coll.unwrap_or(exp_min_a).min(exp_min_a);
+    let max_a = b_coll.unwrap_or(exp_max_a).max(exp_max_a).max(min_a);
+    (min_a, max_a)
+}
+
+/// Resolve a candidate share for panel A so neither panel can ever land inside
+/// the illegal `(collapsed_size, min_size)` dead-zone.
+fn resolve_pair_size(
+    raw_a: f32,
+    current_a: f32,
+    step_dir: i8,
+    pair_total: f32,
+    a_spec: PanelSpec,
+    b_spec: PanelSpec,
+) -> f32 {
+    let (a_coll, b_coll, exp_min_a, exp_max_a) = pair_collapse_targets(pair_total, a_spec, b_spec);
+    let exp_hi = exp_max_a.max(exp_min_a);
+
+    if step_dir > 0
+        && a_spec.collapsible
+        && current_a <= a_spec.collapsed_size + 0.1
+        && exp_min_a <= exp_hi
+    {
+        return raw_a.max(exp_min_a).min(exp_hi);
+    }
+    if step_dir < 0
+        && b_spec.collapsible
+        && (pair_total - current_a) <= b_spec.collapsed_size + 0.1
+        && exp_min_a <= exp_hi
+    {
+        return raw_a.min(exp_hi).max(exp_min_a);
+    }
+
+    if raw_a < exp_min_a {
+        if let Some(ac) = a_coll {
+            let snap = a_spec.collapsed_size + (a_spec.min_size - a_spec.collapsed_size) * 0.5;
+            if raw_a <= snap {
+                return ac;
+            }
+        }
+        return exp_min_a.min(exp_hi);
+    }
+    if raw_a > exp_hi {
+        if let Some(bc) = b_coll {
+            let raw_b = (pair_total - raw_a).max(0.0);
+            let snap = b_spec.collapsed_size + (b_spec.min_size - b_spec.collapsed_size) * 0.5;
+            if raw_b <= snap {
+                return bc;
+            }
+        }
+        return exp_hi;
+    }
+    raw_a.clamp(exp_min_a, exp_hi)
 }
 
 fn normalize_defaults(specs: &[PanelSpec]) -> Vec<f32> {

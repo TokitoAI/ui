@@ -7,8 +7,8 @@ fn tabs_variants_orientation_and_roving() {
     testing::steps(|case| {
         let t = case.tokens;
 
-        // Static grid: Default / Line / Pill variants + Sm / Default / Lg + Vertical.
-        case.render("layout/tabs-matrix", [640.0, 420.0], |ui, t| {
+        // Static grid: Default / Line / Pill variants + Sm / Default / Lg + Vertical (unclipped).
+        case.render("layout/tabs-matrix", [640.0, 540.0], |ui, t| {
             let defs = [
                 TabDef::new("a", "Overview").icon(ph::HOUSE),
                 TabDef::new("b", "BOM").badge("4"),
@@ -71,6 +71,11 @@ fn tabs_variants_orientation_and_roving() {
             );
         h.run_steps(2);
         h.get_by_label("Settings sections");
+        let panel = h.get_by_role(egui::accesskit::Role::TabPanel);
+        assert_eq!(
+            panel.accesskit_node().role(),
+            egui::accesskit::Role::TabPanel
+        );
         assert_eq!(
             h.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
                 .accesskit_node()
@@ -103,6 +108,117 @@ fn tabs_variants_orientation_and_roving() {
         h.key_press(Key::Home);
         h.run_steps(2);
         assert_eq!(h.state().active, "one");
+        h.key_press(Key::End);
+        h.run_steps(2);
+        assert_eq!(h.state().active, "four");
+
+        // Manual activation: ArrowRight moves focus without changing active tab until Enter.
+        let mut mh = testing::builder(t)
+            .with_size(vec2(460.0, 140.0))
+            .build_ui_state(
+                |ui, active: &mut String| {
+                    let defs = [
+                        TabDef::new("one", "General"),
+                        TabDef::new("two", "Routing"),
+                        TabDef::new("three", "Export"),
+                    ];
+                    let _ = Tabs::new(ui, "manual_tabs")
+                        .activation(TabsActivation::Manual)
+                        .show(ui, &t, &defs, active, |ui, id| {
+                            ui.label(format!("Manual panel {id}"));
+                        });
+                },
+                "one".to_owned(),
+            );
+        mh.run_steps(2);
+        mh.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
+            .focus();
+        mh.run_steps(2);
+        mh.key_press(Key::ArrowRight);
+        mh.run_steps(2);
+        assert_eq!(mh.state().as_str(), "one");
+        assert!(mh
+            .get_by_role_and_label(egui::accesskit::Role::Tab, "Routing")
+            .accesskit_node()
+            .is_focused());
+        case.snapshot(&mut mh, "layout/tabs-manual-focused");
+        mh.key_press(Key::Enter);
+        mh.run_steps(2);
+        assert_eq!(mh.state().as_str(), "two");
+        case.snapshot(&mut mh, "layout/tabs-manual-activated");
+
+        // Vertical arrow keys + Home/End + TabPanel role.
+        let mut vh = testing::builder(t)
+            .with_size(vec2(460.0, 180.0))
+            .build_ui_state(
+                |ui, active: &mut String| {
+                    let defs = [
+                        TabDef::new("one", "General"),
+                        TabDef::new("two", "Routing"),
+                        TabDef::new("three", "Export"),
+                    ];
+                    let _ = Tabs::new(ui, "vert_tabs")
+                        .orientation(TabsOrientation::Vertical)
+                        .variant(TabsVariant::Line)
+                        .show(ui, &t, &defs, active, |ui, id| {
+                            ui.label(format!("Vertical body {id}"));
+                        });
+                },
+                "one".to_owned(),
+            );
+        vh.run_steps(2);
+        assert_eq!(
+            vh.get_by_role(egui::accesskit::Role::TabPanel)
+                .accesskit_node()
+                .role(),
+            egui::accesskit::Role::TabPanel
+        );
+        vh.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
+            .focus();
+        vh.run_steps(2);
+        vh.key_press(Key::ArrowDown);
+        vh.run_steps(2);
+        assert_eq!(vh.state().as_str(), "two");
+        vh.key_press(Key::End);
+        vh.run_steps(2);
+        assert_eq!(vh.state().as_str(), "three");
+        vh.key_press(Key::ArrowUp);
+        vh.run_steps(2);
+        assert_eq!(vh.state().as_str(), "two");
+        case.snapshot(&mut vh, "layout/tabs-vertical-active");
+
+        // RTL tabs: inline-start sits right, ArrowLeft advances forward.
+        let mut rh = testing::builder(t)
+            .with_size(vec2(460.0, 140.0))
+            .build_ui_state(
+                |ui, active: &mut String| {
+                    theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                    let defs = [
+                        TabDef::new("one", "First"),
+                        TabDef::new("two", "Second"),
+                        TabDef::new("three", "Third"),
+                    ];
+                    let _ = Tabs::new(ui, "rtl_tabs").show(ui, &t, &defs, active, |ui, id| {
+                        ui.label(format!("RTL {id}"));
+                    });
+                },
+                "one".to_owned(),
+            );
+        rh.run_steps(3);
+        let first_r = rh
+            .get_by_role_and_label(egui::accesskit::Role::Tab, "First")
+            .rect();
+        let third_r = rh
+            .get_by_role_and_label(egui::accesskit::Role::Tab, "Third")
+            .rect();
+        assert!(first_r.left() > third_r.right());
+        rh.get_by_role_and_label(egui::accesskit::Role::Tab, "First")
+            .focus();
+        rh.run_steps(2);
+        rh.key_press(Key::ArrowLeft);
+        rh.run_steps(2);
+        assert_eq!(rh.state().as_str(), "two");
+        case.snapshot(&mut rh, "layout/tabs-rtl");
     });
 }
 
@@ -152,6 +268,15 @@ fn breadcrumb_ellipsis_popup_and_rtl() {
         );
         case.snapshot(&mut h, "layout/breadcrumb-ellipsis-closed");
 
+        // Hover state on breadcrumb link.
+        let hw_pos = h
+            .get_by_role_and_label(egui::accesskit::Role::Link, "Hardware")
+            .rect()
+            .center();
+        h.hover_at(hw_pos);
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/breadcrumb-hover");
+
         // Open ellipsis popup.
         h.get_by_label("More breadcrumb items").click();
         h.run_steps(2);
@@ -195,6 +320,8 @@ fn pagination_full_compact_and_edges() {
 
         struct PState {
             page: usize,
+            compact_page: usize,
+            disabled_page: usize,
         }
         let mut h = testing::builder(t)
             .with_size(vec2(580.0, 180.0))
@@ -209,15 +336,18 @@ fn pagination_full_compact_and_edges() {
                         .accessible_label("Compact pagination")
                         .variant(PaginationVariant::Compact)
                         .size(PaginationSize::Sm)
-                        .show(ui, &t, &mut st.page, 10);
+                        .show(ui, &t, &mut st.compact_page, 10);
                     ui.add_space(t.spacing.s2);
-                    let mut disabled_page = 1;
                     let _ = Pagination::new(ui, "pg_disabled")
                         .disabled(true)
                         .accessible_label("Disabled pagination")
-                        .show(ui, &t, &mut disabled_page, 5);
+                        .show(ui, &t, &mut st.disabled_page, 5);
                 },
-                PState { page: 1 },
+                PState {
+                    page: 1,
+                    compact_page: 2,
+                    disabled_page: 1,
+                },
             );
         h.run_steps(2);
         assert!(h.get_by_label("First page").accesskit_node().is_disabled());
@@ -231,12 +361,13 @@ fn pagination_full_compact_and_edges() {
         );
         case.snapshot(&mut h, "layout/pagination-page1");
 
-        // Advance to page 5 via page link.
+        // Advance full pagination to page 5 via page link (compact stays independent at 2).
         h.get_by_label("Full pagination")
             .get_by_label("Page 5")
             .click();
         h.run_steps(2);
         assert_eq!(h.state().page, 5);
+        assert_eq!(h.state().compact_page, 2);
         assert_eq!(
             h.get_by_label("Full pagination")
                 .get_by_label("Page 5")
@@ -246,6 +377,26 @@ fn pagination_full_compact_and_edges() {
             Some(egui::accesskit::AriaCurrent::Page)
         );
         case.snapshot(&mut h, "layout/pagination-page5");
+
+        // Advance compact pagination independently via Next page.
+        h.get_by_label("Compact pagination")
+            .get_by_label("Next page")
+            .click();
+        h.run_steps(2);
+        assert_eq!(h.state().compact_page, 3);
+        assert_eq!(h.state().page, 5);
+        case.snapshot(&mut h, "layout/pagination-compact-next");
+
+        // Disabled pagination ignores clicks on Next and page links.
+        h.get_by_label("Disabled pagination")
+            .get_by_label("Next page")
+            .click();
+        h.get_by_label("Disabled pagination")
+            .get_by_label("Page 2")
+            .click();
+        h.run_steps(2);
+        assert_eq!(h.state().disabled_page, 1);
+        case.snapshot(&mut h, "layout/pagination-disabled-after-click");
     });
 }
 
@@ -300,6 +451,27 @@ fn nav_item_variants_and_states() {
         h.key_press(Key::Tab);
         h.run_steps(2);
         case.snapshot(&mut h, "layout/nav-item-matrix-focus");
+
+        let legacy_pos = h.get_by_label("Legacy nav").rect().center();
+        h.hover_at(legacy_pos);
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/nav-item-hover");
+
+        h.event(egui::Event::PointerButton {
+            pos: legacy_pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/nav-item-pressed");
+        h.event(egui::Event::PointerButton {
+            pos: legacy_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
 
         h.get_by_label("Archived").click();
         h.run_steps(2);

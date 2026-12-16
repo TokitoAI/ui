@@ -133,10 +133,31 @@ fn card_variants_sizes_and_states() {
         h.run_steps(2);
         case.snapshot(&mut h, "layout/card-interactive-focus");
 
-        h.get_by_role_and_label(egui::accesskit::Role::Button, "Active project")
-            .click();
+        let card_pos = h
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Active project")
+            .rect()
+            .center();
+        h.hover_at(card_pos);
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/card-interactive-hover");
+
+        h.event(egui::Event::PointerButton {
+            pos: card_pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/card-interactive-pressed");
+        h.event(egui::Event::PointerButton {
+            pos: card_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
         h.run_steps(2);
         assert_eq!(h.state().card_clicks, 1);
+
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Archived project")
             .click();
         h.run_steps(2);
@@ -285,23 +306,75 @@ fn collapsible_and_accordion_keyboard() {
         assert!(ah.state().single.is_open("s2"));
         case.snapshot(&mut ah, "layout/accordion-after-arrow-enter");
 
-        // RTL collapsible verification.
+        // Home/End jump across enabled headers (skipping Disabled section).
+        ah.key_press(Key::Home);
+        ah.run_steps(2);
+        assert!(ah
+            .get_by_role_and_label(egui::accesskit::Role::Button, "First section")
+            .accesskit_node()
+            .is_focused());
+        ah.key_press(Key::End);
+        ah.run_steps(2);
+        assert!(ah
+            .get_by_role_and_label(egui::accesskit::Role::Button, "Second section")
+            .accesskit_node()
+            .is_focused());
+
+        // Multiple accordion toggles items independently.
+        ah.get_by_role_and_label(egui::accesskit::Role::Button, "Multi A")
+            .click();
+        ah.run_steps(3);
+        assert!(!ah.state().multi.is_open("m1"));
+        assert!(ah.state().multi.is_open("m2"));
+        case.snapshot(&mut ah, "layout/accordion-multiple-toggled");
+
+        // Hover state on First section.
+        let acc_pos = ah
+            .get_by_role_and_label(egui::accesskit::Role::Button, "First section")
+            .rect()
+            .center();
+        ah.hover_at(acc_pos);
+        ah.run_steps(2);
+        case.snapshot(&mut ah, "layout/accordion-hover");
+
+        // RTL collapsible verification with geometry + click assertion.
         let mut rh = testing::builder(t)
-            .with_size(vec2(320.0, 100.0))
-            .build_ui(|ui| {
-                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
-                let mut open = false;
-                let _ = Collapsible::new(ui, "rtl_c").show_controlled(
-                    ui,
-                    &t,
-                    &mut open,
-                    "RTL disclosure",
-                    |ui| {
-                        ui.label(ph::CHECK);
-                    },
-                );
-            });
+            .with_size(vec2(320.0, 120.0))
+            .build_ui_state(
+                |ui, open: &mut bool| {
+                    theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                    let _ = Collapsible::new(ui, "rtl_c").show_controlled(
+                        ui,
+                        &t,
+                        open,
+                        "RTL disclosure",
+                        |ui| {
+                            ui.label("RTL body");
+                        },
+                    );
+                },
+                false,
+            );
         rh.run_steps(3);
+        let texts = testing::painted_text(&rh);
+        let label_x = texts
+            .iter()
+            .find(|(s, _, _)| s == "RTL disclosure")
+            .map(|(_, pos, _)| pos.x)
+            .expect("RTL disclosure label painted");
+        let caret_x = texts
+            .iter()
+            .find(|(s, _, _)| s == ph::CARET_LEFT)
+            .map(|(_, pos, _)| pos.x)
+            .expect("mirrored RTL caret painted");
+        assert!(
+            caret_x > label_x,
+            "RTL caret ({caret_x}) should sit to the right of label ({label_x})"
+        );
         case.snapshot(&mut rh, "layout/collapsible-rtl");
+        rh.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "RTL disclosure")
+            .click();
+        rh.run_steps(3);
+        assert!(*rh.state());
     });
 }

@@ -69,6 +69,7 @@ impl SidebarMenuButtonSize {
 
 /// Caller-owned open/collapse state for a [`Sidebar`].
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SidebarState {
     /// Whether the desktop sidebar is expanded.
     pub open: bool,
@@ -264,7 +265,7 @@ impl<'a> Sidebar<'a> {
         let mut toggled = false;
         if self.shortcut_enabled
             && ui.is_enabled()
-            && !ui.ctx().egui_wants_keyboard_input()
+            && !ui.ctx().text_edit_focused()
             && !crate::keyboard::composing(ui.ctx())
             && (self.collapsible != SidebarCollapsible::None || state.is_mobile)
             && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::B))
@@ -294,6 +295,7 @@ impl<'a> Sidebar<'a> {
             type StoredTrap = std::sync::Arc<std::sync::Mutex<Option<crate::focus::FocusTrap>>>;
             let sheet_id = self.id.with("mobile_sheet");
             let trap_key = sheet_id.with("trap");
+            let order_key = sheet_id.with("focus_order");
             let was_open_key = sheet_id.with("was_open");
             let was_open = ui.data(|d| d.get_temp::<bool>(was_open_key).unwrap_or(false));
 
@@ -309,6 +311,46 @@ impl<'a> Sidebar<'a> {
                     });
                 }
                 crate::keyboard::claim_escape(ui.ctx(), sheet_id);
+
+                // Handle Escape BEFORE Modal::show so the closing frame does not
+                // re-arm top_modal_layer and clobber FocusTrap::close focus return.
+                if was_open && crate::keyboard::take_escape(ui.ctx(), sheet_id) {
+                    state.open_mobile = false;
+                    toggled = true;
+                    if let Some(cell) = ui.data(|d| d.get_temp::<StoredTrap>(trap_key)) {
+                        if let Ok(mut guard) = cell.lock() {
+                            if let Some(trap) = guard.take() {
+                                trap.close(ui.ctx());
+                            }
+                        }
+                    }
+                    ui.data_mut(|d| {
+                        d.remove::<StoredTrap>(trap_key);
+                        d.remove::<Vec<egui::Id>>(order_key);
+                        d.insert_temp(was_open_key, false);
+                    });
+                    return SidebarResponse {
+                        sidebar_response: None,
+                        main_response: main_resp,
+                        toggled,
+                        is_mobile: state.is_mobile,
+                    };
+                }
+
+                // Contain Tab BEFORE drawing the sheet so egui cannot also advance Tab.
+                let prev_order: Vec<egui::Id> =
+                    ui.data(|d| d.get_temp(order_key).unwrap_or_default());
+                let mut contained_before_draw = false;
+                if !prev_order.is_empty() {
+                    if let Some(cell) = ui.data(|d| d.get_temp::<StoredTrap>(trap_key)) {
+                        if let Ok(mut guard) = cell.lock() {
+                            if let Some(trap) = guard.as_mut() {
+                                trap.contain(ui.ctx(), &prev_order);
+                                contained_before_draw = true;
+                            }
+                        }
+                    }
+                }
 
                 let sheet_w = expanded_w.min((avail_w - t.spacing.s5).max(t.sizes.menu_min_width));
                 let viewport_h = ui.ctx().content_rect().height();
@@ -388,7 +430,7 @@ impl<'a> Sidebar<'a> {
                         let mut sb = SidebarUi {
                             ui,
                             t,
-                            id: self.id.with("sheet_inner"),
+                            id: self.id.with("inner"),
                             icon_collapsed: false,
                             physical_left,
                             rail_toggled: &mut rail_toggled,
@@ -411,13 +453,21 @@ impl<'a> Sidebar<'a> {
                             }
                         }
                     }
-                    ui.data_mut(|d| d.remove::<StoredTrap>(trap_key));
-                } else if let Some(cell) = stored_trap {
-                    if let Ok(mut guard) = cell.lock() {
-                        if let Some(trap) = guard.as_mut() {
-                            trap.contain(ui.ctx(), &focus_order);
+                    ui.data_mut(|d| {
+                        d.remove::<StoredTrap>(trap_key);
+                        d.remove::<Vec<egui::Id>>(order_key);
+                    });
+                } else {
+                    if !contained_before_draw {
+                        if let Some(cell) = stored_trap {
+                            if let Ok(mut guard) = cell.lock() {
+                                if let Some(trap) = guard.as_mut() {
+                                    trap.contain(ui.ctx(), &focus_order);
+                                }
+                            }
                         }
                     }
+                    ui.data_mut(|d| d.insert_temp(order_key, focus_order));
                 }
                 sidebar_response = Some(modal_resp.response);
             } else if was_open {
@@ -471,11 +521,12 @@ impl<'a> Sidebar<'a> {
                     .frame(sidebar_frame)
                     .show_separator_line(self.variant == SidebarVariant::Sidebar);
                 if self.resizable && state.open && self.collapsible != SidebarCollapsible::None {
+                    let max_w = t.sizes.panel_width.max(expanded_w + t.sizes.menu_min_width);
                     panel = panel
                         .resizable(true)
                         .default_size(expanded_w)
                         .min_size(t.sizes.menu_min_width + t.spacing.s5)
-                        .max_size(expanded_w * 1.8);
+                        .max_size(max_w);
                 } else {
                     panel = panel.resizable(false).exact_size(current_w);
                 }
@@ -634,9 +685,9 @@ impl<'a> SidebarUi<'a> {
         let panel_rect = self.ui.max_rect();
         let hit_w = self.t.sizes.resize_handle_hit;
         let rail_x = if self.physical_left {
-            panel_rect.right() - hit_w * 0.5
+            panel_rect.right() - hit_w
         } else {
-            panel_rect.left() - hit_w * 0.5
+            panel_rect.left()
         };
         let rail_rect = Rect::from_min_size(
             pos2(rail_x, panel_rect.top()),
@@ -740,9 +791,7 @@ impl<'a> SidebarContentUi<'a> {
             return;
         }
         let open_key = gid.with("open");
-        let mut open = self
-            .ui
-            .data(|d| d.get_temp::<bool>(open_key).unwrap_or(default_open));
+        let mut open = load_persisted_bool(self.ui, open_key, default_open);
         let (rect, _) = self.ui.allocate_exact_size(
             crate::focus::target(
                 self.t,
@@ -753,7 +802,7 @@ impl<'a> SidebarContentUi<'a> {
         let resp = self.ui.interact(rect, gid.with("trigger"), Sense::click());
         if resp.clicked() {
             open = !open;
-            self.ui.data_mut(|d| d.insert_temp(open_key, open));
+            save_persisted_bool(self.ui, open_key, open);
         }
         crate::a11y::describe(&resp, egui::Role::DisclosureTriangle, label);
         crate::a11y::expanded(&resp, open);
@@ -1083,13 +1132,11 @@ impl<'a> SidebarMenuUi<'a> {
     ) -> SidebarMenuItemResponse {
         let sid = self.id.with(("submenu", id_source));
         let open_key = sid.with("open");
-        let mut open = self
-            .ui
-            .data(|d| d.get_temp::<bool>(open_key).unwrap_or(default_open));
+        let mut open = load_persisted_bool(self.ui, open_key, default_open);
         let resp = self.draw_item_row(sid.with("parent"), &parent, Some(open));
         if resp.response.enabled() && resp.response.clicked() && !self.icon_collapsed {
             open = !open;
-            self.ui.data_mut(|d| d.insert_temp(open_key, open));
+            save_persisted_bool(self.ui, open_key, open);
         }
         crate::a11y::expanded(&resp.response, open);
         if let Some(ids) = self.focus_ids.as_deref_mut() {
@@ -1713,4 +1760,27 @@ pub fn sidebar_trigger(ui: &mut Ui, t: &Tokens, state: &mut SidebarState) -> Res
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response.on_hover_text("Toggle sidebar (Ctrl+B)")
+}
+
+fn load_persisted_bool(ui: &Ui, key: egui::Id, default: bool) -> bool {
+    #[cfg(feature = "serde")]
+    {
+        ui.data_mut(|d| d.get_persisted::<bool>(key))
+            .unwrap_or(default)
+    }
+    #[cfg(not(feature = "serde"))]
+    {
+        ui.data(|d| d.get_temp::<bool>(key).unwrap_or(default))
+    }
+}
+
+fn save_persisted_bool(ui: &Ui, key: egui::Id, value: bool) {
+    #[cfg(feature = "serde")]
+    {
+        ui.data_mut(|d| d.insert_persisted(key, value));
+    }
+    #[cfg(not(feature = "serde"))]
+    {
+        ui.data_mut(|d| d.insert_temp(key, value));
+    }
 }

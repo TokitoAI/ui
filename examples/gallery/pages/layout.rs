@@ -365,8 +365,11 @@ impl Gallery {
         let _ = c::Carousel::new(ui, "gallery_carousel")
             .height(t.sizes.row_height_lg * 2.0)
             .show_dots(true)
+            .loop_slides(true)
+            .autoplay(4.0)
             .show(ui, t, &mut st.carousel_state, 3, |ui, idx| {
                 c::content_card(ui, t, |ui| {
+                    ui.set_width(ui.available_width());
                     ui.label(format!("Carousel slide {} of 3", idx + 1));
                 });
             });
@@ -374,29 +377,33 @@ impl Gallery {
 
         // ---- Toolbar, NavItem, Item & Empty ----
         c::TabHeader::new("Toolbar, Items & Empty")
-            .meta("Logical Tab order · Accessible list rows · Empty states")
+            .meta("APG roving toolbar · Accessible list rows · Empty states")
             .show(ui, t, |_| {});
         ui.add_space(t.spacing.s2);
         let _ = c::Toolbar::new(ui, "gallery_toolbar").bordered(true).show(
             ui,
             t,
-            |ui| {
-                let _ = c::text_button(
-                    ui,
-                    t,
-                    c::ButtonKind::Secondary,
-                    "Filter",
-                    t.sizes.control_sm,
-                );
+            |slot| {
+                let _ = slot.add(|ui| {
+                    c::text_button(
+                        ui,
+                        t,
+                        c::ButtonKind::Secondary,
+                        "Filter",
+                        t.sizes.control_sm,
+                    )
+                });
             },
-            |ui| {
-                let _ = c::text_button(
-                    ui,
-                    t,
-                    c::ButtonKind::Primary,
-                    "New part",
-                    t.sizes.control_sm,
-                );
+            |slot| {
+                let _ = slot.add(|ui| {
+                    c::text_button(
+                        ui,
+                        t,
+                        c::ButtonKind::Primary,
+                        "New part",
+                        t.sizes.control_sm,
+                    )
+                });
             },
         );
         ui.add_space(t.spacing.s2);
@@ -442,6 +449,27 @@ impl Gallery {
                 st.selected_item = 1;
             }
         });
+        ui.add_space(t.spacing.s2);
+        let row0 = icons::icon_text(
+            icons::ph::CPU,
+            t.sizes.icon_base,
+            "LM2596S-3.3",
+            t.typography.label,
+            t.colors.foreground,
+        );
+        if c::list_row(ui, t, row0, st.selected_item == 0).clicked() {
+            st.selected_item = 0;
+        }
+        let row1 = icons::icon_text(
+            icons::ph::LIGHTNING,
+            t.sizes.icon_base,
+            "TPS62130A",
+            t.typography.label,
+            t.colors.foreground,
+        );
+        if c::list_row(ui, t, row1, st.selected_item == 1).clicked() {
+            st.selected_item = 1;
+        }
         ui.add_space(t.spacing.s2);
         c::inspector_row(ui, t, "Package", "VQFN-16");
         let _ = c::label_tile(ui, t, "QFN-16", icons::ph::CPU, t.sizes.control_tall);
