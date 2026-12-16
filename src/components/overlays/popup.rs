@@ -1,3 +1,6 @@
+use super::engine::floating::Floating;
+use super::engine::{Align, Open, Placement};
+use super::menu_surface::{self, MenuWidth};
 use super::*;
 use crate::components::*;
 use crate::tokens::Tokens;
@@ -67,21 +70,13 @@ pub fn popup_menu_w(
             egui::RectAlign::BOTTOM_START
         },
     };
-    let inner_w = menu_inner_width(width, t);
     let popup_id = egui::Id::unique(id_source);
     toggle_popup(
         trigger,
         popup_id,
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
-        |ui| {
-            // `width` is the least width: a row wider than it makes the menu
-            // that wide (up to a cap) instead of cutting its label.
-            crate::menu::menu_begin(ui, t, popup_id, inner_w);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            add_items(ui);
-            crate::menu::menu_end(ui, t, popup_id, inner_w);
-        },
+        add_items,
     );
 }
 
@@ -112,11 +107,9 @@ pub(super) struct MenuLook {
 /// Escape, or when an item asks to close). With a `look` it gets that width,
 /// frame and alignment.
 ///
-/// egui opens popups in `Order::Foreground`, which loses to a [`modal`]
-/// (`Order::Tooltip`): the dialog would paint over the menu and swallow
-/// clicks on its rows. When the trigger lives in a `Tooltip` layer, open the
-/// popup in that order too and pin it as a sublayer of the trigger's layer, so
-/// it always sits directly above the dialog that owns it.
+/// The popup is a menu surface on the overlay engine
+/// ([`Floating`]): opened from inside a dialog it draws above the dialog, and a
+/// menu opened from inside another menu or popover keeps its parent open.
 pub(super) fn toggle_popup(
     trigger: &Response,
     popup_id: egui::Id,
@@ -124,46 +117,44 @@ pub(super) fn toggle_popup(
     look: Option<MenuLook>,
     add_contents: impl FnOnce(&mut Ui),
 ) {
-    // Multiple anchors can share a popup. Render one Area per pass, or
-    // egui sees duplicate widget ids and the accessibility tree loses rows.
-    let pass = trigger.ctx.cumulative_pass_nr();
-    let shown_at = popup_id.with("shown_at");
-    if trigger.ctx.data(|d| d.get_temp::<u64>(shown_at)) == Some(pass) {
-        return;
-    }
-    let parent = trigger.layer_id;
-    let above_modal = parent.order == crate::tokens::Layers::MODAL;
-    let mut popup = egui::Popup::from_toggle_button_response(trigger)
-        .id(popup_id)
-        .close_behavior(close);
-    if let Some(look) = look {
-        popup = popup
-            .width(look.width)
-            .frame(look.frame)
-            .align(look.align)
-            .gap(crate::theme::tokens(&trigger.ctx).spacing.s1_5);
-    }
-    if above_modal {
-        popup = popup.kind(egui::PopupKind::Tooltip).info(
-            egui::UiStackInfo::new(egui::UiKind::Popup).with_tag_value(
-                egui::containers::menu::MenuConfig::MENU_CONFIG_TAG,
-                egui::containers::menu::MenuConfig::new().close_behavior(close),
-            ),
-        );
-    }
-    let shown = popup.show(|ui| {
-        ui.data_mut(|d| d.insert_temp(shown_at, pass));
-        if ui.is_sizing_pass() {
-            ui.ctx().request_discard("size popup before displaying it");
-        }
-        add_contents(ui);
+    let ctx = &trigger.ctx;
+    let t = crate::theme::tokens(ctx);
+    let look = look.unwrap_or_else(|| MenuLook {
+        width: t.sizes.menu_width,
+        frame: menu_frame(&t),
+        align: egui::RectAlign::BOTTOM_START,
     });
-    crate::a11y::expanded(trigger, shown.is_some());
-    if above_modal && shown.is_some() {
-        trigger.ctx.set_sublayer(
-            parent,
-            egui::LayerId::new(crate::tokens::Layers::MODAL, popup_id),
-        );
+    let align = if look.align == egui::RectAlign::BOTTOM_END {
+        Align::End
+    } else {
+        Align::Start
+    };
+    let placement = Placement::below(&t)
+        .align(align)
+        .side_offset(t.spacing.s1_5);
+    let style = menu_surface::Style {
+        width: MenuWidth::Auto,
+        min_width: look.width,
+        close_on_click: close == egui::PopupCloseBehavior::CloseOnClick,
+        modal: false,
+        name: None,
+        hover_focus: false,
+        trigger: Some(trigger.id),
+        refocus: true,
+    };
+    let floating = Floating::from_trigger(popup_id, trigger, placement, look.frame);
+    let out = menu_surface::show(
+        floating,
+        ctx,
+        &t,
+        popup_id,
+        &style,
+        &mut Open::Uncontrolled { default: false },
+        |ui, _| add_contents(ui),
+    );
+    crate::a11y::expanded(trigger, out.open);
+    if out.open {
+        crate::a11y::set_controls(ctx, trigger.id, &[popup_id]);
     }
 }
 

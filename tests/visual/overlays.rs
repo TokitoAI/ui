@@ -110,3 +110,9 @@ mod hover_card;
 
 #[path = "overlays/navigation_menu.rs"]
 mod navigation_menu;
+#[path = "overlays/context_menu.rs"]
+mod context_menu;
+#[path = "overlays/dropdown_menu.rs"]
+mod dropdown_menu;
+#[path = "overlays/menubar.rs"]
+mod menubar;

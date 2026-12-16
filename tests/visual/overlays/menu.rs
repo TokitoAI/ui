@@ -3,6 +3,14 @@ use egui_kittest::{kittest::Queryable, Harness};
 use tokito_ui::menu::*;
 use tokito_ui::testing::painted_text;
 use tokito_ui::{components::*, testing, Tokens};
+/// Open a menu the way a caller would on one frame, not on every frame:
+/// `set_open` asks for a repaint, so calling it forever never settles.
+fn open_once(ctx: &egui::Context, id: egui::Id) {
+    if !is_open(ctx, id) {
+        set_open(ctx, id, true);
+    }
+}
+
 fn menu_harness(palette: Tokens) -> Harness<'static> {
     let t = palette;
 
@@ -12,7 +20,7 @@ fn menu_harness(palette: Tokens) -> Harness<'static> {
             // Match the app's item spacing, which made the old rows 42 pt apart.
             ui.spacing_mut().item_spacing.y = 10.0;
             let trigger = ui.button("open");
-            egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+            open_once(ui.ctx(), egui::Id::unique("m"));
             popup_menu(&trigger, &t, "m", |ui| {
                 menu_label(ui, &t, "Organization");
                 menu_row(ui, &t, {
@@ -138,7 +146,7 @@ fn a_menu_grows_for_a_long_label_and_cuts_past_its_cap() {
                 .build_ui(move |ui| {
 
                     let trigger = ui.button("open");
-                    egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                    open_once(ui.ctx(), egui::Id::unique("m"));
                     popup_menu(&trigger, &t, "m", |ui| {
                         menu_row(
                             ui,
@@ -181,7 +189,7 @@ fn a_select_popup_grows_for_a_long_option() {
         let mut h = testing::builder(palette)
             .with_size(egui::vec2(700.0, 300.0))
             .build_ui(move |ui| {
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("sel"));
+                open_once(ui.ctx(), egui::Id::unique("sel"));
                 tokito_ui::components::select(ui, &t, "sel", "PDF", 160.0, |ui| {
                     tokito_ui::components::select_option(ui, &t, "PDF", true);
                     tokito_ui::components::select_option(ui, &t, long, false);
@@ -252,7 +260,7 @@ fn a_cut_menu_label_shows_in_full_on_hover() {
                 ui.ctx()
                     .all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
                 let trigger = ui.button("open");
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                open_once(ui.ctx(), egui::Id::unique("m"));
                 popup_menu(&trigger, &t, "m", |ui| {
                     menu_row(ui, &t, {
                         let mut options = MenuRow::default();
@@ -308,10 +316,8 @@ fn driven_menu(
                     ui.button("open")
                 };
                 let id = egui::Id::unique("m");
-                if s.open {
-                    egui::Popup::open_id(ui.ctx(), id);
-                } else {
-                    egui::Popup::close_id(ui.ctx(), id);
+                if s.open != is_open(ui.ctx(), id) {
+                    set_open(ui.ctx(), id, s.open);
                 }
                 let label = if s.long { long } else { short };
                 popup_menu(&trigger, &t, "m", |ui| {
@@ -359,7 +365,7 @@ fn a_cut_label_in_a_select_settles() {
             .with_size(egui::vec2(900.0, 400.0))
             .with_max_steps(30)
             .build_ui(move |ui| {
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("sel"));
+                open_once(ui.ctx(), egui::Id::unique("sel"));
                 tokito_ui::components::select(ui, &t, "sel", "PDF", 160.0, |ui| {
                     tokito_ui::components::select_option(ui, &t, "PDF", true);
                     tokito_ui::components::select_option(ui, &t, LONG_CUT, false);
@@ -450,7 +456,7 @@ fn a_long_menu_label_gets_equal_padding() {
             .with_max_steps(30)
             .build_ui(move |ui| {
                 let trigger = ui.button("open");
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                open_once(ui.ctx(), egui::Id::unique("m"));
                 tokito_ui::components::popup_menu_w(&trigger, &t, 150.0, "m", |ui| {
                     menu_label(ui, &t, label);
                     menu_row(ui, &t, {
@@ -592,7 +598,7 @@ fn a_shared_popup_id_and_an_oscillating_label_settle() {
             .build_ui(move |ui| {
                 let a = ui.button("a");
                 let b = ui.button("b");
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                open_once(ui.ctx(), egui::Id::unique("m"));
                 popup_menu(&a, &t, "m", |ui| {
                     menu_row(ui, &t, {
                         let mut options = MenuRow::default();
@@ -622,7 +628,7 @@ fn a_shared_popup_id_and_an_oscillating_label_settle() {
             .with_max_steps(30)
             .build_ui(move |ui| {
                 let a = ui.button("a");
-                egui::Popup::open_id(ui.ctx(), egui::Id::unique("m"));
+                open_once(ui.ctx(), egui::Id::unique("m"));
                 let odd = ui.ctx().cumulative_pass_nr() % 2 == 1;
                 let label = if odd { LONG_FIT } else { "Short label" };
                 popup_menu(&a, &t, "m", |ui| {
@@ -657,7 +663,7 @@ fn a_select_in_a_narrow_window_stays_on_screen() {
                 .with_size(egui::vec2(win_w, 400.0))
                 .with_max_steps(30)
                 .build_ui(move |ui| {
-                    egui::Popup::open_id(ui.ctx(), egui::Id::unique("sel"));
+                    open_once(ui.ctx(), egui::Id::unique("sel"));
                     tokito_ui::components::select(ui, &t, "sel", "No net", 180.0, |ui| {
                         tokito_ui::components::select_option(ui, &t, "No net", true);
                         tokito_ui::components::select_option(ui, &t, LONG_FIT, false);
@@ -680,7 +686,7 @@ fn select_harness(palette: Tokens, n: usize, checked: usize) -> Harness<'static>
     testing::builder(palette)
         .with_size(egui::vec2(500.0, 900.0))
         .build_ui(move |ui| {
-            egui::Popup::open_id(ui.ctx(), egui::Id::unique("long"));
+            open_once(ui.ctx(), egui::Id::unique("long"));
             tokito_ui::components::select(ui, &t, "long", "x", 200.0, |ui| {
                 for i in 0..n {
                     tokito_ui::components::select_option(
@@ -803,7 +809,7 @@ fn two_selects(palette: Tokens, second: bool) -> Harness<'static> {
     testing::builder(palette)
         .with_size(egui::vec2(500.0, 900.0))
         .build_ui(move |ui| {
-            egui::Popup::open_id(ui.ctx(), egui::Id::unique("long"));
+            open_once(ui.ctx(), egui::Id::unique("long"));
             tokito_ui::components::select(ui, &t, "long", "x", 200.0, |ui| {
                 for i in 0..40 {
                     tokito_ui::components::select_option(ui, &t, &format!("Option {i}"), i == 30);
