@@ -898,8 +898,16 @@ mod any_modal_tests {
                 Locked { open: true }
             });
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "overlays/a_locked_modal_ignores_escape_and_the_scrim-1-rest",
+            );
             h.key_press(egui::Key::Escape);
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "overlays/a_locked_modal_ignores_escape_and_the_scrim-2-escape",
+            );
             assert!(h.state().open, "Escape did nothing");
             assert!(
                 h.query_by_label("Close").is_none(),
@@ -908,6 +916,10 @@ mod any_modal_tests {
             assert!(h.query_by_label("Saving").is_some(), "still on screen");
             h.get_by_label("Saving").click(); // inside the dialog
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "overlays/a_locked_modal_ignores_escape_and_the_scrim-3-click",
+            );
             // A click on the scrim, far from the dialog.
             let pos = egui::pos2(5.0, 5.0);
             h.event(egui::Event::PointerMoved(pos));

@@ -246,7 +246,7 @@ pub(crate) fn save_status_with(
         let at = pos2(x + t.icon_base / 2.0, cy) - glyph.size() / 2.0;
         let mut shape = egui::epaint::TextShape::new(at, glyph, ink);
         if view.busy && !t.motion.reduced && !crate::motion::reduced(ui.ctx()) {
-            let angle = crate::motion::time(ui).fract() * std::f32::consts::TAU;
+            let angle = crate::motion::spin(ui, 1.0);
             shape = shape.with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER);
         }
         painter.add(shape);
@@ -457,6 +457,10 @@ mod save_status_tests {
         crate::testing::both(|| {
             let mut h = harness(Some("Saved"), SaveTone::Neutral);
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/width_eases_to_the_new_label_and_the_dot_adds_room-1-rest",
+            );
             let saved = h.state().width;
             h.state_mut().label = Some("Offline, your work is safe");
             h.step();
@@ -466,10 +470,18 @@ mod save_status_tests {
                 "width jumped from {saved} to {first}"
             );
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/width_eases_to_the_new_label_and_the_dot_adds_room-2-state",
+            );
             let wide = h.state().width;
             assert!(wide > saved + 40.0, "{wide} vs {saved}");
             h.state_mut().label = None;
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/width_eases_to_the_new_label_and_the_dot_adds_room-3-state",
+            );
             let glyph_only = h.state().width;
             assert!(glyph_only < saved, "{glyph_only} vs {saved}");
             h.state_mut().tone = SaveTone::Attention;
@@ -487,11 +499,23 @@ mod save_status_tests {
         crate::testing::both(|| {
             let mut h = harness(Some("Saved"), SaveTone::Neutral);
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-1-rest",
+            );
             h.get_by_label("Saved").click();
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-2-click",
+            );
             assert_eq!(h.state().clicks, 1);
             h.get_by_label("Retry now").click();
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-3-click",
+            );
             assert_eq!(h.state().popover_clicks, 1);
             assert!(
                 h.query_by_label("Retry now").is_some(),
@@ -499,6 +523,10 @@ mod save_status_tests {
             );
             h.get_by_label("Retry now").click();
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-4-click",
+            );
             assert_eq!(h.state().popover_clicks, 2);
             // The trigger toggles it closed.
             h.get_by_label("Saved").click();

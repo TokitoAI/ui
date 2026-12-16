@@ -1003,7 +1003,9 @@ pub fn code_input(
     if normalized != *value {
         *value = normalized;
     }
-    let submitted = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let submitted = response.lost_focus()
+        && !crate::keyboard::composing(ui.ctx())
+        && ui.input(|i| i.key_pressed(egui::Key::Enter));
     CodeInputResponse {
         changed: *value != before,
         complete: value.chars().count() == CODE_LEN,
@@ -1505,6 +1507,7 @@ mod tests {
         crate::testing::both(|| {
             let mut h = harness(false);
             h.run();
+            crate::testing::capture(&mut h, "studio/signed_out_slot_emits_sign_in-1-rest");
             h.get_by_label("Sign in").click();
             h.run();
             assert_eq!(h.state().last, Some(AccountAction::SignIn));
@@ -1517,8 +1520,16 @@ mod tests {
         crate::testing::both(|| {
             let mut h = harness(true);
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/signed_in_chip_opens_the_menu_and_sign_out_is_reported-1-rest",
+            );
             h.get_by_label("Joel Libni").click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/signed_in_chip_opens_the_menu_and_sign_out_is_reported-2-click",
+            );
             // The menu lists the person, the active org and the actions.
             assert!(h.query_by_label_contains("joel@x.dev").is_some());
             assert!(h.query_by_label_contains("Personal").is_some());
@@ -1595,8 +1606,16 @@ mod tests {
         crate::testing::both(|| {
             let mut h = header_harness(false, 900.0);
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/signed_out_header_offers_sign_in_and_a_settings_gear-1-rest",
+            );
             h.get_by_label("Settings").click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/signed_out_header_offers_sign_in_and_a_settings_gear-2-click",
+            );
             assert_eq!(h.state().last, Some(AccountAction::OpenSettings));
             h.get_by_label("Sign in").click();
             h.run();
@@ -1629,6 +1648,10 @@ mod tests {
         crate::testing::both(|| {
             let mut h = header_harness(true, 480.0);
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/narrow_header_keeps_project_name_and_account_chip_apart-1-rest",
+            );
             h.run();
             let name = h
                 .get_by_label("A very long project name for a schematic that keeps going")
@@ -1654,8 +1677,10 @@ mod tests {
         crate::testing::both(|| {
             let mut h = harness(true);
             h.run();
+            crate::testing::capture(&mut h, "studio/org_rows_are_display_only-1-rest");
             h.get_by_label("Joel Libni").click();
             h.run();
+            crate::testing::capture(&mut h, "studio/org_rows_are_display_only-2-click");
             h.get_by_label("Personal").click();
             h.run();
             assert_eq!(h.state().last, None, "an org row does nothing");
@@ -1784,7 +1809,6 @@ mod tests {
     #[test]
     fn the_header_never_overlaps_or_leaves_the_window_at_any_width() {
         crate::testing::both(|| {
-            let mut captured = false;
             for width in [300.0_f32, 360.0, 380.0, 480.0, 520.0, 640.0, 700.0, 820.0] {
                 for signed_in in [true, false] {
                     for with_status in [true, false] {
@@ -1795,10 +1819,12 @@ mod tests {
                             width,
                             &format!("{width}px signed_in={signed_in} status={with_status}"),
                         );
-                        if !captured {
-                            crate::testing::capture(&mut h,"studio/the_header_never_overlaps_or_leaves_the_window_at_any_width");
-                            captured = true;
-                        }
+                        crate::testing::capture(
+                            &mut h,
+                            &format!(
+                                "studio/header-{width}-signed-in-{signed_in}-status-{with_status}"
+                            ),
+                        );
                     }
                 }
             }
@@ -1844,7 +1870,6 @@ mod tests {
     #[test]
     fn a_shortening_status_label_never_overlaps_the_slot_during_the_fade() {
         crate::testing::both(|| {
-            let mut captured = false;
             for width in [520.0_f32, 560.0, 600.0, 640.0, 700.0] {
                 for signed_in in [true, false] {
                     let mut h = status_harness(width, signed_in, true, 1.0 / 60.0);
@@ -1869,10 +1894,10 @@ mod tests {
                             last_chip = Some(chip);
                         }
                     }
-                    if !captured {
-                        crate::testing::capture(&mut h,"studio/a_shortening_status_label_never_overlaps_the_slot_during_the_fade");
-                        captured = true;
-                    }
+                    crate::testing::capture(
+                        &mut h,
+                        &format!("studio/header-fade-{width}-signed-in-{signed_in}"),
+                    );
                 }
             }
         });
@@ -1884,7 +1909,6 @@ mod tests {
     #[test]
     fn a_resize_in_the_middle_of_a_fade_keeps_everything_clear_and_inside() {
         crate::testing::both(|| {
-            let mut captured = false;
             for (from, to) in [(820.0_f32, 300.0_f32), (640.0, 420.0)] {
                 for signed_in in [true, false] {
                     let mut h = status_harness(from, signed_in, true, 1.0 / 60.0);
@@ -1901,10 +1925,10 @@ mod tests {
                             &format!("{from} to {to}px signed_in={signed_in} frame {frame}"),
                         );
                     }
-                    if !captured {
-                        crate::testing::capture(&mut h,"studio/a_resize_in_the_middle_of_a_fade_keeps_everything_clear_and_inside");
-                        captured = true;
-                    }
+                    crate::testing::capture(
+                        &mut h,
+                        &format!("studio/header-resize-{from}-{to}-signed-in-{signed_in}"),
+                    );
                 }
             }
         });

@@ -123,11 +123,11 @@ pub(crate) fn button_visuals(
         ),
         ButtonKind::Danger => (
             lerp_color(
-                t.destructive,
+                t.destructive(),
                 if t.dark {
-                    lighten(t.destructive, 0.12)
+                    lighten(t.destructive(), 0.12)
                 } else {
-                    t.destructive.gamma_multiply(0.9)
+                    t.destructive().gamma_multiply(0.9)
                 },
                 hv,
             ),
@@ -369,7 +369,7 @@ fn text_button_impl(
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());
     crate::focus::ring(ui, t, &response);
     // Painted by hand, so name it for accessibility (and kittest queries).
-    response.widget_info(|| crate::a11y::labeled(egui::Role::Button, ui.is_enabled(), label));
+    crate::a11y::button(&response, label);
     let hv = hover_t(ui, response.id, response.hovered());
 
     let (fill, ink, border) = button_visuals(t, kind, hv);
@@ -449,7 +449,7 @@ pub(crate) fn icon_text_button_impl(
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());
     crate::focus::ring(ui, t, &response);
-    response.widget_info(|| crate::a11y::labeled(egui::Role::Button, ui.is_enabled(), label));
+    crate::a11y::button(&response, label);
     let hv = hover_t(ui, response.id, response.hovered());
 
     let (fill, ink, border) = button_visuals(t, kind, hv);
@@ -488,7 +488,7 @@ pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
         )
         .sense(Sense::click()),
     );
-    crate::a11y::describe(&resp, egui::Role::Link, label);
+    crate::a11y::link(&resp, label);
     crate::focus::ring(ui, t, &resp);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -708,8 +708,7 @@ pub fn filter_chip(
     );
     let (rect, response) = ui.allocate_exact_size(crate::focus::target(t, size), Sense::click());
     crate::focus::ring(ui, t, &response);
-    crate::a11y::describe(&response, egui::Role::Button, label);
-    crate::a11y::checked(&response, selected);
+    crate::a11y::toggle(&response, label, selected);
     let hv = hover_t(ui, response.id, response.hovered());
     let radius = rect.height() * 0.5;
     if selected {
@@ -763,7 +762,7 @@ pub fn chip(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
             .corner_radius(t.rounding_sm())
             .min_size(vec2(0.0, t.control_compact)),
     );
-    crate::a11y::checked(&resp, selected);
+    crate::a11y::toggle(&resp, label, selected);
     crate::focus::ring(ui, t, &resp);
     resp.clicked()
 }
@@ -838,8 +837,7 @@ pub fn status_badge(
 /// (schedules its own repaints while visible).
 pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    crate::a11y::describe(&response, egui::Role::ProgressIndicator, "Loading");
-    crate::a11y::busy(&response);
+    crate::a11y::progress(&response, "Loading", None);
     let time = crate::motion::time(ui);
     let pulse = 0.5 + 0.5 * (time * 3.2).sin();
     let base = if t.dark { t.card_hover } else { t.border_soft };
@@ -853,8 +851,7 @@ pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
 pub fn spinner(ui: &mut Ui, t: &Tokens, size: f32) -> Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     paint_spinner(ui, rect.center(), size, t.accent);
-    crate::a11y::describe(&r, egui::Role::ProgressIndicator, "Loading");
-    crate::a11y::busy(&r);
+    crate::a11y::progress(&r, "Loading", None);
     r
 }
 
@@ -867,8 +864,7 @@ pub(crate) fn paint_spinner(ui: &Ui, center: egui::Pos2, size: f32, ink: Color32
     let r = (size - stroke_w) / 2.0;
     ui.painter()
         .circle_stroke(center, r, Stroke::new(stroke_w, ink.gamma_multiply(0.25)));
-    let time = crate::motion::time(ui);
-    let start = time * std::f32::consts::TAU * 1.1;
+    let start = crate::motion::spin(ui, 1.1);
     let n = 12;
     let pts: Vec<egui::Pos2> = (0..=n)
         .map(|i| {

@@ -24,6 +24,7 @@ fn segmented_skips_disabled_groups_and_mirrors_arrows() {
         testing::assert_snapshot(&mut h, "forms/segmented", &t);
         h.get_by_label("One").focus();
         h.run_steps(2);
+        testing::assert_snapshot(&mut h, "forms/segmented-focused", &t);
         for (key, index) in [
             (Key::ArrowLeft, 2),
             (Key::Home, 0),
@@ -33,10 +34,12 @@ fn segmented_skips_disabled_groups_and_mirrors_arrows() {
             h.key_press(key);
             h.run_steps(2);
             assert_eq!(h.state()[0], index);
+            testing::assert_snapshot(&mut h, &format!("forms/segmented-{key:?}"), &t);
         }
         h.event(egui::Event::Text("tw".into()));
         h.run_steps(2);
         assert!(h.get_by_label("Two").is_focused());
+        testing::assert_snapshot(&mut h, "forms/segmented-typeahead", &t);
         theme::set_direction(&h.ctx, theme::Direction::Rtl);
         h.key_press(Key::ArrowRight);
         h.run_steps(3);
@@ -63,7 +66,7 @@ fn relationships_are_on_the_editable_node_in_the_group() {
                     let control =
                         text_input(ui, t, "email", &mut "a".to_string(), "Account email", 300.0);
                     let help = ui.label("Used for receipts");
-                    let error = ui.colored_label(t.destructive, "Enter a valid email");
+                    let error = ui.colored_label(t.destructive(), "Enter a valid email");
                     targets.set(Some((help.id.accesskit_id(), error.id.accesskit_id())));
                     a11y::labelled_by(&control, label.id);
                     a11y::described_by(&control, help.id);

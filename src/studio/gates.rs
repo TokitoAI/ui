@@ -219,6 +219,10 @@ mod inline_gate_tests {
                 App { clicks: 0 }
             });
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/the_card_shows_its_note_and_reports_the_button-1-rest",
+            );
             assert!(h
                 .query_by_label_contains("Kept. This sends right after you sign in.")
                 .is_some());

@@ -1083,8 +1083,16 @@ mod interaction_tests {
                     clicks,
                 );
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_disabled_plan_button_never_reports_a_click-1-rest",
+            );
             h.get_by_label("Current plan").click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_disabled_plan_button_never_reports_a_click-2-click",
+            );
             h.get_by_label("Upgrade to Pro").click();
             h.run();
             clicks = *h.state();
@@ -1124,8 +1132,16 @@ mod interaction_tests {
                     Vec::new(),
                 );
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/the_gate_reports_its_button_and_its_link_apart-1-rest",
+            );
             h.get_by_label("See usage").click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/the_gate_reports_its_button_and_its_link_apart-2-click",
+            );
             h.get_by_label("Upgrade to Pro").click();
             h.run();
             assert_eq!(
@@ -1178,6 +1194,7 @@ mod interaction_tests {
                     (false, 0usize),
                 );
             h.run();
+            crate::testing::capture(&mut h, "studio/a_pill_link_is_a_link_that_clicks-1-rest");
             h.get_by_label("Pro plan").click();
             h.run();
             assert_eq!(h.state().1, 1);
@@ -1189,7 +1206,6 @@ mod interaction_tests {
     #[test]
     fn a_narrow_slot_sheds_the_usage_ring() {
         crate::testing::both(|| {
-            let mut captured = false;
             for (max_w, want_ring) in [(400.0, true), (60.0, false)] {
                 let mut h = crate::testing::case_builder()
                     .with_size(egui::vec2(500.0, 60.0))
@@ -1231,10 +1247,7 @@ mod interaction_tests {
                     );
                 h.run();
                 assert_eq!(*h.state(), Some(want_ring), "max_w {max_w}");
-                if !captured {
-                    crate::testing::capture(&mut h, "studio/a_narrow_slot_sheds_the_usage_ring");
-                    captured = true;
-                }
+                crate::testing::capture(&mut h, &format!("studio/usage-slot-{max_w}"));
             }
         });
     }
@@ -1285,9 +1298,14 @@ mod interaction_tests {
                     [0usize; 3],
                 );
             h.run_steps(3);
+            crate::testing::capture(
+                &mut h,
+                "studio/a_busy_or_disabled_button_never_clicks-1-rest",
+            );
             for label in ["Live", "Busy", "Off"] {
                 h.get_by_label(label).click();
                 h.run_steps(3);
+                crate::testing::capture(&mut h, &format!("studio/button-click-{label}"));
             }
             assert_eq!(*h.state(), [1, 0, 0]);
             crate::testing::capture(&mut h, "studio/a_busy_or_disabled_button_never_clicks");
@@ -1321,8 +1339,16 @@ mod interaction_tests {
                     (false, state, 0usize),
                 );
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_held_composer_keeps_the_draft_and_sends_nothing-1-rest",
+            );
             h.get_by_label("Send").click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_held_composer_keeps_the_draft_and_sends_nothing-2-click",
+            );
             // Focus the editor, then press Enter: nothing is sent and the draft
             // gains no blank line.
             h.get_all_by_value("route the USB pair")
@@ -1330,8 +1356,16 @@ mod interaction_tests {
                 .expect("the editor")
                 .click();
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_held_composer_keeps_the_draft_and_sends_nothing-3-click",
+            );
             h.key_press(egui::Key::Enter);
             h.run();
+            crate::testing::capture(
+                &mut h,
+                "studio/a_held_composer_keeps_the_draft_and_sends_nothing-4-enter",
+            );
             assert_eq!(h.state().2, 0);
             assert_eq!(h.state().1.text, "route the USB pair");
             // Shift+Enter still adds a line to the kept draft.

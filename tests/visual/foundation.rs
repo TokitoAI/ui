@@ -33,7 +33,7 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
         ("Accent", t.accent, t.accent_foreground),
         ("Brand", t.accent, t.accent_ink),
         ("Highlight", t.accent_surface, t.accent_surface_foreground),
-        ("Destructive", t.destructive, t.destructive_foreground),
+        ("Destructive", t.destructive(), t.destructive_foreground),
         ("Success", t.success, t.success_foreground),
         ("Warning", t.warning, t.warning_foreground),
         ("Info", t.info, t.info_foreground),
@@ -73,6 +73,10 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
     let chart = [
         t.chart_1, t.chart_2, t.chart_3, t.chart_4, t.chart_5, t.chart_6, t.chart_7, t.chart_8,
     ];
+    contrast("danger", t.danger_ink(), t.danger, 4.5);
+    contrast("danger wash", t.danger, t.danger_soft(), 4.5);
+    contrast("success wash", t.success, t.success_soft, 4.5);
+    contrast("info wash", t.info, t.info_soft, 4.5);
     for fill in t.avatar_palette {
         contrast("avatar", t.avatar_foreground, fill, 4.5);
     }
@@ -238,10 +242,14 @@ fn focus_trap_walks_in_both_directions_and_restores_trigger() {
         *h.state_mut() = Some(focus::FocusTrap::open(&h.ctx, ids[1]));
         h.run_steps(2);
         assert!(h.ctx.memory(|m| m.has_focus(ids[1])));
+        testing::assert_snapshot(&mut h, "foundation/trap-open", &t);
         for (modifiers, id) in [(Modifiers::SHIFT, ids[2]), (Modifiers::NONE, ids[1])] {
             h.key_press_modifiers(modifiers, Key::Tab);
             h.run_steps(3);
             assert!(h.ctx.memory(|m| m.has_focus(id)));
+            if modifiers.shift {
+                testing::assert_snapshot(&mut h, "foundation/trap-backward", &t);
+            }
         }
         testing::assert_snapshot(&mut h, "foundation/trap", &t);
         let trap = h.state_mut().take().unwrap();

@@ -256,19 +256,23 @@ pub fn app_header_with(
                 // nothing to draw
             } else if *is_editing {
                 let resp = ui.add(
-                    egui::TextEdit::singleline(project_name)
-                        .clip_text(true)
-                        .desired_width(name_cap.min(260.0))
-                        .margin(egui::Margin::symmetric(
-                            (t.space_2) as i8,
-                            (t.space_1) as i8,
-                        )),
+                    crate::keyboard::guard_enter(
+                        ui.ctx(),
+                        egui::TextEdit::singleline(project_name),
+                    )
+                    .clip_text(true)
+                    .desired_width(name_cap.min(260.0))
+                    .margin(egui::Margin::symmetric(
+                        (t.space_2) as i8,
+                        (t.space_1) as i8,
+                    )),
                 );
                 crate::a11y::node(&resp, |n| n.set_label("Project name"));
                 crate::focus::ring(ui, t, &resp);
                 if resp.lost_focus() {
                     *is_editing = false;
-                    if ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    if !crate::keyboard::composing(ui.ctx())
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
                         && !project_name.trim().is_empty()
                     {
                         actions.renamed = true;

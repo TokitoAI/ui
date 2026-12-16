@@ -386,7 +386,10 @@ pub fn chat_composer(
                     // nor piles blank lines into the kept draft.
                     // Shift+Enter still adds a line: `consume_key` ignores Shift
                     // when matching, so check it first.
-                    if state.held && ui.memory(|m| m.has_focus(edit_id)) {
+                    if state.held
+                        && !crate::keyboard::composing(ui.ctx())
+                        && ui.memory(|m| m.has_focus(edit_id))
+                    {
                         ui.input_mut(|i| {
                             if !i.modifiers.shift {
                                 i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
@@ -401,11 +404,19 @@ pub fn chat_composer(
                             .layout(Layout::top_down(Align::Min)),
                     );
                     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
-                    let edit = egui::TextEdit::multiline(&mut state.text)
-                        .id(edit_id)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(composer_w)
-                        .hint_text(egui::RichText::new(hint).color(t.text_3));
+                    let edit = crate::keyboard::guard_enter(
+                        ui.ctx(),
+                        egui::TextEdit::multiline(&mut state.text),
+                    )
+                    .id(edit_id)
+                    .frame(egui::Frame::NONE)
+                    // The scroll viewport already owns the draft height. Kicking
+                    // off with TextEdit's four-row minimum scrolls a short
+                    // draft and its IME candidate out of this viewport.
+                    .desired_rows(1)
+                    .min_size(edit_rect.size())
+                    .desired_width(composer_w)
+                    .hint_text(egui::RichText::new(hint).color(t.text_3));
                     let resp = egui::ScrollArea::vertical()
                         .id_salt(edit_id.with("scroll"))
                         .max_height(editor_height)
@@ -425,6 +436,7 @@ pub fn chat_composer(
                         ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
                     if resp.has_focus()
                         && pressed_enter
+                        && !crate::keyboard::composing(ui.ctx())
                         && !state.streaming
                         && !state.held
                         && !state.text.trim().is_empty()

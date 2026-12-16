@@ -208,3 +208,50 @@ pub fn set_selected(ctx: &Context, id: Id, selected: bool) {
 pub fn set_checked(ctx: &Context, id: Id, checked: egui::accesskit::Toggled) {
     node_by_id(ctx, id, |n| n.set_toggled(checked));
 }
+
+/// Name a button, preserving its actual enabled state.
+pub fn button(r: &Response, label: &str) {
+    describe(r, Role::Button, label);
+}
+
+/// A toggle button is a button with a pressed state in AccessKit.
+pub fn toggle(r: &Response, label: &str, pressed: bool) {
+    button(r, label);
+    checked(r, pressed);
+}
+
+pub fn radio(r: &Response, label: &str, active: bool) {
+    describe(r, Role::RadioButton, label);
+    checked(r, active);
+}
+
+pub fn link(r: &Response, label: &str) {
+    describe(r, Role::Link, label);
+}
+
+/// A finite fraction sets the current value. Omit it for indeterminate progress.
+pub fn progress(r: &Response, label: &str, fraction: Option<f32>) {
+    describe(r, Role::ProgressIndicator, label);
+    node(r, |n| {
+        n.set_min_numeric_value(0.0);
+        n.set_max_numeric_value(1.0);
+        if let Some(value) = fraction.filter(|x| x.is_finite()) {
+            n.set_numeric_value(f64::from(value.clamp(0.0, 1.0)));
+        } else {
+            n.clear_numeric_value();
+            n.set_busy();
+        }
+    });
+}
+
+pub fn heading(r: &Response, label: &str, level: usize) {
+    describe(r, Role::Heading, label);
+    node(r, |n| n.set_level(level.clamp(1, 6)));
+}
+
+/// A named static divider. AccessKit represents both static separators and
+/// resizable splitters as Splitter. Only the latter expose a value and actions.
+pub fn separator(r: &Response, label: &str, orientation: egui::accesskit::Orientation) {
+    describe(r, Role::Splitter, label);
+    node(r, |n| n.set_orientation(orientation));
+}

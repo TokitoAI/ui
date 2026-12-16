@@ -73,7 +73,7 @@ impl Roving {
     }
     pub fn navigate(self, ctx: &Context, n: usize, current: usize) -> Option<usize> {
         let Self { axis, wrap, page } = self;
-        if current >= n {
+        if current >= n || composing(ctx) {
             return None;
         }
         let rtl = crate::theme::is_rtl(ctx);
@@ -167,7 +167,7 @@ pub fn typeahead(ctx: &Context, id: Id, labels: &[&str], current: usize) -> Opti
                 .collect::<String>(),
         )
     });
-    if typed.is_empty() || current >= labels.len() {
+    if typed.is_empty() || current >= labels.len() || composing(ctx) {
         return None;
     }
     let key = id.with("typeahead");
@@ -235,5 +235,62 @@ impl RovingFocus {
             }
         });
         next
+    }
+}
+
+/// Whether the focused text editor owns Enter for IME composition. Call in
+/// each pass before processing submit or navigation shortcuts. The commit
+/// frame stays guarded even if the platform sends Enter with the final text.
+pub fn composing(ctx: &Context) -> bool {
+    #[derive(Clone, Default)]
+    struct Composition {
+        owner: Option<Id>,
+        frame: Option<u64>,
+        guarded: bool,
+    }
+    let key = Id::unique(("tokito_ui.ime", ctx.viewport_id()));
+    let frame = ctx.cumulative_frame_nr();
+    let focus = ctx.memory(|m| m.focused());
+    let mut state = ctx
+        .data(|data| data.get_temp::<Composition>(key))
+        .unwrap_or_default();
+    if state.frame == Some(frame) {
+        return state.guarded;
+    }
+    state.frame = Some(frame);
+    if state.owner != focus {
+        state.owner = None;
+    }
+    state.guarded = state.owner.is_some();
+    ctx.input(|i| {
+        for event in &i.raw.events {
+            #[allow(deprecated)]
+            match event {
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
+                    state.owner = if text.is_empty() { None } else { focus };
+                    state.guarded |= !text.is_empty();
+                }
+                egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
+                    state.owner = None;
+                    state.guarded = true;
+                }
+                egui::Event::WindowFocused(false) | egui::Event::Ime(egui::ImeEvent::Disabled) => {
+                    state.owner = None;
+                }
+                _ => {}
+            }
+        }
+    });
+    let guarded = state.guarded;
+    ctx.data_mut(|data| data.insert_temp(key, state));
+    guarded
+}
+
+/// Keep candidate confirmation inside the input method.
+pub(crate) fn guard_enter<'a>(ctx: &Context, edit: egui::TextEdit<'a>) -> egui::TextEdit<'a> {
+    if composing(ctx) {
+        edit.return_key(None)
+    } else {
+        edit
     }
 }

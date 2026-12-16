@@ -46,6 +46,127 @@ fn button_states_and_icon_names() {
             h.run_steps(3);
             assert!(h.get_by_label("Save").is_focused());
             capture(h, "focused");
+            let pos = h.get_by_label("Cancel").rect().center();
+            h.hover_at(pos);
+            h.run_steps(2);
+            capture(h, "hover");
+            for (pressed, name) in [(true, "pressed"), (false, "released")] {
+                h.event(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                h.run_steps(2);
+                capture(h, name);
+            }
+        },
+    );
+}
+
+#[test]
+fn action_metrics_and_accessible_groups() {
+    testing::snapshot(
+        "actions/roles",
+        egui::vec2(460.0, 280.0),
+        |ui, t| {
+            assert_eq!(
+                [
+                    t.control_height_sm(),
+                    t.control_height_md(),
+                    t.control_height_lg()
+                ],
+                [30.0, 34.0, 40.0]
+            );
+            assert_eq!(
+                [
+                    t.control_icon_sm,
+                    t.control_icon_md,
+                    t.control_icon_lg,
+                    t.hit_min()
+                ],
+                [24.0, 34.0, 40.0, 24.0]
+            );
+            assert_eq!(
+                [
+                    t.type_h1(),
+                    t.type_h2(),
+                    t.type_h3(),
+                    t.type_body(),
+                    t.type_button(),
+                    t.type_small(),
+                    t.type_mono()
+                ],
+                [27.0, 16.0, 13.0, 14.0, 13.5, 12.0, 12.0]
+            );
+            assert_eq!(t.motion_hover(), 0.11);
+            assert_eq!(tokito_ui::motion::spin(ui, 1.0), 0.0);
+            section_header(ui, t, "Contributors", None);
+            let members = ["Jane Lee", "Ajay Gupta", "Sam", "Rory"].map(AvatarMember::new);
+            let _ = avatar_group(ui, t, "Reviewers", &members, 2, t.control_icon_md);
+            let divider = ui.separator();
+            tokito_ui::a11y::separator(
+                &divider,
+                "Activity",
+                egui::accesskit::Orientation::Horizontal,
+            );
+            ui.horizontal(|ui| {
+                chip(ui, t, "Pinned", true);
+                link(ui, t, "History");
+                let status = ui.add(egui::ProgressBar::new(0.75).desired_width(t.menu_min_width));
+                tokito_ui::a11y::progress(&status, "Indexing", Some(0.75));
+            });
+            ui.horizontal(|ui| {
+                for (name, fg, bg) in [
+                    ("Error", t.destructive(), t.destructive_soft),
+                    ("Success", t.success, t.success_soft),
+                    ("Info", t.info, t.info_soft),
+                ] {
+                    egui::Frame::new()
+                        .fill(bg)
+                        .inner_margin(t.space_2 as i8)
+                        .show(ui, |ui| ui.colored_label(fg, name));
+                }
+            });
+        },
+        |h, _| {
+            use egui::Role;
+            assert_eq!(
+                h.get_by_label("Contributors")
+                    .accesskit_node()
+                    .data()
+                    .level(),
+                Some(2)
+            );
+            assert_eq!(
+                h.get_by_label("Reviewers").accesskit_node().role(),
+                Role::Group
+            );
+            assert_eq!(
+                h.get_by_label("Jane Lee").accesskit_node().role(),
+                Role::Image
+            );
+            assert_eq!(
+                h.get_by_label("2 more").accesskit_node().role(),
+                Role::Image
+            );
+            assert!(h.query_by_label("Sam").is_none());
+            assert_eq!(
+                h.get_by_label("Pinned").accesskit_node().data().toggled(),
+                Some(egui::accesskit::Toggled::True)
+            );
+            assert_eq!(
+                h.get_by_label("History").accesskit_node().role(),
+                Role::Link
+            );
+            assert_eq!(
+                h.get_by_label("Activity").accesskit_node().role(),
+                Role::Splitter
+            );
+            assert_eq!(
+                h.get_by_label("Indexing").accesskit_node().numeric_value(),
+                Some(0.75)
+            );
         },
     );
 }

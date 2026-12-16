@@ -40,6 +40,9 @@ in `licenses/inter.OFL.txt`. The harness compares every pixel at zero YIQ
 distance tolerance. On Linux without a GPU, install Mesa lavapipe. The test
 recipe sources `~/.local/lavapipe/env.sh` when it exists. Use `just snapshots`
 to regenerate changed images and inspect the diff before committing.
+A grid can cover a variant and size matrix if every combination is visible.
+Use `testing::steps` to capture each interaction separately, including hover,
+focus, pressed, open, invalid and keypress states. Keep each theme in its own PNG.
 
 ---
 
