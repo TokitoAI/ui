@@ -131,3 +131,15 @@ mod combobox;
 
 #[path = "overlays/date_picker.rs"]
 mod date_picker;
+
+#[path = "overlays/reduced_motion.rs"]
+mod reduced_motion;
+
+#[path = "overlays/stack_api.rs"]
+mod stack_api;
+
+#[path = "overlays/rtl.rs"]
+mod rtl;
+
+#[path = "overlays/scroll_lock.rs"]
+mod scroll_lock;
