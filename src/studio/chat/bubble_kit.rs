@@ -1,0 +1,659 @@
+use super::MessageAlign;
+use crate::tokens::Tokens;
+use crate::{icons, lerp_color};
+use egui::{
+    vec2, Align, Color32, CornerRadius, Id, Layout, Rect, Response, Role, Sense, Stroke, Ui,
+    UiBuilder,
+};
+use std::hash::Hash;
+
+/// The look of a [`bubble`], after shadcn's Bubble.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BubbleVariant {
+    /// A strong primary bubble.
+    #[default]
+    Default,
+    /// The standard neutral bubble for conversation content.
+    Secondary,
+    /// A lower-emphasis bubble for quiet supporting content.
+    Muted,
+    /// A subtle primary-tinted bubble.
+    Tinted,
+    /// A bordered bubble for secondary or rich content.
+    Outline,
+    /// Unframed content that can span the full row.
+    Ghost,
+    /// A bubble for an error or a failed action. It also carries a warning
+    /// glyph, so the meaning never rests on colour alone.
+    Destructive,
+}
+
+/// Where a bubble sits in a [`bubble_group`]; neighbours square their shared
+/// corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum GroupPosition {
+    #[default]
+    Single,
+    First,
+    Middle,
+    Last,
+}
+
+/// Which edge of a bubble its reactions overlap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReactionSide {
+    Top,
+    #[default]
+    Bottom,
+}
+
+#[derive(Clone, Debug)]
+enum Reaction {
+    Passive(String),
+    Button { glyph: String, name: String },
+}
+
+/// A row of reactions anchored to the edge of a [`bubble`].
+#[must_use]
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct BubbleReactions {
+    side: ReactionSide,
+    align: Option<MessageAlign>,
+    label: Option<String>,
+    items: Vec<Reaction>,
+}
+
+impl BubbleReactions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn side(mut self, side: ReactionSide) -> Self {
+        self.side = side;
+        self
+    }
+    /// Which end of the bubble the row is anchored to. The default is `End`.
+    pub fn align(mut self, align: MessageAlign) -> Self {
+        self.align = Some(align);
+        self
+    }
+    /// What assistive technology reads for the whole passive row, for
+    /// example "Reactions: thumbs up, fire, and 8 more".
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+    /// A reaction that only displays: a glyph, an emoji or a count.
+    pub fn passive(mut self, text: impl Into<String>) -> Self {
+        self.items.push(Reaction::Passive(text.into()));
+        self
+    }
+    /// A reaction that is a button; `name` is what assistive technology reads.
+    pub fn button(mut self, glyph: impl Into<String>, name: impl Into<String>) -> Self {
+        self.items.push(Reaction::Button {
+            glyph: glyph.into(),
+            name: name.into(),
+        });
+        self
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Interaction {
+    None,
+    Button(String),
+    Link { url: String, name: String },
+}
+
+/// Options for [`bubble`].
+#[must_use]
+#[non_exhaustive]
+pub struct BubbleOptions {
+    variant: BubbleVariant,
+    align: MessageAlign,
+    fraction: Option<f32>,
+    interaction: Interaction,
+    expandable: Option<usize>,
+    tooltip: Option<String>,
+    reactions: Option<BubbleReactions>,
+    group: GroupPosition,
+}
+
+impl Default for BubbleOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl BubbleOptions {
+    pub fn new() -> Self {
+        Self {
+            variant: BubbleVariant::Default,
+            align: MessageAlign::Start,
+            fraction: None,
+            interaction: Interaction::None,
+            expandable: None,
+            tooltip: None,
+            reactions: None,
+            group: GroupPosition::Single,
+        }
+    }
+    pub fn variant(mut self, variant: BubbleVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+    /// Which edge of the row the bubble hugs. [`message`](super::message)
+    /// already aligns its body, so this is for a bubble used on its own.
+    pub fn align(mut self, align: MessageAlign) -> Self {
+        self.align = align;
+        self
+    }
+    /// The share of the row a bubble may take. Default: `studio.kit.bubble_max_fraction`.
+    /// A `Ghost` bubble ignores it and spans the row.
+    pub fn max_width_fraction(mut self, fraction: f32) -> Self {
+        self.fraction = Some(fraction);
+        self
+    }
+    /// Make the bubble a button. `name` is what assistive technology reads.
+    pub fn button(mut self, name: impl Into<String>) -> Self {
+        self.interaction = Interaction::Button(name.into());
+        self
+    }
+    /// Make the bubble a link that opens `url` in a new tab. `name` is what
+    /// assistive technology reads; " (opens in a new tab)" is added to it.
+    pub fn link(mut self, url: impl Into<String>, name: impl Into<String>) -> Self {
+        self.interaction = Interaction::Link {
+            url: url.into(),
+            name: name.into(),
+        };
+        self
+    }
+    /// Collapse long content to `rows` text rows with a Show more button.
+    pub fn expandable(mut self, rows: usize) -> Self {
+        self.expandable = Some(rows.max(1));
+        self
+    }
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+    pub fn reactions(mut self, reactions: BubbleReactions) -> Self {
+        self.reactions = Some(reactions);
+        self
+    }
+    pub fn group_position(mut self, position: GroupPosition) -> Self {
+        self.group = position;
+        self
+    }
+}
+
+/// What [`bubble`] returns.
+#[must_use]
+pub struct BubbleResponse<R> {
+    pub inner: R,
+    /// The bubble's surface. A button or link bubble reports its clicks here.
+    pub response: Response,
+    /// `Some(open)` for an [`expandable`](BubbleOptions::expandable) bubble
+    /// whose content is long enough to collapse.
+    pub expanded: Option<bool>,
+    /// The index of the button reaction clicked this frame.
+    pub reaction_clicked: Option<usize>,
+}
+
+struct Paint {
+    fill: Color32,
+    ink: Color32,
+    stroke: Stroke,
+}
+
+fn paint_for(t: &Tokens, opts: &BubbleOptions) -> Paint {
+    let line = Stroke::new(t.sizes.stroke, t.colors.border);
+    let (fill, ink, stroke) = match opts.variant {
+        BubbleVariant::Default => (t.colors.primary, t.colors.primary_foreground, Stroke::NONE),
+        BubbleVariant::Secondary => (
+            t.studio.chat.bubble_bg_user,
+            t.colors.foreground,
+            Stroke::NONE,
+        ),
+        BubbleVariant::Muted => (t.colors.muted, t.colors.muted_foreground, Stroke::NONE),
+        BubbleVariant::Tinted => (t.colors.primary_soft, t.colors.foreground, Stroke::NONE),
+        BubbleVariant::Outline => (t.studio.chat.bubble_bg, t.colors.foreground, line),
+        BubbleVariant::Ghost => (Color32::TRANSPARENT, t.colors.foreground, Stroke::NONE),
+        BubbleVariant::Destructive => (
+            t.colors.destructive,
+            t.colors.destructive_foreground,
+            Stroke::NONE,
+        ),
+    };
+    Paint { fill, ink, stroke }
+}
+
+fn rounding(t: &Tokens, group: GroupPosition, towards_right: bool) -> CornerRadius {
+    let big = t.radius.lg as u8;
+    let small = t.radius.xs as u8;
+    // `towards_right`: the bubble hugs the right edge, so the neighbour
+    // corners that touch the next bubble are the right-hand ones.
+    let (top, bottom) = match group {
+        GroupPosition::Single => (big, big),
+        GroupPosition::First => (big, small),
+        GroupPosition::Middle => (small, small),
+        GroupPosition::Last => (small, big),
+    };
+    let (outer_top, outer_bottom) = (top, bottom);
+    if towards_right {
+        CornerRadius {
+            nw: big,
+            ne: outer_top,
+            sw: big,
+            se: outer_bottom,
+        }
+    } else {
+        CornerRadius {
+            nw: outer_top,
+            ne: big,
+            sw: outer_bottom,
+            se: big,
+        }
+    }
+}
+
+/// Phosphor glyphs live in the icon family; anything else (an emoji, a count)
+/// uses the text family.
+fn chip_font(t: &Tokens, text: &str) -> egui::FontId {
+    let icon = text
+        .chars()
+        .next()
+        .is_some_and(|c| ('\u{e000}'..='\u{f8ff}').contains(&c));
+    if icon {
+        icons::font(t.typography.label)
+    } else {
+        egui::FontId::new(t.typography.label, egui::FontFamily::Proportional)
+    }
+}
+
+fn chip_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
+    let font = chip_font(t, text);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, crate::tokens::TEXTURE_TINT);
+    (galley.size().x + t.spacing.s2 * 2.0).max(t.studio.kit.reaction_height)
+}
+
+fn draw_reactions(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    reactions: &BubbleReactions,
+    bubble: Rect,
+    towards_right: bool,
+) -> Option<usize> {
+    let h = t.studio.kit.reaction_height;
+    let overlap = t.studio.kit.reaction_overlap;
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let end = reactions.align.unwrap_or(MessageAlign::End) == MessageAlign::End;
+    let right = end != rtl;
+    let _ = towards_right;
+    let gap = t.spacing.s1;
+    let widths: Vec<f32> = reactions
+        .items
+        .iter()
+        .map(|r| match r {
+            Reaction::Passive(text) => chip_width(ui, t, text),
+            Reaction::Button { glyph, .. } => chip_width(ui, t, glyph),
+        })
+        .collect();
+    let total: f32 = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32;
+    let top = match reactions.side {
+        ReactionSide::Bottom => bubble.bottom() - overlap,
+        ReactionSide::Top => bubble.top() - h + overlap,
+    };
+    let inset = t.spacing.s3;
+    let mut x = if right {
+        bubble.right() - inset - total
+    } else {
+        bubble.left() + inset
+    };
+    let all_passive = reactions
+        .items
+        .iter()
+        .all(|r| matches!(r, Reaction::Passive(_)));
+    let group_rect = Rect::from_min_size(egui::pos2(x, top), vec2(total, h));
+    if all_passive && !reactions.items.is_empty() {
+        let group = ui.interact(group_rect, id.with("reactions"), Sense::hover());
+        let label = reactions.label.clone().unwrap_or_else(|| {
+            reactions
+                .items
+                .iter()
+                .filter_map(|r| match r {
+                    Reaction::Passive(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        crate::a11y::describe(&group, Role::Image, &format!("Reactions: {label}"));
+    }
+    let mut clicked = None;
+    for (i, (item, w)) in reactions.items.iter().zip(&widths).enumerate() {
+        let rect = Rect::from_min_size(egui::pos2(x, top), vec2(*w, h));
+        x += w + gap;
+        let (text, name) = match item {
+            Reaction::Passive(text) => (text.as_str(), None),
+            Reaction::Button { glyph, name } => (glyph.as_str(), Some(name.as_str())),
+        };
+        let response = name.map(|_| ui.interact(rect, id.with(("reaction", i)), Sense::click()));
+        let hv = response
+            .as_ref()
+            .map_or(0.0, |r| crate::motion::hover(ui, r.id, r.hovered()));
+        let fill = lerp_color(t.colors.card, t.colors.card_hover, hv);
+        ui.painter().rect_filled(rect, t.radius.full, fill);
+        ui.painter().rect_stroke(
+            rect,
+            t.radius.full,
+            Stroke::new(t.sizes.stroke, t.colors.border),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            text,
+            chip_font(t, text),
+            t.colors.foreground,
+        );
+        if let (Some(r), Some(name)) = (response, name) {
+            crate::a11y::button(&r, name);
+            if crate::focus::is_focus_visible(ui, &r) {
+                crate::focus::paint_ring(ui, rect, CornerRadius::same(t.radius.full as u8));
+            }
+            if r.clicked() {
+                clicked = Some(i);
+            }
+        }
+    }
+    clicked
+}
+
+/// A conversation surface in one of seven variants: aligned to either edge,
+/// optionally a button or a link, optionally collapsible, optionally carrying
+/// reactions. Put it inside [`message`](super::message) for the row layout
+/// (avatar, header, footer).
+///
+/// A plain bubble adds no accessibility node of its own: its text is the
+/// content. A button or link bubble is named by the `name` you pass and is one
+/// Tab stop that Enter and Space activate (WAI-ARIA Button and Link patterns).
+/// Under right-to-left direction the alignment mirrors.
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let out = bubble(
+///     ui,
+///     &t,
+///     "greeting",
+///     BubbleOptions::new().variant(BubbleVariant::Secondary).expandable(3),
+///     |ui| ui.label("Hello"),
+/// );
+/// assert!(!out.response.clicked());
+/// # });
+/// ```
+pub fn bubble<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    opts: BubbleOptions,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> BubbleResponse<R> {
+    let id = ui.make_persistent_id(id_salt);
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let towards_right = (opts.align == MessageAlign::End) != rtl;
+    let paint = paint_for(t, &opts);
+    let ghost = opts.variant == BubbleVariant::Ghost;
+    let fraction = opts.fraction.unwrap_or(t.studio.kit.bubble_max_fraction);
+    let max_w = if ghost && opts.fraction.is_none() {
+        ui.available_width()
+    } else {
+        ui.available_width() * fraction
+    };
+    let margin = if ghost {
+        egui::Margin::ZERO
+    } else {
+        egui::Margin::symmetric(t.spacing.s4 as i8, t.spacing.s3 as i8)
+    };
+    let side_layout = Layout::top_down(if towards_right {
+        Align::Max
+    } else {
+        Align::Min
+    });
+    let reactions = opts.reactions.clone();
+    let top_reserve = reactions
+        .as_ref()
+        .filter(|r| r.side == ReactionSide::Top)
+        .map_or(0.0, |_| {
+            t.studio.kit.reaction_height - t.studio.kit.reaction_overlap
+        });
+    let bottom_reserve = reactions
+        .as_ref()
+        .filter(|r| r.side == ReactionSide::Bottom)
+        .map_or(0.0, |_| {
+            t.studio.kit.reaction_height - t.studio.kit.reaction_overlap
+        });
+    let mut inner = None;
+    let mut expanded_state = None;
+    let mut surface = None;
+    let interactive = !matches!(opts.interaction, Interaction::None);
+    let mut reaction_clicked = None;
+    ui.with_layout(side_layout, |ui| {
+        ui.add_space(top_reserve);
+        let frame = egui::Frame::new()
+            .fill(paint.fill)
+            .stroke(paint.stroke)
+            .corner_radius(rounding(t, opts.group, towards_right))
+            .inner_margin(margin);
+        // A right-to-left row shrinks the frame to its content, anchored at
+        // the right edge; a top-down layout would stretch it.
+        let row = if towards_right {
+            Layout::right_to_left(Align::Min)
+        } else {
+            Layout::left_to_right(Align::Min)
+        };
+        let out = ui
+            .with_layout(row, |ui| {
+                ui.scope(|ui| {
+                    ui.set_max_width(max_w);
+                    frame.show(ui, |ui| {
+                        ui.visuals_mut().override_text_color = Some(paint.ink);
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            if opts.variant == BubbleVariant::Destructive {
+                                ui.horizontal_top(|ui| {
+                                    ui.label(icons::icon(
+                                        icons::ph::WARNING_CIRCLE,
+                                        t.typography.body,
+                                        paint.ink,
+                                    ));
+                                    ui.vertical(|ui| {
+                                        inner = Some(expandable_body(
+                                            ui,
+                                            t,
+                                            id,
+                                            opts.expandable,
+                                            &mut expanded_state,
+                                            body,
+                                        ));
+                                    });
+                                });
+                            } else {
+                                inner = Some(expandable_body(
+                                    ui,
+                                    t,
+                                    id,
+                                    opts.expandable,
+                                    &mut expanded_state,
+                                    body,
+                                ));
+                            }
+                        });
+                    })
+                })
+            })
+            .inner;
+        let rect = out.inner.response.rect;
+        let sense = if interactive {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        // Registered after the content, so a click lands on the bubble.
+        let mut response = ui.interact(rect, id.with("surface"), sense);
+        if interactive {
+            let hv = crate::motion::hover(ui, response.id, response.hovered());
+            if hv > 0.0 {
+                ui.painter().rect_filled(
+                    rect,
+                    rounding(t, opts.group, towards_right),
+                    t.colors.row_hover.gamma_multiply(hv),
+                );
+            }
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if crate::focus::is_focus_visible(ui, &response) {
+                crate::focus::paint_ring(ui, rect, rounding(t, opts.group, towards_right));
+            }
+        }
+        match &opts.interaction {
+            Interaction::None => {}
+            Interaction::Button(name) => crate::a11y::button(&response, name),
+            Interaction::Link { url, name } => {
+                crate::a11y::link(&response, &format!("{name} (opens in a new tab)"));
+                if response.clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
+            }
+        }
+        if let Some(tip) = &opts.tooltip {
+            response = response.on_hover_text(tip);
+        }
+        if let Some(reactions) = &reactions {
+            reaction_clicked = draw_reactions(ui, t, id, reactions, rect, towards_right);
+        }
+        ui.add_space(bottom_reserve);
+        surface = Some(response);
+    });
+    BubbleResponse {
+        inner: inner.expect("the bubble body always runs"),
+        response: surface.expect("the bubble surface always exists"),
+        expanded: expanded_state,
+        reaction_clicked,
+    }
+}
+
+fn expandable_body<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    rows: Option<usize>,
+    state: &mut Option<bool>,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let Some(rows) = rows else {
+        return body(ui);
+    };
+    let open_id = id.with("expanded");
+    let open = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(open_id))
+        .unwrap_or(false);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let row_h = ui.fonts_mut(|f| f.row_height(&font));
+    let limit = row_h * rows as f32 + ui.spacing().item_spacing.y * rows.saturating_sub(1) as f32;
+    let top = ui.cursor().min;
+    let width = ui.available_width();
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(top, vec2(width, f32::INFINITY)))
+            .layout(Layout::top_down(Align::Min)),
+    );
+    if !open {
+        child.set_clip_rect(Rect::from_min_size(top, vec2(width, limit)).intersect(ui.clip_rect()));
+    }
+    let out = body(&mut child);
+    let full = child.min_rect().height();
+    let truncates = full > limit + 0.5;
+    let shown = if open || !truncates { full } else { limit };
+    ui.allocate_rect(Rect::from_min_size(top, vec2(width, shown)), Sense::hover());
+    if truncates {
+        let label = if open { "Show less" } else { "Show more" };
+        ui.add_space(t.spacing.s1);
+        let r = crate::components::link(ui, t, label);
+        crate::a11y::button(&r, label);
+        crate::a11y::expanded(&r, open);
+        if r.clicked() {
+            ui.ctx().data_mut(|d| d.insert_temp(open_id, !open));
+        }
+        *state = Some(open);
+    }
+    out
+}
+
+/// A run of bubbles from one sender. Create it with [`bubble_group`].
+pub struct BubbleGroup<'u> {
+    ui: &'u mut Ui,
+    t: &'u Tokens,
+    id: Id,
+    count: usize,
+    index: usize,
+}
+
+impl BubbleGroup<'_> {
+    /// Add the next bubble. Its corners follow its place in the run.
+    pub fn bubble<R>(
+        &mut self,
+        opts: BubbleOptions,
+        body: impl FnOnce(&mut Ui) -> R,
+    ) -> BubbleResponse<R> {
+        let position = match (self.index, self.count) {
+            (_, 0 | 1) => GroupPosition::Single,
+            (0, _) => GroupPosition::First,
+            (i, n) if i + 1 == n => GroupPosition::Last,
+            _ => GroupPosition::Middle,
+        };
+        let out = bubble(
+            self.ui,
+            self.t,
+            self.id.with(self.index),
+            opts.group_position(position),
+            body,
+        );
+        self.index += 1;
+        out
+    }
+}
+
+/// Stacks `count` consecutive bubbles from one sender with a tight gap and
+/// squared inner corners. Add exactly `count` bubbles through the closure's
+/// [`BubbleGroup`].
+pub fn bubble_group<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    count: usize,
+    add: impl FnOnce(&mut BubbleGroup<'_>) -> R,
+) -> R {
+    let id = ui.make_persistent_id(id_salt);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = t.spacing.half;
+        let mut group = BubbleGroup {
+            ui,
+            t,
+            id,
+            count,
+            index: 0,
+        };
+        add(&mut group)
+    })
+    .inner
+}

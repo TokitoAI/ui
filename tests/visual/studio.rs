@@ -121,4 +121,28 @@ mod account;
 #[path = "studio/inline_gate.rs"]
 mod inline_gate;
 
+#[path = "studio/chat_kit.rs"]
+mod chat_kit;
+
+#[path = "studio/questionnaire.rs"]
+mod questionnaire;
+
+#[path = "studio/message_scroller.rs"]
+mod message_scroller;
+
+#[path = "studio/suggestion_card.rs"]
+mod suggestion_card;
+
+#[path = "studio/chat_chrome.rs"]
+mod chat_chrome;
+
+#[path = "studio/browser_keyboard.rs"]
+mod browser_keyboard;
+
+#[path = "studio/composer_attachments.rs"]
+mod composer_attachments;
+
+#[path = "studio/semantics.rs"]
+mod semantics;
+
 mod avatar_helpers;

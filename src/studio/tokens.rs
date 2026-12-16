@@ -143,6 +143,88 @@ impl Default for StudioOpacity {
     }
 }
 
+/// Sizes and timings for the chat kit (message, bubble, attachment, scroller,
+/// questionnaire, trace, marker) and its transcript chrome. Each value is a
+/// logical point count unless the name says otherwise.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct KitMetrics {
+    pub avatar_sm: f32,
+    pub avatar_lg: f32,
+    /// Share of the row a bubble may take (shadcn: 80%).
+    pub bubble_max_fraction: f32,
+    /// Share of the row a user message may take.
+    pub user_bubble_max_fraction: f32,
+    /// How far reactions overlap the bubble edge.
+    pub reaction_overlap: f32,
+    pub reaction_height: f32,
+    pub attachment_height: [f32; 3],
+    pub attachment_media: [f32; 3],
+    pub attachment_width: [f32; 3],
+    pub attachment_vertical_width: [f32; 3],
+    pub attachment_vertical_media: [f32; 3],
+    pub attachment_progress_height: f32,
+    pub fade_width: f32,
+    pub trace_line_height: f32,
+    pub marker_height: f32,
+    pub marker_rule_inset: f32,
+    pub shimmer_period: f32,
+    pub shimmer_band: f32,
+    pub scroller_edge_threshold: f32,
+    pub scroller_peek: f32,
+    pub scroller_cull_overscan: f32,
+    pub scroller_row_estimate: f32,
+    pub scroller_line_scroll: f32,
+    pub questionnaire_choice_height: f32,
+    pub questionnaire_indicator: f32,
+    pub questionnaire_max_width: f32,
+    pub rail_collapsed_width: f32,
+    pub rail_expanded_width: f32,
+    pub help_offset: f32,
+    pub drag_grab_alpha: f32,
+}
+impl Default for KitMetrics {
+    fn default() -> Self {
+        Self {
+            avatar_sm: 24.0,
+            avatar_lg: 36.0,
+            bubble_max_fraction: 0.8,
+            user_bubble_max_fraction: 0.72,
+            reaction_overlap: 8.0,
+            reaction_height: 24.0,
+            attachment_height: [56.0, 44.0, 32.0],
+            attachment_media: [40.0, 32.0, 24.0],
+            attachment_width: [240.0, 200.0, 160.0],
+            attachment_vertical_width: [128.0, 104.0, 80.0],
+            attachment_vertical_media: [96.0, 72.0, 48.0],
+            attachment_progress_height: 3.0,
+            fade_width: 24.0,
+            trace_line_height: 28.0,
+            marker_height: 24.0,
+            marker_rule_inset: 12.0,
+            shimmer_period: 1.6,
+            shimmer_band: 0.35,
+            scroller_edge_threshold: 8.0,
+            scroller_peek: 64.0,
+            scroller_cull_overscan: 800.0,
+            scroller_row_estimate: 80.0,
+            scroller_line_scroll: 40.0,
+            questionnaire_choice_height: 40.0,
+            questionnaire_indicator: 16.0,
+            questionnaire_max_width: 560.0,
+            rail_collapsed_width: 44.0,
+            rail_expanded_width: 280.0,
+            help_offset: 16.0,
+            drag_grab_alpha: 0.5,
+        }
+    }
+}
+
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -188,6 +270,7 @@ pub struct StudioTokens {
     pub saved_duration: std::time::Duration,
     pub schematic: Schematic,
     pub chat: ChatColors,
+    pub kit: KitMetrics,
 }
 impl Default for StudioTokens {
     fn default() -> Self {
@@ -229,6 +312,7 @@ impl Default for StudioTokens {
             saved_duration: std::time::Duration::from_secs(2),
             schematic: Schematic::default(),
             chat: ChatColors::default(),
+            kit: KitMetrics::default(),
         }
     }
 }
