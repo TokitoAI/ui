@@ -132,20 +132,30 @@ fn field_modal(
 }
 
 /// An inline field owns Escape while it has focus (it reverts its text), so
-/// an enclosing modal stays open; with no focused field Escape closes it.
+/// an enclosing modal stays open; with focus off the field Escape closes it.
+/// The modal opens with focus on its first field.
 #[test]
 fn escape_in_a_focused_field_does_not_close_the_modal() {
     testing::steps(|case| {
         let palette = case.tokens;
         let mut h = field_modal(palette, |_| FieldStatus::Idle);
         case.snapshot(&mut h, "studio/field-before-escape");
+        assert!(
+            h.get_by_role(egui::accesskit::Role::TextInput).is_focused(),
+            "the modal opens with focus on its field"
+        );
+        h.key_press(egui::Key::Tab);
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(h.get_by_label("Close").is_focused());
         h.key_press(egui::Key::Escape);
         for _ in 0..3 {
             h.step();
         }
         assert!(
             !h.state().open,
-            "no field has focus: Escape closes the modal"
+            "focus is off the field: Escape closes the modal"
         );
 
         case.snapshot(

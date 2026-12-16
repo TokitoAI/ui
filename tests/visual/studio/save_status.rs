@@ -244,7 +244,8 @@ fn clicking_requests_the_popover_which_stays_open_for_inner_clicks() {
             "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-4-click",
         );
         assert_eq!(h.state().popover_clicks, 2);
-        // The trigger toggles it closed.
+        // The trigger toggles it closed. The open popover is labelled by the
+        // trigger, so a label query alone finds the popover; ask for the button.
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Saved")
             .click();
         h.run_steps(3);
