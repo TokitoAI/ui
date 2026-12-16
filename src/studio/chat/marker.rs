@@ -1,4 +1,5 @@
 use super::shimmer::{one_line, paint_text};
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align2, Rect, Response, Role, Sense, Stroke, Ui};
@@ -264,7 +265,7 @@ pub fn marker(
         }
     };
 
-    if separator {
+    let action = if separator {
         let group_w =
             icon_w + text_size.x + trailing_w + if action_w > 0.0 { gap + action_w } else { 0.0 };
         let rule_gap = t.studio.kit.marker_rule_inset;
@@ -299,8 +300,7 @@ pub fn marker(
             );
             x += dir * trailing_w;
         }
-        let action = opts
-            .action
+        opts.action
             .zip(action_galley.clone())
             .map(|((_, name), g)| {
                 x += dir * gap;
@@ -315,62 +315,58 @@ pub fn marker(
                     name,
                     row.height(),
                 )
-            });
-        describe(&response, &opts);
-        return MarkerResponse { response, action };
-    }
-
-    let mut x = start;
-    if stacked {
-        let cx = row.center().x;
-        paint_icon(pos2(cx, row.top() + icon_size * 0.5));
-        paint_text(
-            ui,
-            t,
-            pos2(cx - text_size.x * 0.5, row.top() + icon_size + gap),
-            &text_galley,
-            ink,
-            opts.shimmer,
-        );
+            })
     } else {
-        if has_icon {
-            paint_icon(pos2(x + dir * icon_size * 0.5, cy));
-            x += dir * icon_w;
-        }
-        paint_text(
-            ui,
-            t,
-            pos2(at(x, text_size.x), cy - text_size.y * 0.5),
-            &text_galley,
-            ink,
-            opts.shimmer,
-        );
-        x += dir * text_size.x;
-        if let Some(g) = &trailing_galley {
-            ui.painter().galley(
-                pos2(at(x, g.size().x), cy - g.size().y * 0.5),
-                g.clone(),
-                t.colors.muted_foreground,
+        let mut x = start;
+        if stacked {
+            let cx = row.center().x;
+            paint_icon(pos2(cx, row.top() + icon_size * 0.5));
+            paint_text(
+                ui,
+                t,
+                pos2(cx - text_size.x * 0.5, row.top() + icon_size + gap),
+                &text_galley,
+                ink,
+                opts.shimmer,
             );
-            x += dir * trailing_w;
-        }
-    }
-    if border_h > 0.0 {
-        ui.painter().hline(
-            row.left()..=row.right(),
-            row.bottom() + border_h * 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
-        );
-    }
-    let action = opts.action.zip(action_galley).map(|((_, name), g)| {
-        let ax = if rtl {
-            row.left()
         } else {
-            row.right() - action_w
-        };
-        let _ = x;
-        action_button(ui, t, id, ax, action_w, cy, &g, name, row.height())
-    });
+            if has_icon {
+                paint_icon(pos2(x + dir * icon_size * 0.5, cy));
+                x += dir * icon_w;
+            }
+            paint_text(
+                ui,
+                t,
+                pos2(at(x, text_size.x), cy - text_size.y * 0.5),
+                &text_galley,
+                ink,
+                opts.shimmer,
+            );
+            x += dir * text_size.x;
+            if let Some(g) = &trailing_galley {
+                ui.painter().galley(
+                    pos2(at(x, g.size().x), cy - g.size().y * 0.5),
+                    g.clone(),
+                    t.colors.muted_foreground,
+                );
+            }
+        }
+        if border_h > 0.0 {
+            ui.painter().hline(
+                row.left()..=row.right(),
+                row.bottom() + border_h * 0.5,
+                Stroke::new(t.sizes.stroke, t.colors.border),
+            );
+        }
+        opts.action.zip(action_galley).map(|((_, name), g)| {
+            let ax = if rtl {
+                row.left()
+            } else {
+                row.right() - action_w
+            };
+            action_button(ui, t, id, ax, action_w, cy, &g, name, row.height())
+        })
+    };
     if matches!(opts.activation, Activation::Link(_) | Activation::Button)
         && crate::focus::is_focus_visible(ui, &response)
     {
@@ -405,7 +401,11 @@ fn describe(response: &Response, opts: &MarkerOptions<'_>) {
         }
         Activation::Button => crate::a11y::button(response, &name),
         Activation::Link(_) => {
-            crate::a11y::link(response, &format!("{name} (opens in a new tab)"));
+            let labels = StudioLabels::get(&response.ctx);
+            crate::a11y::link(
+                response,
+                &fill(&labels.opens_in_new_tab, &[("name", &name)]),
+            );
         }
     }
     if opts.status {

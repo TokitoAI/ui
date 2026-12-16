@@ -1,4 +1,5 @@
 use crate::components::*;
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use egui::{Align, Layout, Response, RichText, Sense, Stroke, Ui};
 
@@ -215,7 +216,8 @@ pub fn suggestion_card_with(
     let mut hover_this_frame: Option<usize> = None;
 
     let card_id = ui.scope_id().with(("suggestion_card", header));
-    let status_text = status_text(&status);
+    let labels = StudioLabels::get(ui.ctx());
+    let status_text = status_text(&status, &labels);
     let busy = options.busy;
     egui::Frame::new()
         .fill(t.colors.card)
@@ -235,7 +237,7 @@ pub fn suggestion_card_with(
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(header).strong().color(t.colors.foreground));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        suggestion_status_badge(ui, t, &status);
+                        suggestion_status_badge(ui, t, &status, &labels);
                     });
                 });
                 ui.add_space(t.spacing.s2);
@@ -256,7 +258,7 @@ pub fn suggestion_card_with(
                     ui,
                     card_id.with("ops"),
                     egui::Role::List,
-                    "Proposed changes",
+                    &labels.proposed_changes,
                     |ui| {
                         for (i, op) in ops.iter().enumerate() {
                             let (row_resp, focused) = render_op_row(
@@ -267,6 +269,7 @@ pub fn suggestion_card_with(
                                 &mut state.op_selected[i],
                                 interactive && !busy,
                                 show_row_badges,
+                                &labels,
                             );
                             if row_resp.hovered() || focused {
                                 hover_this_frame = Some(i);
@@ -288,9 +291,15 @@ pub fn suggestion_card_with(
                         let apply_enabled = applied_count > 0;
 
                         let apply_label = if applied_count == ops.len() || applied_count == 0 {
-                            "Apply selected".to_string()
+                            labels.apply_selected.clone()
                         } else {
-                            format!("Apply selected ({applied_count} of {})", ops.len())
+                            fill(
+                                &labels.apply_selected_count,
+                                &[
+                                    ("n", &applied_count.to_string()),
+                                    ("total", &ops.len().to_string()),
+                                ],
+                            )
                         };
 
                         let apply_kind = if apply_enabled {
@@ -324,7 +333,7 @@ pub fn suggestion_card_with(
                             t,
                             ButtonKind::Secondary,
                             ButtonSize::Sm,
-                            "Discard all",
+                            &labels.discard_all,
                             discard_state,
                         );
                         if discard.clicked() {
@@ -359,6 +368,7 @@ fn render_op_row(
     selected: &mut bool,
     interactive: bool,
     show_badge: bool,
+    labels: &StudioLabels,
 ) -> (Response, bool) {
     // Reserve a horizontal row, allocate the whole strip as a hoverable
     // sense rect so we can report hover even when the user moves between
@@ -375,7 +385,10 @@ fn render_op_row(
             // tokito_ui::checkbox is heavier-weight than needed here).
             let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
             crate::a11y::node(&cb, |n| {
-                n.set_label(crate::a11y::name(&format!("Select {}", op.summary)))
+                n.set_label(crate::a11y::name(&fill(
+                    &labels.select_change,
+                    &[("summary", op.summary)],
+                )))
             });
             crate::focus::ring(ui, &cb);
             focused = cb.has_focus();
@@ -386,40 +399,38 @@ fn render_op_row(
                     badge(ui, t, op.provenance_label);
                 });
             }
-            let _ = cb;
         });
     });
 
     (response, focused)
 }
 
-fn status_text(status: &SuggestionCardStatus) -> String {
+fn status_text(status: &SuggestionCardStatus, labels: &StudioLabels) -> String {
     match status {
-        SuggestionCardStatus::Pending => "Pending review".to_owned(),
-        SuggestionCardStatus::AppliedAll => "Applied".to_owned(),
-        SuggestionCardStatus::AppliedPartial { applied, total } => {
-            format!("Applied {applied} of {total}")
-        }
-        SuggestionCardStatus::Discarded => "Discarded".to_owned(),
-        SuggestionCardStatus::StaleRejected => "Stale — schematic changed".to_owned(),
-        SuggestionCardStatus::ApplyBlocked => "Apply blocked".to_owned(),
+        SuggestionCardStatus::Pending => labels.status_pending.clone(),
+        SuggestionCardStatus::AppliedAll => labels.status_applied.clone(),
+        SuggestionCardStatus::AppliedPartial { applied, total } => fill(
+            &labels.status_applied_count,
+            &[("n", &applied.to_string()), ("total", &total.to_string())],
+        ),
+        SuggestionCardStatus::Discarded => labels.status_discarded.clone(),
+        SuggestionCardStatus::StaleRejected => labels.status_stale.clone(),
+        SuggestionCardStatus::ApplyBlocked => labels.status_blocked.clone(),
     }
 }
 
-fn suggestion_status_badge(ui: &mut Ui, t: &Tokens, status: &SuggestionCardStatus) {
-    let label = match status {
-        SuggestionCardStatus::Pending => "Pending review",
-        SuggestionCardStatus::AppliedAll => "Applied",
-        SuggestionCardStatus::AppliedPartial { .. } => "Applied partial",
-        SuggestionCardStatus::Discarded => "Discarded",
-        SuggestionCardStatus::StaleRejected => "Stale — schematic changed",
-        SuggestionCardStatus::ApplyBlocked => "Apply blocked",
-    };
+fn suggestion_status_badge(
+    ui: &mut Ui,
+    t: &Tokens,
+    status: &SuggestionCardStatus,
+    labels: &StudioLabels,
+) {
     let text = match status {
-        SuggestionCardStatus::AppliedPartial { applied, total } => {
-            format!("Applied {applied}/{total}")
-        }
-        _ => label.to_string(),
+        SuggestionCardStatus::AppliedPartial { applied, total } => fill(
+            &labels.status_applied_fraction,
+            &[("n", &applied.to_string()), ("total", &total.to_string())],
+        ),
+        other => status_text(other, labels),
     };
     badge(ui, t, &text);
 }

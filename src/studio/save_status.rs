@@ -33,6 +33,9 @@ pub struct SaveStatusView<'a> {
     pub tone: SaveTone,
     /// Spin the glyph (1 revolution per second) while work is in flight.
     pub busy: bool,
+    /// The popover this button opens is showing. Assistive technology hears
+    /// the button as expanded.
+    pub open: bool,
 }
 
 impl<'a> SaveStatusView<'a> {
@@ -43,7 +46,13 @@ impl<'a> SaveStatusView<'a> {
             label,
             tone,
             busy,
+            open: false,
         }
+    }
+    /// Say whether the popover this status opens is showing.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
     }
 }
 
@@ -234,16 +243,28 @@ pub(crate) fn save_status_with(
     // one, so it doesn't shift when widgets before it come and go.
     let (rect, _) = ui.allocate_exact_size(vec2(width, t.sizes.control_compact), Sense::hover());
     let response = ui.interact(rect, id.with("hit"), Sense::click());
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     crate::focus::ring(ui, &response);
-    response.widget_info(|| {
-        crate::a11y::labelled(
-            egui::Role::Button,
-            true,
-            a11y_label
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Save status"),
-        )
+    let name = a11y_label
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&labels.save_status);
+    response.widget_info(|| crate::a11y::labelled(egui::Role::Button, true, name));
+    // The button opens a popover, which is open while the host says so. The
+    // attention dot is paint, so the description says it in words.
+    crate::a11y::node(&response, |n| {
+        n.set_has_popup(egui::accesskit::HasPopup::Dialog);
+        n.set_expanded(view.open);
+        if view.tone == SaveTone::Attention {
+            n.set_description(labels.needs_attention.clone());
+        }
     });
+    // A change of status is announced politely, once it has settled.
+    crate::a11y::announce(
+        ui.ctx(),
+        id.with("announce"),
+        egui::accesskit::Live::Polite,
+        view.label.unwrap_or_default(),
+    );
     if view.busy {
         crate::a11y::busy(&response);
     }

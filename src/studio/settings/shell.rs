@@ -55,12 +55,15 @@ pub fn settings_shell(
             .layout(Layout::top_down(Align::Min)),
     );
     side_ui.spacing_mut().item_spacing.y = t.spacing.half;
+    let settings_label = crate::studio::labels::StudioLabels::get(ui.ctx())
+        .settings
+        .clone();
     let nav_id = side_ui.scope_id().with("settings_nav");
     crate::a11y::group(
         &mut side_ui,
         nav_id,
         egui::Role::Navigation,
-        "Settings",
+        &settings_label,
         add_sidebar,
     );
 
@@ -79,7 +82,7 @@ pub fn settings_shell(
                 })
                 .show(ui, |ui| {
                     let main_id = ui.scope_id().with("settings_main");
-                    crate::a11y::group(ui, main_id, egui::Role::Main, "Settings", add_content);
+                    crate::a11y::group(ui, main_id, egui::Role::Main, &settings_label, add_content);
                 });
         });
 }

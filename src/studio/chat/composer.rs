@@ -1,5 +1,6 @@
 use super::attachment::attachment_group_over;
-use super::{attachment, AttachmentOptions, AttachmentState};
+use super::{attachment, AttachmentGroupMode, AttachmentOptions, AttachmentState};
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{vec2, Align, Layout, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
@@ -130,6 +131,7 @@ pub fn chat_composer(
     hint: &str,
 ) -> Option<ComposerAction> {
     let mut action = None;
+    let labels = StudioLabels::get(ui.ctx());
 
     egui::Frame::new()
         .fill(t.colors.card)
@@ -142,23 +144,35 @@ pub fn chat_composer(
         .show(ui, |ui| {
             if !state.attachments.is_empty() {
                 let id = ui.scope_id().with("composer_attachments");
-                attachment_group_over(ui, t, id, "Attachments", false, t.colors.card, |ui| {
-                    for a in &state.attachments {
-                        let mut o = AttachmentOptions::new(&a.title)
-                            .state(a.state)
-                            .progress(a.progress)
-                            .size(super::AttachmentSize::Sm);
-                        if !a.description.is_empty() {
-                            o = o.description(&a.description);
+                attachment_group_over(
+                    ui,
+                    t,
+                    id,
+                    &labels.attachments,
+                    AttachmentGroupMode::Interactive,
+                    t.colors.card,
+                    |ui| {
+                        for a in &state.attachments {
+                            let mut o = AttachmentOptions::new(&a.title)
+                                .state(a.state)
+                                .progress(a.progress)
+                                .size(super::AttachmentSize::Sm);
+                            if !a.description.is_empty() {
+                                o = o.description(&a.description);
+                            }
+                            let name = fill(&labels.remove_attachment, &[("name", &a.title)]);
+                            let out = attachment(
+                                ui,
+                                t,
+                                ("attachment", a.id),
+                                o.action(icons::ph::X, &name),
+                            );
+                            if out.actions.first().is_some_and(|r| r.clicked()) {
+                                action = Some(ComposerAction::RemoveAttachment(a.id));
+                            }
                         }
-                        let name = format!("Remove {}", a.title);
-                        let out =
-                            attachment(ui, t, ("attachment", a.id), o.action(icons::ph::X, &name));
-                        if out.actions.first().is_some_and(|r| r.clicked()) {
-                            action = Some(ComposerAction::RemoveAttachment(a.id));
-                        }
-                    }
-                });
+                    },
+                );
                 ui.add_space(t.spacing.s2);
             }
             let send_side = t.sizes.row_height;
@@ -199,8 +213,8 @@ pub fn chat_composer(
                             t.sizes.target_size,
                             t.colors.subtle_foreground,
                         )
-                        .on_hover_text("Attach file");
-                        crate::a11y::button(&r, "Attach file");
+                        .on_hover_text(&labels.attach_file);
+                        crate::a11y::button(&r, &labels.attach_file);
                         if r.clicked() {
                             action = Some(ComposerAction::AttachClicked);
                         }
@@ -238,7 +252,11 @@ pub fn chat_composer(
 
                     crate::focus::ring_at(ui, &resp, edit_rect);
                     crate::a11y::node(&resp, |n| {
-                        n.set_label(if hint.is_empty() { "Message" } else { hint })
+                        n.set_label(if hint.is_empty() {
+                            labels.message.as_str()
+                        } else {
+                            hint
+                        })
                     });
                     // Enter to submit (Shift+Enter falls through to TextEdit and
                     // inserts a newline). Only when not streaming.
@@ -265,7 +283,7 @@ pub fn chat_composer(
                             !state.held && !state.text.trim().is_empty(),
                         )
                     };
-                    if send_button(ui, t, glyph, send_side, enabled).clicked() {
+                    if send_button(ui, t, &labels, glyph, send_side, enabled).clicked() {
                         if state.streaming {
                             action = Some(ComposerAction::Stop);
                         } else if enabled {
@@ -280,14 +298,21 @@ pub fn chat_composer(
     action
 }
 
-fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -> Response {
+fn send_button(
+    ui: &mut Ui,
+    t: &Tokens,
+    labels: &StudioLabels,
+    glyph: &str,
+    side: f32,
+    enabled: bool,
+) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::click());
     crate::focus::ring(ui, &response);
     let name = if glyph == icons::ph::STOP {
-        "Stop"
+        &labels.stop
     } else {
-        "Send"
+        &labels.send
     };
     response.widget_info(|| crate::a11y::labelled(egui::Role::Button, enabled, name));
     let hv = if enabled {

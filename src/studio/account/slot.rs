@@ -130,18 +130,20 @@ pub fn account_slot_with(
     extras: &AccountExtras<'_>,
 ) -> SlotOutcome {
     let mut out = SlotOutcome::default();
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     match slot {
         AccountSlot::Gear => {
-            out.action = crate::components::icon_button(
+            let gear = crate::components::icon_button(
                 ui,
                 t,
                 icons::ph::GEAR_SIX,
                 t.spacing.s6,
                 t.colors.subtle_foreground,
             )
-            .on_hover_text("Settings")
-            .clicked()
-            .then_some(AccountAction::OpenSettings);
+            .on_hover_text(&labels.settings);
+            // The glyph names itself in English: use the label.
+            crate::a11y::button(&gear, &labels.settings);
+            out.action = gear.clicked().then_some(AccountAction::OpenSettings);
         }
         AccountSlot::SignedOut => {
             // Right-to-left callers draw "Sign in" first, so it sits at the
@@ -151,7 +153,7 @@ pub fn account_slot_with(
                 t,
                 crate::components::ButtonKind::Primary,
                 crate::components::ButtonSize::Sm,
-                "Sign in",
+                &labels.sign_in,
             )
             .clicked()
             {
@@ -240,9 +242,12 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
     match slot {
         AccountSlot::Gear => (t.spacing.s6, t.spacing.s6),
         AccountSlot::SignedOut => {
+            let sign_in = crate::studio::labels::StudioLabels::get(ui.ctx())
+                .sign_in
+                .clone();
             let text = weighted_galley(
                 ui,
-                "Sign in",
+                &sign_in,
                 t.typography.label,
                 t.typography.weight_semibold,
                 Color32::PLACEHOLDER,
@@ -287,6 +292,9 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
 /// The settings gear shown when there is no account menu to hold Settings:
 /// a 30 pt ghost button.
 fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
+    let settings = crate::studio::labels::StudioLabels::get(ui.ctx())
+        .settings
+        .clone();
     let r = crate::components::ghost_icon_button(
         ui,
         t,
@@ -294,7 +302,7 @@ fn settings_gear(ui: &mut Ui, t: &Tokens) -> Response {
         t.studio.slot_button_height,
         t.colors.subtle_foreground,
     )
-    .on_hover_text(format!("Settings ({})", settings_shortcut_hint()));
-    r.widget_info(|| crate::a11y::labelled(egui::Role::Button, true, "Settings"));
+    .on_hover_text(format!("{} ({})", settings, settings_shortcut_hint()));
+    r.widget_info(|| crate::a11y::labelled(egui::Role::Button, true, &settings));
     r
 }

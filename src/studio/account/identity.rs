@@ -4,8 +4,22 @@ use crate::components::actions::avatar::*;
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 
-/// One organization row in the account menu.
+/// One organization row in the account menu. Build it with [`AccountOrg::new`]:
+/// the struct is `#[non_exhaustive]`, so a field can be added without breaking
+/// a caller.
+///
+/// ```compile_fail,E0639
+/// # use tokito_ui::studio::AccountOrg;
+/// let _ = AccountOrg { id: "o", name: "Personal", active: true };
+/// ```
+///
+/// ```
+/// # use tokito_ui::studio::AccountOrg;
+/// let org = AccountOrg::new("o", "Personal", true);
+/// assert!(org.active);
+/// ```
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct AccountOrg<'a> {
     pub id: &'a str,
     /// Display name. A personal org should be passed as `"Personal"`.

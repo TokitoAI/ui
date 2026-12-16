@@ -18,7 +18,8 @@ pub fn nav_account_item(
         Sense::click(),
     );
     crate::focus::ring(ui, &response);
-    let label = info.map_or_else(|| "Not signed in".to_owned(), AccountInfo::label);
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
+    let label = info.map_or_else(|| labels.not_signed_in.clone(), AccountInfo::label);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &label)
     });
@@ -82,13 +83,13 @@ pub fn nav_account_item(
                 t.spacing.s2,
                 &[
                     (
-                        "Not signed in",
+                        &labels.not_signed_in,
                         t.typography.label,
                         t.typography.weight_medium,
                         t.colors.foreground,
                     ),
                     (
-                        "Sign in to sync",
+                        &labels.sign_in_to_sync,
                         t.typography.detail,
                         t.typography.weight_regular,
                         t.colors.subtle_foreground,

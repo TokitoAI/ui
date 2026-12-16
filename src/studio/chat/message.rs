@@ -1,5 +1,6 @@
 use super::*;
 use crate::components::AvatarPicture;
+use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use egui::{pos2, Align, InnerResponse, Layout, Rect, Role, Sense, TextStyle, Ui, UiBuilder, Vec2};
 use std::hash::Hash;
@@ -127,6 +128,24 @@ fn gutter(t: &Tokens) -> f32 {
 /// );
 /// # });
 /// ```
+fn inherited_key() -> egui::Id {
+    egui::Id::NULL.with("tokito_ui.message_align")
+}
+
+fn set_inherited_align(ui: &Ui, align: MessageAlign) {
+    ui.data_mut(|d| d.insert_temp(inherited_key(), align));
+}
+
+fn clear_inherited_align(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<MessageAlign>(inherited_key()));
+}
+
+/// The edge of the [`message`] being drawn, for a bubble inside it.
+pub(crate) fn inherited_align(ui: &Ui) -> MessageAlign {
+    ui.data(|d| d.get_temp::<MessageAlign>(inherited_key()))
+        .unwrap_or_default()
+}
+
 pub fn message<'a, R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -136,6 +155,7 @@ pub fn message<'a, R>(
 ) -> MessageResponse<R> {
     let id = ui.make_persistent_id(id_salt);
     let rtl = crate::theme::is_rtl(ui.ctx());
+    let opts_align = opts.align;
     let end = opts.align == MessageAlign::End;
     // The row runs towards the trailing edge when `End`. In RTL the physical
     // direction flips with it.
@@ -150,12 +170,12 @@ pub fn message<'a, R>(
     } else {
         Align::Min
     };
-    let start_layout = crate::theme::horizontal(ui.ctx(), Align::Min);
+    let labels = StudioLabels::get(ui.ctx());
     let name = match (opts.sender, opts.avatar) {
         (Some(s), _) => s.to_owned(),
-        (None, MessageAvatar::Role(BubbleKind::User)) => "You".to_owned(),
-        (None, MessageAvatar::Role(_)) => "Assistant".to_owned(),
-        _ => "Message".to_owned(),
+        (None, MessageAvatar::Role(BubbleKind::User)) => labels.you.clone(),
+        (None, MessageAvatar::Role(_)) => labels.assistant.clone(),
+        _ => labels.message.clone(),
     };
     let MessageOptions {
         avatar,
@@ -171,7 +191,8 @@ pub fn message<'a, R>(
     let scoped = crate::a11y::group(ui, id, Role::Article, &name, |ui| {
         ui.with_layout(Layout::top_down(column_align), |ui| {
             if let Some(header) = header {
-                ui.with_layout(start_layout, |ui| {
+                // The header sits on the bubble's edge, like the footer.
+                ui.with_layout(row_layout, |ui| {
                     if has_gutter {
                         ui.add_space(gutter_w);
                     }
@@ -188,7 +209,9 @@ pub fn message<'a, R>(
                     ui.add_space(gutter_w);
                 }
                 let scope = ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    set_inherited_align(ui, opts_align);
                     result = Some(body(ui));
+                    clear_inherited_align(ui);
                 });
                 body_rect = Some(scope.response.rect);
             });
@@ -256,7 +279,21 @@ pub fn message<'a, R>(
 
 /// Stacks consecutive messages from one sender with a tighter gap. Give the
 /// earlier messages [`MessageAvatar::Spacer`] so their bubbles line up with
-/// the avatar on the last one.
+/// the avatar on the last one. The group is a named `Role::Group`
+/// ([`StudioLabels::messages`]).
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// message_group(ui, &t, "turn", |ui| {
+///     let _ = message(ui, &t, "m1", MessageOptions::new().avatar(MessageAvatar::Spacer), |ui| {
+///         ui.label("First")
+///     });
+///     let _ = message(ui, &t, "m2", MessageOptions::new(), |ui| ui.label("Second"));
+/// });
+/// # });
+/// ```
 pub fn message_group<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -264,7 +301,8 @@ pub fn message_group<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
     let id = ui.make_persistent_id(id_salt);
-    crate::a11y::group(ui, id, Role::Group, "Messages", |ui| {
+    let label = StudioLabels::get(ui.ctx()).messages.clone();
+    crate::a11y::group(ui, id, Role::Group, &label, |ui| {
         ui.spacing_mut().item_spacing.y = t.spacing.s1;
         add(ui)
     })

@@ -131,7 +131,7 @@ fn bubble_reactions_group_and_rtl() {
             h.get_by_label("Reactions: thumbs up and fire")
                 .accesskit_node()
                 .role(),
-            Role::Image
+            Role::List
         );
     });
 }
@@ -720,16 +720,23 @@ fn attachment_group_scrolls_with_fades_and_keys() {
         let mut h = testing::builder(t)
             .with_size([420.0, 100.0])
             .build_ui(move |ui| {
-                let _ = attachment_group(ui, &t, "g", "Attachments", true, |ui| {
-                    for n in 0..6 {
-                        let _ = attachment(
-                            ui,
-                            &t,
-                            ("a", n),
-                            AttachmentOptions::new(&format!("file-{n}.pdf")).description("PDF"),
-                        );
-                    }
-                });
+                let _ = attachment_group(
+                    ui,
+                    &t,
+                    "g",
+                    "Attachments",
+                    AttachmentGroupMode::Passive,
+                    |ui| {
+                        for n in 0..6 {
+                            let _ = attachment(
+                                ui,
+                                &t,
+                                ("a", n),
+                                AttachmentOptions::new(&format!("file-{n}.pdf")).description("PDF"),
+                            );
+                        }
+                    },
+                );
             });
         h.run_steps(4);
         h.get_by_role_and_label(Role::Group, "Attachments");

@@ -1,4 +1,5 @@
 use super::shimmer::{one_line, paint_text};
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align2, Id, InnerResponse, Response, Role, Sense, Stroke, Ui};
@@ -17,7 +18,9 @@ pub enum TraceStatus {
     Running,
     /// Work that failed.
     Error,
-    /// Work that has not started. It never shows as done.
+    /// Work that has not started. It never shows as done: the title is dimmed,
+    /// a clock follows the icon, and the line's accessible description says it
+    /// is pending, whatever icon the host chose.
     Pending,
 }
 
@@ -186,11 +189,9 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
         .description
         .map(|d| one_line(ui, d, font.clone(), width));
     let desc_w = desc_galley.as_ref().map_or(0.0, |g| g.size().x + gap);
-    let leading_w = if line.icon.is_some() {
-        icon_w + gap
-    } else {
-        0.0
-    };
+    let pending = line.status == TraceStatus::Pending;
+    let leading_w =
+        (usize::from(line.icon.is_some()) + usize::from(pending)) as f32 * (icon_w + gap);
     let title_room = (width - leading_w - trailing_w - desc_w).max(0.0);
     let title = one_line(ui, line.title, font, title_room);
     let sense = if kind == Kind::Plain {
@@ -238,6 +239,16 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
             pos2(x + dir * icon_w * 0.5, cy),
             Align2::CENTER_CENTER,
             crate::theme::directional_icon(ui.ctx(), glyph),
+            icons::font(icon_w),
+            ink,
+        );
+        x += dir * (icon_w + gap);
+    }
+    if pending {
+        ui.painter().text(
+            pos2(x + dir * icon_w * 0.5, cy),
+            Align2::CENTER_CENTER,
+            icons::ph::CLOCK,
             icons::font(icon_w),
             ink,
         );
@@ -294,8 +305,18 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
             crate::a11y::button(&response, &name);
             crate::a11y::expanded(&response, open);
         }
-        Kind::Link => crate::a11y::link(&response, &format!("{name} (opens in a new tab)")),
+        Kind::Link => {
+            let labels = StudioLabels::get(ui.ctx());
+            crate::a11y::link(
+                &response,
+                &fill(&labels.opens_in_new_tab, &[("name", &name)]),
+            );
+        }
         Kind::Action => crate::a11y::button(&response, &name),
+    }
+    if pending {
+        let text = StudioLabels::get(ui.ctx()).trace_pending.clone();
+        crate::a11y::node(&response, move |n| n.set_description(text));
     }
     if line.status == TraceStatus::Running {
         crate::a11y::busy(&response);
@@ -353,7 +374,10 @@ impl TraceUi<'_> {
             let indent = self.t.spacing.s4;
             let trigger = response.id;
             let t = self.t;
-            let title = format!("{} details", name_of(&line));
+            let title = fill(
+                &StudioLabels::get(self.ui.ctx()).trace_details,
+                &[("name", &name_of(&line))],
+            );
             let rtl = crate::theme::is_rtl(self.ui.ctx());
             self.ui.horizontal_top(|ui| {
                 let guide_x = if rtl {

@@ -1,4 +1,5 @@
 use crate::icons;
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use egui::{vec2, Rect, Response, Sense, Stroke, TextStyle, Ui};
 use std::hash::Hash;
@@ -159,6 +160,25 @@ fn set_grab(ctx: &egui::Context, g: Option<Grab>) {
     });
 }
 
+/// Ask the source that was picked up to take focus back: the zone that had it
+/// is gone once the drop or the cancel is over.
+fn return_focus_to(ctx: &egui::Context, source: egui::Id) {
+    ctx.data_mut(|d| d.insert_temp(grab_key().with("return_focus"), source));
+    ctx.request_repaint();
+}
+
+fn take_return_focus(ctx: &egui::Context, source: egui::Id) -> bool {
+    ctx.data_mut(|d| {
+        let key = grab_key().with("return_focus");
+        if d.get_temp::<egui::Id>(key) == Some(source) {
+            d.remove::<egui::Id>(key);
+            true
+        } else {
+            false
+        }
+    })
+}
+
 fn say(ctx: &egui::Context, message: String) {
     ctx.data_mut(|d| d.insert_temp(grab_key().with("message"), message));
     ctx.request_repaint();
@@ -187,8 +207,10 @@ fn announce_grab(ctx: &egui::Context) {
 /// cancel."; every accepting [`drop_zone`] then becomes a Tab stop and shows
 /// the drop highlight; **Space** or **Enter** on a zone drops and announces
 /// "Dropped {name} on {zone}."; **Escape** cancels and announces
-/// "Cancelled". The payload travels through [`egui::DragAndDrop`], so a host
-/// reads a keyboard drop the same way as a pointer drop.
+/// "Cancelled". After a drop or a cancel, focus returns to this source if it
+/// is still shown. The payload travels through [`egui::DragAndDrop`], so a host
+/// reads a keyboard drop the same way as a pointer drop. The announcements are
+/// [`StudioLabels`] entries.
 pub fn drag_source_named<Payload, R>(
     ui: &mut Ui,
     _t: &Tokens,
@@ -202,6 +224,7 @@ where
 {
     let id = egui::Id::unique(&id_source);
     let ctx = ui.ctx().clone();
+    let labels = StudioLabels::get(&ctx);
     announce_grab(&ctx);
     let inner = drag_source(ui, id_source, payload.clone(), add_contents);
     let key_id = id.with("keyboard");
@@ -213,8 +236,11 @@ where
     crate::focus::ring(ui, &r);
     crate::a11y::button(&r, name);
     crate::a11y::node(&r, |n| {
-        n.set_description("Press Space to pick up, then Tab to a drop target.".to_owned());
+        n.set_description(labels.drag_hint.clone());
     });
+    if take_return_focus(&ctx, key_id) {
+        r.request_focus();
+    }
     let holding = grab(&ctx).filter(|g| g.source == key_id);
     crate::a11y::node(&r, |n| n.set_toggled(holding.is_some().into()));
     if r.has_focus() {
@@ -229,23 +255,19 @@ where
                     focus_zone: true,
                 }),
             );
-            say(
-                &ctx,
-                format!(
-                    "Grabbed {name}. Press Tab to choose a drop target, Space to drop, Escape to cancel."
-                ),
-            );
+            say(&ctx, fill(&labels.drag_grabbed, &[("name", name)]));
         } else if space && holding.is_some() {
             egui::DragAndDrop::clear_payload(&ctx);
             set_grab(&ctx, None);
-            say(&ctx, "Cancelled".to_owned());
+            say(&ctx, labels.drag_cancelled.clone());
         }
     }
     // egui aborts a drag-and-drop on Escape and clears its payload at the
     // start of the pass, so a grab whose payload is gone was cancelled.
     if holding.is_some() && !egui::DragAndDrop::has_any_payload(&ctx) {
         set_grab(&ctx, None);
-        say(&ctx, "Cancelled".to_owned());
+        say(&ctx, labels.drag_cancelled.clone());
+        return_focus_to(&ctx, key_id);
     }
     inner
 }
@@ -267,6 +289,17 @@ pub struct DropZoneResponse<P> {
 /// zone shows the drop highlight and is a Tab stop named `name`; Space or Enter
 /// drops. At any other time it does nothing, so pointer drops stay with the
 /// host (`Response::dnd_release_payload`).
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = drag_source_named(ui, &t, "card", "Bench supply", 7_u32, |ui| ui.label("Bench supply"));
+/// let zone = ui.available_rect_before_wrap();
+/// let out = drop_zone::<u32>(ui, &t, "folder", "Archive", zone, |_| true);
+/// assert!(out.dropped.is_none());
+/// # });
+/// ```
 pub fn drop_zone<P>(
     ui: &mut Ui,
     t: &Tokens,
@@ -292,10 +325,13 @@ where
     if !accepts(&payload) {
         return none;
     }
+    let labels = StudioLabels::get(&ctx);
     let id = ui.make_persistent_id(id_source);
     let r = ui.interact(rect, id, Sense::click());
     crate::a11y::button(&r, name);
-    crate::a11y::node(&r, |n| n.set_description(format!("Drop {} here", g.name)));
+    crate::a11y::node(&r, |n| {
+        n.set_description(fill(&labels.drop_here, &[("name", &g.name)]))
+    });
     drop_highlight(ui, t, rect);
     crate::focus::ring(ui, &r);
     if g.focus_zone {
@@ -317,7 +353,11 @@ where
         let dropped = (*payload).clone();
         egui::DragAndDrop::clear_payload(&ctx);
         set_grab(&ctx, None);
-        say(&ctx, format!("Dropped {} on {name}.", g.name));
+        say(
+            &ctx,
+            fill(&labels.dropped_on, &[("name", &g.name), ("target", name)]),
+        );
+        return_focus_to(&ctx, g.source);
         return DropZoneResponse {
             response: Some(r),
             dropped: Some(dropped),

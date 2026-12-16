@@ -1,4 +1,5 @@
 use super::MessageAlign;
+use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -52,7 +53,7 @@ pub enum ReactionSide {
 
 #[derive(Clone, Debug)]
 enum Reaction {
-    Passive(String),
+    Passive { glyph: String, name: Option<String> },
     Button { glyph: String, name: String },
 }
 
@@ -87,8 +88,22 @@ impl BubbleReactions {
         self
     }
     /// A reaction that only displays: a glyph, an emoji or a count.
+    /// The text is also its accessible name. For an icon glyph use
+    /// [`passive_named`](Self::passive_named), because a glyph has no name.
     pub fn passive(mut self, text: impl Into<String>) -> Self {
-        self.items.push(Reaction::Passive(text.into()));
+        self.items.push(Reaction::Passive {
+            glyph: text.into(),
+            name: None,
+        });
+        self
+    }
+    /// A reaction that only displays, with the name assistive technology reads
+    /// for it, such as "thumbs up".
+    pub fn passive_named(mut self, glyph: impl Into<String>, name: impl Into<String>) -> Self {
+        self.items.push(Reaction::Passive {
+            glyph: glyph.into(),
+            name: Some(name.into()),
+        });
         self
     }
     /// A reaction that is a button; `name` is what assistive technology reads.
@@ -113,7 +128,7 @@ enum Interaction {
 #[non_exhaustive]
 pub struct BubbleOptions {
     variant: BubbleVariant,
-    align: MessageAlign,
+    align: Option<MessageAlign>,
     fraction: Option<f32>,
     interaction: Interaction,
     expandable: Option<usize>,
@@ -132,7 +147,7 @@ impl BubbleOptions {
     pub fn new() -> Self {
         Self {
             variant: BubbleVariant::Default,
-            align: MessageAlign::Start,
+            align: None,
             fraction: None,
             interaction: Interaction::None,
             expandable: None,
@@ -148,7 +163,7 @@ impl BubbleOptions {
     /// Which edge of the row the bubble hugs. [`message`](super::message)
     /// already aligns its body, so this is for a bubble used on its own.
     pub fn align(mut self, align: MessageAlign) -> Self {
-        self.align = align;
+        self.align = Some(align);
         self
     }
     /// The share of the row a bubble may take. Default: `studio.kit.bubble_max_fraction`.
@@ -242,19 +257,18 @@ fn rounding(t: &Tokens, group: GroupPosition, towards_right: bool) -> CornerRadi
         GroupPosition::Middle => (small, small),
         GroupPosition::Last => (small, big),
     };
-    let (outer_top, outer_bottom) = (top, bottom);
     if towards_right {
         CornerRadius {
             nw: big,
-            ne: outer_top,
+            ne: top,
             sw: big,
-            se: outer_bottom,
+            se: bottom,
         }
     } else {
         CornerRadius {
-            nw: outer_top,
+            nw: top,
             ne: big,
-            sw: outer_bottom,
+            sw: bottom,
             se: big,
         }
     }
@@ -288,20 +302,18 @@ fn draw_reactions(
     id: Id,
     reactions: &BubbleReactions,
     bubble: Rect,
-    towards_right: bool,
 ) -> Option<usize> {
     let h = t.studio.kit.reaction_height;
     let overlap = t.studio.kit.reaction_overlap;
     let rtl = crate::theme::is_rtl(ui.ctx());
     let end = reactions.align.unwrap_or(MessageAlign::End) == MessageAlign::End;
     let right = end != rtl;
-    let _ = towards_right;
     let gap = t.spacing.s1;
     let widths: Vec<f32> = reactions
         .items
         .iter()
         .map(|r| match r {
-            Reaction::Passive(text) => chip_width(ui, t, text),
+            Reaction::Passive { glyph, .. } => chip_width(ui, t, glyph),
             Reaction::Button { glyph, .. } => chip_width(ui, t, glyph),
         })
         .collect();
@@ -319,32 +331,46 @@ fn draw_reactions(
     let all_passive = reactions
         .items
         .iter()
-        .all(|r| matches!(r, Reaction::Passive(_)));
+        .all(|r| matches!(r, Reaction::Passive { .. }));
     let group_rect = Rect::from_min_size(egui::pos2(x, top), vec2(total, h));
     if all_passive && !reactions.items.is_empty() {
+        let labels = StudioLabels::get(ui.ctx());
         let group = ui.interact(group_rect, id.with("reactions"), Sense::hover());
         let label = reactions.label.clone().unwrap_or_else(|| {
             reactions
                 .items
                 .iter()
                 .filter_map(|r| match r {
-                    Reaction::Passive(text) => Some(text.as_str()),
+                    Reaction::Passive { glyph, name } => {
+                        Some(name.as_deref().unwrap_or(glyph.as_str()))
+                    }
                     _ => None,
                 })
                 .collect::<Vec<_>>()
                 .join(" ")
         });
-        crate::a11y::describe(&group, Role::Image, &format!("Reactions: {label}"));
+        crate::a11y::describe(
+            &group,
+            Role::List,
+            &fill(&labels.reactions, &[("list", &label)]),
+        );
     }
     let mut clicked = None;
     for (i, (item, w)) in reactions.items.iter().zip(&widths).enumerate() {
         let rect = Rect::from_min_size(egui::pos2(x, top), vec2(*w, h));
         x += w + gap;
-        let (text, name) = match item {
-            Reaction::Passive(text) => (text.as_str(), None),
-            Reaction::Button { glyph, name } => (glyph.as_str(), Some(name.as_str())),
+        let (text, name, passive_name) = match item {
+            Reaction::Passive { glyph, name } => {
+                (glyph.as_str(), None, name.as_deref().unwrap_or(glyph))
+            }
+            Reaction::Button { glyph, name } => (glyph.as_str(), Some(name.as_str()), ""),
         };
         let response = name.map(|_| ui.interact(rect, id.with(("reaction", i)), Sense::click()));
+        if name.is_none() {
+            // A passive chip is still read: a list item with its own name.
+            let chip = ui.interact(rect, id.with(("reaction", i)), Sense::hover());
+            crate::a11y::describe(&chip, Role::ListItem, passive_name);
+        }
         let hv = response
             .as_ref()
             .map_or(0.0, |r| crate::motion::hover(ui, r.id, r.hovered()));
@@ -409,7 +435,12 @@ pub fn bubble<R>(
 ) -> BubbleResponse<R> {
     let id = ui.make_persistent_id(id_salt);
     let rtl = crate::theme::is_rtl(ui.ctx());
-    let towards_right = (opts.align == MessageAlign::End) != rtl;
+    // Inside a `message` the bubble takes the message's edge, unless it was
+    // told its own.
+    let align = opts
+        .align
+        .unwrap_or_else(|| super::message::inherited_align(ui));
+    let towards_right = (align == MessageAlign::End) != rtl;
     let paint = paint_for(t, &opts);
     let ghost = opts.variant == BubbleVariant::Ghost;
     let fraction = opts.fraction.unwrap_or(t.studio.kit.bubble_max_fraction);
@@ -528,7 +559,11 @@ pub fn bubble<R>(
             Interaction::None => {}
             Interaction::Button(name) => crate::a11y::button(&response, name),
             Interaction::Link { url, name } => {
-                crate::a11y::link(&response, &format!("{name} (opens in a new tab)"));
+                let labels = StudioLabels::get(ui.ctx());
+                crate::a11y::link(
+                    &response,
+                    &fill(&labels.opens_in_new_tab, &[("name", name)]),
+                );
                 if response.clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                 }
@@ -538,7 +573,7 @@ pub fn bubble<R>(
             response = response.on_hover_text(tip);
         }
         if let Some(reactions) = &reactions {
-            reaction_clicked = draw_reactions(ui, t, id, reactions, rect, towards_right);
+            reaction_clicked = draw_reactions(ui, t, id, reactions, rect);
         }
         ui.add_space(bottom_reserve);
         surface = Some(response);
@@ -580,13 +615,54 @@ fn expandable_body<R>(
     if !open {
         child.set_clip_rect(Rect::from_min_size(top, vec2(width, limit)).intersect(ui.clip_rect()));
     }
+    // A collapsed body is reachable only through the toggle: its controls
+    // are off the Tab order (egui offers focus to a widget the moment it is
+    // created, so it has to be decided before the body runs) and what lies
+    // wholly under the clip leaves the accessibility tree below. The last
+    // frame says whether the body overflows.
+    let truncates_key = open_id.with("truncates");
+    let was_truncated = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(truncates_key))
+        .unwrap_or(false);
+    if !open && was_truncated {
+        child.disable();
+        // Off the Tab order, not greyed out: the text still reads as text.
+        child.set_opacity(1.0);
+    }
+    let layer = child.layer_id();
+    let before = ui
+        .ctx()
+        .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
     let out = body(&mut child);
     let full = child.min_rect().height();
     let truncates = full > limit + 0.5;
     let shown = if open || !truncates { full } else { limit };
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(truncates_key, truncates));
     ui.allocate_rect(Rect::from_min_size(top, vec2(width, shown)), Sense::hover());
     if truncates {
-        let label = if open { "Show less" } else { "Show more" };
+        let labels = StudioLabels::get(ui.ctx());
+        let label = if open {
+            &labels.show_less
+        } else {
+            &labels.show_more
+        };
+        if !open {
+            let cut = top.y + limit;
+            let hidden: Vec<Id> = ui.ctx().viewport(|v| {
+                v.this_pass
+                    .widgets
+                    .get_layer(layer)
+                    .skip(before)
+                    .filter(|w| w.rect.min.y >= cut)
+                    .map(|w| w.id)
+                    .collect()
+            });
+            for id in &hidden {
+                crate::a11y::node_by_id(ui.ctx(), *id, |n| n.set_hidden());
+            }
+        }
         ui.add_space(t.spacing.s1);
         let r = crate::components::link(ui, t, label);
         crate::a11y::button(&r, label);

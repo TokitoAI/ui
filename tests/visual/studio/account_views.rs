@@ -7,11 +7,7 @@ use tokito_ui::{components::*, testing};
 #[test]
 fn account_info_without_a_name_falls_back_to_the_email_local_part() {
     testing::steps(|case| {
-        let orgs = [AccountOrg {
-            id: "o",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o", "Personal", true)];
         let info = AccountInfo::new("", "ada@x.dev", &orgs);
         assert_eq!(info.label(), "ada");
         case.render(
@@ -58,11 +54,7 @@ fn a_named_account_paints_its_initials_in_the_emails_colour() {
         let palette = case.tokens;
         let t = palette;
 
-        let orgs = [AccountOrg {
-            id: "o",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o", "Personal", true)];
         let mut h = testing::builder(palette)
             .with_size(egui::vec2(400.0, 60.0))
             .build_ui(move |ui| {
@@ -101,11 +93,7 @@ fn the_org_row_label_lines_up_with_the_action_rows() {
         let palette = case.tokens;
         let t = palette;
 
-        let orgs = [AccountOrg {
-            id: "o",
-            name: "Personal",
-            active: true,
-        }];
+        let orgs = [AccountOrg::new("o", "Personal", true)];
         let mut h = testing::builder(palette)
             .with_size(egui::vec2(500.0, 400.0))
             .build_ui(move |ui| {

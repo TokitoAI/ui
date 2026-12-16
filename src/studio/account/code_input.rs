@@ -46,11 +46,15 @@ pub fn code_input(
     width: f32,
 ) -> CodeInputResponse {
     let before = value.clone();
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     let response = text_input(ui, t, id_source, value, "1234 5678", width);
     let non_ascii_digits = has_non_ascii_digits(value);
     crate::a11y::node(&response, |n| {
-        n.set_label("Verification code");
-        n.set_description(format!("{CODE_LEN} digits"));
+        n.set_label(labels.verification_code.clone());
+        n.set_description(crate::studio::labels::fill(
+            &labels.code_length,
+            &[("n", &CODE_LEN.to_string())],
+        ));
     });
     if non_ascii_digits {
         crate::a11y::invalid(&response);

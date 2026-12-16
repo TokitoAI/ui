@@ -1,3 +1,4 @@
+use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align2, Id, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder};
@@ -82,6 +83,9 @@ struct State {
     margin: f32,
 }
 
+/// Closer than this to an edge counts as being on it.
+const EDGE_EPSILON: f32 = 0.5;
+
 const FRESH: u8 = 0;
 const POSITIONED: u8 = 1;
 const OPEN: u8 = 2;
@@ -121,21 +125,28 @@ impl MessageScrollerHandle {
         self.ctx.request_repaint();
         true
     }
-    /// Scroll to the newest message and resume following.
+    /// Scroll to the newest message and resume following. Returns `true` when
+    /// the view will move, and `false` when it is already at the end, so a
+    /// caller can tell a button that did something from one that did not. The
+    /// scroller resumes following either way.
     pub fn scroll_to_end(&self) -> bool {
         let mut state = load(&self.ctx, self.id);
+        let moves = state.offset < state.max_offset - EDGE_EPSILON;
         state.to_end = true;
         store(&self.ctx, self.id, state);
         self.ctx.request_repaint();
-        true
+        moves
     }
+    /// Scroll to the oldest message. Returns `true` when the view will move,
+    /// and `false` when it is already at the start.
     pub fn scroll_to_start(&self) -> bool {
         let mut state = load(&self.ctx, self.id);
+        let moves = state.offset > EDGE_EPSILON;
         state.to_start = true;
         state.following = false;
         store(&self.ctx, self.id, state);
         self.ctx.request_repaint();
-        true
+        moves
     }
 }
 
@@ -184,9 +195,9 @@ pub struct MessageScroller<'a> {
     preserve_on_prepend: bool,
     busy: bool,
     cull: bool,
-    label: &'a str,
+    label: Option<&'a str>,
     jump_button: bool,
-    jump_label: &'a str,
+    jump_label: Option<&'a str>,
 }
 
 impl<'a> MessageScroller<'a> {
@@ -201,9 +212,9 @@ impl<'a> MessageScroller<'a> {
             preserve_on_prepend: true,
             busy: false,
             cull: true,
-            label: "Messages",
+            label: None,
             jump_button: true,
-            jump_label: "Jump to latest",
+            jump_label: None,
         }
     }
     /// A handle for commands, for the scroller created with the same id.
@@ -250,18 +261,18 @@ impl<'a> MessageScroller<'a> {
         self.cull = on;
         self
     }
-    /// The viewport's accessible name. Default "Messages".
+    /// The viewport's accessible name. Default [`StudioLabels::messages`].
     pub fn label(mut self, label: &'a str) -> Self {
-        self.label = label;
+        self.label = Some(label);
         self
     }
     pub fn jump_button(mut self, on: bool) -> Self {
         self.jump_button = on;
         self
     }
-    /// The jump button's text and name. Default "Jump to latest".
+    /// The jump button's text and name. Default [`StudioLabels::jump_to_latest`].
     pub fn jump_label(mut self, label: &'a str) -> Self {
-        self.jump_label = label;
+        self.jump_label = Some(label);
         self
     }
 }
@@ -277,7 +288,8 @@ pub struct Transcript<'u> {
     cull: Option<Rect>,
     laid_out: usize,
     index: usize,
-    parent: Id,
+    /// The accessibility node of each laid-out row, for the set size.
+    nodes: Vec<Id>,
 }
 
 impl Transcript<'_> {
@@ -308,17 +320,18 @@ impl Transcript<'_> {
             }
         }
         self.laid_out += 1;
-        let parent = self.parent;
         let n = self.index;
+        let mut node_out = None;
         let out = self.ui.scope_builder(UiBuilder::new().id_salt(id), |ui| {
             let node = ui.unique_id();
             crate::a11y::node_by_id(ui.ctx(), node, |nd| {
                 nd.set_role(Role::GenericContainer);
                 nd.set_position_in_set(n);
             });
-            let _ = parent;
+            node_out = Some(node);
             add(ui)
         });
+        self.nodes.extend(node_out);
         let h = out.response.rect.height();
         self.rows.push(Row {
             id,
@@ -390,7 +403,12 @@ impl MessageScroller<'_> {
         let peek = self.peek.unwrap_or(k.scroller_peek);
         let area = ui.available_rect_before_wrap();
         let viewport = ui.interact(area, id.with("viewport"), Sense::focusable_noninteractive());
-        crate::a11y::describe(&viewport, Role::Region, self.label);
+        let labels = StudioLabels::get(ui.ctx());
+        crate::a11y::describe(
+            &viewport,
+            Role::Region,
+            self.label.unwrap_or(&labels.messages),
+        );
 
         // Keys while the viewport is focused.
         let mut target: Option<f32> = None;
@@ -497,9 +515,15 @@ impl MessageScroller<'_> {
                 cull: cull_rect,
                 laid_out: 0,
                 index: 0,
-                parent: content_id,
+                nodes: Vec::new(),
             };
             inner = Some(add_rows(&mut tr));
+            // Every row reports the size of the set it is in, culled rows
+            // included, so a reader hears "3 of 120" for what is on screen.
+            let total = tr.index;
+            for node in std::mem::take(&mut tr.nodes) {
+                crate::a11y::node_by_id(tr.ui.ctx(), node, |nd| nd.set_size_of_set(total));
+            }
             let spacer = anchor_target
                 .map(|a| {
                     let used = tr.ui.cursor().top() - origin;
@@ -514,11 +538,6 @@ impl MessageScroller<'_> {
             heights_out = tr.heights;
             laid_out = tr.laid_out;
         });
-        let n = rows_out.len();
-        for (i, r) in rows_out.iter().enumerate() {
-            let _ = (i, r);
-        }
-        let _ = n;
 
         let offset = out.state.clamped_offset().y;
         let view_h = out.inner_rect.height();
@@ -639,7 +658,7 @@ impl MessageScroller<'_> {
 
         let mut jump = None;
         if self.jump_button && can_scroll_end && state.phase == OPEN {
-            let label = self.jump_label;
+            let label = self.jump_label.unwrap_or(&labels.jump_to_latest);
             let font = egui::FontId::new(t.typography.label, egui::FontFamily::Proportional);
             let galley = super::shimmer::one_line(ui, label, font, area.width());
             let w = galley.size().x + t.sizes.icon_base + t.spacing.s3 * 3.0;

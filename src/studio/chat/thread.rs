@@ -1,3 +1,5 @@
+use crate::studio::labels::StudioLabels;
+use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
@@ -17,6 +19,8 @@ pub struct ThreadRowOptions<'a> {
     busy: bool,
     disabled: bool,
     actions: Option<Actions<'a>>,
+    /// `false` for a row that is not its list's Tab stop.
+    tab_stop: bool,
 }
 
 impl<'a> ThreadRowOptions<'a> {
@@ -31,6 +35,7 @@ impl<'a> ThreadRowOptions<'a> {
             busy: false,
             disabled: false,
             actions: None,
+            tab_stop: true,
         }
     }
     pub fn preview(mut self, preview: &'a str) -> Self {
@@ -140,6 +145,7 @@ pub fn thread_row_with(
         busy,
         disabled,
         actions,
+        tab_stop,
     } = opts;
     let id = ui.make_persistent_id(id_salt);
     let rtl = crate::theme::is_rtl(ui.ctx());
@@ -158,8 +164,11 @@ pub fn thread_row_with(
     };
     let sense = if disabled {
         Sense::hover()
-    } else {
+    } else if tab_stop {
         Sense::click()
+    } else {
+        // Not the list's Tab stop: reached with the arrow keys.
+        Sense::CLICK
     };
     let response = ui.interact(rect, id, sense);
     crate::focus::ring(ui, &response);
@@ -170,7 +179,10 @@ pub fn thread_row_with(
         .collect::<Vec<_>>()
         .join(", ");
     let description = if unread {
-        format!("{description}, unread")
+        crate::studio::labels::fill(
+            &StudioLabels::get(ui.ctx()).unread,
+            &[("description", &description)],
+        )
     } else {
         description
     };
@@ -342,6 +354,9 @@ impl ThreadList<'_> {
     pub fn row(&mut self, opts: ThreadRowOptions<'_>) -> ThreadRowResponse {
         let id = self.id.with(self.rows.len());
         let (title, selected, disabled) = (opts.title.to_owned(), opts.selected, opts.disabled);
+        let widget = self.ui.make_persistent_id(id);
+        let mut opts = opts;
+        opts.tab_stop = TabStop::new(self.id).is_stop(self.ui.ctx(), widget);
         let out = thread_row_with(self.ui, self.t, id, opts);
         self.ui.add_space(self.t.spacing.half);
         self.rows
@@ -359,6 +374,19 @@ impl ThreadList<'_> {
 /// opening the focused one. Each row reports its place in the set. Focus moves
 /// without opening a conversation, so arrowing through a list never switches
 /// threads.
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let opened = thread_list(ui, &t, "threads", "Conversations", |list| {
+///     let a = list.row(ThreadRowOptions::new("Power budget").preview("12 V rail").selected(true));
+///     let b = list.row(ThreadRowOptions::new("Connector choice"));
+///     a.response.clicked() || b.response.clicked()
+/// });
+/// assert!(!opened);
+/// # });
+/// ```
 pub fn thread_list<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -382,9 +410,13 @@ pub fn thread_list<R>(
             .map(|(i, l, e, _)| (*i, l.as_str(), *e))
             .collect();
         let selected = rows.iter().position(|r| r.3).unwrap_or(0);
-        crate::keyboard::RovingFocus::new(id, crate::keyboard::Axis::Vertical)
-            .wrap(false)
-            .update(ui.ctx(), &items, selected);
+        TabStop::new(id).finish(
+            ui.ctx(),
+            &items,
+            selected,
+            crate::keyboard::Axis::Vertical,
+            false,
+        );
         let total = rows.len();
         for (n, (row_id, ..)) in rows.iter().enumerate() {
             crate::a11y::node_by_id(ui.ctx(), *row_id, |nd| {

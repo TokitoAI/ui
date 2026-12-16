@@ -27,6 +27,7 @@ pub fn account_menu_with(
 ) -> (Option<AccountAction>, bool) {
     let mut action = None;
     let mut billing = false;
+    let labels = crate::studio::labels::StudioLabels::get(&trigger.ctx);
     popup_menu(trigger, t, id_source, |ui| {
         identity_header(ui, t, info);
         menu_separator(ui, t);
@@ -34,9 +35,9 @@ pub fn account_menu_with(
             ui,
             t,
             if info.orgs.len() > 1 {
-                "Organizations"
+                &labels.organizations
             } else {
-                "Organization"
+                &labels.organization
             },
         );
         for org in info.orgs {
@@ -69,20 +70,20 @@ pub fn account_menu_with(
             .clicked();
         }
         menu_separator(ui, t);
-        if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, "Account", "") {
+        if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, &labels.account, "") {
             action = Some(AccountAction::OpenAccount);
         }
         if menu_item_with_hint(
             ui,
             t,
             icons::ph::GEAR_SIX,
-            "Settings",
+            &labels.settings,
             settings_shortcut_hint(),
         ) {
             action = Some(AccountAction::OpenSettings);
         }
         menu_separator(ui, t);
-        if menu_item_with_hint(ui, t, icons::ph::SIGN_OUT, "Sign out", "") {
+        if menu_item_with_hint(ui, t, icons::ph::SIGN_OUT, &labels.sign_out, "") {
             action = Some(AccountAction::SignOut);
         }
     });

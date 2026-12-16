@@ -178,11 +178,7 @@ fn a_narrow_slot_sheds_the_usage_ring() {
                 .build_ui_state(
                     move |ui, drawn: &mut Option<bool>| {
                         let t = palette;
-                        let orgs = [AccountOrg {
-                            id: "o",
-                            name: "Personal",
-                            active: true,
-                        }];
+                        let orgs = [AccountOrg::new("o", "Personal", true)];
                         let info = AccountInfo::new("Joel Libni", "joel@tokito.dev", &orgs);
                         let extras = {
                             let mut options = AccountExtras::default();

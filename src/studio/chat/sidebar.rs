@@ -1,5 +1,6 @@
 use crate::components::*;
 use crate::icons;
+use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use egui::{Align, Layout, Response, RichText, Role, Stroke, Ui};
 use std::hash::Hash;
@@ -20,24 +21,17 @@ pub enum SidebarAction {
 
 /// The visible and spoken words of the conversation sidebar.
 #[must_use]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 pub struct ConversationSidebarOptions<'a> {
-    pub title: &'a str,
-    pub new_conversation: &'a str,
-    pub collapse: &'a str,
-    pub expand: &'a str,
-}
-
-impl Default for ConversationSidebarOptions<'_> {
-    fn default() -> Self {
-        Self {
-            title: "Conversations",
-            new_conversation: "New conversation",
-            collapse: "Collapse sidebar",
-            expand: "Show conversations",
-        }
-    }
+    /// `None` uses [`StudioLabels::conversations`].
+    pub title: Option<&'a str>,
+    /// `None` uses [`StudioLabels::new_conversation`].
+    pub new_conversation: Option<&'a str>,
+    /// `None` uses [`StudioLabels::collapse_sidebar`].
+    pub collapse: Option<&'a str>,
+    /// `None` uses [`StudioLabels::show_conversations`].
+    pub expand: Option<&'a str>,
 }
 
 impl<'a> ConversationSidebarOptions<'a> {
@@ -45,19 +39,19 @@ impl<'a> ConversationSidebarOptions<'a> {
         Self::default()
     }
     pub fn title(mut self, title: &'a str) -> Self {
-        self.title = title;
+        self.title = Some(title);
         self
     }
     pub fn new_conversation(mut self, label: &'a str) -> Self {
-        self.new_conversation = label;
+        self.new_conversation = Some(label);
         self
     }
     pub fn collapse(mut self, label: &'a str) -> Self {
-        self.collapse = label;
+        self.collapse = Some(label);
         self
     }
     pub fn expand(mut self, label: &'a str) -> Self {
-        self.expand = label;
+        self.expand = Some(label);
         self
     }
 }
@@ -128,6 +122,10 @@ pub fn conversation_sidebar_with<R>(
     body: impl FnOnce(&mut Ui) -> R,
 ) -> SidebarResponse<R> {
     let id = ui.make_persistent_id(id_salt);
+    let labels = StudioLabels::get(ui.ctx());
+    let title = opts.title.unwrap_or(&labels.conversations);
+    let collapse = opts.collapse.unwrap_or(&labels.collapse_sidebar);
+    let new_conversation = opts.new_conversation.unwrap_or(&labels.new_conversation);
     let rtl = crate::theme::is_rtl(ui.ctx());
     let mut action = None;
     let mut inner = None;
@@ -136,10 +134,10 @@ pub fn conversation_sidebar_with<R>(
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
         .inner_margin(egui::Margin::same((t.spacing.s2) as i8))
         .show(ui, |ui| {
-            crate::a11y::group(ui, id, Role::Navigation, opts.title, |ui| {
+            crate::a11y::group(ui, id, Role::Navigation, title, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(opts.title)
+                        RichText::new(title)
                             .small()
                             .strong()
                             .color(t.colors.subtle_foreground),
@@ -151,14 +149,12 @@ pub fn conversation_sidebar_with<R>(
                     };
                     ui.with_layout(end, |ui| {
                         ui.spacing_mut().item_spacing.x = t.spacing.s1;
-                        if named_icon_button(ui, t, icons::ph::CARET_DOUBLE_LEFT, opts.collapse)
+                        if named_icon_button(ui, t, icons::ph::CARET_DOUBLE_LEFT, collapse)
                             .clicked()
                         {
                             action = Some(SidebarAction::Collapse);
                         }
-                        if named_icon_button(ui, t, icons::ph::PLUS, opts.new_conversation)
-                            .clicked()
-                        {
+                        if named_icon_button(ui, t, icons::ph::PLUS, new_conversation).clicked() {
                             action = Some(SidebarAction::NewConversation);
                         }
                     });
@@ -186,6 +182,15 @@ pub fn conversation_sidebar_with<R>(
 /// The slim rail that stands in for a collapsed [`conversation_sidebar`]: one
 /// button that asks to bring it back with [`SidebarAction::Expand`]. The
 /// button reports `expanded = false`.
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let action = conversation_sidebar_rail(ui, &t, "rail", ConversationSidebarOptions::new());
+/// assert!(action.is_none());
+/// # });
+/// ```
 pub fn conversation_sidebar_rail(
     ui: &mut Ui,
     t: &Tokens,
@@ -193,6 +198,9 @@ pub fn conversation_sidebar_rail(
     opts: ConversationSidebarOptions<'_>,
 ) -> Option<SidebarAction> {
     let id = ui.make_persistent_id(id_salt);
+    let labels = StudioLabels::get(ui.ctx());
+    let title = opts.title.unwrap_or(&labels.conversations);
+    let expand = opts.expand.unwrap_or(&labels.show_conversations);
     let mut action = None;
     egui::Frame::new()
         .fill(t.colors.popover)
@@ -202,9 +210,9 @@ pub fn conversation_sidebar_rail(
             t.spacing.s2 as i8,
         ))
         .show(ui, |ui| {
-            crate::a11y::group(ui, id, Role::Navigation, opts.title, |ui| {
+            crate::a11y::group(ui, id, Role::Navigation, title, |ui| {
                 ui.vertical_centered(|ui| {
-                    let r = named_icon_button(ui, t, icons::ph::CARET_DOUBLE_RIGHT, opts.expand);
+                    let r = named_icon_button(ui, t, icons::ph::CARET_DOUBLE_RIGHT, expand);
                     crate::a11y::expanded(&r, false);
                     if r.clicked() {
                         action = Some(SidebarAction::Expand);

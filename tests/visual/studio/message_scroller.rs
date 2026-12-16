@@ -183,7 +183,23 @@ fn a_new_turn_anchors_near_the_top_and_a_far_row_is_culled() {
         h.run_steps(8);
         h.get_by_label("Message 1000: a line of the transcript.");
         let s = h.state().last.clone().unwrap();
-        assert!(s.can_end || s.visible >= 1);
+        // The new turn sits near the top of the viewport with a peek of the
+        // row before it, not at the bottom where it was appended.
+        let view = h.get_by_role_and_label(Role::Region, "Messages").rect();
+        let top = h
+            .get_by_label("Message 1000: a line of the transcript.")
+            .rect()
+            .top();
+        assert!(
+            top - view.top() < view.height() * 0.4,
+            "the anchored turn is near the top: row at {top}, viewport {view:?}"
+        );
+        assert!(s.visible > 0, "rows are on screen");
+        assert_eq!(
+            s.anchor,
+            Some(egui::Id::NULL.with(("m", 1000u32))),
+            "the new turn is the current anchor"
+        );
         case.snapshot(&mut h, "studio/scroller-anchored-turn");
     });
 }

@@ -132,7 +132,8 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     );
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-    crate::a11y::heading(&response, text, 3);
+    // A note is text, not a heading: it would crowd the page's outline.
+    crate::a11y::describe(&response, egui::Role::Label, text);
     ui.painter().galley(
         rect.min + vec2(t.spacing.half, 0.0),
         g,

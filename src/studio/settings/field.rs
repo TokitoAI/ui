@@ -89,6 +89,7 @@ pub fn inline_text_field(
         StrokeKind::Outside,
     );
 
+    let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
     // Trailing state, inside the field on the right.
     let mut right = rect.right() - t.spacing.s2_5;
     let trail = |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
@@ -117,7 +118,13 @@ pub fn inline_text_field(
     };
     match status {
         FieldStatus::Saving => {
-            trail(ui, &mut right, None, "Saving", t.colors.subtle_foreground);
+            trail(
+                ui,
+                &mut right,
+                None,
+                &labels.saving,
+                t.colors.subtle_foreground,
+            );
             right -= t.spacing.s1;
             let sp = Rect::from_center_size(
                 pos2(right - t.spacing.s1_5, rect.center().y),
@@ -139,7 +146,7 @@ pub fn inline_text_field(
                     ui,
                     &mut right,
                     Some(icons::ph::CHECK),
-                    "Saved",
+                    &labels.saved,
                     t.colors.success.gamma_multiply(a),
                 );
             }
@@ -186,7 +193,11 @@ pub fn inline_text_field(
             .desired_width(edit_rect.width()),
     );
     crate::a11y::node(&response, |n| {
-        n.set_label(if hint.is_empty() { "Value" } else { hint })
+        n.set_label(if hint.is_empty() {
+            labels.value.as_str()
+        } else {
+            hint
+        })
     });
     if matches!(status, FieldStatus::Invalid(_)) {
         crate::a11y::invalid(&response);

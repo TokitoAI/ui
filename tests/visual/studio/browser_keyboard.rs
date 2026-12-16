@@ -101,6 +101,11 @@ fn keyboard_grab_drop_and_cancel_are_announced() {
             h.query_by_role_and_label(Role::Button, "Archive").is_none(),
             "targets are gone after a drop"
         );
+        assert!(
+            h.get_by_role_and_label(Role::Button, "Bench supply")
+                .is_focused(),
+            "focus returns to the source after a drop"
+        );
         case.snapshot(&mut h, "studio/drag-dropped");
         // Escape cancels a second grab.
         h.get_by_role_and_label(Role::Button, "Bench supply")
@@ -116,6 +121,11 @@ fn keyboard_grab_drop_and_cancel_are_announced() {
             announced(&h)
         );
         assert_eq!(h.state().0.len(), 1);
+        assert!(
+            h.get_by_role_and_label(Role::Button, "Bench supply")
+                .is_focused(),
+            "focus returns to the source after Escape"
+        );
         case.snapshot(&mut h, "studio/drag-cancelled");
     });
 }

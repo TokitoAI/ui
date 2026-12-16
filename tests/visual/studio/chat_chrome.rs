@@ -316,24 +316,31 @@ fn cad_tool_buttons_variants_sizes_states_and_the_rail() {
             .with_size([120.0, 260.0])
             .build_ui_state(
                 move |ui, picked: &mut Vec<&'static str>| {
-                    cad_tool_rail(ui, &t, "rail", "Schematic tools", true, |rail| {
-                        for (name, key, glyph) in [
-                            ("Select", "Q", ph::CURSOR),
-                            ("Wire", "W", ph::PEN_NIB),
-                            ("Net label", "N", ph::TAG),
-                        ] {
-                            let r = rail.button(
-                                CadToolButtonOptions::new(name)
-                                    .shortcut(key)
-                                    .variant(CadToolVariant::Outline)
-                                    .selected(name == "Select"),
-                                paint_phosphor_glyph(glyph),
-                            );
-                            if r.clicked() {
-                                picked.push(name);
+                    cad_tool_rail(
+                        ui,
+                        &t,
+                        "rail",
+                        "Schematic tools",
+                        tokito_ui::keyboard::Axis::Vertical,
+                        |rail| {
+                            for (name, key, glyph) in [
+                                ("Select", "Q", ph::CURSOR),
+                                ("Wire", "W", ph::PEN_NIB),
+                                ("Net label", "N", ph::TAG),
+                            ] {
+                                let r = rail.button(
+                                    CadToolButtonOptions::new(name)
+                                        .shortcut(key)
+                                        .variant(CadToolVariant::Outline)
+                                        .selected(name == "Select"),
+                                    paint_phosphor_glyph(glyph),
+                                );
+                                if r.clicked() {
+                                    picked.push(name);
+                                }
                             }
-                        }
-                    });
+                        },
+                    );
                 },
                 Vec::new(),
             );
