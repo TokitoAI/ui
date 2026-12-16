@@ -139,8 +139,16 @@ impl<'a> Badge<'a> {
                 egui::StrokeKind::Outside,
             );
         }
-        let mut x = rect.left() + pad.x;
+        let rtl = crate::theme::is_rtl(ui.ctx());
+        let mut x = if rtl {
+            rect.right() - pad.x
+        } else {
+            rect.left() + pad.x
+        };
         if let Some((glyph, px)) = icon {
+            if rtl {
+                x -= px;
+            }
             ui.painter().text(
                 egui::pos2(x, rect.center().y),
                 egui::Align2::LEFT_CENTER,
@@ -148,7 +156,14 @@ impl<'a> Badge<'a> {
                 crate::icons::font(px),
                 ink,
             );
-            x += icon_w;
+            if rtl {
+                x -= t.spacing.s1;
+            } else {
+                x += icon_w;
+            }
+        }
+        if rtl {
+            x -= galley.size().x;
         }
         ui.painter().galley(
             egui::pos2(x, rect.center().y - galley.size().y * 0.5),

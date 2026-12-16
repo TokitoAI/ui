@@ -85,7 +85,10 @@ pub fn chip(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
             .fill(fill)
             .stroke(Stroke::new(t.sizes.stroke, stroke_color))
             .corner_radius(t.radius.rounding_sm())
-            .min_size(vec2(0.0, t.sizes.control_compact)),
+            .min_size(crate::focus::target(
+                t,
+                vec2(t.sizes.target_size, t.sizes.control_compact),
+            )),
     );
     crate::a11y::toggle(&resp, label, selected);
     crate::focus::ring(ui, &resp);

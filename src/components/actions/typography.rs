@@ -26,68 +26,12 @@ impl<'a> TypeText<'a> {
 
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        if self.style == TypeStyle::Blockquote {
-            return blockquote(ui, t, self.text);
-        }
-        if self.style == TypeStyle::InlineCode {
-            return inline_code(ui, t, self.text);
-        }
-        let (size, weight, color, level) = match self.style {
-            TypeStyle::H1 => (
-                t.typography.display,
-                t.typography.weight_semibold,
-                t.colors.foreground,
-                Some(1),
-            ),
-            TypeStyle::H2 => (
-                t.typography.subtitle,
-                t.typography.weight_semibold,
-                t.colors.foreground,
-                Some(2),
-            ),
-            TypeStyle::H3 => (
-                t.typography.label,
-                t.typography.weight_semibold,
-                t.colors.foreground,
-                Some(3),
-            ),
-            TypeStyle::H4 => (
-                t.typography.small,
-                t.typography.weight_semibold,
-                t.colors.foreground,
-                Some(4),
-            ),
-            TypeStyle::P => (
-                t.typography.body,
-                t.typography.weight_regular,
-                t.colors.foreground,
-                None,
-            ),
-            TypeStyle::Lead => (
-                t.typography.body,
-                t.typography.weight_regular,
-                t.colors.subtle_foreground,
-                None,
-            ),
-            TypeStyle::Large => (
-                t.typography.body,
-                t.typography.weight_semibold,
-                t.colors.foreground,
-                None,
-            ),
-            TypeStyle::Small => (
-                t.typography.small,
-                t.typography.weight_regular,
-                t.colors.foreground,
-                None,
-            ),
-            TypeStyle::Muted => (
-                t.typography.small,
-                t.typography.weight_regular,
-                t.colors.muted_foreground,
-                None,
-            ),
-            TypeStyle::Blockquote | TypeStyle::InlineCode => unreachable!(),
+        let Some((size, weight, color, level)) = style_metrics(self.style, t) else {
+            return if self.style == TypeStyle::Blockquote {
+                blockquote(ui, t, self.text)
+            } else {
+                inline_code(ui, t, self.text)
+            };
         };
         let text = crate::theme::weight(RichText::new(self.text).size(size).color(color), weight);
         let response = ui.add(egui::Label::new(text));
@@ -98,6 +42,24 @@ impl<'a> TypeText<'a> {
         }
         response
     }
+}
+
+fn style_metrics(style: TypeStyle, t: &Tokens) -> Option<(f32, f32, Color32, Option<usize>)> {
+    let regular = t.typography.weight_regular;
+    let semibold = t.typography.weight_semibold;
+    let fg = t.colors.foreground;
+    Some(match style {
+        TypeStyle::H1 => (t.typography.display, semibold, fg, Some(1)),
+        TypeStyle::H2 => (t.typography.subtitle, semibold, fg, Some(2)),
+        TypeStyle::H3 => (t.typography.label, semibold, fg, Some(3)),
+        TypeStyle::H4 => (t.typography.small, semibold, fg, Some(4)),
+        TypeStyle::P => (t.typography.body, regular, fg, None),
+        TypeStyle::Lead => (t.typography.body, regular, t.colors.subtle_foreground, None),
+        TypeStyle::Large => (t.typography.body, semibold, fg, None),
+        TypeStyle::Small => (t.typography.small, regular, fg, None),
+        TypeStyle::Muted => (t.typography.small, regular, t.colors.muted_foreground, None),
+        TypeStyle::Blockquote | TypeStyle::InlineCode => return None,
+    })
 }
 
 fn blockquote(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
@@ -158,43 +120,64 @@ fn inline_code(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
 /// A vertical list. `ordered` numbers the rows; otherwise each row has a disc.
 #[must_use]
 pub fn type_list(ui: &mut Ui, t: &Tokens, items: &[&str], ordered: bool) -> Response {
-    let response = ui
-        .vertical(|ui| {
+    ui.scope_builder(
+        egui::UiBuilder::new().accessibility_role(egui::Role::List),
+        |ui| {
             for (index, item) in items.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let marker = if ordered {
-                        // The row number is the list index, not a design size.
-                        format!("{}", index + 1)
-                    } else {
-                        String::new()
-                    };
-                    if ordered {
-                        ui.label(
-                            RichText::new(marker)
-                                .size(t.typography.body)
-                                .color(t.colors.subtle_foreground),
-                        );
-                    } else {
-                        let (rect, _) = ui.allocate_exact_size(
-                            egui::Vec2::splat(t.sizes.icon_xs),
-                            egui::Sense::hover(),
-                        );
-                        ui.painter().circle_filled(
-                            rect.center(),
-                            t.sizes.stroke,
-                            t.colors.subtle_foreground,
-                        );
-                    }
-                    ui.label(
-                        RichText::new(*item)
-                            .size(t.typography.body)
-                            .color(t.colors.foreground),
+                let font = egui::FontId::proportional(t.typography.body);
+                let galley = ui.painter().layout_no_wrap(
+                    (*item).to_owned(),
+                    font.clone(),
+                    Color32::PLACEHOLDER,
+                );
+                let marker_w = t.sizes.icon_sm;
+                let gap = t.spacing.s2;
+                let row_h = galley.size().y.max(marker_w);
+                let (rect, row) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), row_h),
+                    egui::Sense::hover(),
+                );
+                crate::a11y::describe(&row, egui::Role::ListItem, item);
+                let rtl = crate::theme::is_rtl(ui.ctx());
+                let marker_x = if rtl {
+                    rect.right() - marker_w
+                } else {
+                    rect.left()
+                };
+                let text_x = if rtl {
+                    marker_x - gap - galley.size().x
+                } else {
+                    rect.left() + marker_w + gap
+                };
+                if ordered {
+                    ui.painter().text(
+                        egui::pos2(
+                            if rtl { rect.right() } else { rect.left() },
+                            rect.center().y,
+                        ),
+                        if rtl {
+                            egui::Align2::RIGHT_CENTER
+                        } else {
+                            egui::Align2::LEFT_CENTER
+                        },
+                        format!("{}", index + 1),
+                        font,
+                        t.colors.subtle_foreground,
                     );
-                });
+                } else {
+                    ui.painter().circle_filled(
+                        egui::pos2(marker_x + marker_w * 0.5, rect.center().y),
+                        t.sizes.stroke,
+                        t.colors.subtle_foreground,
+                    );
+                }
+                ui.painter().galley(
+                    egui::pos2(text_x, rect.center().y - galley.size().y * 0.5),
+                    galley,
+                    t.colors.foreground,
+                );
             }
-        })
-        .response;
-    let name = items.join(", ");
-    crate::a11y::describe(&response, egui::Role::Label, &name);
-    response
+        },
+    )
+    .response
 }

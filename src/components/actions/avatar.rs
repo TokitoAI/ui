@@ -311,3 +311,90 @@ pub fn avatar_group(
     }
     group
 }
+
+/// A named picture or initials disc. Wraps [`avatar_named`] and [`avatar_with_picture`].
+#[derive(Clone, Copy, Debug)]
+#[must_use]
+pub struct Avatar<'a> {
+    seed: &'a str,
+    initials: &'a str,
+    picture: Option<AvatarPicture>,
+    diameter: f32,
+}
+
+impl<'a> Avatar<'a> {
+    pub fn new(seed: &'a str) -> Self {
+        Self {
+            seed,
+            initials: seed,
+            picture: None,
+            diameter: 0.0,
+        }
+    }
+
+    pub fn initials(mut self, initials: &'a str) -> Self {
+        self.initials = initials;
+        self
+    }
+
+    pub fn picture(mut self, picture: Option<AvatarPicture>) -> Self {
+        self.picture = picture;
+        self
+    }
+
+    pub fn diameter(mut self, diameter: f32) -> Self {
+        self.diameter = diameter;
+        self
+    }
+
+    #[must_use]
+    pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
+        let diameter = if self.diameter > 0.0 {
+            self.diameter
+        } else {
+            t.sizes.control_md
+        };
+        avatar_with_picture(ui, t, self.seed, self.initials, self.picture, diameter)
+    }
+}
+
+/// Overlapping avatars. Wraps [`avatar_group`].
+#[derive(Clone, Copy, Debug)]
+#[must_use]
+pub struct AvatarGroup<'a> {
+    label: &'a str,
+    members: &'a [AvatarMember<'a>],
+    max_visible: usize,
+    diameter: f32,
+}
+
+impl<'a> AvatarGroup<'a> {
+    pub fn new(label: &'a str, members: &'a [AvatarMember<'a>]) -> Self {
+        Self {
+            label,
+            members,
+            max_visible: members.len(),
+            diameter: 0.0,
+        }
+    }
+
+    pub fn max_visible(mut self, max_visible: usize) -> Self {
+        self.max_visible = max_visible;
+        self
+    }
+
+    pub fn diameter(mut self, diameter: f32) -> Self {
+        self.diameter = diameter;
+        self
+    }
+
+    #[must_use]
+    pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
+        let diameter = if self.diameter > 0.0 {
+            self.diameter
+        } else {
+            t.sizes.control_md
+        };
+        avatar_group(ui, t, self.label, self.members, self.max_visible, diameter)
+    }
+}

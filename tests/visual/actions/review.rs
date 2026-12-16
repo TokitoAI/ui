@@ -1,0 +1,798 @@
+use egui::accesskit::Toggled;
+use egui_kittest::kittest::{NodeT, Queryable};
+use tokito_ui::{components::*, icons::ph, testing, theme, Tokens};
+
+fn inside(outer: egui::Rect, inner: egui::Rect) -> bool {
+    outer.min.x <= inner.min.x + 0.5
+        && outer.min.y <= inner.min.y + 0.5
+        && inner.max.x <= outer.max.x + 0.5
+        && inner.max.y <= outer.max.y + 0.5
+}
+
+#[test]
+fn aspect_ratio_reserves_height() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(420.0, 980.0))
+            .build_ui(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(384.0, 900.0), egui::Sense::hover());
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                let width = child.available_width();
+                assert!((width - 384.0).abs() < 0.5, "{width}");
+                for ratio in [2.0, 1.0, 0.5] {
+                    let mut reserved = 0.0;
+                    let drawn = AspectRatio::new(ratio).show(&mut child, &t, |ui| {
+                        reserved = ui.max_rect().height();
+                    });
+                    assert!(drawn.is_some());
+                    let expected = 384.0 / ratio;
+                    assert!(
+                        (reserved - expected).abs() < 0.5,
+                        "ratio {ratio} reserved {reserved}, expected {expected}"
+                    );
+                }
+                assert!(AspectRatio::new(0.0).show(&mut child, &t, |_| ()).is_none());
+                assert!(AspectRatio::new(f32::NAN)
+                    .show(&mut child, &t, |_| ())
+                    .is_none());
+            });
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-aspect-height");
+    });
+}
+
+#[test]
+fn aspect_frames() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        case.render("actions/review-aspect-wide", [420.0, 160.0], |ui, t| {
+            ui.set_min_width(320.0);
+            ui.set_max_width(320.0);
+            let _ = AspectRatio::new(2.0).show(ui, t, |ui| {
+                ui.label("Wide");
+            });
+        });
+        case.render("actions/review-aspect-square", [200.0, 220.0], |ui, t| {
+            ui.set_min_width(160.0);
+            ui.set_max_width(160.0);
+            let _ = AspectRatio::new(1.0).show(ui, t, |ui| {
+                ui.label("Square");
+            });
+        });
+        let _ = t;
+    });
+}
+
+#[test]
+fn vertical_toggle_group_contains_its_items() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut selected = 0usize;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(280.0, 220.0))
+            .build_ui(|ui| {
+                let items = [
+                    ToggleGroupItem::new("Alpha"),
+                    ToggleGroupItem::new("Beta longer"),
+                ];
+                let _ = ToggleGroup::new("stack", "Stack", &items)
+                    .orientation(Orientation::Vertical)
+                    .show_single(ui, &t, &mut selected);
+            });
+        h.run_steps(2);
+        let group = h.get_by_label("Stack").rect();
+        let alpha = h.get_by_label("Alpha").rect();
+        let beta = h.get_by_label("Beta longer").rect();
+        assert!(inside(group, alpha), "alpha {alpha:?} outside {group:?}");
+        assert!(inside(group, beta), "beta {beta:?} outside {group:?}");
+        assert!(group.height() + 0.5 >= alpha.height() + beta.height());
+        assert!((alpha.width() - group.width()).abs() < 0.5);
+        assert!((beta.width() - group.width()).abs() < 0.5);
+        case.snapshot(&mut h, "actions/review-tgroup-vertical");
+    });
+}
+
+#[test]
+fn narrow_toggle_group_uses_the_given_width() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut selected = 0usize;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(200.0, 80.0))
+            .build_ui(|ui| {
+                let items = [
+                    ToggleGroupItem::new("Na"),
+                    ToggleGroupItem::new("Nb"),
+                    ToggleGroupItem::new("Nc"),
+                ];
+                let _ = ToggleGroup::new("narrow", "Narrow", &items)
+                    .width(30.0)
+                    .show_single(ui, &t, &mut selected);
+            });
+        h.run_steps(2);
+        let group = h.get_by_label("Narrow").rect();
+        assert!((group.width() - 30.0).abs() < 0.5, "{}", group.width());
+        let sum = ["Na", "Nb", "Nc"]
+            .into_iter()
+            .map(|name| h.get_by_label(name).rect().width())
+            .sum::<f32>();
+        assert!((sum - 30.0).abs() < 0.5, "{sum}");
+        case.snapshot(&mut h, "actions/review-tgroup-narrow");
+    });
+}
+
+#[test]
+fn toggle_group_icons_keyboard_and_disabled() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut icons_at = 1usize;
+        let mut skip_at = 1usize;
+        let mut many = [true, false];
+        let disabled_selected = std::cell::Cell::new(0usize);
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(520.0, 220.0))
+            .build_ui(|ui| {
+                let icons = [
+                    ToggleGroupItem::new("Day").icon(ph::SUN),
+                    ToggleGroupItem::new("").icon(ph::PLUS),
+                    ToggleGroupItem::new("Night").icon(ph::MOON),
+                ];
+                let _ =
+                    ToggleGroup::new("icons", "Icons", &icons).show_single(ui, &t, &mut icons_at);
+                let skip = [
+                    ToggleGroupItem::new("Skip").disabled(true),
+                    ToggleGroupItem::new("First"),
+                    ToggleGroupItem::new("Last"),
+                ];
+                let _ =
+                    ToggleGroup::new("skip", "Skip group", &skip).show_single(ui, &t, &mut skip_at);
+                let both = [ToggleGroupItem::new("Pins"), ToggleGroupItem::new("Nets")];
+                let _ = ToggleGroup::new("multi", "Multi", &both).show_multiple(ui, &t, &mut many);
+                let off = [ToggleGroupItem::new("Locked"), ToggleGroupItem::new("Open")];
+                let mut stuck = disabled_selected.get();
+                let _ = ToggleGroup::new("off", "Off group", &off)
+                    .disabled(true)
+                    .show_single(ui, &t, &mut stuck);
+                disabled_selected.set(stuck);
+            });
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("Add").accesskit_node().role(),
+            egui::Role::RadioButton
+        );
+        assert!(h.get_by_label("Locked").accesskit_node().is_disabled());
+        case.snapshot(&mut h, "actions/review-tgroup-icons");
+        case.snapshot(&mut h, "actions/review-tgroup-disabled-item");
+        case.snapshot(&mut h, "actions/review-tgroup-disabled-group");
+        case.snapshot(&mut h, "actions/review-tgroup-single");
+        case.snapshot(&mut h, "actions/review-tgroup-multiple");
+        h.get_by_label("First").focus();
+        h.run_steps(1);
+        h.key_press(egui::Key::ArrowLeft);
+        h.run_steps(2);
+        assert_ne!(
+            h.get_by_label("Skip").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+        h.key_press(egui::Key::Home);
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("First").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+        h.key_press(egui::Key::End);
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("Last").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+        h.get_by_label("Open").click();
+        h.run_steps(1);
+        assert_eq!(disabled_selected.get(), 0);
+        case.snapshot(&mut h, "actions/review-tgroup-keys");
+    });
+}
+
+#[test]
+fn toggle_group_rtl() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut selected = 1usize;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(360.0, 80.0))
+            .build_ui(|ui| {
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let items = [
+                    ToggleGroupItem::new("One"),
+                    ToggleGroupItem::new("Two"),
+                    ToggleGroupItem::new("Three"),
+                ];
+                let _ =
+                    ToggleGroup::new("rtl", "Rtl range", &items).show_single(ui, &t, &mut selected);
+            });
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-tgroup-rtl");
+        h.get_by_label("Two").focus();
+        h.run_steps(1);
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("One").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+        assert_ne!(
+            h.get_by_label("Three").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+    });
+}
+
+#[test]
+fn standalone_kbd_is_named() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(180.0, 60.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    let _ = Kbd::new("Esc").show(ui, &t);
+                    let _ = kbd_row(ui, &t, &["Ctrl", "K"]);
+                });
+            });
+        h.run_steps(2);
+        assert!(h.query_all_by_label("Esc").next().is_some());
+        assert!(!h.get_by_label("Esc").accesskit_node().is_hidden());
+        assert_eq!(
+            h.get_by_label("Ctrl+K").accesskit_node().role(),
+            egui::Role::Label
+        );
+        case.snapshot(&mut h, "actions/review-kbd");
+    });
+}
+
+#[test]
+fn chips_are_toggles_with_a_24px_hit() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(360.0, 80.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    let _ = chip(ui, &t, "Tagged", true);
+                    let _ = chip(ui, &t, "Plain", false);
+                    let _ = filter_chip(ui, &t, "All", Some(7), true, None, 16.0);
+                    let _ =
+                        filter_chip(ui, &t, "Open", None, false, Some(BannerKind::Warning), 16.0);
+                });
+            });
+        h.run_steps(2);
+        for (label, on) in [
+            ("Tagged", true),
+            ("Plain", false),
+            ("All", true),
+            ("Open", false),
+        ] {
+            let node = h.get_by_label(label);
+            assert!(
+                node.rect().height() >= 24.0,
+                "{label} {}",
+                node.rect().height()
+            );
+            let toggled = node.accesskit_node().data().toggled();
+            assert_eq!(toggled == Some(Toggled::True), on, "{label} {toggled:?}");
+        }
+        h.get_by_label("Tagged").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-chips");
+    });
+}
+
+#[test]
+fn link_space_does_not_activate_and_enter_does() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        struct Probe {
+            phase: u8,
+            space: bool,
+            enter: bool,
+        }
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(160.0, 40.0))
+            .build_ui_state(
+                move |ui, probe: &mut Probe| {
+                    let response = link(ui, &t, "History");
+                    if probe.phase == 1 {
+                        probe.space |= response.clicked();
+                    }
+                    if probe.phase == 2 {
+                        probe.enter |= response.clicked();
+                    }
+                },
+                Probe {
+                    phase: 0,
+                    space: false,
+                    enter: false,
+                },
+            );
+        h.run_steps(2);
+        h.get_by_label("History").focus();
+        h.run_steps(2);
+        assert!(h.get_by_label("History").is_focused());
+        h.state_mut().phase = 1;
+        h.key_press(egui::Key::Space);
+        h.run_steps(2);
+        assert!(!h.state().space);
+        h.state_mut().phase = 2;
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+        assert!(h.state().enter);
+        case.snapshot(&mut h, "actions/review-link-keys");
+    });
+}
+
+#[test]
+fn link_wraps_unless_nowrap() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let wrapped = std::cell::Cell::new(0.0);
+        let single = std::cell::Cell::new(0.0);
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(120.0, 160.0))
+            .build_ui(|ui| {
+                ui.scope(|ui| {
+                    ui.set_max_width(64.0);
+                    let response = link(ui, &t, "View on the manufacturer site");
+                    wrapped.set(response.rect.height());
+                });
+                ui.scope(|ui| {
+                    ui.set_max_width(64.0);
+                    let response = Link::new("View on the manufacturer site")
+                        .nowrap()
+                        .show(ui, &t);
+                    single.set(response.rect.height());
+                });
+            });
+        h.run_steps(2);
+        assert!(
+            wrapped.get() > single.get() + 4.0,
+            "wrap {} nowrap {}",
+            wrapped.get(),
+            single.get()
+        );
+        case.snapshot(&mut h, "actions/review-link-wrap");
+    });
+}
+
+#[test]
+fn button_builder_routes_free_functions() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        struct Probe {
+            arm: bool,
+            changed: bool,
+            busy_clicks: i32,
+        }
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(640.0, 180.0))
+            .build_ui_state(
+                move |ui, probe: &mut Probe| {
+                    ui.horizontal(|ui| {
+                        let routed = text_button(ui, &t, ButtonKind::Primary, "Save", 30.0);
+                        let built = Button::new("Save")
+                            .variant(ActionVariant::Default)
+                            .height(30.0)
+                            .show(ui, &t);
+                        assert!((routed.rect.width() - built.rect.width()).abs() < 0.5);
+                        assert!((routed.rect.height() - built.rect.height()).abs() < 0.5);
+                        let named = Button::new("").name("Rename").show(ui, &t);
+                        assert!((named.rect.height()).max(named.rect.width()) >= 24.0);
+                        let short = Button::new("Short").height(18.0).show(ui, &t);
+                        assert!(short.rect.height() >= 24.0);
+                        let square =
+                            icon_text_button(ui, &t, ButtonKind::Primary, ph::PLUS, "", 20.0);
+                        assert!((square.rect.width() - square.rect.height()).abs() < 0.5);
+                        assert!(square.rect.width() >= 24.0);
+                        let icon = icon_button(ui, &t, ph::GEAR_SIX, 28.0, t.colors.foreground);
+                        let built_icon = Button::icon(ph::GEAR_SIX)
+                            .variant(ActionVariant::Outline)
+                            .height(28.0)
+                            .ink(t.colors.foreground)
+                            .show(ui, &t);
+                        assert!((icon.rect.width() - built_icon.rect.width()).abs() < 0.5);
+                        let ghost = ghost_icon_button(ui, &t, ph::X, 28.0, t.colors.foreground);
+                        let built_ghost = Button::icon(ph::X)
+                            .variant(ActionVariant::Ghost)
+                            .height(28.0)
+                            .ink(t.colors.foreground)
+                            .show(ui, &t);
+                        assert!((ghost.rect.width() - built_ghost.rect.width()).abs() < 0.5);
+                    });
+                    let toggle = ToggleButton::new("Bold")
+                        .size(ActionSize::Icon)
+                        .show(ui, &t);
+                    assert!((toggle.rect.width() - toggle.rect.height()).abs() < 0.5);
+                    if probe.arm {
+                        probe.changed |= toggle.changed();
+                    }
+                    if Button::new("Wait").busy(true).show(ui, &t).clicked() {
+                        probe.busy_clicks += 1;
+                    }
+                },
+                Probe {
+                    arm: false,
+                    changed: false,
+                    busy_clicks: 0,
+                },
+            );
+        h.run_steps(2);
+        assert!(h.query_all_by_label("Rename").next().is_some());
+        assert!(h.get_by_label("Wait").accesskit_node().is_busy());
+        assert!(!h.get_by_label("Wait").accesskit_node().is_disabled());
+        h.get_by_label("Wait").click();
+        h.run();
+        assert_eq!(h.state().busy_clicks, 0);
+        h.state_mut().arm = true;
+        h.get_by_label("Bold").click();
+        h.run();
+        assert!(h.state().changed);
+        case.snapshot(&mut h, "actions/review-button-route");
+    });
+}
+
+#[test]
+fn button_state_matrix() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(980.0, 280.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    for (variant, label) in [
+                        (ActionVariant::Default, "Default"),
+                        (ActionVariant::Secondary, "Secondary"),
+                        (ActionVariant::Destructive, "Destructive"),
+                        (ActionVariant::Outline, "Outline"),
+                        (ActionVariant::Ghost, "Ghost"),
+                        (ActionVariant::Link, "Link look"),
+                    ] {
+                        let _ = Button::new(label).variant(variant).show(ui, &t);
+                    }
+                    let _ = Button::icon(ph::PLUS).show(ui, &t);
+                });
+                ui.horizontal(|ui| {
+                    for size in [
+                        ActionSize::Sm,
+                        ActionSize::Default,
+                        ActionSize::Lg,
+                        ActionSize::IconSm,
+                        ActionSize::Icon,
+                        ActionSize::IconLg,
+                    ] {
+                        let _ = Button::new("Size").size(size).show(ui, &t);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    let _ = Button::new("Disabled").disabled(true).show(ui, &t);
+                    let _ = Button::new("Busy").busy(true).show(ui, &t);
+                    let _ = Button::new("Invalid").invalid(true).show(ui, &t);
+                });
+            });
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-buttons-matrix");
+        case.snapshot(&mut h, "actions/review-buttons-disabled");
+        let link = h.get_by_label("Link look").rect().center();
+        h.hover_at(link);
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-link-variant-hover");
+        h.event(egui::Event::PointerButton {
+            pos: link,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+        case.snapshot(&mut h, "actions/review-link-variant-pressed");
+        let icon = h.get_by_label("Add").rect().center();
+        h.hover_at(icon);
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-icon-variant-hover");
+        h.event(egui::Event::PointerButton {
+            pos: icon,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+        case.snapshot(&mut h, "actions/review-icon-variant-pressed");
+        let _ = t;
+    });
+}
+
+#[test]
+fn icon_and_text_link_states() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(360.0, 80.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    icon_button(
+                        ui,
+                        &t,
+                        ph::GEAR_SIX,
+                        t.sizes.control_md,
+                        t.colors.foreground,
+                    );
+                    ghost_icon_button(ui, &t, ph::X, t.sizes.control_md, t.colors.foreground);
+                    let _ = Link::new("Docs").show(ui, &t);
+                    ui.disable();
+                    icon_button(ui, &t, ph::TRASH, t.sizes.control_md, t.colors.foreground);
+                    ghost_icon_button(ui, &t, ph::EYE, t.sizes.control_md, t.colors.foreground);
+                    let _ = Link::new("Hidden").disabled(true).show(ui, &t);
+                });
+            });
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-icon-rest");
+        let gear = h.get_by_label("Settings").rect().center();
+        h.hover_at(gear);
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-icon-hover");
+        h.get_by_label("Settings").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-icon-focus");
+        h.event(egui::Event::PointerButton {
+            pos: gear,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+        case.snapshot(&mut h, "actions/review-icon-pressed");
+        let docs = h.get_by_label("Docs").rect().center();
+        h.hover_at(docs);
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-link-hover");
+        h.get_by_label("Docs").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-link-focus");
+        case.snapshot(&mut h, "actions/review-icon-disabled");
+        case.snapshot(&mut h, "actions/review-link-disabled");
+        let _ = t;
+    });
+}
+
+#[test]
+fn button_groups() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(280.0, 220.0))
+            .build_ui(|ui| {
+                ButtonGroup::new().show(ui, &t, |ui| {
+                    let _ = Button::new("Left")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                    let _ = Button::new("Right")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                });
+                ButtonGroup::new()
+                    .orientation(Orientation::Vertical)
+                    .show(ui, &t, |ui| {
+                        let _ = Button::new("Top")
+                            .variant(ActionVariant::Outline)
+                            .show(ui, &t);
+                        let _ = Button::new("Bottom")
+                            .variant(ActionVariant::Outline)
+                            .show(ui, &t);
+                    });
+                ButtonGroup::new().show(ui, &t, |ui| {
+                    let _ = Button::new("A")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                    let _ = button_group_separator(ui, &t);
+                    let _ = Button::new("B")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                });
+                ui.scope(|ui| {
+                    ui.disable();
+                    ButtonGroup::new().show(ui, &t, |ui| {
+                        let _ = Button::new("Off left")
+                            .variant(ActionVariant::Outline)
+                            .show(ui, &t);
+                        let _ = Button::new("Off right")
+                            .variant(ActionVariant::Outline)
+                            .show(ui, &t);
+                    });
+                });
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                ButtonGroup::new().show(ui, &t, |ui| {
+                    let _ = Button::new("Start")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                    let _ = Button::new("End")
+                        .variant(ActionVariant::Outline)
+                        .show(ui, &t);
+                });
+            });
+        h.run_steps(2);
+        h.get_by_label("Left").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-group-horizontal");
+        case.snapshot(&mut h, "actions/review-group-vertical");
+        case.snapshot(&mut h, "actions/review-group-separator");
+        case.snapshot(&mut h, "actions/review-group-disabled");
+        case.snapshot(&mut h, "actions/review-group-rtl");
+        let _ = t;
+    });
+}
+
+#[test]
+fn toggle_button_states() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(520.0, 120.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    let _ = ToggleButton::new("Pressed").pressed(true).show(ui, &t);
+                    let _ = ToggleButton::new("Rest").show(ui, &t);
+                    let _ = ToggleButton::new("Outline")
+                        .variant(ToggleVariant::Outline)
+                        .show(ui, &t);
+                    let _ = ToggleButton::new("Off").disabled(true).show(ui, &t);
+                    for size in [ActionSize::Sm, ActionSize::Default, ActionSize::Lg] {
+                        let _ = ToggleButton::new("Sz").size(size).show(ui, &t);
+                    }
+                });
+            });
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("Pressed").accesskit_node().data().toggled(),
+            Some(Toggled::True)
+        );
+        h.get_by_label("Rest").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "actions/review-toggle-pressed");
+        case.snapshot(&mut h, "actions/review-toggle-focus");
+        case.snapshot(&mut h, "actions/review-toggle-disabled");
+        case.snapshot(&mut h, "actions/review-toggle-outline");
+        case.snapshot(&mut h, "actions/review-toggle-sizes");
+        let _ = t;
+    });
+}
+
+#[test]
+fn display_matrix() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(640.0, 520.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, &t);
+                    let _ = accent_badge(ui, &t, "Best");
+                    for kind in [
+                        BannerKind::Success,
+                        BannerKind::Danger,
+                        BannerKind::Warning,
+                        BannerKind::Info,
+                        BannerKind::Accent,
+                    ] {
+                        let _ = status_badge(ui, &t, kind, Some(ph::CHECK), "State");
+                    }
+                });
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, &t);
+                theme::set_direction(ui.ctx(), theme::Direction::Ltr);
+                ui.horizontal(|ui| {
+                    let _ = Avatar::new("Jane Lee").show(ui, &t);
+                    let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
+                    let _ = AvatarGroup::new("Reviewers", &people)
+                        .max_visible(2)
+                        .show(ui, &t);
+                });
+                ui.horizontal(|ui| {
+                    let _ = Separator::new()
+                        .orientation(Orientation::Vertical)
+                        .show(ui, &t);
+                    let _ = Separator::new().decorative(false).show(ui, &t);
+                    let _ = Separator::new()
+                        .decorative(false)
+                        .label("Details")
+                        .show(ui, &t);
+                });
+                for style in [
+                    TypeStyle::H1,
+                    TypeStyle::H2,
+                    TypeStyle::H3,
+                    TypeStyle::H4,
+                    TypeStyle::P,
+                    TypeStyle::Lead,
+                    TypeStyle::Large,
+                    TypeStyle::Small,
+                    TypeStyle::Muted,
+                    TypeStyle::Blockquote,
+                    TypeStyle::InlineCode,
+                ] {
+                    let _ = TypeText::new(style, "Sample").show(ui, &t);
+                }
+                let _ = type_list(ui, &t, &["One", "Two"], false);
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let _ = type_list(ui, &t, &["Alpha", "Beta"], false);
+                theme::set_direction(ui.ctx(), theme::Direction::Ltr);
+                let _ = Progress::determinate(0.0).label("Empty").show(ui, &t);
+                let _ = Progress::determinate(1.0).label("Full").show(ui, &t);
+                let _ = Progress::indeterminate("reduced")
+                    .label("Reduced")
+                    .show(ui, &t);
+                let _ = LoadingSpinner::new().label("Spin").show(ui, &t);
+                ui.horizontal(|ui| {
+                    let _ = SkeletonView::new(egui::vec2(36.0, 36.0))
+                        .shape(SkeletonShape::Circle)
+                        .label("Circle")
+                        .show(ui, &t);
+                    let _ = SkeletonView::new(egui::vec2(120.0, 14.0))
+                        .shape(SkeletonShape::Text)
+                        .label("Line")
+                        .show(ui, &t);
+                });
+            });
+        h.run_steps(2);
+        assert_eq!(h.query_all_by_role(egui::Role::List).count(), 2);
+        assert_eq!(
+            h.get_by_label("One").accesskit_node().role(),
+            egui::Role::ListItem
+        );
+        assert_eq!(h.query_all_by_label("One, Two").count(), 0);
+        assert_eq!(
+            h.get_by_label("Details").accesskit_node().role(),
+            egui::Role::Splitter
+        );
+        assert_eq!(
+            h.get_by_label("Reviewers").accesskit_node().role(),
+            egui::Role::Group
+        );
+        assert_eq!(
+            h.get_by_label("Jane Lee").accesskit_node().role(),
+            egui::Role::Image
+        );
+        case.snapshot(&mut h, "actions/review-badge-icon");
+        case.snapshot(&mut h, "actions/review-status-badges");
+        case.snapshot(&mut h, "actions/review-avatars");
+        case.snapshot(&mut h, "actions/review-separator-vertical");
+        case.snapshot(&mut h, "actions/review-type");
+        case.snapshot(&mut h, "actions/review-progress");
+        case.snapshot(&mut h, "actions/review-spinner-reduced");
+        case.snapshot(&mut h, "actions/review-skeleton");
+        let _ = t;
+    });
+}
+
+#[test]
+fn motion_frames() {
+    for mut tokens in [Tokens::dark(), Tokens::light()] {
+        tokens.motion.reduced = false;
+        let mut h = testing::builder(tokens)
+            .with_size(egui::vec2(360.0, 120.0))
+            .build_ui(|ui| {
+                let _ = Progress::indeterminate("sweep")
+                    .label("Sweep")
+                    .show(ui, &tokens);
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let _ = Progress::indeterminate("sweep-rtl")
+                    .label("Sweep rtl")
+                    .show(ui, &tokens);
+                theme::set_direction(ui.ctx(), theme::Direction::Ltr);
+                let _ = SkeletonView::new(egui::vec2(160.0, 16.0))
+                    .label("Pulse")
+                    .show(ui, &tokens);
+            });
+        testing::enable_motion(&h);
+        h.run_steps(20);
+        testing::assert_snapshot(&mut h, "actions/review-motion", &tokens);
+    }
+}

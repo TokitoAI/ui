@@ -89,13 +89,19 @@ impl Gallery {
             c::ToggleGroupItem::new("Week"),
             c::ToggleGroupItem::new("Month"),
         ];
-        let mut selected = 0usize;
+        let range_id = egui::Id::unique("gallery-actions-range");
+        let mut selected = ui.data(|d| d.get_temp::<usize>(range_id)).unwrap_or(0);
         let _ =
             c::ToggleGroup::new("gallery-range", "Range", &items).show_single(ui, t, &mut selected);
-        let mut flags = [true, false];
+        ui.data_mut(|d| d.insert_temp(range_id, selected));
+        let flags_id = egui::Id::unique("gallery-actions-flags");
+        let mut flags = ui
+            .data(|d| d.get_temp::<[bool; 2]>(flags_id))
+            .unwrap_or([true, false]);
         let flags_items = [c::ToggleGroupItem::new("A"), c::ToggleGroupItem::new("B")];
         let _ = c::ToggleGroup::new("gallery-flags", "Flags", &flags_items)
             .show_multiple(ui, t, &mut flags);
+        ui.data_mut(|d| d.insert_temp(flags_id, flags));
         ui.horizontal(|ui| {
             let _ = c::Kbd::new("Ctrl").show(ui, t);
             let _ = c::kbd_row(ui, t, &["Ctrl", "K"]);

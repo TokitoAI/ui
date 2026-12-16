@@ -37,6 +37,7 @@ fn button_states_and_icon_names() {
         let h = &mut harness;
 
         assert!(h.get_by_label("Saving").accesskit_node().is_busy());
+        assert!(!h.get_by_label("Saving").accesskit_node().is_disabled());
         assert!(h.get_by_label("Delete").accesskit_node().is_disabled());
         assert!(h.get_by_label("Settings").rect().size().min_elem() >= 24.0);
         case.snapshot(h, "actions/buttons-rest");
@@ -173,5 +174,8 @@ mod buttons;
 
 #[path = "actions/parity.rs"]
 mod parity;
+
+#[path = "actions/review.rs"]
+mod review;
 
 mod avatar_helpers;

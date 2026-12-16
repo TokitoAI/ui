@@ -28,6 +28,9 @@ pub struct Button<'a> {
     disabled: bool,
     invalid: bool,
     min_width: f32,
+    height: Option<f32>,
+    ink: Option<Color32>,
+    name: Option<&'a str>,
 }
 
 impl<'a> Button<'a> {
@@ -42,6 +45,9 @@ impl<'a> Button<'a> {
             disabled: false,
             invalid: false,
             min_width: 0.0,
+            height: None,
+            ink: None,
+            name: None,
         }
     }
 
@@ -89,10 +95,29 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Painted height before the minimum hit target is applied.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// Glyph and label colour. The fill still comes from the variant.
+    pub fn ink(mut self, ink: Color32) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
+    /// Accessible name. The English fallback for an unnamed icon button is `"Button"`.
+    pub fn name(mut self, name: &'a str) -> Self {
+        self.name = Some(name);
+        self
+    }
+
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        let live = ui.is_enabled() && !self.disabled && !self.busy;
-        let height = self.size.height(t);
+        let shown = ui.is_enabled() && !self.disabled;
+        let live = shown && !self.busy;
+        let height = self.height.unwrap_or_else(|| self.size.height(t));
         let icon_px = self.size.icon(t);
         let pad = self.size.pad(t);
         let gap = t.spacing.s2;
@@ -134,31 +159,37 @@ impl<'a> Button<'a> {
             (content + pad * 2.0).max(self.min_width)
         };
         let sense = if live { Sense::click() } else { Sense::hover() };
-        let (rect, response) =
+        let (rect, mut response) =
             ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
+        if self.busy {
+            response.flags -= egui::response::Flags::CLICKED;
+            response.flags -= egui::response::Flags::FAKE_PRIMARY_CLICKED;
+        }
         let radius = group::claim(ui.ctx(), t.radius.sm as u8);
-        crate::focus::ring_at(ui, &response, rect);
-        let name = if self.label.is_empty() {
+        group::ring_above(ui, &response, rect);
+        let name = self.name.unwrap_or(if self.label.is_empty() {
             self.leading
                 .or(self.trailing)
                 .map(icons::accessible_name)
                 .unwrap_or("Button")
         } else {
             self.label
-        };
+        });
         crate::a11y::button(&response, name);
         if self.busy {
             crate::a11y::busy(&response);
+            crate::a11y::node(&response, |node| node.clear_disabled());
         }
-        if !live {
+        if !shown {
             crate::a11y::disabled(&response);
         }
         if self.invalid {
             crate::a11y::invalid(&response);
         }
-        let hv = crate::motion::hover(ui, response.id, live && response.hovered());
+        let hv = crate::motion::hover(ui, response.id, shown && response.hovered());
         let pressed = live && response.is_pointer_button_down_on();
-        let (fill, ink, border) = chrome(t, self.variant, hv, pressed, live);
+        let (fill, variant_ink, border) = chrome(t, self.variant, hv, pressed, shown);
+        let ink = self.ink.unwrap_or(variant_ink);
         let border = if self.invalid {
             Some(t.colors.destructive)
         } else {
@@ -229,7 +260,7 @@ impl<'a> Button<'a> {
                 ink,
             );
         }
-        if live && response.hovered() {
+        if shown && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         response

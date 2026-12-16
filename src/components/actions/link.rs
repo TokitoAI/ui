@@ -24,6 +24,7 @@ pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
 pub struct Link<'a> {
     label: &'a str,
     disabled: bool,
+    wrap: bool,
 }
 
 impl<'a> Link<'a> {
@@ -31,6 +32,7 @@ impl<'a> Link<'a> {
         Self {
             label,
             disabled: false,
+            wrap: true,
         }
     }
 
@@ -39,14 +41,28 @@ impl<'a> Link<'a> {
         self
     }
 
+    /// Keep the label on one line. [`link`] wraps, which is what long desktop
+    /// links in `bom.rs` and `bom_inspector.rs` should keep using.
+    pub fn nowrap(mut self) -> Self {
+        self.wrap = false;
+        self
+    }
+
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let live = ui.is_enabled() && !self.disabled;
-        let galley = ui.painter().layout_no_wrap(
-            self.label.to_owned(),
-            egui::FontId::proportional(t.typography.label),
-            Color32::PLACEHOLDER,
-        );
+        let font = egui::FontId::proportional(t.typography.label);
+        let galley = if self.wrap {
+            ui.painter().layout(
+                self.label.to_owned(),
+                font,
+                Color32::PLACEHOLDER,
+                ui.available_width().max(t.sizes.target_size),
+            )
+        } else {
+            ui.painter()
+                .layout_no_wrap(self.label.to_owned(), font, Color32::PLACEHOLDER)
+        };
         let sense = if live { Sense::click() } else { Sense::hover() };
         let (rect, mut response) = ui.allocate_exact_size(
             crate::focus::target(

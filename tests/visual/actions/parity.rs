@@ -38,6 +38,7 @@ fn button_variant_matrix() {
             });
         h.run_steps(3);
         assert!(h.get_by_label("Wait").accesskit_node().is_busy());
+        assert!(!h.get_by_label("Wait").accesskit_node().is_disabled());
         assert!(h.get_by_label("Nope").accesskit_node().is_disabled());
         assert_eq!(
             h.get_by_label("Large").accesskit_node().role(),
@@ -68,7 +69,7 @@ fn toggle_group_keyboard() {
         let palette = case.tokens;
         let t = &palette;
         let mut selected = 0usize;
-        let mut pressed = [false, true];
+        let pressed = std::cell::RefCell::new([false, true]);
         let mut h = testing::builder(*t)
             .with_size(egui::vec2(420.0, 120.0))
             .build_ui(|ui| {
@@ -80,8 +81,10 @@ fn toggle_group_keyboard() {
                 let _ =
                     ToggleGroup::new("range", "Range", &items).show_single(ui, t, &mut selected);
                 let flags = [ToggleGroupItem::new("Pins"), ToggleGroupItem::new("Nets")];
+                let mut values = *pressed.borrow();
                 let _ =
-                    ToggleGroup::new("flags", "Flags", &flags).show_multiple(ui, t, &mut pressed);
+                    ToggleGroup::new("flags", "Flags", &flags).show_multiple(ui, t, &mut values);
+                *pressed.borrow_mut() = values;
             });
         h.run_steps(3);
         assert_eq!(
@@ -106,6 +109,7 @@ fn toggle_group_keyboard() {
         h.run_steps(1);
         h.key_press(egui::Key::Space);
         h.run_steps(2);
+        assert_ne!(*pressed.borrow(), [false, true]);
         case.snapshot(&mut h, "actions/parity-groups-space");
     });
 }
