@@ -51,3 +51,15 @@ mod tab_bar;
 
 #[path = "layout/inspector_row.rs"]
 mod inspector_row;
+
+#[path = "layout/card_and_disclosure.rs"]
+mod card_and_disclosure;
+
+#[path = "layout/tabs_and_nav.rs"]
+mod tabs_and_nav;
+
+#[path = "layout/sidebar_and_shell.rs"]
+mod sidebar_and_shell;
+
+#[path = "layout/containers_and_chrome.rs"]
+mod containers_and_chrome;
