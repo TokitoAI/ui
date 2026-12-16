@@ -86,20 +86,25 @@ fn menu_is_open(h: &Harness<'_, OrgApp>) -> bool {
 #[test]
 fn a_single_org_shows_no_hints_and_cannot_be_picked() {
     testing::steps(|case| {
-        let mut h = org_harness(case.tokens, 1, None, false);
-        open_menu(&mut h);
-        assert!(has(&h, "Organization"));
-        assert!(!has(&h, org_menu_shortcut_hint()), "no header hint");
-        for n in 1..=3 {
-            assert!(!has(&h, &org_row_shortcut_hint(n)), "no hint on row {n}");
+        for (rtl, name) in [
+            (false, "studio/org_switcher-single"),
+            (true, "studio/org_switcher-single-rtl"),
+        ] {
+            let mut h = org_harness(case.tokens, 1, None, rtl);
+            open_menu(&mut h);
+            assert!(has(&h, "Organization"));
+            assert!(!has(&h, org_menu_shortcut_hint()), "no header hint");
+            for n in 1..=3 {
+                assert!(!has(&h, &org_row_shortcut_hint(n)), "no hint on row {n}");
+            }
+            h.get_by_label("Personal").click();
+            h.run();
+            assert_eq!(h.state().last, None);
+            press_ctrl(&mut h, Key::Num1);
+            press_ctrl(&mut h, Key::Num2);
+            assert_eq!(h.state().last, None);
+            case.snapshot(&mut h, name);
         }
-        h.get_by_label("Personal").click();
-        h.run();
-        assert_eq!(h.state().last, None);
-        press_ctrl(&mut h, Key::Num1);
-        press_ctrl(&mut h, Key::Num2);
-        assert_eq!(h.state().last, None);
-        case.snapshot(&mut h, "studio/org_switcher-single");
     });
 }
 
@@ -142,59 +147,74 @@ fn three_orgs_show_the_header_hint_row_hints_and_captions() {
 #[test]
 fn the_active_org_row_is_checked_in_accesskit() {
     testing::steps(|case| {
-        let mut h = org_harness(case.tokens, 3, None, false);
-        open_menu(&mut h);
-        let active = h.get_by_label_contains("Personal");
-        assert_eq!(active.accesskit_node().toggled(), Some(Toggled::True));
-        let other = h.get_by_label_contains("Acme Robotics");
-        assert_ne!(other.accesskit_node().toggled(), Some(Toggled::True));
-        case.snapshot(&mut h, "studio/org_switcher-active-checked");
+        for (rtl, name) in [
+            (false, "studio/org_switcher-active-checked"),
+            (true, "studio/org_switcher-active-checked-rtl"),
+        ] {
+            let mut h = org_harness(case.tokens, 3, None, rtl);
+            open_menu(&mut h);
+            let active = h.get_by_label_contains("Personal");
+            assert_eq!(active.accesskit_node().toggled(), Some(Toggled::True));
+            let other = h.get_by_label_contains("Acme Robotics");
+            assert_ne!(other.accesskit_node().toggled(), Some(Toggled::True));
+            case.snapshot(&mut h, name);
+        }
     });
 }
 
 #[test]
 fn a_switching_row_says_so_is_disabled_and_ignores_clicks_and_ctrl_digits() {
     testing::steps(|case| {
-        let mut h = org_harness(case.tokens, 3, Some("o2"), false);
-        open_menu(&mut h);
-        assert!(has(&h, "Switching…"));
-        assert!(
-            !has(&h, &org_row_shortcut_hint(2)),
-            "no hint on a switching row"
-        );
-        assert!(h
-            .get_by_label_contains("Acme Robotics")
-            .accesskit_node()
-            .is_disabled());
-        assert!(!h
-            .get_by_label_contains("Lab bench")
-            .accesskit_node()
-            .is_disabled());
-        case.snapshot(&mut h, "studio/org_switcher-switching");
-        h.get_by_label_contains("Acme Robotics").click();
-        h.run();
-        assert_eq!(h.state().last, None, "a click does nothing");
-        assert!(menu_is_open(&h), "and the menu stays open");
-        press_ctrl(&mut h, Key::Num2);
-        assert_eq!(h.state().last, None, "Ctrl+2 does nothing");
-        press_ctrl(&mut h, Key::Num3);
-        assert_eq!(
-            h.state().last,
-            Some(AccountAction::SelectOrg("o3".into())),
-            "the other row still answers its digit"
-        );
+        for (rtl, name) in [
+            (false, "studio/org_switcher-switching"),
+            (true, "studio/org_switcher-switching-rtl"),
+        ] {
+            let mut h = org_harness(case.tokens, 3, Some("o2"), rtl);
+            open_menu(&mut h);
+            assert!(has(&h, "Switching…"));
+            assert!(
+                !has(&h, &org_row_shortcut_hint(2)),
+                "no hint on a switching row"
+            );
+            assert!(h
+                .get_by_label_contains("Acme Robotics")
+                .accesskit_node()
+                .is_disabled());
+            assert!(!h
+                .get_by_label_contains("Lab bench")
+                .accesskit_node()
+                .is_disabled());
+            case.snapshot(&mut h, name);
+            h.get_by_label_contains("Acme Robotics").click();
+            h.run();
+            assert_eq!(h.state().last, None, "a click does nothing");
+            assert!(menu_is_open(&h), "and the menu stays open");
+            press_ctrl(&mut h, Key::Num2);
+            assert_eq!(h.state().last, None, "Ctrl+2 does nothing");
+            press_ctrl(&mut h, Key::Num3);
+            assert_eq!(
+                h.state().last,
+                Some(AccountAction::SelectOrg("o3".into())),
+                "the other row still answers its digit"
+            );
+        }
     });
 }
 
 #[test]
 fn ctrl_digit_picks_that_org_and_closes_the_menu() {
     testing::steps(|case| {
-        let mut h = org_harness(case.tokens, 3, None, false);
-        open_menu(&mut h);
-        press_ctrl(&mut h, Key::Num2);
-        assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o2".into())));
-        assert!(!menu_is_open(&h), "the menu closes");
-        case.snapshot(&mut h, "studio/org_switcher-picked");
+        for (rtl, name) in [
+            (false, "studio/org_switcher-picked"),
+            (true, "studio/org_switcher-picked-rtl"),
+        ] {
+            let mut h = org_harness(case.tokens, 3, None, rtl);
+            open_menu(&mut h);
+            press_ctrl(&mut h, Key::Num2);
+            assert_eq!(h.state().last, Some(AccountAction::SelectOrg("o2".into())));
+            assert!(!menu_is_open(&h), "the menu closes");
+            case.snapshot(&mut h, name);
+        }
     });
 }
 
@@ -234,13 +254,18 @@ fn clicking_another_org_selects_it() {
 #[test]
 fn the_menu_opens_from_code() {
     testing::steps(|case| {
-        let mut h = org_harness(case.tokens, 3, None, false);
-        h.run();
-        assert!(h.query_by_label_contains("Acme Robotics").is_none());
-        open_account_menu(&h.ctx, "acct");
-        h.run();
-        assert!(h.query_by_label_contains("Acme Robotics").is_some());
-        case.snapshot(&mut h, "studio/org_switcher-opened-from-code");
+        for (rtl, name) in [
+            (false, "studio/org_switcher-opened-from-code"),
+            (true, "studio/org_switcher-opened-from-code-rtl"),
+        ] {
+            let mut h = org_harness(case.tokens, 3, None, rtl);
+            h.run();
+            assert!(h.query_by_label_contains("Acme Robotics").is_none());
+            open_account_menu(&h.ctx, "acct");
+            h.run();
+            assert!(h.query_by_label_contains("Acme Robotics").is_some());
+            case.snapshot(&mut h, name);
+        }
     });
 }
 
