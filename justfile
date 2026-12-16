@@ -36,17 +36,29 @@ fmt:
 # Lints, denying warnings.
 clippy:
     cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --locked --all-targets --all-features -- -D warnings
 
 # Replaces the workflow's bare `cargo build`: this compiles the same code and
 # then actually runs something with it.
 # Test suite.
 test:
-    cargo test --locked
+    #!/usr/bin/env bash
+    set -eo pipefail
+    if [[ -f "$HOME/.local/lavapipe/env.sh" ]]; then
+        source "$HOME/.local/lavapipe/env.sh"
+    fi
+    export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
+    cargo test --locked --all-features
+
+# Review the changed PNGs before committing them.
+snapshots:
+    UPDATE_SNAPSHOTS=1 just test
 
 # Broken intra-doc links are errors here, not warnings.
 # Documentation builds clean.
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
+    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked --all-features
 
 # Crate resolves without changing the lockfile. Fast local inner loop only.
 check:

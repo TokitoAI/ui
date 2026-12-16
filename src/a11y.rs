@@ -1,0 +1,210 @@
+//! AccessKit semantics for painted controls and composite widgets.
+use egui::{
+    accesskit::{Invalid, Live, Node},
+    Context, Id, InnerResponse, Response, Role, Ui, UiBuilder,
+};
+
+/// Remove icon-font glyphs without losing surrounding human-readable text.
+#[must_use]
+pub fn name(text: &str) -> String {
+    text.split(|c: char| {
+        matches!(c,
+            '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{100000}'..='\u{10fffd}'
+        )
+    })
+    .flat_map(str::split_whitespace)
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+/// Decorate the original node. Text runs, actions and selection stay intact.
+pub fn node(response: &Response, edit: impl FnOnce(&mut Node)) {
+    node_by_id(&response.ctx, response.id, edit);
+}
+
+/// Decorate an existing virtual control with no Response.
+pub fn node_by_id(ctx: &Context, id: Id, edit: impl FnOnce(&mut Node)) {
+    ctx.accesskit_node_builder(id, edit);
+}
+
+pub fn describe_id(ctx: &Context, id: Id, role: Role, label: &str) {
+    node_by_id(ctx, id, |n| {
+        n.set_role(role);
+        n.set_label(name(label));
+    });
+}
+
+/// Label a painted widget while preserving the widget's own enabled state.
+pub(crate) fn labeled(role: Role, enabled: bool, text: impl AsRef<str>) -> egui::WidgetInfo {
+    egui::WidgetInfo::labeled(role, enabled, name(text.as_ref()))
+}
+
+/// Set the semantics of a custom-painted widget.
+pub fn describe(response: &Response, role: Role, label: &str) {
+    response.widget_info(|| labeled(role, response.enabled(), label));
+}
+
+/// Link a control to a visible label, which takes precedence over its fallback name.
+pub fn labelled_by(control: &Response, label: Id) {
+    node(control, |n| {
+        n.clear_label();
+        n.push_labelled_by(label.accesskit_id());
+    });
+}
+pub fn described_by(control: &Response, description: Id) {
+    node(control, |n| n.push_described_by(description.accesskit_id()));
+}
+pub fn error_message(control: &Response, message: Id) {
+    node(control, |n| {
+        n.set_invalid(Invalid::True);
+        n.set_error_message(message.accesskit_id());
+    });
+}
+
+/// Configure a child UI to parent its widgets under an existing semantic node.
+pub fn parent(builder: UiBuilder, parent: Id) -> UiBuilder {
+    builder.accessibility_parent(parent)
+}
+
+/// A named semantic scope without an extra tab stop.
+pub fn group<R>(
+    ui: &mut Ui,
+    id: Id,
+    role: Role,
+    label: &str,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
+    ui.scope_builder(
+        UiBuilder::new().id_salt(id).accessibility_role(role),
+        |ui| {
+            ui.ctx()
+                .accesskit_node_builder(ui.unique_id(), |n| n.set_label(name(label)));
+            contents(ui)
+        },
+    )
+}
+
+/// Announce a changed message from a stable atomic live region. Call each frame,
+/// including with an empty message to clear the region. Returns true on a new message.
+pub fn announce(ctx: &Context, id: Id, live: Live, message: &str) -> bool {
+    let message = name(message);
+    let key = id.with("tokito_ui.live");
+    let changed = ctx.data_mut(|data| {
+        if data
+            .get_temp::<(Live, String)>(key)
+            .is_some_and(|old| old.0 == live && old.1 == message)
+        {
+            return false;
+        }
+        data.insert_temp(key, (live, message.clone()));
+        !message.is_empty()
+    });
+    // Retain the same node on unchanged frames. Removing and re-adding a live
+    // node would cause screen readers to announce the same message again.
+    ctx.accesskit_node_builder(key, |n| {
+        n.set_role(if live == Live::Assertive {
+            Role::Alert
+        } else {
+            Role::Status
+        });
+        n.set_live(live);
+        n.set_live_atomic();
+        n.set_label(message);
+    });
+    changed
+}
+
+/// Apply state without replacing the name or value of an existing node.
+pub fn checked(r: &Response, value: bool) {
+    node(r, |n| n.set_toggled(value.into()));
+}
+pub fn selected(r: &Response, value: bool) {
+    node(r, |n| n.set_selected(value));
+}
+pub fn expanded(r: &Response, value: bool) {
+    node(r, |n| n.set_expanded(value));
+}
+pub fn invalid(r: &Response) {
+    node(r, |n| n.set_invalid(Invalid::True));
+}
+pub fn busy(r: &Response) {
+    node(r, Node::set_busy);
+}
+pub fn disabled(r: &Response) {
+    node(r, Node::set_disabled);
+}
+pub fn required(r: &Response) {
+    node(r, Node::set_required);
+}
+pub fn read_only(r: &Response) {
+    node(r, Node::set_read_only);
+}
+
+/// AccessKit landmark roles, also accepted by [`group`].
+pub use egui::Role::{
+    Banner, Complementary, ContentInfo, Main, Navigation, Region, Search, Splitter,
+};
+
+/// Mark a resizable divider with its orientation and current position.
+pub fn splitter(
+    r: &Response,
+    label: &str,
+    orientation: egui::accesskit::Orientation,
+    range: std::ops::RangeInclusive<f64>,
+    value: f64,
+) {
+    describe(r, Splitter, label);
+    node(r, |n| {
+        n.set_orientation(orientation);
+        n.set_min_numeric_value(*range.start());
+        n.set_max_numeric_value(*range.end());
+        n.set_numeric_value(value);
+    });
+}
+
+/// Raw-id setters also support virtual options that do not have a Response.
+pub fn set_role(ctx: &Context, id: Id, role: Role) {
+    node_by_id(ctx, id, |n| n.set_role(role));
+}
+pub fn set_name(ctx: &Context, id: Id, label: &str) {
+    node_by_id(ctx, id, |n| n.set_label(name(label)));
+}
+pub fn set_expanded(ctx: &Context, id: Id, expanded: bool) {
+    node_by_id(ctx, id, |n| n.set_expanded(expanded));
+}
+pub fn set_has_popup(ctx: &Context, id: Id, popup: egui::accesskit::HasPopup) {
+    node_by_id(ctx, id, |n| n.set_has_popup(popup));
+}
+pub fn set_controls(ctx: &Context, id: Id, controls: &[Id]) {
+    node_by_id(ctx, id, |n| {
+        n.set_controls(
+            controls
+                .iter()
+                .map(|id| id.accesskit_id())
+                .collect::<Vec<_>>(),
+        )
+    });
+}
+pub fn set_active_descendant(ctx: &Context, id: Id, active: Id) {
+    node_by_id(ctx, id, |n| n.set_active_descendant(active.accesskit_id()));
+}
+pub fn set_described_by(ctx: &Context, id: Id, description: Id) {
+    node_by_id(ctx, id, |n| {
+        n.set_described_by([description.accesskit_id()])
+    });
+}
+pub fn set_modal(ctx: &Context, id: Id, modal: bool) {
+    node_by_id(ctx, id, |n| {
+        if modal {
+            n.set_modal()
+        } else {
+            n.clear_modal()
+        }
+    });
+}
+pub fn set_selected(ctx: &Context, id: Id, selected: bool) {
+    node_by_id(ctx, id, |n| n.set_selected(selected));
+}
+pub fn set_checked(ctx: &Context, id: Id, checked: egui::accesskit::Toggled) {
+    node_by_id(ctx, id, |n| n.set_toggled(checked));
+}

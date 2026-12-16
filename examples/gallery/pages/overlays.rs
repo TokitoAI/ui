@@ -1,0 +1,42 @@
+use super::super::*;
+impl Gallery {
+    pub(crate) fn overlays(&mut self, ui: &mut egui::Ui, t: &Tokens) {
+        c::section_header(ui, t, "Export", None);
+        let formats = ["PDF", "SVG", "PNG"];
+        c::select(
+            ui,
+            t,
+            "format",
+            formats[self.format],
+            t.space_8 * 4.0,
+            |ui| {
+                for (i, format) in formats.iter().enumerate() {
+                    if c::select_option(ui, t, format, i == self.format) {
+                        self.format = i;
+                    }
+                }
+            },
+        );
+        if c::text_button_sized(
+            ui,
+            t,
+            c::ButtonKind::Primary,
+            c::ButtonSize::Md,
+            "Open dialog",
+        )
+        .clicked()
+        {
+            self.dialog = true;
+        }
+        c::modal(
+            ui.ctx(),
+            t,
+            &mut self.dialog,
+            "Export design",
+            t.space_8 * 8.0,
+            |ui| {
+                ui.label(format!("Save as {}", formats[self.format]));
+            },
+        );
+    }
+}
