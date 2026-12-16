@@ -1,0 +1,100 @@
+use super::*;
+use crate::theme::{W_MEDIUM, W_REGULAR};
+use crate::{icons, Tokens};
+use egui::{pos2, vec2, Align2, Rect, Response, Sense, Ui};
+
+/// The account entry at the top of a settings sidebar: a 46 pt row with a
+/// 26 pt avatar, the name (the email's local part when there is none) over
+/// the email. `selected` takes the quiet `row_selected` fill. `None` is the
+/// signed-out form: a neutral user glyph, "Not signed in" and "Sign in to sync".
+pub fn nav_account_item(
+    ui: &mut Ui,
+    t: &Tokens,
+    info: Option<&AccountInfo<'_>>,
+    selected: bool,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(
+        crate::focus::target(t, vec2(ui.available_width(), t.studio.account_row_height)),
+        Sense::click(),
+    );
+    crate::focus::ring(ui, &response);
+    let label = info.map_or_else(|| "Not signed in".to_owned(), AccountInfo::label);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &label)
+    });
+    let hv = crate::motion::hover(ui, response.id, response.hovered());
+    let bg = if selected {
+        t.colors.row_selected
+    } else {
+        t.colors.row_hover.gamma_multiply(hv)
+    };
+    if bg.a() > 0 {
+        ui.painter().rect_filled(rect, t.radius.rounding_sm(), bg);
+    }
+    match info {
+        Some(info) => paint_identity(
+            ui,
+            t,
+            rect,
+            t.spacing.s2,
+            t.spacing.s5 + t.spacing.half,
+            t.spacing.s2 + t.sizes.stroke,
+            info.seed(),
+            info.initials_source(),
+            info.picture,
+            &[
+                (&label, t.typography.label, W_MEDIUM, t.colors.foreground),
+                (
+                    info.email,
+                    t.typography.detail,
+                    W_REGULAR,
+                    t.colors.subtle_foreground,
+                ),
+            ],
+            1.0,
+        ),
+        None => {
+            let disc = Rect::from_center_size(
+                pos2(
+                    rect.left() + t.spacing.s2 + t.typography.label,
+                    rect.center().y,
+                ),
+                vec2(t.spacing.s5 + t.spacing.half, t.spacing.s5 + t.spacing.half),
+            );
+            ui.painter()
+                .circle_filled(disc.center(), t.typography.label, t.colors.card_hover);
+            ui.painter().text(
+                disc.center(),
+                Align2::CENTER_CENTER,
+                icons::ph::USER,
+                icons::font(t.typography.lead),
+                t.colors.subtle_foreground,
+            );
+            paint_identity_text(
+                ui,
+                rect,
+                disc.right() + (t.spacing.s2 + t.sizes.stroke),
+                t.spacing.s2,
+                &[
+                    (
+                        "Not signed in",
+                        t.typography.label,
+                        W_MEDIUM,
+                        t.colors.foreground,
+                    ),
+                    (
+                        "Sign in to sync",
+                        t.typography.detail,
+                        W_REGULAR,
+                        t.colors.subtle_foreground,
+                    ),
+                ],
+                1.0,
+            );
+        }
+    }
+    if response.hovered() && !selected {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}

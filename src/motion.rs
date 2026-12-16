@@ -9,7 +9,7 @@ pub fn reduced(ctx: &Context) -> bool {
 /// Ease a transition, snapping to its destination when motion is reduced.
 pub fn animate(ctx: &Context, id: Id, on: bool, seconds: f32) -> f32 {
     let motion = theme::tokens(ctx).motion;
-    if motion.reduced || ctx.global_style().animation_time <= 0.0 || seconds <= 0.0 {
+    if reduced(ctx) || seconds <= 0.0 {
         return f32::from(on);
     }
     motion
@@ -28,18 +28,8 @@ pub fn time(ui: &Ui) -> f32 {
         return 0.0;
     }
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs_f32(1.0 / 30.0));
+        .request_repaint_after(theme::tokens(ui.ctx()).motion.frame_interval);
     ui.input(|i| i.time) as f32
-}
-
-/// Scale a duration or displacement, including those supplied by an application.
-#[must_use]
-pub fn factor(ctx: &Context) -> f32 {
-    if reduced(ctx) {
-        0.0
-    } else {
-        1.0
-    }
 }
 
 /// Interpolate a numeric position without scheduling frames in reduced-motion mode.

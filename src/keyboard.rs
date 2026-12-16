@@ -31,36 +31,20 @@ pub enum Axis {
     Both,
 }
 
-/// The next enabled item. Pass only enabled labels. Typeahead starts after
-/// the active item and cycles on repeated initials.
-pub fn roving(
-    ctx: &Context,
-    id: Id,
-    labels: &[&str],
-    current: usize,
-    axis: Axis,
-    wrap: bool,
-) -> Option<usize> {
-    Roving::new(axis)
-        .wrap(wrap)
-        .navigate(ctx, labels.len(), current)
-        .or_else(|| typeahead(ctx, id, labels, current))
-}
-
 /// Index-only roving for widgets with a virtual highlight.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct Roving {
     axis: Axis,
     wrap: bool,
-    page: usize,
+    page: Option<usize>,
 }
 impl Roving {
     pub fn new(axis: Axis) -> Self {
         Self {
             axis,
             wrap: true,
-            page: 10,
+            page: None,
         }
     }
     pub fn wrap(mut self, wrap: bool) -> Self {
@@ -68,11 +52,25 @@ impl Roving {
         self
     }
     pub fn page_size(mut self, page: usize) -> Self {
-        self.page = page.max(1);
+        self.page = Some(page.max(1));
         self
+    }
+    /// Navigate an ordered list of enabled labels, including prefix matching.
+    pub fn navigate_labels(
+        self,
+        ctx: &Context,
+        id: Id,
+        labels: &[&str],
+        current: usize,
+    ) -> Option<usize> {
+        self.navigate(ctx, labels.len(), current)
+            .or_else(|| typeahead(ctx, id, labels, current))
     }
     pub fn navigate(self, ctx: &Context, n: usize, current: usize) -> Option<usize> {
         let Self { axis, wrap, page } = self;
+        let page = page
+            .unwrap_or_else(|| crate::theme::tokens(ctx).keyboard.page_size)
+            .max(1);
         if current >= n || composing(ctx) {
             return None;
         }
@@ -124,12 +122,22 @@ impl Roving {
 pub struct Typeahead {
     prefix: String,
     last: f64,
+    extending: bool,
 }
 
 impl Typeahead {
     pub fn push(&mut self, key_text: &str, now: f64) -> &str {
+        self.push_with_timeout(
+            key_text,
+            now,
+            crate::tokens::Keyboard::default().typeahead_timeout,
+        )
+    }
+    fn push_with_timeout(&mut self, key_text: &str, now: f64, timeout: f64) -> &str {
         let typed = key_text.to_lowercase();
-        if now - self.last >= 0.5 || self.prefix == typed {
+        self.extending =
+            !self.prefix.is_empty() && now - self.last < timeout && self.prefix != typed;
+        if !self.extending {
             self.prefix.clear();
         }
         self.last = now;
@@ -140,7 +148,8 @@ impl Typeahead {
         if self.prefix.is_empty() || current >= labels.len() {
             return None;
         }
-        (1..=labels.len())
+        (0..labels.len())
+            .map(|i| i + usize::from(!self.extending))
             .map(|i| (current + i) % labels.len())
             .find(|&i| {
                 crate::a11y::name(labels[i])
@@ -171,9 +180,10 @@ pub fn typeahead(ctx: &Context, id: Id, labels: &[&str], current: usize) -> Opti
         return None;
     }
     let key = id.with("typeahead");
+    let timeout = crate::theme::tokens(ctx).keyboard.typeahead_timeout;
     ctx.data_mut(|d| {
         let buffer = d.get_temp_mut_or_default::<Typeahead>(key);
-        buffer.push(&typed, now);
+        buffer.push_with_timeout(&typed, now, timeout);
         buffer.match_next(labels, current)
     })
 }
@@ -218,7 +228,10 @@ impl RovingFocus {
         let current = enabled.iter().position(|&i| Some(items[i].0) == focused);
         let next = current.and_then(|pos| {
             let labels: Vec<_> = enabled.iter().map(|&i| items[i].1).collect();
-            roving(ctx, self.id, &labels, pos, self.axis, self.wrap).map(|i| enabled[i])
+            Roving::new(self.axis)
+                .wrap(self.wrap)
+                .navigate_labels(ctx, self.id, &labels, pos)
+                .map(|i| enabled[i])
         });
         let active = next
             .or_else(|| current.map(|i| enabled[i]))

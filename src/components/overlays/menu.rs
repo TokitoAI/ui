@@ -6,7 +6,6 @@
 //! full-bleed hairline with 4 pt above and below; a section label is sentence
 //! case, not the upper-case table-header caption.
 
-use crate::components::hover_t;
 use crate::theme::{
     elided_weighted_galley, text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD,
 };
@@ -15,7 +14,7 @@ use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Str
 use std::hash::Hash;
 
 /// Height of a [`menu_row`].
-pub const MENU_ROW_H: f32 = 30.0;
+pub const MENU_ROW_H: f32 = crate::tokens::metrics::MENU_ROW_H;
 
 /// What a [`menu_row`] shows.
 #[derive(Clone, Copy, Debug)]
@@ -108,8 +107,9 @@ pub(crate) fn menu_begin(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
 /// Reserve the viewport gutters and menu frame before capping a row.
 fn row_cap(ctx: &egui::Context, inner_w: f32) -> f32 {
     let t = crate::theme::tokens(ctx);
-    t.panel_width
-        .min(ctx.content_rect().width() - 2.0 * (t.space_2 + t.space_1 + t.stroke))
+    t.sizes
+        .panel_width
+        .min(ctx.content_rect().width() - 2.0 * (t.spacing.s2 + t.spacing.s1 + t.sizes.stroke))
         .max(inner_w)
 }
 
@@ -131,14 +131,9 @@ pub(crate) fn menu_end(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
         .and_then(|id| rows.iter().position(|r| r.0 == id))
     {
         let labels: Vec<_> = rows.iter().map(|r| r.1.as_str()).collect();
-        if let Some(next) = crate::keyboard::roving(
-            ui.ctx(),
-            popup,
-            &labels,
-            index,
-            crate::keyboard::Axis::Vertical,
-            true,
-        ) {
+        if let Some(next) = crate::keyboard::Roving::new(crate::keyboard::Axis::Vertical)
+            .navigate_labels(ui.ctx(), popup, &labels, index)
+        {
             ui.memory_mut(|m| m.request_focus(rows[next].0));
         }
     }
@@ -220,9 +215,9 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         let mut fmt = text_format(
             t.typography.small,
             match (enabled, row.hint_ink) {
-                (false, _) => t.text_disabled,
+                (false, _) => t.colors.disabled_foreground,
                 (true, Some(ink)) => ink,
-                (true, None) => t.text_3,
+                (true, None) => t.colors.muted_foreground,
             },
             W_REGULAR,
         );
@@ -242,23 +237,23 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     #[cfg(not(feature = "studio"))]
     let has_plan = false;
     let lead_w = if row.icon.is_some() || row.mark.is_some() || has_plan || row.indent {
-        t.icon_md + t.space_2_5
+        t.sizes.icon_md + t.spacing.s2_5
     } else {
         0.0
     };
     let spin_w = if row.hint_spinner {
-        t.space_3 + t.space_1_5
+        t.spacing.s3 + t.spacing.s1_5
     } else {
         0.0
     };
-    let natural = t.space_2 * 2.0
+    let natural = t.spacing.s2 * 2.0
         + lead_w
         + label_g.size().x
         + hint_g
             .as_ref()
-            .map_or(0.0, |g| t.space_2_5 + g.size().x + spin_w)
+            .map_or(0.0, |g| t.spacing.s2_5 + g.size().x + spin_w)
         + if row.checked {
-            t.space_2_5 + t.icon_md
+            t.spacing.s2_5 + t.sizes.icon_md
         } else {
             0.0
         };
@@ -266,7 +261,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let width = ui.available_width();
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, MENU_ROW_H)), sense);
-    crate::focus::ring(ui, t, &response);
+    crate::focus::ring(ui, &response);
     crate::a11y::describe(
         &response,
         if !row.interactive {
@@ -304,84 +299,95 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         }
         ui.data_mut(|d| d.insert_temp(key, (response.id, now)));
     }
-    let hv = hover_t(
+    let hv = crate::motion::hover(
         ui,
         response.id,
         live && (response.hovered() || response.has_focus()),
     );
     let fill = if live && response.is_pointer_button_down_on() {
-        t.row_selected
+        t.colors.row_selected
     } else {
-        t.menu_item_highlight.gamma_multiply(hv)
+        t.colors.row_hover.gamma_multiply(hv)
     };
     if fill.a() > 0 {
-        ui.painter().rect_filled(rect, t.rounding_sm(), fill);
+        ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     }
 
-    let ink = if enabled { t.text } else { t.text_disabled };
-    let icon_ink = if enabled { t.text_2 } else { t.text_disabled };
+    let ink = if enabled {
+        t.colors.foreground
+    } else {
+        t.colors.disabled_foreground
+    };
+    let icon_ink = if enabled {
+        t.colors.subtle_foreground
+    } else {
+        t.colors.disabled_foreground
+    };
     let cy = rect.center().y;
-    let mut x = rect.left() + t.space_2;
+    let mut x = rect.left() + t.spacing.s2;
     if let Some(glyph) = row.icon {
         ui.painter().text(
-            pos2(x + t.icon_md / 2.0, cy),
+            pos2(x + t.sizes.icon_md / 2.0, cy),
             Align2::CENTER_CENTER,
             glyph,
-            icons::font(t.icon_md),
+            icons::font(t.sizes.icon_md),
             icon_ink,
         );
-        x += t.icon_md + t.space_2_5;
+        x += t.sizes.icon_md + t.spacing.s2_5;
     } else if has_plan {
         #[cfg(feature = "studio")]
         crate::brand::paint_plan_icon(
             ui,
             t,
             row.plan.expect("plan slot"),
-            Rect::from_center_size(pos2(x + t.icon_md / 2.0, cy), vec2(t.icon_md, t.icon_md)),
+            Rect::from_center_size(
+                pos2(x + t.sizes.icon_md / 2.0, cy),
+                vec2(t.sizes.icon_md, t.sizes.icon_md),
+            ),
         );
-        x += t.icon_md + t.space_2_5;
+        x += t.sizes.icon_md + t.spacing.s2_5;
     } else if let Some(initial) = row.mark {
         // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
         paint_org_mark(
             ui,
             t,
             Rect::from_center_size(
-                pos2(x + t.icon_md / 2.0, cy),
-                vec2(t.icon_button, t.icon_button),
+                pos2(x + t.sizes.icon_md / 2.0, cy),
+                vec2(t.sizes.icon_button, t.sizes.icon_button),
             ),
             &initial_of(initial),
         );
-        x += t.icon_md + t.space_2_5;
+        x += t.sizes.icon_md + t.spacing.s2_5;
     } else if row.indent {
-        x += t.icon_md + t.space_2_5;
+        x += t.sizes.icon_md + t.spacing.s2_5;
     }
-    let mut right = rect.right() - t.space_2;
+    let mut right = rect.right() - t.spacing.s2;
     if row.checked {
         ui.painter().text(
             pos2(right, cy),
             Align2::RIGHT_CENTER,
             icons::ph::CHECK,
-            icons::font(t.icon_md),
-            t.accent,
+            icons::font(t.sizes.icon_md),
+            t.colors.primary,
         );
-        right -= t.icon_md + t.space_2_5;
+        right -= t.sizes.icon_md + t.spacing.s2_5;
     }
     if let Some(g) = hint_g {
         let w = g.size().x;
-        let ink = row.hint_ink.unwrap_or(t.text_3);
+        let ink = row.hint_ink.unwrap_or(t.colors.muted_foreground);
         ui.painter()
             .galley(pos2(right - w, cy - g.size().y / 2.0), g, ink);
         right -= w;
         if row.hint_spinner {
             crate::components::paint_spinner(
                 ui,
-                pos2(right - t.space_1_5 - t.space_1_5, cy),
-                t.space_3,
-                t.accent,
+                pos2(right - t.spacing.s1_5 - t.spacing.s1_5, cy),
+                t.spacing.s3,
+                t.colors.primary,
             );
             right -= spin_w;
         }
-        right -= t.space_2_5;
+        right -= t.spacing.s2_5;
     }
     // The label gets what is left of the row (it ends in "…" when cut).
     let room = right - x;
@@ -413,14 +419,14 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
 /// shadcn/ui dropdown, so it spans the whole card.
 pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), t.space_2 + t.stroke),
+        vec2(ui.available_width(), t.spacing.s2 + t.sizes.stroke),
         Sense::hover(),
     );
     let y = rect.center().y.floor() + 0.5;
     ui.painter().hline(
-        (rect.left() - t.space_1)..=(rect.right() + t.space_1),
+        (rect.left() - t.spacing.s1)..=(rect.right() + t.spacing.s1),
         y,
-        Stroke::new(t.stroke, t.border),
+        Stroke::new(t.sizes.stroke, t.colors.border),
     );
 }
 
@@ -429,8 +435,8 @@ pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
 /// which is the upper-case table-header style.
 pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), t.space_5), Sense::hover());
-    response.widget_info(|| crate::a11y::labeled(egui::Role::Label, true, text));
+        ui.allocate_exact_size(vec2(ui.available_width(), t.spacing.s5), Sense::hover());
+    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
     let g = weighted_galley(
         ui,
         text,
@@ -438,11 +444,11 @@ pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
         W_MEDIUM,
         Color32::PLACEHOLDER,
     );
-    menu_measure(ui.ctx(), g.size().x + t.space_2 * 2.0);
+    menu_measure(ui.ctx(), g.size().x + t.spacing.s2 * 2.0);
     ui.painter().galley(
-        pos2(rect.left() + t.space_2, rect.top() + t.space_1_5),
+        pos2(rect.left() + t.spacing.s2, rect.top() + t.spacing.s1_5),
         g,
-        t.text_3,
+        t.colors.muted_foreground,
     );
 }
 
@@ -471,15 +477,17 @@ fn paint_org_mark(ui: &Ui, t: &Tokens, rect: Rect, initial: &str) {
 fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f32) {
     ui.painter().rect_filled(
         rect,
-        CornerRadius::same((side * 0.28).round() as u8),
-        t.accent_2_soft,
+        CornerRadius::same((side * t.sizes.org_mark_radius_ratio).round() as u8),
+        t.colors.accent_soft,
     );
-    let ink = if t.dark {
-        crate::lerp_color(t.accent_2, Color32::WHITE, 0.55)
-    } else {
-        t.accent_2
-    };
-    let g = weighted_galley(ui, initial, (side * 0.58).round(), W_SEMIBOLD, ink);
+    let ink = t.colors.org_mark;
+    let g = weighted_galley(
+        ui,
+        initial,
+        (side * t.sizes.org_mark_text_ratio).round(),
+        W_SEMIBOLD,
+        ink,
+    );
     ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
 }
 
@@ -487,28 +495,28 @@ fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f3
 /// and below. For the reason a row is missing or disabled; a [`menu_row`] cuts
 /// a long label instead.
 pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
-    let width = (ui.available_width() - t.space_2 * 2.0).max(t.space_7);
+    let width = (ui.available_width() - t.spacing.s2 * 2.0).max(t.spacing.s7);
     let mut job = egui::text::LayoutJob::single_section(
         text.to_owned(),
-        text_format(t.typography.small, t.text_2, W_REGULAR),
+        text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
     );
     job.wrap.max_width = width;
     let g = ui.fonts_mut(|f| f.layout_job(job));
     let (rect, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), g.size().y + t.space_2),
+        vec2(ui.available_width(), g.size().y + t.spacing.s2),
         Sense::hover(),
     );
-    response.widget_info(|| crate::a11y::labeled(egui::Role::Label, true, text));
+    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
     ui.painter().galley(
-        pos2(rect.left() + t.space_2, rect.top() + t.space_1),
+        pos2(rect.left() + t.spacing.s2, rect.top() + t.spacing.s1),
         g,
-        t.text_2,
+        t.colors.subtle_foreground,
     );
 }
 
 /// How tall a [`menu_scroll`] list is: 7.5 rows, so a half row shows and the
 /// list reads as scrollable.
-pub const MENU_SCROLL_H: f32 = MENU_ROW_H * 7.5;
+pub const MENU_SCROLL_H: f32 = crate::tokens::metrics::MENU_SCROLL_H;
 
 /// A scrolling list of menu rows, [`MENU_SCROLL_H`] tall at most. Its
 /// scrollbar shows at rest (egui's floating bar is invisible until the pointer
@@ -560,9 +568,9 @@ fn menu_scroll_with<R>(
             ..egui::style::ScrollStyle::thin()
         };
         let w = &mut ui.visuals_mut().widgets;
-        w.inactive.bg_fill = t.border_strong;
-        w.hovered.bg_fill = t.text_3;
-        w.active.bg_fill = t.text_3;
+        w.inactive.bg_fill = t.colors.border_strong;
+        w.hovered.bg_fill = t.colors.muted_foreground;
+        w.active.bg_fill = t.colors.muted_foreground;
         egui::ScrollArea::vertical()
             .id_salt(id_source)
             .max_height(MENU_SCROLL_H)

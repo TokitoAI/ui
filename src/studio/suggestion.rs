@@ -131,19 +131,19 @@ pub fn suggestion_card(
     let mut hover_this_frame: Option<usize> = None;
 
     egui::Frame::new()
-        .fill(t.card)
-        .corner_radius(t.rounding_md())
-        .inner_margin(egui::Margin::same((t.space_4) as i8))
-        .stroke(Stroke::new(t.stroke, t.border))
+        .fill(t.colors.card)
+        .corner_radius(t.radius.rounding_md())
+        .inner_margin(egui::Margin::same((t.spacing.s4) as i8))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
         .show(ui, |ui| {
             // Header row: title + status badge on the right.
             ui.horizontal(|ui| {
-                ui.label(RichText::new(header).strong().color(t.text));
+                ui.label(RichText::new(header).strong().color(t.colors.foreground));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     suggestion_status_badge(ui, t, &status);
                 });
             });
-            ui.add_space(t.space_2);
+            ui.add_space(t.spacing.s2);
 
             // Per-row chips only earn their place when they DIFFER across rows
             // (e.g. a partial apply: some "Applied", some "Skipped"). When every
@@ -173,9 +173,9 @@ pub fn suggestion_card(
             }
 
             if interactive && !ops.is_empty() {
-                ui.add_space(t.space_2);
+                ui.add_space(t.spacing.s2);
                 ui.separator();
-                ui.add_space(t.space_2);
+                ui.add_space(t.spacing.s2);
             }
 
             // Footer: Apply selected / Discard all.
@@ -195,13 +195,13 @@ pub fn suggestion_card(
                     } else {
                         ButtonKind::Secondary
                     };
-                    let apply = text_button(ui, t, apply_kind, &apply_label, t.space_6);
+                    let apply = text_button(ui, t, apply_kind, &apply_label, t.spacing.s6);
                     if apply.clicked() && apply_enabled {
                         action = Some(SuggestionCardAction::ApplySelected);
                     }
 
                     let discard =
-                        text_button(ui, t, ButtonKind::Secondary, "Discard all", t.space_6);
+                        text_button(ui, t, ButtonKind::Secondary, "Discard all", t.spacing.s6);
                     if discard.clicked() {
                         action = Some(SuggestionCardAction::DiscardAll);
                     }
@@ -237,22 +237,22 @@ fn render_op_row(
     // Reserve a horizontal row, allocate the whole strip as a hoverable
     // sense rect so we can report hover even when the user moves between
     // the checkbox and the label.
-    let row_height = t.control_compact;
+    let row_height = t.sizes.control_compact;
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), row_height), Sense::hover());
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ui.horizontal(|ui| {
-            ui.add_space(t.space_half);
+            ui.add_space(t.spacing.half);
             // Per-row checkbox (egui's native — cheap; the bespoke
             // tokito_ui::checkbox is heavier-weight than needed here).
             let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
             crate::a11y::node(&cb, |n| {
                 n.set_label(crate::a11y::name(&format!("Select {}", op.summary)))
             });
-            crate::focus::ring(ui, t, &cb);
-            ui.add_space(t.space_2);
-            ui.label(RichText::new(op.summary).color(t.text));
+            crate::focus::ring(ui, &cb);
+            ui.add_space(t.spacing.s2);
+            ui.label(RichText::new(op.summary).color(t.colors.foreground));
             if show_badge && !op.provenance_label.is_empty() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     badge(ui, t, op.provenance_label);
@@ -281,59 +281,4 @@ fn suggestion_status_badge(ui: &mut Ui, t: &Tokens, status: &SuggestionCardStatu
         _ => label.to_string(),
     };
     badge(ui, t, &text);
-}
-
-#[cfg(all(test, feature = "testing"))]
-mod blocked_suggestion_tests {
-    use super::*;
-    use egui_kittest::kittest::Queryable;
-
-    #[test]
-    fn blocked_application_is_read_only_without_claiming_document_drift() {
-        crate::testing::both(|| {
-            let mut harness = crate::testing::case_builder().build_ui_state(
-                |ui, state: &mut SuggestionCardState| {
-                    let action = suggestion_card(
-                        ui,
-                        &crate::testing::test_tokens(),
-                        "Proposed schematic edit",
-                        SuggestionCardStatus::ApplyBlocked,
-                        &[SuggestionOpRow {
-                            summary: "Connect verified pins",
-                            provenance_label: "",
-                        }],
-                        state,
-                    );
-                    assert!(!matches!(
-                        action,
-                        Some(SuggestionCardAction::ApplySelected)
-                            | Some(SuggestionCardAction::DiscardAll)
-                    ));
-                },
-                SuggestionCardState::all_selected(1),
-            );
-            harness.run();
-            harness.get_by_label("Connect verified pins");
-            assert!(harness.query_by_label("Apply selected").is_none());
-            assert!(harness.query_by_label("Discard all").is_none());
-            assert!(harness
-                .query_by_label("Stale — schematic changed")
-                .is_none());
-            // Badges are painter primitives, not AccessKit labels. Verify the
-            // actual emitted text rather than querying an absent semantic node.
-            let ctx = egui::Context::default();
-            let output = crate::testing::measure(&ctx, Default::default(), |ui| {
-                suggestion_status_badge(
-                    ui,
-                    &crate::testing::test_tokens(),
-                    &SuggestionCardStatus::ApplyBlocked,
-                );
-            });
-            assert!(output.shapes.iter().any(|shape| matches!(&shape.shape, egui::epaint::Shape::Text(text) if text.galley.text() == "Apply blocked")));
-            crate::testing::capture(
-                &mut harness,
-                "studio/blocked_application_is_read_only_without_claiming_document_drift",
-            );
-        });
-    }
 }

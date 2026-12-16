@@ -1,0 +1,28 @@
+use crate::Tokens;
+use egui::{vec2, Align2, Sense, Stroke, Ui};
+
+/// A thin rule with `label` ("or") centred in a fixed gap, `width` wide.
+pub fn or_divider(ui: &mut Ui, t: &Tokens, label: &str, width: f32) {
+    let gap = t.sizes.control_md;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, t.typography.lead), Sense::hover());
+    let painter = ui.painter();
+    let y = rect.center().y;
+    let seg = (width - gap) / 2.0;
+    painter.hline(
+        rect.left()..=(rect.left() + seg),
+        y,
+        Stroke::new(t.sizes.stroke, t.colors.border),
+    );
+    painter.hline(
+        (rect.right() - seg)..=rect.right(),
+        y,
+        Stroke::new(t.sizes.stroke, t.colors.border),
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(t.typography.caption),
+        t.colors.muted_foreground,
+    );
+}

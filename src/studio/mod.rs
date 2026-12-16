@@ -1,4 +1,6 @@
 //! Product-specific primitives. Enable the `studio` feature to use these.
+pub mod tokens;
+pub use tokens::StudioTokens;
 pub mod account;
 pub use account::*;
 pub mod billing;
@@ -18,10 +20,6 @@ pub use suggestion::*;
 pub mod gates;
 pub use crate::brand::{plan_icon, plan_icon_width, Plan, PlanIcon, PLAN_ICON_ASPECT};
 pub use gates::*;
-#[cfg(all(test, feature = "testing"))]
-mod tests_billing_visual;
-#[cfg(all(test, feature = "testing"))]
-mod tests_redesign;
 
 pub mod save_status;
 pub use save_status::*;

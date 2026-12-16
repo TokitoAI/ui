@@ -7,10 +7,10 @@ use std::hash::Hash;
 use super::*;
 
 // ---------------------------------------------------------------------------
-// app_header
+// studio_header
 // ---------------------------------------------------------------------------
 
-/// Actions emitted by [`app_header`] in a single frame.
+/// Actions emitted by [`studio_header`] in a single frame.
 #[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct AppHeaderActions {
@@ -27,17 +27,17 @@ pub struct AppHeaderActions {
     /// `status_response.clicked()` is the "popover requested" signal, and
     /// the response is the trigger to hand to [`popover`].
     pub status_response: Option<Response>,
-    /// The account menu's plan line was clicked ([`app_header_with`]).
+    /// The account menu's plan line was clicked ([`studio_header_with`]).
     pub open_billing: bool,
-    /// The usage ring's response, when it was drawn ([`app_header_with`]).
+    /// The usage ring's response, when it was drawn ([`studio_header_with`]).
     pub usage_response: Option<Response>,
 }
 
 /// The room the project name is given before anything else shrinks. Below it
 /// the name keeps shrinking, but only after the chip and the status label
 /// have; under [`NAME_HIDE`] it is not drawn at all.
-const NAME_MIN: f32 = 80.0;
-const NAME_HIDE: f32 = 24.0;
+const NAME_MIN: f32 = crate::studio::tokens::metrics::NAME_MIN;
+const NAME_HIDE: f32 = crate::studio::tokens::metrics::NAME_HIDE;
 
 /// A shorter form of a status label, cut only at an explicit break (a comma,
 /// a colon, an en or em dash): "Offline, your work is safe" becomes
@@ -45,7 +45,7 @@ const NAME_HIDE: f32 = 24.0;
 /// cutting at a space would change the meaning ("Saved on this computer"
 /// must not become "Saved"). Fixed per label, so a resize never changes the
 /// text mid-fade.
-fn short_status_label(label: &str) -> &str {
+pub(crate) fn short_status_label(label: &str) -> &str {
     match label.find([',', ':', '–', '—']) {
         Some(cut) if !label[..cut].trim().is_empty() => label[..cut].trim(),
         _ => label,
@@ -144,7 +144,7 @@ fn header_budget(
 ///
 /// The brand block paints the Tokito mark (via [`crate::brand_mark`]); the
 /// mark itself carries the wordmark, so no system-font label is rendered.
-pub fn app_header(
+pub fn studio_header(
     ui: &mut Ui,
     t: &Tokens,
     project_name: &mut String,
@@ -153,7 +153,7 @@ pub fn app_header(
     account_id: impl Hash + std::fmt::Debug,
     account: &AccountSlot<'_>,
 ) -> AppHeaderActions {
-    app_header_with(
+    studio_header_with(
         ui,
         t,
         project_name,
@@ -165,9 +165,9 @@ pub fn app_header(
     )
 }
 
-/// [`app_header`] whose account slot carries the billing extras: the usage
+/// [`studio_header`] whose account slot carries the billing extras: the usage
 /// ring left of the chip, the plan line in the menu, the attention dot.
-pub fn app_header_with(
+pub fn studio_header_with(
     ui: &mut Ui,
     t: &Tokens,
     project_name: &mut String,
@@ -178,40 +178,41 @@ pub fn app_header_with(
     extras: &crate::studio::account::AccountExtras<'_>,
 ) -> AppHeaderActions {
     let mut actions = AppHeaderActions::default();
-    let height = t.header_height;
+    let height = t.sizes.header_height;
     let account_width = std::cell::Cell::new(0.0);
     crate::components::layout::app_header(
         ui,
         t,
         &account_id,
+        "Project controls",
         |ui| {
             let back = icon_button(
                 ui,
                 t,
                 crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_LEFT),
-                t.space_6,
-                t.text_2,
+                t.spacing.s6,
+                t.colors.subtle_foreground,
             );
             crate::a11y::describe(&back, egui::Role::Button, "Back");
             if back.clicked() {
                 actions.back = true;
             }
-            ui.add_space(t.space_2);
+            ui.add_space(t.spacing.s2);
 
             // Brand block: the "App icon" lockup (dark tile + mark).
             // The mark itself carries the wordmark in the design, so
             // no system-font label is rendered alongside.
-            crate::brand::brand_tile(ui, t.control_md);
+            crate::brand::brand_tile(ui, t.sizes.control_md);
 
             // Divider `|`.
-            ui.add_space(t.space_3);
+            ui.add_space(t.spacing.s3);
             let (sep_rect, _) =
-                ui.allocate_exact_size(vec2(t.stroke, height - t.space_5), Sense::hover());
+                ui.allocate_exact_size(vec2(t.sizes.stroke, height - t.spacing.s5), Sense::hover());
             ui.painter().line_segment(
                 [sep_rect.center_top(), sep_rect.center_bottom()],
-                Stroke::new(t.stroke, t.border),
+                Stroke::new(t.sizes.stroke, t.colors.border),
             );
-            ui.add_space(t.space_3);
+            ui.add_space(t.spacing.s3);
         },
         |ui| {
             // Budget the row before drawing it (see `header_budget` for the
@@ -221,7 +222,7 @@ pub fn app_header_with(
             let avail = ui.available_width();
             let (acct_full, acct_least) =
                 crate::studio::account::slot_widths_with(ui, t, account, sp, extras);
-            let status_gap = t.space_2 + sp;
+            let status_gap = t.spacing.s2 + sp;
             let full_label = status.and_then(|v| v.label);
             let short_label = full_label.map(short_status_label);
             let status_widths = status.map(|v| {
@@ -245,12 +246,12 @@ pub fn app_header_with(
             // settled width and what it drew last frame (it fades).
             let status_budget = shown.as_ref().map_or(0.0, |v| {
                 let target = save_status_target_width(ui, t, v);
-                let drawn =
-                    save_status_drawn_width(ui, t, "app_header_status", v.tone).unwrap_or(target);
+                let drawn = save_status_drawn_width(ui, t, "studio_header_status", v.tone)
+                    .unwrap_or(target);
                 target.max(drawn) + status_gap
             });
             let name_cap =
-                (avail - status_budget - budget.account_w - sp).clamp(0.0, t.panel_width);
+                (avail - status_budget - budget.account_w - sp).clamp(0.0, t.sizes.panel_width);
             // Too little room for even "a…": the name is not drawn.
             let show_name = name_cap >= NAME_HIDE;
             if !show_name {
@@ -262,14 +263,14 @@ pub fn app_header_with(
                         egui::TextEdit::singleline(project_name),
                     )
                     .clip_text(true)
-                    .desired_width(name_cap.min(260.0))
+                    .desired_width(name_cap.min(t.studio.project_name_max_width))
                     .margin(egui::Margin::symmetric(
-                        (t.space_2) as i8,
-                        (t.space_1) as i8,
+                        (t.spacing.s2) as i8,
+                        (t.spacing.s1) as i8,
                     )),
                 );
                 crate::a11y::node(&resp, |n| n.set_label("Project name"));
-                crate::focus::ring(ui, t, &resp);
+                crate::focus::ring(ui, &resp);
                 if resp.lost_focus() {
                     *is_editing = false;
                     if !crate::keyboard::composing(ui.ctx())
@@ -286,23 +287,24 @@ pub fn app_header_with(
                     ui,
                     project_name.as_str(),
                     TextStyle::Body.resolve(ui.style()),
-                    t.text_2,
+                    t.colors.subtle_foreground,
                     name_cap,
                 );
                 let (rect, resp) =
                     ui.allocate_exact_size(crate::focus::target(t, galley.size()), Sense::click());
-                crate::focus::ring(ui, t, &resp);
+                crate::focus::ring(ui, &resp);
                 resp.widget_info(|| {
-                    crate::a11y::labeled(egui::Role::Button, true, project_name.as_str())
+                    crate::a11y::labelled(egui::Role::Button, true, project_name.as_str())
                 });
-                ui.painter().galley(rect.min, galley, t.text_2);
+                ui.painter()
+                    .galley(rect.min, galley, t.colors.subtle_foreground);
                 if resp.clicked() {
                     *is_editing = true;
                 }
             }
 
             if let Some(view) = shown.as_ref() {
-                ui.add_space(t.space_2);
+                ui.add_space(t.spacing.s2);
                 // What is left once the slot's room is kept: the status
                 // is clamped to it, so a sharp resize mid-fade cannot push
                 // it over the slot or out of the window. Under the glyph's
@@ -312,7 +314,7 @@ pub fn app_header_with(
                     actions.status_response = Some(save_status_with(
                         ui,
                         t,
-                        "app_header_status",
+                        "studio_header_status",
                         view,
                         full_label,
                         room,
@@ -336,50 +338,4 @@ pub fn app_header_with(
     );
 
     actions
-}
-
-#[cfg(all(test, feature = "testing"))]
-mod short_status_label_tests {
-    use super::short_status_label;
-
-    /// Real labels: cut only at an explicit break; otherwise the full label
-    /// is the short form (a word cut must not change the meaning).
-    #[test]
-    fn only_an_explicit_break_shortens_a_label() {
-        crate::testing::both(|| {
-            for full in [
-                "Saved on this computer",
-                "Not saving to your account",
-                "A change wasn't added",
-                "Saved",
-            ] {
-                assert_eq!(short_status_label(full), full, "{full}");
-            }
-            assert_eq!(short_status_label("Offline, your work is safe"), "Offline");
-            assert_eq!(short_status_label("Sync paused: sign in"), "Sync paused");
-            assert_eq!(short_status_label("Offline — your work is safe"), "Offline");
-            assert_eq!(
-                short_status_label(", odd"),
-                ", odd",
-                "an empty head is no short form"
-            );
-            crate::testing::picture(
-                "studio/only_an_explicit_break_shortens_a_label",
-                [360.0, 100.0],
-                |ui, t| {
-                    crate::studio::save_status(
-                        ui,
-                        t,
-                        "status",
-                        &crate::studio::SaveStatusView {
-                            glyph: crate::icons::ph::CLOUD_CHECK,
-                            label: Some(short_status_label("Offline, your work is safe")),
-                            tone: crate::studio::SaveTone::Neutral,
-                            busy: false,
-                        },
-                    );
-                },
-            );
-        });
-    }
 }

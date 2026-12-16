@@ -1,0 +1,52 @@
+use crate::Tokens;
+use egui::Color32;
+
+/// How much of a credit window is used, as one of four looks. Red is only for
+/// a window with nothing left to spend: a used-up week with top-ups left is
+/// a warning, because the run still goes ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UsageLevel {
+    /// Under 50 % used: `text_2`.
+    Quiet,
+    /// 50–74 %: `accent` (the count stays in `text`).
+    Accent,
+    /// 75 % or more, or running on top-up credits: `warning`.
+    Warning,
+    /// Nothing left to spend (`state: exhausted`): `danger`.
+    Danger,
+}
+
+impl UsageLevel {
+    /// The level for a window's `used_percent` and the credits `state`.
+    pub fn from(used_percent: u8, exhausted: bool, topup: bool) -> UsageLevel {
+        if exhausted {
+            UsageLevel::Danger
+        } else if topup || used_percent >= 75 {
+            UsageLevel::Warning
+        } else if used_percent >= 50 {
+            UsageLevel::Accent
+        } else {
+            UsageLevel::Quiet
+        }
+    }
+
+    /// The colour of a bar or an arc at this level.
+    pub fn ink(self, t: &Tokens) -> Color32 {
+        match self {
+            UsageLevel::Quiet => t.colors.subtle_foreground,
+            UsageLevel::Accent => t.colors.primary,
+            UsageLevel::Warning => t.colors.warning,
+            UsageLevel::Danger => t.colors.destructive,
+        }
+    }
+
+    /// The colour of a count at this level: `text` until it needs attention.
+    pub fn count_ink(self, t: &Tokens) -> Color32 {
+        match self {
+            UsageLevel::Quiet | UsageLevel::Accent => t.colors.foreground,
+            UsageLevel::Warning => t.colors.warning,
+            UsageLevel::Danger => t.colors.destructive,
+        }
+    }
+}

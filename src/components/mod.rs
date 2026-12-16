@@ -1,11 +1,5 @@
-//! The component building blocks.
-//!
-//! Each component is a free function taking `&mut Ui` and `&Tokens`. They are
-//! intentionally low-level primitives — a [`card`] container, a [`list_row`],
-//! an [`icon_button`] — that a consumer composes into domain widgets (a
-//! project card, a design card, …) rather than a closed set of finished
-//! widgets.
-//!
+//! Generic controls, grouped by family and re-exported here for direct use.
+//! The product-specific controls live in the optional `studio` module.
 pub mod actions;
 pub mod data;
 pub mod feedback;
@@ -18,5 +12,3 @@ pub use feedback::*;
 pub use forms::*;
 pub use layout::*;
 pub use overlays::*;
-
-pub(crate) use crate::motion::hover as hover_t;

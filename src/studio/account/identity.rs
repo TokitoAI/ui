@@ -1,0 +1,193 @@
+use super::*;
+use crate::components::actions::avatar::*;
+use crate::theme::{W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::Tokens;
+use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
+
+/// One organization row in the account menu.
+#[derive(Clone, Copy, Debug)]
+pub struct AccountOrg<'a> {
+    pub id: &'a str,
+    /// Display name. A personal org should be passed as `"Personal"`.
+    pub name: &'a str,
+    /// The org the person is acting in; gets the check mark.
+    pub active: bool,
+}
+
+/// What the account chip and menu show about a signed-in person.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
+pub struct AccountInfo<'a> {
+    /// Display name; empty when the person has not set one.
+    pub name: &'a str,
+    pub email: &'a str,
+    pub orgs: &'a [AccountOrg<'a>],
+    /// The person's picture, already decoded and uploaded by the caller.
+    /// `None` shows the initials.
+    pub picture: Option<AvatarPicture>,
+}
+
+impl<'a> AccountInfo<'a> {
+    /// Use initials until a picture has been uploaded.
+    pub fn new(name: &'a str, email: &'a str, orgs: &'a [AccountOrg<'a>]) -> Self {
+        Self {
+            name,
+            email,
+            orgs,
+            picture: None,
+        }
+    }
+}
+
+impl AccountInfo<'_> {
+    /// The name to show: the display name, else the email's local part.
+    pub fn label(&self) -> String {
+        let name = self.name.trim();
+        if !name.is_empty() {
+            return name.to_string();
+        }
+        self.email
+            .split('@')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    }
+
+    /// What the avatar's initials come from: the display name when there is
+    /// one, else the email.
+    pub(crate) fn initials_source(&self) -> &str {
+        let name = self.name.trim();
+        if name.is_empty() {
+            self.seed()
+        } else {
+            name
+        }
+    }
+
+    /// What the avatar's colour comes from. The email, so the
+    /// avatar does not change when the display name is edited; the name only
+    /// when there is no email.
+    pub(crate) fn seed(&self) -> &str {
+        if self.email.trim().is_empty() {
+            self.name
+        } else {
+            self.email
+        }
+    }
+
+    pub(super) fn active_org(&self) -> Option<&AccountOrg<'_>> {
+        self.orgs.iter().find(|o| o.active)
+    }
+}
+
+/// A person's lines of text beside an avatar, vertically centred on it:
+/// `(text, size, weight, colour)` per line, each elided to the room left.
+pub(super) fn paint_identity(
+    ui: &Ui,
+    t: &Tokens,
+    rect: Rect,
+    pad_x: f32,
+    avatar_d: f32,
+    gap: f32,
+    seed: &str,
+    initials_of: &str,
+    picture: Option<AvatarPicture>,
+    lines: &[(&str, f32, f32, Color32)],
+    line_gap: f32,
+) {
+    let av = Rect::from_center_size(
+        pos2(rect.left() + pad_x + avatar_d / 2.0, rect.center().y),
+        vec2(avatar_d, avatar_d),
+    );
+    paint_avatar(ui, t, av, seed, initials_of, picture);
+    paint_identity_text(ui, rect, av.right() + gap, pad_x, lines, line_gap);
+}
+
+pub(super) fn paint_identity_text(
+    ui: &Ui,
+    rect: Rect,
+    x: f32,
+    pad_right: f32,
+    lines: &[(&str, f32, f32, Color32)],
+    line_gap: f32,
+) {
+    let max_w = rect.right() - pad_right - x;
+    let galleys: Vec<_> = lines
+        .iter()
+        .map(|(text, size, w, color)| (elided_weighted(ui, text, *size, *w, *color, max_w), *color))
+        .collect();
+    let total: f32 = galleys.iter().map(|(g, _)| g.size().y).sum::<f32>()
+        + line_gap * galleys.len().saturating_sub(1) as f32;
+    let mut y = rect.center().y - total / 2.0;
+    for (g, color) in galleys {
+        let h = g.size().y;
+        ui.painter().galley(pos2(x, y), g, color);
+        y += h + line_gap;
+    }
+}
+
+/// The top of the account menu: a 32 pt avatar beside the name over the
+/// email, the text stack centred on the avatar. With no display name the
+/// email stands alone on one centred line. 52 pt tall.
+pub(super) fn identity_header(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), t.sizes.header_height),
+        Sense::hover(),
+    );
+    let name = info.name.trim();
+    response.widget_info(|| {
+        crate::a11y::labelled(
+            egui::Role::Label,
+            true,
+            if name.is_empty() {
+                info.email.to_owned()
+            } else {
+                format!("{name}, {}", info.email)
+            },
+        )
+    });
+    if name.is_empty() {
+        paint_identity(
+            ui,
+            t,
+            rect,
+            t.spacing.s2,
+            t.spacing.s6,
+            t.spacing.s2_5,
+            info.seed(),
+            info.initials_source(),
+            info.picture,
+            &[(
+                info.email,
+                t.typography.label,
+                W_MEDIUM,
+                t.colors.foreground,
+            )],
+            0.0,
+        );
+    } else {
+        paint_identity(
+            ui,
+            t,
+            rect,
+            t.spacing.s2,
+            t.spacing.s6,
+            t.spacing.s2_5,
+            info.seed(),
+            info.initials_source(),
+            info.picture,
+            &[
+                (name, t.typography.label, W_SEMIBOLD, t.colors.foreground),
+                (
+                    info.email,
+                    t.spacing.s3,
+                    W_REGULAR,
+                    t.colors.subtle_foreground,
+                ),
+            ],
+            2.0,
+        );
+    }
+}

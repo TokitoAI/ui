@@ -3,7 +3,7 @@ impl Gallery {
     pub(crate) fn studio(&mut self, ui: &mut egui::Ui, t: &Tokens) {
         // ---- chat shell preview ----
         c::section_header(ui, t, "Chat shell", None);
-        ui.add_space(t.space_2_5);
+        ui.add_space(t.spacing.s2_5);
 
         // App header.
         // Header save status: the app owns the state; the widget only draws it.
@@ -41,7 +41,7 @@ impl Gallery {
             ),
         ];
         let view = states[self.save_state % states.len()];
-        let header = tokito_ui::studio::app_header(
+        let header = tokito_ui::studio::studio_header(
             ui,
             t,
             &mut self.header_project_name,
@@ -60,14 +60,20 @@ impl Gallery {
         );
         if let Some(trigger) = &header.status_response {
             c::popover(trigger, "gallery_save_status", 220.0, |ui| {
-                if c::text_button(ui, t, c::ButtonKind::Secondary, "Next state", t.control_sm)
-                    .clicked()
+                if c::text_button(
+                    ui,
+                    t,
+                    c::ButtonKind::Secondary,
+                    "Next state",
+                    t.sizes.control_sm,
+                )
+                .clicked()
                 {
                     self.save_state += 1;
                 }
             });
         }
-        ui.add_space(t.space_half);
+        ui.add_space(t.spacing.half);
 
         // Top tab bar.
         let tabs = [
@@ -105,10 +111,10 @@ impl Gallery {
                 label: "Export",
             },
         ];
-        if let Some(i) = c::tab_bar(ui, t, &tabs, self.top_tab_selected) {
+        if let Some(i) = c::tab_bar(ui, t, "Workspace", &tabs, self.top_tab_selected) {
             self.top_tab_selected = i;
         }
-        ui.add_space(t.space_3_5);
+        ui.add_space(t.spacing.s3_5);
 
         // Three-column chat surface mock — sidebar | history | rail.
         ui.horizontal_top(|ui| {
@@ -158,7 +164,7 @@ impl Gallery {
                     });
                 },
             );
-            ui.add_space(t.space_3);
+            ui.add_space(t.spacing.s3);
 
             // History column.
             ui.allocate_ui_with_layout(
@@ -166,39 +172,39 @@ impl Gallery {
                 egui::Layout::top_down(egui::Align::Min).with_cross_justify(true),
                 |ui| {
                     egui::Frame::new()
-                        .fill(t.bg)
-                        .inner_margin(egui::Margin::same((t.space_2) as i8))
+                        .fill(t.colors.background)
+                        .inner_margin(egui::Margin::same((t.spacing.s2) as i8))
                         .show(ui, |ui| {
                             egui::ScrollArea::vertical()
                                 .id_salt("gallery_chat_history")
                                 .auto_shrink([false, false])
                                 .max_height(180.0)
                                 .show(ui, |ui| {
-                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::Assistant, "", |ui| {
+                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::Assistant, |ui| {
                                         ui.label(
                                             egui::RichText::new(
                                                 "Your Arduino shield design is ready! I've created a motor driver \
                                                  board with sensors and USB-C power. What would you like to adjust?",
                                             )
-                                            .color(t.text),
+                                            .color(t.colors.foreground),
                                         );
                                     });
-                                    ui.add_space(t.space_2_5);
-                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::User, "JA", |ui| {
+                                    ui.add_space(t.spacing.s2_5);
+                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::User, |ui| {
                                         ui.label(
                                             egui::RichText::new("Replace the buzzer with a louder one.")
-                                                .color(t.text),
+                                                .color(t.colors.foreground),
                                         );
                                     });
-                                    ui.add_space(t.space_2_5);
-                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::Assistant, "", |ui| {
+                                    ui.add_space(t.spacing.s2_5);
+                                    tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::Assistant, |ui| {
                                         ui.label(
                                             egui::RichText::new("Searching catalog… one moment.")
-                                                .color(t.text),
+                                                .color(t.colors.foreground),
                                         );
                                     });
                                 });
-                            ui.add_space(t.space_2);
+                            ui.add_space(t.spacing.s2);
                             tokito_ui::studio::chat_composer(
                                 ui,
                                 t,
@@ -208,7 +214,7 @@ impl Gallery {
                         });
                 },
             );
-            ui.add_space(t.space_3);
+            ui.add_space(t.spacing.s3);
 
             // Rail.
             let rail_w = match self.rail_state {
@@ -253,10 +259,11 @@ impl Gallery {
         });
 
         // Help button (floating bottom-right of the example window).
-        let area_pos = ui.ctx().content_rect().right_bottom() - egui::vec2(t.space_5, t.space_5);
+        let area_pos =
+            ui.ctx().content_rect().right_bottom() - egui::vec2(t.spacing.s5, t.spacing.s5);
         egui::Area::new(egui::Id::unique("gallery_help"))
             .order(egui::Order::Foreground)
-            .fixed_pos(area_pos - egui::vec2(t.space_6, t.space_6))
+            .fixed_pos(area_pos - egui::vec2(t.spacing.s6, t.spacing.s6))
             .show(ui.ctx(), |ui| {
                 tokito_ui::studio::floating_help_button(ui, t);
             });

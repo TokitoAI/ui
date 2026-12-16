@@ -5,18 +5,22 @@ use egui::{Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 /// Clamp both axes. An application can increase the minimum for touch use.
 #[must_use]
 pub fn target(t: &Tokens, size: Vec2) -> Vec2 {
-    size.max(Vec2::splat(t.hit_min()))
+    size.max(Vec2::splat(t.sizes.target_size.max(Tokens::MIN_TARGET)))
 }
 
 /// Paint the shared focus indicator around a control's interactive bounds.
-pub fn ring(ui: &Ui, t: &Tokens, response: &Response) {
-    ring_at(ui, t, response, response.rect);
+pub fn ring(ui: &Ui, response: &Response) {
+    ring_at(ui, response, response.rect);
 }
 
 /// For composite fields with a smaller, inset editor.
-pub fn ring_at(ui: &Ui, t: &Tokens, response: &Response, rect: Rect) {
+pub fn ring_at(ui: &Ui, response: &Response, rect: Rect) {
     if is_focus_visible(ui, response) {
-        paint_ring(ui, t, rect, t.rounding_sm());
+        paint_ring(
+            ui,
+            rect,
+            crate::theme::tokens(ui.ctx()).radius.rounding_sm(),
+        );
     }
 }
 
@@ -45,11 +49,12 @@ pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
 }
 
 /// Paint a visible ring at an arbitrary corner radius.
-pub fn paint_ring(ui: &Ui, t: &Tokens, rect: Rect, radius: egui::CornerRadius) {
+pub fn paint_ring(ui: &Ui, rect: Rect, radius: egui::CornerRadius) {
+    let t = crate::theme::tokens(ui.ctx());
     ui.painter().rect_stroke(
-        rect.expand(t.ring_offset),
+        rect.expand(t.sizes.ring_offset),
         radius,
-        Stroke::new(t.ring_width, t.ring),
+        Stroke::new(t.sizes.ring_width, t.colors.ring),
         StrokeKind::Outside,
     );
 }

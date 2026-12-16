@@ -1,0 +1,95 @@
+use crate::lerp_color;
+use crate::tokens::Tokens;
+use egui::{pos2, vec2, Color32, Rect, Response, Sense, TextStyle, Ui};
+
+/// A switch / toggle with a trailing `label`.
+///
+/// Flips `*value` on click and animates the knob + track. Returns the row's
+/// [`Response`].
+pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
+    let track = vec2(
+        t.sizes.control_lg - t.spacing.half,
+        t.spacing.s5 - t.spacing.half,
+    );
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        TextStyle::Body.resolve(ui.style()),
+        Color32::PLACEHOLDER,
+    );
+    let total = vec2(
+        track.x + (t.spacing.s2 + t.sizes.stroke) + galley.size().x,
+        track.y,
+    );
+    let (rect, mut response) =
+        ui.allocate_exact_size(crate::focus::target(t, total), Sense::click());
+    crate::focus::ring(ui, &response);
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    crate::a11y::describe(&response, egui::Role::Switch, label);
+    crate::a11y::checked(&response, *value);
+    let on = crate::motion::animate(ui.ctx(), response.id, *value, t.motion.fast);
+
+    let track_rect = Rect::from_min_size(rect.min, track);
+    ui.painter().rect_filled(
+        track_rect,
+        egui::CornerRadius::same((track.y / 2.0) as u8),
+        lerp_color(t.colors.border_strong, t.colors.primary, on),
+    );
+    let knob_x = egui::lerp(
+        (track_rect.left() + track.y / 2.0)..=(track_rect.right() - track.y / 2.0),
+        on,
+    );
+    ui.painter().circle_filled(
+        pos2(knob_x, track_rect.center().y),
+        t.spacing.s2,
+        t.colors.switch_thumb,
+    );
+    ui.painter().galley(
+        pos2(
+            track_rect.right() + (t.spacing.s2 + t.sizes.stroke),
+            rect.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        t.colors.foreground,
+    );
+    response
+}
+
+/// A bare 32 x 18 switch for a settings row: `accent` track when on, a 14 pt
+/// knob, no label (the row carries it). Flips `*value` on click. Use
+/// [`toggle`] when the switch has its own trailing label.
+pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
+    let size = vec2(t.spacing.s6, t.sizes.icon_md + t.spacing.half);
+    let (hit, mut response) = ui.allocate_exact_size(crate::focus::target(t, size), Sense::click());
+    crate::focus::ring(ui, &response);
+    let rect = Rect::from_center_size(hit.center(), size);
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+
+    crate::a11y::describe(&response, egui::Role::Switch, label);
+    crate::a11y::checked(&response, *value);
+    let on = crate::motion::animate(ui.ctx(), response.id, *value, t.motion.fast);
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same((t.spacing.s2 + t.sizes.stroke) as u8),
+        lerp_color(t.colors.border_strong, t.colors.primary, on),
+    );
+    let knob_x = egui::lerp(
+        (rect.left() + (t.spacing.s2 + t.sizes.stroke))
+            ..=(rect.right() - (t.spacing.s2 + t.sizes.stroke)),
+        on,
+    );
+    ui.painter().circle_filled(
+        pos2(knob_x, rect.center().y),
+        t.spacing.s2 - t.sizes.stroke,
+        t.colors.switch_thumb,
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
+}

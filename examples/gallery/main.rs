@@ -123,7 +123,7 @@ impl eframe::App for Gallery {
             "Studio",
         ];
         if self.preset == 4 {
-            tokito_ui::theme::follow_system(&ctx);
+            tokito_ui::theme::follow_system(&ctx, &Tokens::dark(), &Tokens::light());
         } else {
             let chosen = Tokens::from_name(&presets[self.preset].replace(' ', "-"));
             tokito_ui::theme::apply(&ctx, &chosen);
@@ -138,8 +138,8 @@ impl eframe::App for Gallery {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(t.bg)
-                    .inner_margin(egui::Margin::same(t.space_5 as i8)),
+                    .fill(t.colors.background)
+                    .inner_margin(egui::Margin::same(t.spacing.s5 as i8)),
             )
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
@@ -155,7 +155,7 @@ impl eframe::App for Gallery {
                                         &t,
                                         "theme",
                                         presets[self.preset],
-                                        t.space_5 * 9.0,
+                                        t.spacing.s5 * 9.0,
                                         |ui| {
                                             for (i, name) in presets.iter().enumerate() {
                                                 if c::select_option(ui, &t, name, i == self.preset)
@@ -168,8 +168,15 @@ impl eframe::App for Gallery {
                                 },
                             );
                         });
-                        c::segmented(ui, &t, &pages, &mut self.page, ui.available_width());
-                        ui.add_space(t.space_4);
+                        c::segmented(
+                            ui,
+                            &t,
+                            "Component families",
+                            &pages,
+                            &mut self.page,
+                            ui.available_width(),
+                        );
+                        ui.add_space(t.spacing.s4);
                         ui.push_id(self.page, |ui| match self.page {
                             0 => self.actions(ui, &t),
                             1 => self.forms(ui, &t),

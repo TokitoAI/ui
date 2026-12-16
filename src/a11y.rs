@@ -27,38 +27,40 @@ pub fn node_by_id(ctx: &Context, id: Id, edit: impl FnOnce(&mut Node)) {
     ctx.accesskit_node_builder(id, edit);
 }
 
-pub fn describe_id(ctx: &Context, id: Id, role: Role, label: &str) {
-    node_by_id(ctx, id, |n| {
-        n.set_role(role);
-        n.set_label(name(label));
-    });
-}
-
 /// Label a painted widget while preserving the widget's own enabled state.
-pub(crate) fn labeled(role: Role, enabled: bool, text: impl AsRef<str>) -> egui::WidgetInfo {
+pub(crate) fn labelled(role: Role, enabled: bool, text: impl AsRef<str>) -> egui::WidgetInfo {
     egui::WidgetInfo::labeled(role, enabled, name(text.as_ref()))
 }
 
 /// Set the semantics of a custom-painted widget.
 pub fn describe(response: &Response, role: Role, label: &str) {
-    response.widget_info(|| labeled(role, response.enabled(), label));
+    response.widget_info(|| labelled(role, response.enabled(), label));
 }
 
-/// Link a control to a visible label, which takes precedence over its fallback name.
-pub fn labelled_by(control: &Response, label: Id) {
-    node(control, |n| {
+/// Relationships are additive so controls can have several descriptions.
+pub fn set_labelled_by(ctx: &Context, id: Id, label: Id) {
+    node_by_id(ctx, id, |n| {
         n.clear_label();
         n.push_labelled_by(label.accesskit_id());
     });
 }
-pub fn described_by(control: &Response, description: Id) {
-    node(control, |n| n.push_described_by(description.accesskit_id()));
+pub fn set_described_by(ctx: &Context, id: Id, description: Id) {
+    node_by_id(ctx, id, |n| n.push_described_by(description.accesskit_id()));
 }
-pub fn error_message(control: &Response, message: Id) {
-    node(control, |n| {
+pub fn set_error_message(ctx: &Context, id: Id, message: Id) {
+    node_by_id(ctx, id, |n| {
         n.set_invalid(Invalid::True);
         n.set_error_message(message.accesskit_id());
     });
+}
+pub fn labelled_by(r: &Response, label: Id) {
+    set_labelled_by(&r.ctx, r.id, label);
+}
+pub fn described_by(r: &Response, description: Id) {
+    set_described_by(&r.ctx, r.id, description);
+}
+pub fn error_message(r: &Response, message: Id) {
+    set_error_message(&r.ctx, r.id, message);
 }
 
 /// Configure a child UI to parent its widgets under an existing semantic node.
@@ -114,32 +116,46 @@ pub fn announce(ctx: &Context, id: Id, live: Live, message: &str) -> bool {
     changed
 }
 
-/// Apply state without replacing the name or value of an existing node.
+/// Response helpers forward to the same setters used by virtual controls.
 pub fn checked(r: &Response, value: bool) {
-    node(r, |n| n.set_toggled(value.into()));
+    set_checked(&r.ctx, r.id, value);
 }
 pub fn selected(r: &Response, value: bool) {
-    node(r, |n| n.set_selected(value));
+    set_selected(&r.ctx, r.id, value);
 }
 pub fn expanded(r: &Response, value: bool) {
-    node(r, |n| n.set_expanded(value));
+    set_expanded(&r.ctx, r.id, value);
+}
+pub fn set_invalid(ctx: &Context, id: Id) {
+    node_by_id(ctx, id, |n| n.set_invalid(Invalid::True));
 }
 pub fn invalid(r: &Response) {
-    node(r, |n| n.set_invalid(Invalid::True));
+    set_invalid(&r.ctx, r.id);
+}
+pub fn set_busy(ctx: &Context, id: Id) {
+    node_by_id(ctx, id, Node::set_busy);
 }
 pub fn busy(r: &Response) {
-    node(r, Node::set_busy);
+    set_busy(&r.ctx, r.id);
+}
+pub fn set_disabled(ctx: &Context, id: Id) {
+    node_by_id(ctx, id, Node::set_disabled);
 }
 pub fn disabled(r: &Response) {
-    node(r, Node::set_disabled);
+    set_disabled(&r.ctx, r.id);
+}
+pub fn set_required(ctx: &Context, id: Id) {
+    node_by_id(ctx, id, Node::set_required);
 }
 pub fn required(r: &Response) {
-    node(r, Node::set_required);
+    set_required(&r.ctx, r.id);
+}
+pub fn set_read_only(ctx: &Context, id: Id) {
+    node_by_id(ctx, id, Node::set_read_only);
 }
 pub fn read_only(r: &Response) {
-    node(r, Node::set_read_only);
+    set_read_only(&r.ctx, r.id);
 }
-
 /// AccessKit landmark roles, also accepted by [`group`].
 pub use egui::Role::{
     Banner, Complementary, ContentInfo, Main, Navigation, Region, Search, Splitter,
@@ -188,11 +204,6 @@ pub fn set_controls(ctx: &Context, id: Id, controls: &[Id]) {
 pub fn set_active_descendant(ctx: &Context, id: Id, active: Id) {
     node_by_id(ctx, id, |n| n.set_active_descendant(active.accesskit_id()));
 }
-pub fn set_described_by(ctx: &Context, id: Id, description: Id) {
-    node_by_id(ctx, id, |n| {
-        n.set_described_by([description.accesskit_id()])
-    });
-}
 pub fn set_modal(ctx: &Context, id: Id, modal: bool) {
     node_by_id(ctx, id, |n| {
         if modal {
@@ -205,8 +216,8 @@ pub fn set_modal(ctx: &Context, id: Id, modal: bool) {
 pub fn set_selected(ctx: &Context, id: Id, selected: bool) {
     node_by_id(ctx, id, |n| n.set_selected(selected));
 }
-pub fn set_checked(ctx: &Context, id: Id, checked: egui::accesskit::Toggled) {
-    node_by_id(ctx, id, |n| n.set_toggled(checked));
+pub fn set_checked(ctx: &Context, id: Id, checked: bool) {
+    node_by_id(ctx, id, |n| n.set_toggled(checked.into()));
 }
 
 /// Name a button, preserving its actual enabled state.

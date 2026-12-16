@@ -10,6 +10,7 @@ fn header_and_breadcrumb_landmarks() {
                 ui,
                 t,
                 "header",
+                "Library controls",
                 |ui| {
                     ui.label("Workspace");
                 },
@@ -17,13 +18,13 @@ fn header_and_breadcrumb_landmarks() {
                     ui.strong("Library");
                 },
                 |ui| {
-                    text_button(ui, t, ButtonKind::Secondary, "Share", t.control_sm);
+                    text_button(ui, t, ButtonKind::Secondary, "Share", t.sizes.control_sm);
                 },
             );
             breadcrumb(ui, t, "crumbs", &["Projects", "Hardware", "Power"]);
         },
         |h, _| {
-            h.get_by_role(egui::Role::Banner);
+            h.get_by_label("Library controls");
             h.get_by_role(egui::Role::Navigation);
             assert!(
                 h.get_by_label("Share").rect().left() > h.get_by_label("Library").rect().right()
@@ -38,3 +39,15 @@ fn header_and_breadcrumb_landmarks() {
         },
     );
 }
+
+#[path = "layout/card_hit_target.rs"]
+mod card_hit_target;
+
+#[path = "layout/docked_footer.rs"]
+mod docked_footer;
+
+#[path = "layout/tab_bar.rs"]
+mod tab_bar;
+
+#[path = "layout/inspector_row.rs"]
+mod inspector_row;
