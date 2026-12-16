@@ -19,7 +19,7 @@ pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
     );
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
+    crate::a11y::heading(&response, text, 3);
     ui.painter().galley(
         pos2(rect.left() + t.spacing.s2, rect.top()),
         g,
@@ -55,7 +55,14 @@ pub fn settings_shell(
             .layout(Layout::top_down(Align::Min)),
     );
     side_ui.spacing_mut().item_spacing.y = t.spacing.half;
-    add_sidebar(&mut side_ui);
+    let nav_id = side_ui.scope_id().with("settings_nav");
+    crate::a11y::group(
+        &mut side_ui,
+        nav_id,
+        egui::Role::Navigation,
+        "Settings",
+        add_sidebar,
+    );
 
     let main = Rect::from_min_max(pos2(side.right(), rect.top()), rect.max);
     let mut main_ui = ui.new_child(UiBuilder::new().max_rect(main));
@@ -70,6 +77,9 @@ pub fn settings_shell(
                     top: 24,
                     bottom: 28,
                 })
-                .show(ui, add_content);
+                .show(ui, |ui| {
+                    let main_id = ui.scope_id().with("settings_main");
+                    crate::a11y::group(ui, main_id, egui::Role::Main, "Settings", add_content);
+                });
         });
 }

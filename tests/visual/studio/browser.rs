@@ -183,7 +183,7 @@ fn the_action_row_button_clicks() {
         let palette = case.tokens;
         let mut h = harness(palette);
         h.run_steps(2);
-        let restore = h.get_by_label("Restore").rect().center();
+        let restore = h.get_by_label_contains("Restore").rect().center();
         click(&mut h, restore);
         assert_eq!(h.state().restored, 1);
         case.snapshot(&mut h, "studio/the_action_row_button_clicks");

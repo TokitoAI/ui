@@ -58,7 +58,7 @@ where
 /// One row of a list with a single action: a glyph chip, a title, a quiet
 /// detail line under it, and a secondary button on the right (a Trash row:
 /// "Bench supply", "Moved to the trash 2 days ago", Restore). Returns the
-/// button's response.
+/// button's response, named with its action and the row title ("Restore Bench supply").
 pub fn action_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -112,7 +112,10 @@ pub fn action_row(
             });
         });
     });
-    button.expect("the row always draws its button")
+    let button = button.expect("the row always draws its button");
+    // "Restore Bench supply" says what the button does and to what.
+    crate::a11y::button(&button, &format!("{action} {title}"));
+    button
 }
 
 /// Mark `rect` as where a dragged item will land: an `primary_soft` wash and
@@ -127,4 +130,201 @@ pub fn drop_highlight(ui: &Ui, t: &Tokens, rect: Rect) {
         Stroke::new(t.sizes.stroke_medium, t.colors.primary),
         egui::StrokeKind::Inside,
     );
+}
+
+/// What a keyboard "grab" holds between frames.
+#[derive(Clone, Debug)]
+struct Grab {
+    source: egui::Id,
+    name: String,
+    focus_zone: bool,
+}
+
+fn grab_key() -> egui::Id {
+    egui::Id::NULL.with("tokito_ui.keyboard_grab")
+}
+
+fn grab(ctx: &egui::Context) -> Option<Grab> {
+    ctx.data(|d| d.get_temp::<Grab>(grab_key()))
+}
+
+fn set_grab(ctx: &egui::Context, g: Option<Grab>) {
+    ctx.data_mut(|d| match g {
+        Some(g) => {
+            d.insert_temp(grab_key(), g);
+        }
+        None => {
+            d.remove::<Grab>(grab_key());
+        }
+    });
+}
+
+fn say(ctx: &egui::Context, message: String) {
+    ctx.data_mut(|d| d.insert_temp(grab_key().with("message"), message));
+    ctx.request_repaint();
+}
+
+/// Announce the latest grab, drop or cancel message. [`drag_source_named`]
+/// calls it each frame; keep it called by at least one source or zone on a
+/// page that uses keyboard dragging.
+fn announce_grab(ctx: &egui::Context) {
+    let message = ctx
+        .data(|d| d.get_temp::<String>(grab_key().with("message")))
+        .unwrap_or_default();
+    crate::a11y::announce(
+        ctx,
+        grab_key().with("live"),
+        egui::accesskit::Live::Polite,
+        &message,
+    );
+}
+
+/// [`drag_source`] that can also be picked up from the keyboard, so a drag
+/// never needs a pointer.
+///
+/// The wrapper is a Tab stop named `name`. **Space** picks it up and announces
+/// "Grabbed {name}. Press Tab to choose a drop target, Space to drop, Escape to
+/// cancel."; every accepting [`drop_zone`] then becomes a Tab stop and shows
+/// the drop highlight; **Space** or **Enter** on a zone drops and announces
+/// "Dropped {name} on {zone}."; **Escape** cancels and announces
+/// "Cancelled". The payload travels through [`egui::DragAndDrop`], so a host
+/// reads a keyboard drop the same way as a pointer drop.
+pub fn drag_source_named<Payload, R>(
+    ui: &mut Ui,
+    _t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    name: &str,
+    payload: Payload,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R>
+where
+    Payload: std::any::Any + Send + Sync + Clone,
+{
+    let id = egui::Id::unique(&id_source);
+    let ctx = ui.ctx().clone();
+    announce_grab(&ctx);
+    let inner = drag_source(ui, id_source, payload.clone(), add_contents);
+    let key_id = id.with("keyboard");
+    let r = ui.interact(
+        inner.response.rect,
+        key_id,
+        Sense::focusable_noninteractive(),
+    );
+    crate::focus::ring(ui, &r);
+    crate::a11y::button(&r, name);
+    crate::a11y::node(&r, |n| {
+        n.set_description("Press Space to pick up, then Tab to a drop target.".to_owned());
+    });
+    let holding = grab(&ctx).filter(|g| g.source == key_id);
+    crate::a11y::node(&r, |n| n.set_toggled(holding.is_some().into()));
+    if r.has_focus() {
+        let space = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space));
+        if space && holding.is_none() {
+            egui::DragAndDrop::set_payload(&ctx, payload);
+            set_grab(
+                &ctx,
+                Some(Grab {
+                    source: key_id,
+                    name: name.to_owned(),
+                    focus_zone: true,
+                }),
+            );
+            say(
+                &ctx,
+                format!(
+                    "Grabbed {name}. Press Tab to choose a drop target, Space to drop, Escape to cancel."
+                ),
+            );
+        } else if space && holding.is_some() {
+            egui::DragAndDrop::clear_payload(&ctx);
+            set_grab(&ctx, None);
+            say(&ctx, "Cancelled".to_owned());
+        }
+    }
+    // egui aborts a drag-and-drop on Escape and clears its payload at the
+    // start of the pass, so a grab whose payload is gone was cancelled.
+    if holding.is_some() && !egui::DragAndDrop::has_any_payload(&ctx) {
+        set_grab(&ctx, None);
+        say(&ctx, "Cancelled".to_owned());
+    }
+    inner
+}
+
+/// What [`drop_zone`] returns.
+#[must_use]
+#[non_exhaustive]
+pub struct DropZoneResponse<P> {
+    /// The zone's focusable response, present while a keyboard grab holds a
+    /// payload this zone accepts.
+    pub response: Option<Response>,
+    /// The payload dropped on the zone from the keyboard this frame.
+    pub dropped: Option<P>,
+}
+
+/// A drop target that is reachable from the keyboard.
+///
+/// While a [`drag_source_named`] is grabbed and `accepts` its payload, the
+/// zone shows the drop highlight and is a Tab stop named `name`; Space or Enter
+/// drops. At any other time it does nothing, so pointer drops stay with the
+/// host (`Response::dnd_release_payload`).
+pub fn drop_zone<P>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    name: &str,
+    rect: Rect,
+    accepts: impl Fn(&P) -> bool,
+) -> DropZoneResponse<P>
+where
+    P: std::any::Any + Send + Sync + Clone,
+{
+    let ctx = ui.ctx().clone();
+    let none = DropZoneResponse {
+        response: None,
+        dropped: None,
+    };
+    let Some(g) = grab(&ctx) else {
+        return none;
+    };
+    let Some(payload) = egui::DragAndDrop::payload::<P>(&ctx) else {
+        return none;
+    };
+    if !accepts(&payload) {
+        return none;
+    }
+    let id = ui.make_persistent_id(id_source);
+    let r = ui.interact(rect, id, Sense::click());
+    crate::a11y::button(&r, name);
+    crate::a11y::node(&r, |n| n.set_description(format!("Drop {} here", g.name)));
+    drop_highlight(ui, t, rect);
+    crate::focus::ring(ui, &r);
+    if g.focus_zone {
+        ui.memory_mut(|m| m.request_focus(id));
+        set_grab(
+            &ctx,
+            Some(Grab {
+                focus_zone: false,
+                ..g.clone()
+            }),
+        );
+    }
+    let key = r.has_focus()
+        && ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+        });
+    if key || r.clicked() {
+        let dropped = (*payload).clone();
+        egui::DragAndDrop::clear_payload(&ctx);
+        set_grab(&ctx, None);
+        say(&ctx, format!("Dropped {} on {name}.", g.name));
+        return DropZoneResponse {
+            response: Some(r),
+            dropped: Some(dropped),
+        };
+    }
+    DropZoneResponse {
+        response: Some(r),
+        dropped: None,
+    }
 }

@@ -6,6 +6,7 @@ use egui::{pos2, vec2, Color32, Rect, Response, Sense, Ui};
 
 /// What an [`account_chip`] shows at a given width.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ChipLayout {
     pub show_name: bool,
     pub show_org: bool,

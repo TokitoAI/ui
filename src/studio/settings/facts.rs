@@ -92,7 +92,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
-        response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, fact.label));
+        response.widget_info(|| crate::a11y::labelled(egui::Role::Term, true, fact.label));
 
         let (label_pos, value_min) = if stacked {
             let top = rect.top() + (t.spacing.s2 - t.sizes.stroke);
@@ -142,7 +142,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         } else {
             // Named for assistive tech (and tests), like the label.
             ui.interact(value_rect, response.id.with("value"), Sense::hover())
-                .widget_info(|| crate::a11y::labelled(egui::Role::Label, true, fact.value));
+                .widget_info(|| crate::a11y::labelled(egui::Role::Definition, true, fact.value));
             ui.painter()
                 .galley(value_rect.min, value, t.colors.foreground);
         }

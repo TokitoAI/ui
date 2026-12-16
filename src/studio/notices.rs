@@ -7,6 +7,7 @@
 
 /// One component's licence notice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Notice<'a> {
     /// The component ("Phosphor Icons").
     pub name: &'a str,
@@ -14,6 +15,16 @@ pub struct Notice<'a> {
     pub summary: &'a str,
     /// The licence text, verbatim.
     pub text: &'a str,
+}
+
+impl<'a> Notice<'a> {
+    pub const fn new(name: &'a str, summary: &'a str, text: &'a str) -> Self {
+        Self {
+            name,
+            summary,
+            text,
+        }
+    }
 }
 
 /// The notices for what `tokito_ui` bundles: the Phosphor icon font and its

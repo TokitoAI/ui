@@ -1,8 +1,9 @@
 use crate::lerp_color;
 use crate::tokens::Tokens;
-use egui::{Response, Sense, Stroke, TextStyle, Ui, Vec2};
+use egui::{Response, Sense, Stroke, Ui, Vec2};
 
-/// The bottom-right circular `?` affordance that opens a help overlay.
+/// The bottom-right circular `?` affordance that opens a help overlay. It is
+/// a button named "Help".
 ///
 /// Render this in an [`egui::Area`] anchored to the bottom-right of the
 /// surface — the primitive itself just paints the button.
@@ -24,9 +25,37 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
-        "?",
-        TextStyle::Body.resolve(ui.style()),
+        crate::icons::ph::QUESTION,
+        crate::icons::font(t.typography.body),
         t.colors.subtle_foreground,
     );
-    response
+    response.on_hover_text("Help")
+}
+
+/// The help button anchored to the bottom end corner of the screen (the
+/// bottom right, mirrored under right-to-left), in its own foreground layer.
+///
+/// ```
+/// # let t = tokito_ui::Tokens::dark();
+/// egui::__run_test_ctx(|ctx| {
+///     let help = tokito_ui::studio::floating_help_button_anchored(ctx, &t, "help");
+///     assert!(!help.clicked());
+/// });
+/// ```
+pub fn floating_help_button_anchored(
+    ctx: &egui::Context,
+    t: &Tokens,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+) -> Response {
+    let offset = t.studio.kit.help_offset;
+    let (anchor, sign) = if crate::theme::is_rtl(ctx) {
+        (egui::Align2::LEFT_BOTTOM, 1.0)
+    } else {
+        (egui::Align2::RIGHT_BOTTOM, -1.0)
+    };
+    egui::Area::new(egui::Id::NULL.with(id_salt))
+        .order(crate::tokens::Layers::OVERLAY)
+        .anchor(anchor, egui::vec2(sign * offset, -offset))
+        .show(ctx, |ui| floating_help_button(ui, t))
+        .inner
 }

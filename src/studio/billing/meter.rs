@@ -162,7 +162,12 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
     let h1 = lg.size().y.max(cg.size().y);
     let (r1, resp) = child.allocate_exact_size(vec2(inner.width(), h1), Sense::hover());
     let summary = format!("{}: {} left of {}", m.label, m.left, m.total);
-    resp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, &summary));
+    crate::a11y::describe(&resp, egui::Role::Meter, &summary);
+    crate::a11y::node(&resp, |n| {
+        n.set_min_numeric_value(0.0);
+        n.set_max_numeric_value(100.0);
+        n.set_numeric_value(f64::from(m.used_percent.min(100)));
+    });
     // Align the two on their baselines: both rows are one line, so their
     // bottoms differ only by their descents, which scale with the size.
     child.painter().galley(

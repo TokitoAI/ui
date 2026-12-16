@@ -1,13 +1,94 @@
 use crate::lerp_color;
 use crate::tokens::Tokens;
-use egui::{Color32, Rect, Response, Sense, Stroke, Ui, Vec2};
+use egui::{Color32, Id, Rect, Response, Sense, Stroke, Ui, Vec2};
+use std::hash::Hash;
+
+/// The look of a [`cad_tool_button_with`], after shadcn's Toggle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CadToolVariant {
+    /// No border at rest.
+    #[default]
+    Default,
+    /// A border and a card fill at rest. This is the look of
+    /// [`cad_tool_button`].
+    Outline,
+}
+
+/// The size of a [`cad_tool_button_with`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CadToolSize {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+}
+
+/// Options for [`cad_tool_button_with`].
+#[must_use]
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct CadToolButtonOptions<'a> {
+    name: &'a str,
+    shortcut: Option<&'a str>,
+    selected: bool,
+    variant: CadToolVariant,
+    size: CadToolSize,
+    disabled: bool,
+}
+
+impl<'a> CadToolButtonOptions<'a> {
+    /// `name` is the accessible name and the tooltip ("Wire").
+    pub fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            shortcut: None,
+            selected: false,
+            variant: CadToolVariant::Default,
+            size: CadToolSize::Md,
+            disabled: false,
+        }
+    }
+    /// The key that picks this tool, such as "W". It shows in the tooltip and
+    /// is announced as the button's keyboard shortcut. The app binds the key.
+    pub fn shortcut(mut self, shortcut: &'a str) -> Self {
+        self.shortcut = Some(shortcut);
+        self
+    }
+    /// The tool is active: a toggled (pressed) button.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+    pub fn variant(mut self, variant: CadToolVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+    pub fn size(mut self, size: CadToolSize) -> Self {
+        self.size = size;
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+fn side_of(t: &Tokens, size: CadToolSize) -> f32 {
+    match size {
+        CadToolSize::Sm => t.sizes.control_sm,
+        CadToolSize::Md => t.sizes.control_md,
+        CadToolSize::Lg => t.sizes.control_lg,
+    }
+}
 
 /// A square, toggleable CAD-tool-rail button.
 ///
 /// Used for the left-side tool rail in a schematic / PCB editor (select,
 /// wire, label, bus, etc.). `side` is the width and height; `selected` paints
 /// the active state (accent border + soft accent fill); `tooltip` shows on
-/// hover.
+/// hover and is the button's accessible name.
 ///
 /// `paint_icon` is invoked with the button's `Painter`, the inner `Rect`, and
 /// the current ink colour — the caller decides what symbol to draw (Phosphor
@@ -15,7 +96,7 @@ use egui::{Color32, Rect, Response, Sense, Stroke, Ui, Vec2};
 /// Phosphor case, use [`paint_phosphor_glyph`](crate::components::paint_phosphor_glyph) as the closure.
 ///
 /// Hover eases an underlay fill in; the ink is `primary` when selected,
-/// `text` otherwise (interpolated with `text_2` on hover).
+/// `foreground` otherwise (interpolated with `subtle_foreground` on hover).
 pub fn cad_tool_button<F>(
     ui: &mut Ui,
     t: &Tokens,
@@ -27,47 +108,208 @@ pub fn cad_tool_button<F>(
 where
     F: FnOnce(&egui::Painter, Rect, Color32),
 {
-    let (rect, mut response) =
-        ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::click());
+    let id = ui.next_auto_id();
+    let name = if tooltip.is_empty() { "Tool" } else { tooltip };
+    paint(
+        ui,
+        t,
+        id,
+        side,
+        CadToolButtonOptions::new(name)
+            .selected(selected)
+            .variant(CadToolVariant::Outline),
+        paint_icon,
+    )
+}
+
+/// [`cad_tool_button`] with a variant, a size, a shortcut and a disabled state.
+///
+/// The button is `Role::Button` named by `name`, toggled when selected, with
+/// its shortcut announced. The tooltip shows on hover and on keyboard focus.
+/// Enter and Space press it (WAI-ARIA Button pattern). In a
+/// [`cad_tool_rail`] the buttons are one Tab stop with the arrow keys moving
+/// between them.
+///
+/// ```
+/// # use tokito_ui::{components::paint_phosphor_glyph, icons::ph, studio::*};
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let r = cad_tool_button_with(
+///     ui, &t, "wire",
+///     CadToolButtonOptions::new("Wire").shortcut("W").selected(true),
+///     paint_phosphor_glyph(ph::PEN_NIB),
+/// );
+/// assert!(!r.clicked());
+/// # });
+/// ```
+pub fn cad_tool_button_with<F>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    opts: CadToolButtonOptions<'_>,
+    paint_icon: F,
+) -> Response
+where
+    F: FnOnce(&egui::Painter, Rect, Color32),
+{
+    let id = ui.make_persistent_id(id_salt);
+    paint(ui, t, id, side_of(t, opts.size), opts, paint_icon)
+}
+
+fn paint<F>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: Id,
+    side: f32,
+    opts: CadToolButtonOptions<'_>,
+    paint_icon: F,
+) -> Response
+where
+    F: FnOnce(&egui::Painter, Rect, Color32),
+{
+    let (rect, _) =
+        ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::hover());
+    let sense = if opts.disabled {
+        Sense::hover()
+    } else {
+        Sense::click()
+    };
+    let response = ui.interact(rect, id, sense);
     crate::focus::ring(ui, &response);
-    crate::a11y::describe(
-        &response,
-        egui::Role::Button,
-        if tooltip.is_empty() { "Tool" } else { tooltip },
-    );
-    crate::a11y::checked(&response, selected);
+    response.widget_info(|| crate::a11y::labelled(egui::Role::Button, !opts.disabled, opts.name));
+    crate::a11y::checked(&response, opts.selected);
+    if let Some(key) = opts.shortcut {
+        let key = key.to_owned();
+        crate::a11y::node(&response, move |n| n.set_keyboard_shortcut(key));
+    }
 
-    let factor = crate::motion::hover(ui, response.id, response.hovered());
+    let factor = crate::motion::hover(ui, response.id, response.hovered() && !opts.disabled);
     let painter = ui.painter();
-
-    let (fill, stroke) = if selected {
+    let outline = opts.variant == CadToolVariant::Outline;
+    let (fill, stroke) = if opts.selected {
         let stroke = Stroke::new(t.sizes.stroke_active, t.colors.primary);
         let fill = lerp_color(t.colors.primary_soft, t.colors.row_selected, factor);
         (fill, stroke)
-    } else {
+    } else if outline {
         let fill = lerp_color(t.colors.card, t.colors.card_hover, factor);
         let stroke_color = lerp_color(t.colors.border, t.colors.border_strong, factor);
-        let stroke = Stroke::new(t.sizes.stroke, stroke_color);
-        (fill, stroke)
+        (fill, Stroke::new(t.sizes.stroke, stroke_color))
+    } else {
+        let fill = lerp_color(Color32::TRANSPARENT, t.colors.card_hover, factor);
+        (fill, Stroke::NONE)
     };
 
     painter.rect_filled(rect, t.radius.rounding_sm(), fill);
-    painter.rect_stroke(
-        rect,
-        t.radius.rounding_sm(),
-        stroke,
-        egui::StrokeKind::Outside,
-    );
+    if stroke != Stroke::NONE {
+        painter.rect_stroke(
+            rect,
+            t.radius.rounding_sm(),
+            stroke,
+            egui::StrokeKind::Outside,
+        );
+    }
 
-    let ink = if selected {
+    let ink = if opts.selected {
         t.colors.primary
     } else {
         lerp_color(t.colors.subtle_foreground, t.colors.foreground, factor)
     };
+    let ink = if opts.disabled {
+        ink.gamma_multiply(t.opacity.disabled)
+    } else {
+        ink
+    };
     paint_icon(painter, rect, ink);
 
-    if !tooltip.is_empty() {
-        response = response.on_hover_text(tooltip);
+    let tip = match opts.shortcut {
+        Some(key) => format!("{} ({key})", opts.name),
+        None => opts.name.to_owned(),
+    };
+    if response.has_focus() && crate::focus::is_focus_visible(ui, &response) {
+        response.show_tooltip_text(&tip);
+        response
+    } else {
+        response.on_hover_text(tip)
     }
-    response
+}
+
+/// The tools of a [`cad_tool_rail`].
+pub struct CadToolRail<'u> {
+    ui: &'u mut Ui,
+    t: &'u Tokens,
+    id: Id,
+    items: Vec<(Id, String, bool, bool)>,
+}
+
+impl CadToolRail<'_> {
+    /// Add the next tool button.
+    pub fn button<F>(&mut self, opts: CadToolButtonOptions<'_>, paint_icon: F) -> Response
+    where
+        F: FnOnce(&egui::Painter, Rect, Color32),
+    {
+        let id = self.id.with(self.items.len());
+        let name = opts.name.to_owned();
+        let (enabled, selected) = (!opts.disabled, opts.selected);
+        let r = cad_tool_button_with(self.ui, self.t, id, opts, paint_icon);
+        self.items.push((r.id, name, enabled, selected));
+        r
+    }
+    /// The rail's `Ui`, for a divider or gap between tools.
+    pub fn ui(&mut self) -> &mut Ui {
+        self.ui
+    }
+}
+
+/// A group of tool buttons that is one Tab stop: the arrow keys along the
+/// rail's axis move focus between tools, Home and End jump to either end, and
+/// Enter or Space presses the focused one (WAI-ARIA Toolbar pattern). The rail
+/// is a named `Role::Toolbar`.
+pub fn cad_tool_rail<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    label: &str,
+    vertical: bool,
+    add: impl FnOnce(&mut CadToolRail<'_>) -> R,
+) -> R {
+    let id = ui.make_persistent_id(id_salt);
+    let mut out = None;
+    let layout = if vertical {
+        egui::Layout::top_down(egui::Align::Min)
+    } else {
+        crate::theme::horizontal(ui.ctx(), egui::Align::Min)
+    };
+    ui.with_layout(layout, |ui| {
+        crate::a11y::group(ui, id, egui::Role::Toolbar, label, |ui| {
+            crate::a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
+                n.set_orientation(if vertical {
+                    egui::accesskit::Orientation::Vertical
+                } else {
+                    egui::accesskit::Orientation::Horizontal
+                });
+            });
+            let mut rail = CadToolRail {
+                ui,
+                t,
+                id,
+                items: Vec::new(),
+            };
+            out = Some(add(&mut rail));
+            let items = std::mem::take(&mut rail.items);
+            let list: Vec<(Id, &str, bool)> = items
+                .iter()
+                .map(|(i, n, e, _)| (*i, n.as_str(), *e))
+                .collect();
+            let selected = items.iter().position(|i| i.3).unwrap_or(0);
+            let axis = if vertical {
+                crate::keyboard::Axis::Vertical
+            } else {
+                crate::keyboard::Axis::Horizontal
+            };
+            crate::keyboard::RovingFocus::new(id, axis)
+                .wrap(false)
+                .update(ui.ctx(), &list, selected);
+        });
+    });
+    out.expect("the rail closure always runs")
 }

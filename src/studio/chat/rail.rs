@@ -73,11 +73,17 @@ fn collapsed_glyph_rail(ui: &mut Ui, t: &Tokens) -> Option<AiHelperRailAction> {
             (t.spacing.s3) as i8,
         ))
         .show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                if icon_button(ui, t, icons::ph::SPARKLE, t.spacing.s6, t.colors.primary).clicked()
-                {
-                    out = Some(AiHelperRailAction::Expand);
-                }
+            let id = ui.scope_id().with("ai_helper_rail");
+            crate::a11y::group(ui, id, egui::Role::Complementary, "AI Helper", |ui| {
+                ui.vertical_centered(|ui| {
+                    let r = icon_button(ui, t, icons::ph::SPARKLE, t.spacing.s6, t.colors.primary)
+                        .on_hover_text("Open AI helper");
+                    crate::a11y::button(&r, "Open AI helper");
+                    crate::a11y::expanded(&r, false);
+                    if r.clicked() {
+                        out = Some(AiHelperRailAction::Expand);
+                    }
+                });
             });
         });
     out
@@ -95,70 +101,99 @@ fn expanded_rail(
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
         .inner_margin(egui::Margin::same((t.spacing.s3) as i8))
         .show(ui, |ui| {
-            // Header — title + collapse + close.
-            ui.horizontal(|ui| {
-                ui.label(icons::icon_text(
-                    icons::ph::SPARKLE,
-                    t.typography.body,
-                    "AI Helper",
-                    t.typography.label,
-                    t.colors.foreground,
-                ));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(
-                        ui,
-                        t,
-                        icons::ph::X,
-                        t.spacing.s5,
-                        t.colors.subtle_foreground,
-                    )
-                    .clicked()
-                    {
-                        out = Some(AiHelperRailAction::Close);
-                    }
-                    if icon_button(
-                        ui,
-                        t,
-                        icons::ph::CARET_DOUBLE_RIGHT,
-                        t.spacing.s5,
-                        t.colors.subtle_foreground,
-                    )
-                    .clicked()
-                    {
-                        out = Some(AiHelperRailAction::Collapse);
-                    }
-                });
-            });
-            ui.add_space(t.spacing.s2);
-            ui.label(
-                RichText::new("Ask Tokito to modify your design instead of hunting through panels")
-                    .size(t.typography.small)
-                    .color(t.colors.muted_foreground),
-            );
-            ui.add_space(t.spacing.s3);
-
-            // Suggestion chips — stacked vertically.
-            for (i, s) in suggestions.iter().enumerate() {
-                if rail_suggestion(ui, t, s).clicked() {
-                    out = Some(AiHelperRailAction::SuggestionClicked(i));
-                }
-                ui.add_space(t.spacing.s1);
-            }
-
-            // Composer at bottom — push to bottom of available space.
-            ui.with_layout(
-                Layout::bottom_up(Align::Min).with_cross_justify(true),
+            crate::a11y::group(
+                ui,
+                ui.scope_id().with("ai_helper_rail"),
+                egui::Role::Complementary,
+                "AI Helper",
                 |ui| {
-                    if let Some(action) =
-                        chat_composer(ui, t, composer, "Ask Tokito to change something…")
-                    {
-                        out = Some(match action {
-                            ComposerAction::Submit(s) => AiHelperRailAction::Submit(s),
-                            ComposerAction::Stop => AiHelperRailAction::Stop,
+                    // Header — title + collapse + close.
+                    ui.horizontal(|ui| {
+                        ui.label(icons::icon_text(
+                            icons::ph::SPARKLE,
+                            t.typography.body,
+                            "AI Helper",
+                            t.typography.label,
+                            t.colors.foreground,
+                        ));
+                        let end = if crate::theme::is_rtl(ui.ctx()) {
+                            Layout::left_to_right(Align::Center)
+                        } else {
+                            Layout::right_to_left(Align::Center)
+                        };
+                        ui.with_layout(end, |ui| {
+                            let r = icon_button(
+                                ui,
+                                t,
+                                icons::ph::X,
+                                t.spacing.s5,
+                                t.colors.subtle_foreground,
+                            )
+                            .on_hover_text("Close AI helper");
+                            crate::a11y::button(&r, "Close AI helper");
+                            if r.clicked() {
+                                out = Some(AiHelperRailAction::Close);
+                            }
+                            let glyph = crate::theme::directional_icon(
+                                ui.ctx(),
+                                icons::ph::CARET_DOUBLE_RIGHT,
+                            );
+                            let r =
+                                icon_button(ui, t, glyph, t.spacing.s5, t.colors.subtle_foreground)
+                                    .on_hover_text("Collapse AI helper");
+                            crate::a11y::button(&r, "Collapse AI helper");
+                            crate::a11y::expanded(&r, true);
+                            if r.clicked() {
+                                out = Some(AiHelperRailAction::Collapse);
+                            }
                         });
-                    }
+                    });
+                    ui.add_space(t.spacing.s2);
+                    ui.label(
+                        RichText::new(
+                            "Ask Tokito to modify your design instead of hunting through panels",
+                        )
+                        .size(t.typography.small)
+                        .color(t.colors.muted_foreground),
+                    );
+                    ui.add_space(t.spacing.s3);
+
+                    // Suggestion chips — stacked vertically.
+                    crate::a11y::group(
+                        ui,
+                        ui.scope_id().with("ai_helper_suggestions"),
+                        egui::Role::List,
+                        "Suggestions",
+                        |ui| {
+                            for (i, s) in suggestions.iter().enumerate() {
+                                if rail_suggestion(ui, t, s).clicked() {
+                                    out = Some(AiHelperRailAction::SuggestionClicked(i));
+                                }
+                                ui.add_space(t.spacing.s1);
+                            }
+                        },
+                    );
+
+                    // Composer at bottom — push to bottom of available space.
+                    ui.with_layout(
+                        Layout::bottom_up(Align::Min).with_cross_justify(true),
+                        |ui| {
+                            if let Some(action) =
+                                chat_composer(ui, t, composer, "Ask Tokito to change something…")
+                            {
+                                // The rail's quick composer has no attachments.
+                                match action {
+                                    ComposerAction::Submit(s) => {
+                                        out = Some(AiHelperRailAction::Submit(s))
+                                    }
+                                    ComposerAction::Stop => out = Some(AiHelperRailAction::Stop),
+                                    _ => {}
+                                }
+                            }
+                        },
+                    );
                 },
-            );
+            )
         });
     out
 }

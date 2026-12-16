@@ -65,9 +65,50 @@ impl SuggestionCardState {
 /// `provenance_label` is the short chip text (e.g. `"AI model"`, `"BOM"`,
 /// `"ERC fix"`) — typically derived from `EditProvenance` via the host's
 /// own label function.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct SuggestionOpRow<'a> {
     pub summary: &'a str,
     pub provenance_label: &'a str,
+}
+
+impl<'a> SuggestionOpRow<'a> {
+    pub fn new(summary: &'a str, provenance_label: &'a str) -> Self {
+        Self {
+            summary,
+            provenance_label,
+        }
+    }
+}
+
+/// Options for [`suggestion_card_with`].
+#[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+#[must_use]
+pub struct SuggestionCardOptions {
+    /// The host is applying the batch: both buttons are disabled and the
+    /// card reports `busy` to assistive technology.
+    pub busy: bool,
+}
+
+impl SuggestionCardOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+}
+
+impl SuggestionCardState {
+    /// A batch whose rows start with the given selection.
+    pub fn from_selected(selected: Vec<bool>) -> Self {
+        Self {
+            op_selected: selected,
+            last_hover: None,
+        }
+    }
 }
 
 /// Events emitted by [`suggestion_card`] in a single frame. The card never
@@ -105,7 +146,8 @@ pub enum SuggestionCardAction {
 /// whose `state.op_selected[i]` is `true`. The Discard button always
 /// discards the whole batch regardless of per-row state.
 ///
-/// **Hover → canvas highlight.** When the user hovers a row, the function
+/// **Hover or focus → canvas highlight.** When the user hovers or
+/// keyboard-focuses a row, the function
 /// returns [`SuggestionCardAction::HoverOp`] with `Some(i)`; when hover
 /// leaves every row, the variant carries `None`. Host surfaces use this
 /// to flash the affected refdes / net on the canvas (a cheap V1
@@ -119,6 +161,48 @@ pub fn suggestion_card(
     ops: &[SuggestionOpRow<'_>],
     state: &mut SuggestionCardState,
 ) -> Option<SuggestionCardAction> {
+    suggestion_card_with(
+        ui,
+        t,
+        header,
+        status,
+        ops,
+        state,
+        SuggestionCardOptions::default(),
+    )
+}
+
+/// [`suggestion_card`] with [`SuggestionCardOptions`].
+///
+/// The card is a `Role::Group` named by `header` and described by its status.
+/// The proposed operations are a `Role::List` of checkboxes, each named
+/// "Select" plus its summary. Applying is only ever a button press: no key applies a
+/// batch (the approval gate in the AI harness). Focusing an operation row
+/// reports `HoverOp` as hovering does, so a keyboard user sees the same canvas
+/// highlight.
+///
+/// ```
+/// # use tokito_ui::studio::*;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let ops = [SuggestionOpRow::new("Add U3 (LM2596)", "BOM")];
+/// let mut state = SuggestionCardState::all_selected(1);
+/// let action = suggestion_card_with(
+///     ui, &t, "Add a regulator", SuggestionCardStatus::Pending, &ops, &mut state,
+///     SuggestionCardOptions::new().busy(false),
+/// );
+/// assert!(action.is_none() || matches!(action, Some(SuggestionCardAction::HoverOp(_))));
+/// # });
+/// ```
+pub fn suggestion_card_with(
+    ui: &mut Ui,
+    t: &Tokens,
+    header: &str,
+    status: SuggestionCardStatus,
+    ops: &[SuggestionOpRow<'_>],
+    state: &mut SuggestionCardState,
+    options: SuggestionCardOptions,
+) -> Option<SuggestionCardAction> {
     // Defensive: keep per-row state in sync with the ops slice the caller
     // passed this frame. Callers that mutate the batch shouldn't have to
     // reach into op_selected manually.
@@ -130,83 +214,125 @@ pub fn suggestion_card(
     let interactive = matches!(status, SuggestionCardStatus::Pending);
     let mut hover_this_frame: Option<usize> = None;
 
+    let card_id = ui.scope_id().with(("suggestion_card", header));
+    let status_text = status_text(&status);
+    let busy = options.busy;
     egui::Frame::new()
         .fill(t.colors.card)
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::same((t.spacing.s4) as i8))
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
         .show(ui, |ui| {
-            // Header row: title + status badge on the right.
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(header).strong().color(t.colors.foreground));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    suggestion_status_badge(ui, t, &status);
+            crate::a11y::group(ui, card_id, egui::Role::Group, header, |ui| {
+                let node = ui.unique_id();
+                crate::a11y::node_by_id(ui.ctx(), node, |n| {
+                    n.set_description(status_text.clone());
+                    if busy {
+                        n.set_busy();
+                    }
                 });
-            });
-            ui.add_space(t.spacing.s2);
-
-            // Per-row chips only earn their place when they DIFFER across rows
-            // (e.g. a partial apply: some "Applied", some "Skipped"). When every
-            // row carries the same label it just parrots the header status badge
-            // in a noisy, far-floating column — drop it entirely.
-            let distinct_labels: std::collections::HashSet<&str> = ops
-                .iter()
-                .map(|o| o.provenance_label)
-                .filter(|s| !s.is_empty())
-                .collect();
-            let show_row_badges = distinct_labels.len() > 1;
-
-            // Op rows.
-            for (i, op) in ops.iter().enumerate() {
-                let row_resp = render_op_row(
-                    ui,
-                    t,
-                    i,
-                    op,
-                    &mut state.op_selected[i],
-                    interactive,
-                    show_row_badges,
-                );
-                if row_resp.hovered() {
-                    hover_this_frame = Some(i);
-                }
-            }
-
-            if interactive && !ops.is_empty() {
-                ui.add_space(t.spacing.s2);
-                ui.separator();
-                ui.add_space(t.spacing.s2);
-            }
-
-            // Footer: Apply selected / Discard all.
-            if interactive {
+                // Header row: title + status badge on the right.
                 ui.horizontal(|ui| {
-                    let applied_count = state.op_selected.iter().filter(|b| **b).count();
-                    let apply_enabled = applied_count > 0;
-
-                    let apply_label = if applied_count == ops.len() || applied_count == 0 {
-                        "Apply selected".to_string()
-                    } else {
-                        format!("Apply selected ({applied_count})")
-                    };
-
-                    let apply_kind = if apply_enabled {
-                        ButtonKind::Primary
-                    } else {
-                        ButtonKind::Secondary
-                    };
-                    let apply = text_button(ui, t, apply_kind, &apply_label, t.spacing.s6);
-                    if apply.clicked() && apply_enabled {
-                        action = Some(SuggestionCardAction::ApplySelected);
-                    }
-
-                    let discard =
-                        text_button(ui, t, ButtonKind::Secondary, "Discard all", t.spacing.s6);
-                    if discard.clicked() {
-                        action = Some(SuggestionCardAction::DiscardAll);
-                    }
+                    ui.label(RichText::new(header).strong().color(t.colors.foreground));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        suggestion_status_badge(ui, t, &status);
+                    });
                 });
-            }
+                ui.add_space(t.spacing.s2);
+
+                // Per-row chips only earn their place when they DIFFER across rows
+                // (e.g. a partial apply: some "Applied", some "Skipped"). When every
+                // row carries the same label it just parrots the header status badge
+                // in a noisy, far-floating column — drop it entirely.
+                let distinct_labels: std::collections::HashSet<&str> = ops
+                    .iter()
+                    .map(|o| o.provenance_label)
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let show_row_badges = distinct_labels.len() > 1;
+
+                // Op rows.
+                crate::a11y::group(
+                    ui,
+                    card_id.with("ops"),
+                    egui::Role::List,
+                    "Proposed changes",
+                    |ui| {
+                        for (i, op) in ops.iter().enumerate() {
+                            let (row_resp, focused) = render_op_row(
+                                ui,
+                                t,
+                                i,
+                                op,
+                                &mut state.op_selected[i],
+                                interactive && !busy,
+                                show_row_badges,
+                            );
+                            if row_resp.hovered() || focused {
+                                hover_this_frame = Some(i);
+                            }
+                        }
+                    },
+                );
+
+                if interactive && !ops.is_empty() {
+                    ui.add_space(t.spacing.s2);
+                    ui.separator();
+                    ui.add_space(t.spacing.s2);
+                }
+
+                // Footer: Apply selected / Discard all.
+                if interactive {
+                    ui.horizontal(|ui| {
+                        let applied_count = state.op_selected.iter().filter(|b| **b).count();
+                        let apply_enabled = applied_count > 0;
+
+                        let apply_label = if applied_count == ops.len() || applied_count == 0 {
+                            "Apply selected".to_string()
+                        } else {
+                            format!("Apply selected ({applied_count} of {})", ops.len())
+                        };
+
+                        let apply_kind = if apply_enabled {
+                            ButtonKind::Primary
+                        } else {
+                            ButtonKind::Secondary
+                        };
+                        let apply_state = ButtonState {
+                            enabled: apply_enabled && !busy,
+                            busy,
+                            ..ButtonState::default()
+                        };
+                        let apply = text_button_state(
+                            ui,
+                            t,
+                            apply_kind,
+                            ButtonSize::Sm,
+                            &apply_label,
+                            apply_state,
+                        );
+                        if apply.clicked() && apply_enabled {
+                            action = Some(SuggestionCardAction::ApplySelected);
+                        }
+
+                        let discard_state = ButtonState {
+                            enabled: !busy,
+                            ..ButtonState::default()
+                        };
+                        let discard = text_button_state(
+                            ui,
+                            t,
+                            ButtonKind::Secondary,
+                            ButtonSize::Sm,
+                            "Discard all",
+                            discard_state,
+                        );
+                        if discard.clicked() {
+                            action = Some(SuggestionCardAction::DiscardAll);
+                        }
+                    });
+                }
+            })
         });
 
     // Report hover change.
@@ -233,7 +359,7 @@ fn render_op_row(
     selected: &mut bool,
     interactive: bool,
     show_badge: bool,
-) -> Response {
+) -> (Response, bool) {
     // Reserve a horizontal row, allocate the whole strip as a hoverable
     // sense rect so we can report hover even when the user moves between
     // the checkbox and the label.
@@ -241,6 +367,7 @@ fn render_op_row(
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), row_height), Sense::hover());
 
+    let mut focused = false;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ui.horizontal(|ui| {
             ui.add_space(t.spacing.half);
@@ -251,6 +378,7 @@ fn render_op_row(
                 n.set_label(crate::a11y::name(&format!("Select {}", op.summary)))
             });
             crate::focus::ring(ui, &cb);
+            focused = cb.has_focus();
             ui.add_space(t.spacing.s2);
             ui.label(RichText::new(op.summary).color(t.colors.foreground));
             if show_badge && !op.provenance_label.is_empty() {
@@ -262,7 +390,20 @@ fn render_op_row(
         });
     });
 
-    response
+    (response, focused)
+}
+
+fn status_text(status: &SuggestionCardStatus) -> String {
+    match status {
+        SuggestionCardStatus::Pending => "Pending review".to_owned(),
+        SuggestionCardStatus::AppliedAll => "Applied".to_owned(),
+        SuggestionCardStatus::AppliedPartial { applied, total } => {
+            format!("Applied {applied} of {total}")
+        }
+        SuggestionCardStatus::Discarded => "Discarded".to_owned(),
+        SuggestionCardStatus::StaleRejected => "Stale — schematic changed".to_owned(),
+        SuggestionCardStatus::ApplyBlocked => "Apply blocked".to_owned(),
+    }
 }
 
 fn suggestion_status_badge(ui: &mut Ui, t: &Tokens, status: &SuggestionCardStatus) {

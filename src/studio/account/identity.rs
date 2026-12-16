@@ -6,12 +6,19 @@ use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 
 /// One organization row in the account menu.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct AccountOrg<'a> {
     pub id: &'a str,
     /// Display name. A personal org should be passed as `"Personal"`.
     pub name: &'a str,
     /// The org the person is acting in; gets the check mark.
     pub active: bool,
+}
+
+impl<'a> AccountOrg<'a> {
+    pub fn new(id: &'a str, name: &'a str, active: bool) -> Self {
+        Self { id, name, active }
+    }
 }
 
 /// What the account chip and menu show about a signed-in person.
