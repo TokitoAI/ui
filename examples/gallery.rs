@@ -330,6 +330,7 @@ impl Gallery {
                     id: "personal",
                     name: "Personal",
                     active: true,
+                    ..Default::default()
                 }],
                 picture: None,
             }),

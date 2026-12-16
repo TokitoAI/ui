@@ -1048,6 +1048,7 @@ mod interaction_tests {
                             id: "o",
                             name: "Personal",
                             active: true,
+                            ..Default::default()
                         }];
                         let info = AccountInfo {
                             name: "Joel Libni",

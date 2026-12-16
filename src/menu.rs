@@ -16,6 +16,8 @@ use std::hash::Hash;
 
 /// Height of a [`menu_row`].
 pub const MENU_ROW_H: f32 = 30.0;
+/// Height of a [`menu_row`] that has a caption line.
+pub const MENU_ROW_CAPTION_H: f32 = 42.0;
 /// Side padding of a [`menu_row`].
 const ROW_PAD: f32 = 8.0;
 /// Icon size in a [`menu_row`].
@@ -47,6 +49,9 @@ pub struct MenuRow<'a> {
     pub hint_ink: Option<Color32>,
     /// A 12 pt spinner before the hint ("Activating…").
     pub hint_spinner: bool,
+    /// A muted second line under the label ("Admin · Pro"). A row with a
+    /// caption is [`MENU_ROW_CAPTION_H`] tall. Empty paints nothing.
+    pub caption: &'a str,
 }
 
 impl Default for MenuRow<'_> {
@@ -62,6 +67,7 @@ impl Default for MenuRow<'_> {
             plan: None,
             hint_ink: None,
             hint_spinner: false,
+            caption: "",
         }
     }
 }
@@ -228,9 +234,28 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
             .as_ref()
             .map_or(0.0, |g| ROW_GAP + g.size().x + spin_w)
         + if row.checked { ROW_GAP + ROW_ICON } else { 0.0 };
+    let caption_g = (!row.caption.is_empty()).then(|| {
+        weighted_galley(
+            ui,
+            row.caption,
+            11.5,
+            W_REGULAR,
+            if enabled { t.text_2 } else { t.text_disabled },
+        )
+    });
+    let natural = natural.max(
+        caption_g
+            .as_ref()
+            .map_or(0.0, |g| ROW_PAD * 2.0 + lead_w + g.size().x),
+    );
     menu_measure(ui.ctx(), natural);
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_H), sense);
+    let row_h = if caption_g.is_some() {
+        MENU_ROW_CAPTION_H
+    } else {
+        MENU_ROW_H
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_h), sense);
     response.widget_info(|| {
         if row.checked {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, enabled, true, row.label)
@@ -335,7 +360,17 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     } else {
         label_g
     };
-    ui.painter().galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+    if let Some(cg) = caption_g {
+        let gap = 1.0;
+        let total = g.size().y + gap + cg.size().y;
+        let top = cy - total / 2.0;
+        let label_h = g.size().y;
+        ui.painter().galley(pos2(x, top), g, ink);
+        ui.painter()
+            .galley(pos2(x, top + label_h + gap), cg, t.text_2);
+    } else {
+        ui.painter().galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+    }
     if live && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -362,12 +397,29 @@ pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
 /// 4 below, 8 in from the left). Not [`caption_label`](crate::components::caption_label),
 /// which is the upper-case table-header style.
 pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
+    menu_label_with_hint(ui, t, text, "");
+}
+
+/// A [`menu_label`] with a muted, right-aligned keyboard-shortcut `hint`
+/// (empty paints nothing).
+pub fn menu_label_with_hint(ui: &mut Ui, t: &Tokens, text: &str, hint: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
     let g = weighted_galley(ui, text, 11.5, W_MEDIUM, Color32::PLACEHOLDER);
-    menu_measure(ui.ctx(), g.size().x + ROW_PAD * 2.0);
+    let hint_g = (!hint.is_empty())
+        .then(|| weighted_galley(ui, hint, 11.5, W_REGULAR, Color32::PLACEHOLDER));
+    let hint_w = hint_g.as_ref().map_or(0.0, |h| h.size().x + ROW_GAP);
+    menu_measure(ui.ctx(), g.size().x + hint_w + ROW_PAD * 2.0);
     ui.painter()
         .galley(pos2(rect.left() + ROW_PAD, rect.top() + 6.0), g, t.text_3);
+    if let Some(h) = hint_g {
+        let w = h.size().x;
+        ui.painter().galley(
+            pos2(rect.right() - ROW_PAD - w, rect.top() + 6.0),
+            h,
+            t.text_3,
+        );
+    }
 }
 
 /// A small rounded square carrying the initial of an organization, `side`
