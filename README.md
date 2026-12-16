@@ -4,7 +4,7 @@
 buttons, inputs, menus, toggles — plus light/dark theming and Phosphor icons.
 A small, opinionated UI component library and design system for Rust GUI apps.**
 
-`tokito_ui` is an **egui 0.35 component library**: a flat colour-token palette,
+`tokito_ui` is an **egui 0.38 component library**: a flat colour-token palette,
 a theme applier, icon helpers, and a set of composable widget primitives. It is
 the shared design layer of the
 [Tokito](https://github.com/TokitoAI/tokito) desktop schematic studio, and
@@ -25,7 +25,21 @@ eframe, immediate-mode UI, design system, dark mode.
 |---|---|
 | ![tokito_ui — dark](docs/gallery-dark.png) | ![tokito_ui — light](docs/gallery-light.png) |
 
-Browse it live: `cargo run --example gallery`.
+Run `cargo run --example gallery` to browse the generic families. Add
+`--features studio` for the product page. Product widgets such as
+`chat_activity`, the account controls and the save indicator are exported
+from `tokito_ui::studio` with this opt-in feature.
+
+Use `theme::apply(ctx, &tokens)` to switch presets, `theme::follow_system(ctx)`
+to follow the OS, and `theme::tokens(ctx)` to read the active palette.
+The `serde` feature enables serialization and deserialization of `Tokens`.
+
+Run `just ci` to compare dark and light PNGs under `tests/snapshots/<family>/`.
+The `testing` feature bundles Inter Variable under the SIL Open Font License
+in `licenses/inter.OFL.txt`. The harness compares every pixel at zero YIQ
+distance tolerance. On Linux without a GPU, install Mesa lavapipe. The test
+recipe sources `~/.local/lavapipe/env.sh` when it exists. Use `just snapshots`
+to regenerate changed images and inspect the diff before committing.
 
 ---
 
@@ -36,7 +50,7 @@ Browse it live: `cargo run --example gallery`.
 tokito_ui = { git = "https://github.com/TokitoAI/ui" }
 ```
 
-`tokito_ui` pins `egui` **0.35** and `egui-phosphor` **0.13.x**. Bump all three
+`tokito_ui` pins `egui` **0.38** and `egui-phosphor` **0.15.x**. Bump all three
 together — check crates.io for the `egui-phosphor` release that depends on
 your target `egui` version before bumping either.
 

@@ -1,0 +1,132 @@
+use egui::{Key, Role};
+use egui_kittest::kittest::{NodeT, Queryable};
+use tokito_ui::{a11y, components::*, testing, theme, Tokens};
+
+#[test]
+fn segmented_skips_disabled_groups_and_mirrors_arrows() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size([360.0, 130.0])
+            .build_ui_state(
+                move |ui, state: &mut [usize; 2]| {
+                    segmented(ui, &t, &["One", "Two", "Three"], &mut state[0], 310.0);
+                    ui.add_enabled_ui(false, |ui| {
+                        segmented(ui, &t, &["Red", "Green", "Blue"], &mut state[1], 310.0);
+                    });
+                },
+                [0, 0],
+            );
+        h.run_steps(3);
+        assert!(h.get_by_label("Blue").accesskit_node().is_disabled());
+        h.get_by_label("Blue").click();
+        h.run_steps(3);
+        assert_eq!(h.state()[1], 0);
+        testing::assert_snapshot(&mut h, "forms/segmented", &t);
+        h.get_by_label("One").focus();
+        h.run_steps(2);
+        for (key, index) in [
+            (Key::ArrowLeft, 2),
+            (Key::Home, 0),
+            (Key::End, 2),
+            (Key::ArrowRight, 0),
+        ] {
+            h.key_press(key);
+            h.run_steps(2);
+            assert_eq!(h.state()[0], index);
+        }
+        h.event(egui::Event::Text("tw".into()));
+        h.run_steps(2);
+        assert!(h.get_by_label("Two").is_focused());
+        theme::set_direction(&h.ctx, theme::Direction::Rtl);
+        h.key_press(Key::ArrowRight);
+        h.run_steps(3);
+        assert!(h.get_by_label("One").is_focused());
+        assert!(h.get_by_label("One").rect().left() > h.get_by_label("Three").rect().left());
+        testing::assert_snapshot(&mut h, "forms/segmented-rtl", &t);
+    }
+}
+
+#[test]
+fn relationships_are_on_the_editable_node_in_the_group() {
+    let targets = std::cell::Cell::new(None);
+    testing::snapshot(
+        "forms/relationships",
+        egui::vec2(380.0, 190.0),
+        |ui, t| {
+            a11y::group(
+                ui,
+                egui::Id::unique("contact"),
+                Role::Group,
+                "Contact",
+                |ui| {
+                    let label = ui.label("Email");
+                    let control =
+                        text_input(ui, t, "email", &mut "a".to_string(), "Account email", 300.0);
+                    let help = ui.label("Used for receipts");
+                    let error = ui.colored_label(t.destructive, "Enter a valid email");
+                    targets.set(Some((help.id.accesskit_id(), error.id.accesskit_id())));
+                    a11y::labelled_by(&control, label.id);
+                    a11y::described_by(&control, help.id);
+                    a11y::error_message(&control, error.id);
+                    a11y::required(&control);
+                },
+            );
+        },
+        |h, _| {
+            let editor = h.get_by_role(Role::TextInput);
+            let node = editor.accesskit_node();
+            assert_eq!(node.label().as_deref(), Some("Email"));
+            let (help, error) = targets.get().unwrap();
+            assert_eq!(node.data().described_by(), &[help]);
+            assert_eq!(node.data().error_message(), Some(error));
+            assert!(node.data().is_required());
+            assert!(node.data().invalid().is_some());
+            let mut parent = node.parent();
+            while let Some(p) = parent {
+                if p.role() == Role::Group && p.label().as_deref() == Some("Contact") {
+                    return;
+                }
+                parent = p.parent();
+            }
+            panic!("control must be a child of Contact");
+        },
+    );
+}
+
+#[test]
+fn switch_exposes_its_state_and_keyboard_focus() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t).with_size([210.0, 80.0]).build_ui_state(
+            move |ui, value: &mut bool| {
+                ui.horizontal(|ui| {
+                    let control = switch(ui, &t, value);
+                    let label = ui.label("Automatic updates");
+                    a11y::labelled_by(&control, label.id);
+                });
+            },
+            false,
+        );
+        h.run_steps(3);
+        let control = h.get_by_role(Role::Switch);
+        assert_eq!(
+            control.accesskit_node().label().as_deref(),
+            Some("Automatic updates")
+        );
+        assert!(control.rect().size().min_elem() >= Tokens::MIN_TARGET);
+        control.click();
+        h.run_steps(3);
+        assert!(*h.state());
+        testing::assert_snapshot(&mut h, "forms/switch-pointer", &t);
+        h.get_by_role(Role::Switch).focus();
+        h.key_press(Key::Space);
+        h.run_steps(3);
+        let control = h.get_by_role(Role::Switch);
+        assert!(control.is_focused());
+        assert_eq!(
+            control.accesskit_node().data().toggled(),
+            Some(egui::accesskit::Toggled::False)
+        );
+        assert!(!*h.state());
+        testing::assert_snapshot(&mut h, "forms/switch-keyboard", &t);
+    }
+}

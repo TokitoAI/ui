@@ -9,7 +9,7 @@ env:
   # version must match rust-toolchain.toml — if they drift, rustup honours the
   # repo's file and downloads a second toolchain at job time, which is the exact
   # failure the image exists to prevent.
-  CI_IMAGE: "tokito-ci-linux:1.96.0"
+  CI_IMAGE: "tokito-ci-linux:1.96.0-mesa25.0.7"
 
 agents:
   queue: "${TOKITO_CI_QUEUE:-linux}"

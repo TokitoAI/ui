@@ -6,8 +6,10 @@
 
 //! # tokito_ui
 //!
-//! A small, opinionated component library for [`egui`] 0.35 — the shared
-//! design layer for the Tokito desktop app.
+//! Generic immediate-mode components for [`egui`] 0.38. Enable `studio`
+//! for the desktop-specific header, chat, account, billing and settings UI.
+//! The `serde` feature enables theme persistence. The `testing` feature
+//! adds the software-renderable screenshot harness.
 //!
 //! It is deliberately not a full framework. It provides:
 //!
@@ -25,25 +27,31 @@
 //! [`egui::Context::animate_bool`], so they are smooth without a retained
 //! scene graph.
 
-pub mod account;
-pub mod billing;
+pub mod a11y;
 pub mod brand;
-pub mod browser;
 pub mod components;
+pub mod focus;
 pub mod icons;
-pub mod menu;
-pub mod notices;
-pub mod settings;
-#[cfg(test)]
-mod tests_billing_visual;
-#[cfg(test)]
-mod tests_redesign;
+pub mod keyboard;
+pub mod motion;
+#[cfg(feature = "studio")]
+pub mod studio;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod theme;
 pub mod tokens;
 
-pub use brand::{brand_mark, brand_tile, plan_icon, Plan, PlanIcon};
-
-pub use notices::{Notice, THIRD_PARTY_NOTICES};
+pub use brand::{brand_mark, brand_tile};
+/// Generic avatar primitives, also available from [`components`].
+pub use components::actions::avatar as account;
+pub use components::overlays::menu;
+/// Generic tree, navigation and notice primitives.
+pub mod browser {
+    pub use crate::components::{
+        breadcrumb, inline_notice, tree_row, TreeRowResponse, TreeRowView, TREE_INDENT,
+        TREE_ROW_HEIGHT,
+    };
+}
 pub use tokens::Tokens;
 
 /// Linear-interpolate between two colours (channel-wise, non-premultiplied).

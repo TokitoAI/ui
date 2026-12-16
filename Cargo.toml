@@ -2,7 +2,7 @@
 name = "tokito_ui"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.92"
+rust-version = "1.95"
 description = "A small, opinionated egui component library — the design layer for Tokito."
 license = "MIT"
 repository = "https://github.com/TokitoAI/ui"
@@ -11,16 +11,26 @@ keywords = ["egui", "eframe", "gui", "components", "design-system"]
 categories = ["gui", "rendering::gui"]
 
 [dependencies]
-egui = "0.35"
-egui-phosphor = { version = "0.13", default-features = false, features = ["regular"] }
-egui_extras = "0.35"
+egui = { version = "0.38", features = ["default_fonts"] }
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
+egui_extras = "0.38"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+serde = { version = "1", features = ["derive"], optional = true }
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"], optional = true }
+
+[features]
+default = []
+studio = []
+serde = ["dep:serde", "egui/serde"]
+testing = ["dep:egui_kittest"]
+
 [dev-dependencies]
-egui_kittest = { version = "0.35", features = ["eframe", "wgpu", "snapshot"] }
+serde_json = "1"
+egui_kittest = { version = "0.38", features = ["eframe", "wgpu", "snapshot"] }
 # default-features off: eframe 0.35 flipped its default renderer from glow to
 # wgpu; the gallery example renders on glow, matching the consuming app.
-eframe = { version = "0.35", default-features = false, features = [
+eframe = { version = "0.38", default-features = false, features = [
   "accesskit",
   "default_fonts",
   "glow",
@@ -34,7 +44,7 @@ eframe = { version = "0.35", default-features = false, features = [
 # features per resolved package version, so declaring winit directly (same
 # version eframe pins, unused in code) with just the two sub-features eframe
 # drops when its own defaults are off restores them for the gallery example.
-winit = { version = "0.30", default-features = false, features = [
+winit = { version = "0.30.13", default-features = false, features = [
   "wayland-csd-adwaita",
   "wayland-dlopen",
 ] }
@@ -42,6 +52,47 @@ winit = { version = "0.30", default-features = false, features = [
 [lints.clippy]
 too_many_arguments = "allow"
 
+
 [[example]]
 name = "gallery"
-path = "examples/gallery.rs"
+path = "examples/gallery/main.rs"
+
+[[test]]
+name = "actions"
+path = "tests/visual/actions.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "forms"
+path = "tests/visual/forms.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "overlays"
+path = "tests/visual/overlays.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "layout"
+path = "tests/visual/layout.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "data"
+path = "tests/visual/data.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "feedback"
+path = "tests/visual/feedback.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "studio"
+path = "tests/visual/studio.rs"
+required-features = ["testing", "studio"]
+
+[[test]]
+name = "foundation"
+path = "tests/visual/foundation.rs"
+required-features = ["testing"]

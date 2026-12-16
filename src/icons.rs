@@ -61,3 +61,32 @@ pub fn icon_text(
     );
     job
 }
+
+/// Accessible defaults for the icon-only controls in the library. A caller
+/// with more specific context can override this via [`crate::a11y::describe`].
+pub fn accessible_name(glyph: &str) -> &'static str {
+    match glyph {
+        ph::GEAR_SIX => "Settings",
+        ph::X => "Close",
+        ph::TRASH => "Delete",
+        ph::PLUS => "Add",
+        ph::CARET_LEFT | ph::ARROW_LEFT => "Back",
+        ph::CARET_RIGHT | ph::ARROW_RIGHT => "Next",
+        ph::CARET_DOWN => "Expand",
+        ph::CARET_UP => "Collapse",
+        ph::MAGNIFYING_GLASS => "Search",
+        ph::EYE => "Show",
+        ph::EYE_SLASH => "Hide",
+        ph::PENCIL => "Edit",
+        ph::PAPER_PLANE_RIGHT => "Send",
+        ph::STOP => "Stop",
+        ph::COPY => "Copy",
+        ph::CHECK => "Confirm",
+        ph::SUN => "Light theme",
+        ph::MOON => "Dark theme",
+        ph::SIDEBAR => "Toggle sidebar",
+        ph::SPARKLE => "Open assistant",
+        ph::FOLDER => "Open folder",
+        _ => "More options",
+    }
+}

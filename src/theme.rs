@@ -21,9 +21,9 @@ pub const ICON_FAMILY: &str = "phosphor";
 ///
 /// Call this from the consumer's font setup after inserting text fonts:
 ///
-/// ```ignore
+/// ```
+/// # let ctx = egui::Context::default();
 /// let mut fonts = egui::FontDefinitions::default();
-/// // ... insert Inter / your text fonts ...
 /// tokito_ui::theme::add_phosphor(&mut fonts);
 /// ctx.set_fonts(fonts);
 /// ```
@@ -98,6 +98,73 @@ pub(crate) fn elided_weighted_galley(
 /// Fonts are the consumer's responsibility (see [`add_phosphor`]); this only
 /// touches [`egui::Style`] and [`egui::Visuals`].
 pub fn apply(ctx: &Context, t: &Tokens) {
+    install(ctx, t);
+    ctx.set_theme(if t.dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
+}
+
+/// Install both styles once. egui switches between them when the OS changes.
+pub fn follow_system(ctx: &Context) {
+    install(ctx, &Tokens::dark());
+    install(ctx, &Tokens::light());
+    ctx.set_theme(egui::ThemePreference::System);
+}
+
+fn palette_id(dark: bool) -> egui::Id {
+    egui::Id::unique(("tokito_ui.palette", dark))
+}
+
+/// The active palette, including runtime overrides made through [`apply`].
+#[must_use]
+pub fn tokens(ctx: &Context) -> Tokens {
+    let dark = ctx.theme() == egui::Theme::Dark;
+    ctx.data(|d| d.get_temp(palette_id(dark)))
+        .unwrap_or_else(|| {
+            if dark {
+                Tokens::dark()
+            } else {
+                Tokens::light()
+            }
+        })
+}
+
+/// Logical leading and trailing edges for directional widgets.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub enum Direction {
+    #[default]
+    Ltr,
+    Rtl,
+}
+
+pub fn set_direction(ctx: &Context, direction: Direction) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("tokito_ui.direction"), direction));
+    ctx.request_repaint();
+}
+
+pub fn direction(ctx: &Context) -> Direction {
+    ctx.data(|d| d.get_temp(egui::Id::unique("tokito_ui.direction")))
+        .unwrap_or_default()
+}
+
+pub fn is_rtl(ctx: &Context) -> bool {
+    direction(ctx) == Direction::Rtl
+}
+
+pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
+    if is_rtl(ctx) {
+        egui::Layout::right_to_left(align)
+    } else {
+        egui::Layout::left_to_right(align)
+    }
+}
+
+fn install(ctx: &Context, t: &Tokens) {
+    ctx.data_mut(|d| d.insert_temp(palette_id(t.dark), *t));
     let mut visuals = if t.dark {
         Visuals::dark()
     } else {
@@ -112,49 +179,44 @@ pub fn apply(ctx: &Context, t: &Tokens) {
     visuals.hyperlink_color = t.accent;
 
     visuals.widgets.noninteractive.bg_fill = t.card;
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, t.text_3);
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.border_soft);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(t.stroke, t.text_3);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(t.stroke, t.border_soft);
     visuals.widgets.noninteractive.corner_radius = t.rounding_sm();
 
     visuals.widgets.inactive.bg_fill = t.card;
     visuals.widgets.inactive.weak_bg_fill = t.bg_chrome;
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, t.text_2);
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, t.border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(t.stroke, t.text_2);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(t.stroke, t.border);
     visuals.widgets.inactive.corner_radius = t.rounding_sm();
 
     visuals.widgets.hovered.bg_fill = t.card_hover;
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, t.text);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, t.border_strong);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(t.stroke, t.text);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(t.stroke, t.border_strong);
     visuals.widgets.hovered.corner_radius = t.rounding_sm();
 
     visuals.widgets.active.bg_fill = t.card_hover;
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, t.text);
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, t.accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(t.stroke, t.text);
+    visuals.widgets.active.bg_stroke = Stroke::new(t.stroke, t.accent);
     visuals.widgets.active.corner_radius = t.rounding_sm();
 
     visuals.widgets.open.bg_fill = t.card;
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0, t.border_strong);
+    visuals.widgets.open.bg_stroke = Stroke::new(t.stroke, t.border_strong);
     visuals.widgets.open.corner_radius = t.rounding_sm();
 
     visuals.selection.bg_fill = t.accent_soft;
-    visuals.selection.stroke = Stroke::new(1.0, t.accent);
+    visuals.selection.stroke = Stroke::new(t.stroke, t.accent);
 
     visuals.window_corner_radius = t.rounding_md();
     visuals.menu_corner_radius = t.rounding_sm();
-    visuals.window_stroke = Stroke::new(1.0, t.border_strong);
+    visuals.window_stroke = Stroke::new(t.stroke, t.border_strong);
     visuals.window_shadow = egui::epaint::Shadow::NONE;
     visuals.popup_shadow = t.popup_shadow();
 
-    // egui 0.34+ keeps separate dark/light `Style`s on the `Context` instead
-    // of one active `Style`. Pin the active theme to what `t` resolved to,
-    // then fully overwrite that theme's style — preserves the pre-0.34
-    // behaviour of `apply()` unconditionally driving the single active style.
     let theme = if t.dark {
         egui::Theme::Dark
     } else {
         egui::Theme::Light
     };
-    ctx.set_theme(theme);
 
     ctx.style_mut_of(theme, |style| {
         style.visuals = visuals;
@@ -163,31 +225,57 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         let proportional = |size: f32| FontId::new(size, FontFamily::Proportional);
         style
             .text_styles
-            .insert(TextStyle::Heading, proportional(27.0));
+            .insert(TextStyle::Heading, proportional(t.typography.display));
+        style.text_styles.insert(
+            TextStyle::Name(Arc::from("h2")),
+            proportional(t.typography.subtitle),
+        );
+        style.text_styles.insert(
+            TextStyle::Name(Arc::from("h3")),
+            proportional(t.typography.label),
+        );
         style
             .text_styles
-            .insert(TextStyle::Name(Arc::from("h2")), proportional(16.0));
+            .insert(TextStyle::Body, proportional(t.typography.body));
         style
             .text_styles
-            .insert(TextStyle::Name(Arc::from("h3")), proportional(13.0));
+            .insert(TextStyle::Button, proportional(t.typography.button));
         style
             .text_styles
-            .insert(TextStyle::Body, proportional(14.0));
-        style
-            .text_styles
-            .insert(TextStyle::Button, proportional(13.5));
-        style
-            .text_styles
-            .insert(TextStyle::Small, proportional(12.0));
+            .insert(TextStyle::Small, proportional(t.typography.small));
         style.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(12.0, FontFamily::Monospace),
+            FontId::new(t.typography.small, FontFamily::Monospace),
         );
 
         style.spacing.item_spacing = egui::vec2(t.space_3, t.space_3);
         style.spacing.button_padding = egui::vec2(t.space_3, t.space_2);
         style.spacing.window_margin = egui::Margin::same(t.space_2 as i8);
         style.spacing.menu_margin = egui::Margin::same(t.space_2 as i8);
-        style.spacing.indent = 18.0;
+        style.spacing.indent = t.space_4 + t.space_half;
+        style.spacing.interact_size = crate::focus::target(t, style.spacing.interact_size);
+        style.animation_time = if t.motion.reduced { 0.0 } else { t.motion.fast };
     });
+}
+
+/// Mirror horizontal Phosphor glyphs while preserving non-directional icons.
+#[must_use]
+pub fn directional_icon<'a>(ctx: &Context, glyph: &'a str) -> &'a str {
+    use crate::icons::ph;
+    if !is_rtl(ctx) {
+        return glyph;
+    }
+    match glyph {
+        ph::CARET_LEFT => ph::CARET_RIGHT,
+        ph::CARET_RIGHT => ph::CARET_LEFT,
+        ph::CARET_DOUBLE_LEFT => ph::CARET_DOUBLE_RIGHT,
+        ph::CARET_DOUBLE_RIGHT => ph::CARET_DOUBLE_LEFT,
+        ph::ARROW_LEFT => ph::ARROW_RIGHT,
+        ph::ARROW_RIGHT => ph::ARROW_LEFT,
+        ph::ARROW_FAT_LEFT => ph::ARROW_FAT_RIGHT,
+        ph::ARROW_FAT_RIGHT => ph::ARROW_FAT_LEFT,
+        ph::ARROW_BEND_UP_LEFT => ph::ARROW_BEND_UP_RIGHT,
+        ph::ARROW_BEND_UP_RIGHT => ph::ARROW_BEND_UP_LEFT,
+        _ => glyph,
+    }
 }
