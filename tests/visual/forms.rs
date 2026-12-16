@@ -163,3 +163,50 @@ mod multiline_input;
 
 #[path = "forms/tier_slider.rs"]
 mod tier_slider;
+
+#[test]
+fn number_input_commits_once_after_the_configured_pause() {
+    testing::steps(|case| {
+        let mut t = case.tokens;
+        t.motion.number_input_debounce = std::time::Duration::from_millis(200);
+        let mut h = testing::builder(t)
+            .with_size([200.0, 110.0])
+            .with_step_dt(0.025)
+            .build_ui_state(
+                move |ui, commits: &mut Vec<u64>| {
+                    let value = commits.last().copied().unwrap_or(1);
+                    let edit = number_input(
+                        ui,
+                        &t,
+                        "boards",
+                        value,
+                        1,
+                        100,
+                        140.0,
+                        NumberInputStyle::Field,
+                    );
+                    if let Some(new) = edit.committed {
+                        commits.push(new);
+                    }
+                    ui.label(format!("Saved quantity: {value}"));
+                },
+                Vec::new(),
+            );
+        h.run_steps(2);
+        h.get_by_label("Quantity").focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/quantity-focused");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(2);
+        case.snapshot(&mut h, "forms/quantity-selected");
+        h.event(egui::Event::Text("7".into()));
+        h.run_steps(6);
+        assert!(h.state().is_empty());
+        case.snapshot(&mut h, "forms/quantity-editing");
+        h.run_steps(5);
+        assert_eq!(h.state(), &[7]);
+        case.snapshot(&mut h, "forms/quantity-committed");
+        h.run_steps(10);
+        assert_eq!(h.state(), &[7]);
+    });
+}

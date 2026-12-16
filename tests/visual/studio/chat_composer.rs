@@ -8,9 +8,9 @@ fn empty_composer_rests_at_min_editor_height() {
         let ctx = egui::Context::default();
         let mut h = 0.0;
         let _ = testing::measure(&ctx, Default::default(), |ui| {
-            h = chat_composer_editor_height(ui, "", 480.0);
+            h = chat_composer_editor_height(ui, &case.tokens, "", 480.0);
         });
-        assert_eq!(h, CHAT_COMPOSER_EDITOR_MIN_H);
+        assert_eq!(h, case.tokens.studio.chat_composer_editor_min_height);
         case.render(
             "studio/empty_composer_rests_at_min_editor_height",
             [540.0, 290.0],
@@ -37,12 +37,18 @@ fn long_paste_grows_then_caps_instead_of_unbounded() {
         let mut editor_h = 0.0;
         let mut card_h = 0.0;
         let _ = testing::measure(&ctx, Default::default(), |ui| {
-            editor_h = chat_composer_editor_height(ui, &paste, 480.0);
-            card_h = chat_composer_card_height(editor_h);
+            editor_h = chat_composer_editor_height(ui, &case.tokens, &paste, 480.0);
+            card_h = chat_composer_card_height(&case.tokens, editor_h);
         });
-        assert!(editor_h <= CHAT_COMPOSER_EDITOR_MAX_H + 0.5);
-        assert!(editor_h >= CHAT_COMPOSER_EDITOR_MIN_H);
-        assert!(card_h <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+        assert!(editor_h <= case.tokens.studio.chat_composer_editor_max_height + 0.5);
+        assert!(editor_h >= case.tokens.studio.chat_composer_editor_min_height);
+        assert!(
+            card_h
+                <= chat_composer_card_height(
+                    &case.tokens,
+                    case.tokens.studio.chat_composer_editor_max_height
+                ) + 0.5
+        );
         case.render(
             "studio/long_paste_grows_then_caps_instead_of_unbounded",
             [540.0, 290.0],
@@ -68,12 +74,24 @@ fn host_panel_reserve_for_long_paste_stays_within_grow_band() {
             .join("\n");
         let mut reserved = 0.0;
         let _ = testing::measure(&ctx, Default::default(), |ui| {
-            let editor = chat_composer_editor_height(ui, &paste, 640.0);
-            reserved = chat_composer_card_height(editor);
+            let editor = chat_composer_editor_height(ui, &case.tokens, &paste, 640.0);
+            reserved = chat_composer_card_height(&case.tokens, editor);
             let (rect, _) = ui.allocate_exact_size(vec2(640.0, reserved), Sense::hover());
-            assert!(rect.height() <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+            assert!(
+                rect.height()
+                    <= chat_composer_card_height(
+                        &case.tokens,
+                        case.tokens.studio.chat_composer_editor_max_height
+                    ) + 0.5
+            );
         });
-        assert!(reserved <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + 0.5);
+        assert!(
+            reserved
+                <= chat_composer_card_height(
+                    &case.tokens,
+                    case.tokens.studio.chat_composer_editor_max_height
+                ) + 0.5
+        );
         case.render(
             "studio/host_panel_reserve_for_long_paste_stays_within_grow_band",
             [540.0, 290.0],

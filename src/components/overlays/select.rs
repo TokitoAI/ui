@@ -77,7 +77,7 @@ pub fn select(
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
-            crate::menu::menu_begin(ui, popup_id, inner_w);
+            crate::menu::menu_begin(ui, t, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
             // The options know which popup they are in (to scroll to the checked one).
             ui.data_mut(|d| d.insert_temp(open_select_id(), popup_id));
@@ -88,7 +88,7 @@ pub fn select(
                 popup_id.with("select_scroll"),
                 add_options,
             );
-            crate::menu::menu_end(ui, popup_id, inner_w);
+            crate::menu::menu_end(ui, t, popup_id, inner_w);
         },
     );
     response

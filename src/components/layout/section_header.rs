@@ -18,7 +18,7 @@ pub fn section_header(
             RichText::new(title)
                 .text_style(TextStyle::Name("h2".into()))
                 .color(t.colors.foreground),
-            crate::theme::W_SEMIBOLD,
+            t.typography.weight_semibold,
         ));
         crate::a11y::heading(&heading, title, 2);
         if let Some(action) = action {

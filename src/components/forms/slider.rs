@@ -402,7 +402,7 @@ pub fn tier_slider(
         painter.rect_filled(
             rail,
             egui::CornerRadius::same((t.spacing.half) as u8),
-            t.colors.border,
+            t.colors.slider_track,
         );
         let filled = Rect::from_two_pos(
             pos2(start, rail.min.y),
@@ -411,7 +411,7 @@ pub fn tier_slider(
         painter.rect_filled(
             filled,
             egui::CornerRadius::same((t.spacing.half) as u8),
-            t.colors.primary,
+            t.colors.slider_fill,
         );
 
         // Stops: a dot on the track and a tick under it; the marked one
@@ -425,7 +425,11 @@ pub fn tier_slider(
                 x <= thumb_x + 0.5
             };
             let dot = if on_fill {
-                lerp_color(t.colors.primary, t.colors.primary_foreground, 0.35)
+                lerp_color(
+                    t.colors.slider_fill,
+                    t.colors.slider_thumb,
+                    t.opacity.slider_stop,
+                )
             } else {
                 t.colors.border_strong
             };
@@ -466,11 +470,11 @@ pub fn tier_slider(
                 egui::CornerRadius::same(t.radius.full as u8),
             );
         }
-        painter.circle_filled(thumb, r, t.colors.switch_thumb);
+        painter.circle_filled(thumb, r, t.colors.slider_thumb);
         painter.circle_stroke(
             thumb,
             r,
-            Stroke::new(t.sizes.stroke_heavy, t.colors.primary),
+            Stroke::new(t.sizes.stroke_heavy, t.colors.slider_fill),
         );
 
         // Tick labels: the marked stop, the stop on show and both ends win

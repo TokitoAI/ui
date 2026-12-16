@@ -128,7 +128,7 @@ pub fn modal_with(
                                 RichText::new(title)
                                     .text_style(TextStyle::Name("h2".into()))
                                     .color(t.colors.foreground),
-                                crate::theme::W_SEMIBOLD,
+                                t.typography.weight_semibold,
                             ));
                             if closable {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -184,7 +184,7 @@ fn modal_title_bar(ui: &mut Ui, t: &Tokens, title: &str, closable: bool, open: &
         ui,
         title,
         t.typography.body,
-        crate::theme::W_SEMIBOLD,
+        t.typography.weight_semibold,
         t.colors.foreground,
     );
     ui.painter().galley(

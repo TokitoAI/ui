@@ -16,17 +16,17 @@ egui-phosphor = { version = "0.15", default-features = false, features = ["regul
 egui_extras = "0.38"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+serde_json = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"], optional = true }
 
 [features]
 default = []
 studio = []
-serde = ["dep:serde", "egui/serde"]
+serde = ["dep:serde", "dep:serde_json", "egui/serde"]
 testing = ["dep:egui_kittest"]
 
 [dev-dependencies]
-serde_json = "1"
 egui_kittest = { version = "0.38", features = ["eframe", "wgpu", "snapshot"] }
 # default-features off: eframe 0.35 flipped its default renderer from glow to
 # wgpu; the gallery example renders on glow, matching the consuming app.

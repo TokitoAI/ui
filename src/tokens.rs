@@ -41,6 +41,7 @@ impl Easing {
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", serde(default))]
 pub struct Motion {
+    pub number_input_debounce: std::time::Duration,
     pub pulse_stagger: f32,
     pub pulse_rate: f32,
     pub spin_rate: f32,
@@ -58,6 +59,9 @@ pub struct Motion {
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", serde(default))]
 pub struct Typography {
+    pub weight_regular: f32,
+    pub weight_medium: f32,
+    pub weight_semibold: f32,
     pub micro: f32,
     pub caption: f32,
     pub detail: f32,
@@ -126,6 +130,7 @@ const AVATAR_PALETTE: [Color32; 8] = [
 impl Default for Motion {
     fn default() -> Self {
         Self {
+            number_input_debounce: std::time::Duration::from_millis(600),
             pulse_stagger: 0.6,
             pulse_rate: 3.2,
             spin_rate: 1.1,
@@ -141,6 +146,9 @@ impl Default for Motion {
 impl Default for Typography {
     fn default() -> Self {
         Self {
+            weight_regular: 400.0,
+            weight_medium: 500.0,
+            weight_semibold: 600.0,
             micro: 10.5,
             caption: 11.0,
             detail: 11.5,
@@ -164,8 +172,7 @@ impl Default for Elevation {
 }
 /// Identity tint for textures. This is a multiplicative colour, independent of theme.
 pub(crate) const TEXTURE_TINT: Color32 = Color32::WHITE;
-pub(crate) const DEFAULT_NUMBER_DEBOUNCE: std::time::Duration =
-    std::time::Duration::from_millis(600);
+
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -202,9 +209,11 @@ pub struct Colors {
     pub avatar_palette: [Color32; 8],
     pub avatar_foreground: Color32,
     pub switch_thumb: Color32,
+    pub slider_thumb: Color32,
+    pub slider_track: Color32,
+    pub slider_fill: Color32,
     pub brand_tile: Color32,
     pub row_hover: Color32,
-    pub disabled_opacity: f32,
     pub scrim: Color32,
     pub backdrop: Color32,
     pub background: Color32,
@@ -214,8 +223,8 @@ pub struct Colors {
     pub subtle_foreground: Color32,
     pub disabled_foreground: Color32,
     pub primary_soft: Color32,
-    pub accent: Color32,
-    pub accent_soft: Color32,
+    pub violet: Color32,
+    pub violet_soft: Color32,
     pub row_selected: Color32,
     pub destructive: Color32,
     pub warning: Color32,
@@ -256,9 +265,11 @@ impl Default for Colors {
             avatar_palette: AVATAR_PALETTE,
             avatar_foreground: Color32::WHITE,
             switch_thumb: Color32::from_rgb(0x03, 0x18, 0x16),
+            slider_thumb: Color32::WHITE,
+            slider_track: Color32::from_rgb(0x71, 0x76, 0x80),
+            slider_fill: Color32::from_rgb(0x00, 0x94, 0x7e),
             brand_tile: Color32::from_rgb(0x07, 0x10, 0x1e),
             row_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
-            disabled_opacity: 0.55,
             scrim: Color32::from_rgba_unmultiplied(12, 13, 16, 247),
             backdrop: Color32::from_black_alpha(150),
             background: Color32::from_rgb(0x0c, 0x0d, 0x10),
@@ -268,8 +279,8 @@ impl Default for Colors {
             subtle_foreground: Color32::from_rgb(0xb5, 0xbb, 0xc6),
             disabled_foreground: Color32::from_rgb(0x44, 0x47, 0x4f),
             primary_soft: Color32::from_rgba_unmultiplied(0x08, 0xc9, 0xaa, 0x24),
-            accent: Color32::from_rgb(0x9d, 0xa3, 0xff),
-            accent_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x29),
+            violet: Color32::from_rgb(0x9d, 0xa3, 0xff),
+            violet_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x29),
             row_selected: Color32::from_rgba_unmultiplied(255, 255, 255, 22),
             destructive: Color32::from_rgb(0xff, 0x85, 0x8e),
             warning: Color32::from_rgb(0xe0, 0xa4, 0x3f),
@@ -312,9 +323,11 @@ impl Colors {
             avatar_palette: AVATAR_PALETTE,
             avatar_foreground: Color32::WHITE,
             switch_thumb: Color32::WHITE,
+            slider_thumb: Color32::BLACK,
+            slider_track: Color32::from_rgb(0x77, 0x7f, 0x8b),
+            slider_fill: Color32::from_rgb(0x00, 0x6e, 0x5d),
             brand_tile: Color32::from_rgb(0x07, 0x10, 0x1e),
             row_hover: Color32::from_rgba_unmultiplied(20, 23, 29, 13),
-            disabled_opacity: 0.55,
             scrim: Color32::from_rgb(243, 245, 248),
             backdrop: Color32::from_black_alpha(150),
             background: Color32::from_rgb(0xf3, 0xf5, 0xf8),
@@ -324,8 +337,8 @@ impl Colors {
             subtle_foreground: Color32::from_rgb(0x4e, 0x57, 0x66),
             disabled_foreground: Color32::from_rgb(0xaa, 0xb2, 0xbd),
             primary_soft: Color32::from_rgba_unmultiplied(0x08, 0xc9, 0xaa, 0x1f),
-            accent: Color32::from_rgb(0x44, 0x47, 0xe2),
-            accent_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x1f),
+            violet: Color32::from_rgb(0x44, 0x47, 0xe2),
+            violet_soft: Color32::from_rgba_unmultiplied(0x54, 0x56, 0xf0, 0x1f),
             row_selected: Color32::from_rgba_unmultiplied(20, 23, 29, 18),
             destructive: Color32::from_rgb(0xb0, 0x24, 0x37),
             warning: Color32::from_rgb(0x85, 0x51, 0x00),
@@ -345,6 +358,13 @@ impl Colors {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Sizes {
+    pub tree_row_height: f32,
+    pub tree_indent: f32,
+    pub result_row_height: f32,
+    pub menu_row_height: f32,
+    pub menu_scroll_height: f32,
+    pub menu_width: f32,
+    pub menu_max_width: f32,
     pub empty_icon: f32,
     pub table_header_height: f32,
     pub spinner_stroke: f32,
@@ -391,6 +411,13 @@ pub struct Sizes {
 impl Default for Sizes {
     fn default() -> Self {
         Self {
+            tree_row_height: 30.0,
+            tree_indent: 14.0,
+            result_row_height: 56.0,
+            menu_row_height: 30.0,
+            menu_scroll_height: 225.0,
+            menu_width: 256.0,
+            menu_max_width: 430.0,
             empty_icon: 64.0,
             table_header_height: 38.0,
             spinner_stroke: 1.8,
@@ -581,16 +608,117 @@ impl Default for Keyboard {
     }
 }
 
-/// Theme overrides deserialize on top of the default dark preset. Every group
-/// supplies its own defaults so persisted themes can omit newly added fields.
+/// Alpha and colour blend strengths for shared controls.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
     serde(default)
 )]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Opacity {
+    pub disabled: f32,
+    pub badge: f32,
+    pub banner: f32,
+    pub banner_border: f32,
+    pub notice: f32,
+    pub notice_border: f32,
+    pub toast_border: f32,
+    pub invalid_ring: f32,
+    pub spinner_track: f32,
+    pub skeleton_pulse: f32,
+    pub avatar_border: f32,
+    pub icon_hover: f32,
+    pub selection: f32,
+    pub row_hover: f32,
+    pub stat_border: f32,
+    pub stat_border_hover: f32,
+    pub stat_dim: f32,
+    pub slider_stop: f32,
+    pub scroll_handle: f32,
+    pub gate_glow_edge: f32,
+}
+
+impl Default for Opacity {
+    fn default() -> Self {
+        Self {
+            disabled: 0.55,
+            badge: 0.18,
+            banner: 0.16,
+            banner_border: 0.55,
+            notice: 0.10,
+            notice_border: 0.45,
+            toast_border: 0.7,
+            invalid_ring: 0.16,
+            spinner_track: 0.25,
+            skeleton_pulse: 0.45,
+            avatar_border: 0.6,
+            icon_hover: 0.3,
+            selection: 0.75,
+            row_hover: 0.7,
+            stat_border: 0.45,
+            stat_border_hover: 0.8,
+            stat_dim: 0.35,
+            slider_stop: 0.35,
+            scroll_handle: 0.8,
+            gate_glow_edge: 0.3,
+        }
+    }
+}
+
+impl Opacity {
+    fn light() -> Self {
+        Self {
+            badge: 0.12,
+            banner: 0.10,
+            notice: 0.07,
+            ..Self::default()
+        }
+    }
+}
+
+/// Preset used to fill omitted groups and individual fields when loading a theme.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Preset {
+    #[default]
+    Dark,
+    Light,
+    HighContrastDark,
+    HighContrastLight,
+}
+
+impl Preset {
+    pub fn tokens(self) -> Tokens {
+        match self {
+            Self::Dark => Tokens::dark(),
+            Self::Light => Tokens::light(),
+            Self::HighContrastDark => Tokens::high_contrast_dark(),
+            Self::HighContrastLight => Tokens::high_contrast_light(),
+        }
+    }
+}
+
+/// A preset and its overrides. The brand colour is `colors.primary`. Purple
+/// uses `colors.violet` so old brand names cannot silently change colour.
+///
+/// ```compile_fail,E0609
+/// let _ = tokito_ui::Tokens::dark().colors.accent;
+/// ```
+/// ```compile_fail,E0609
+/// let _ = tokito_ui::Tokens::dark().colors.accent_soft;
+/// ```
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 #[non_exhaustive]
 pub struct Tokens {
+    pub base: Preset,
+    pub opacity: Opacity,
     pub colors: Colors,
     pub spacing: Spacing,
     pub sizes: Sizes,
@@ -610,6 +738,8 @@ impl Tokens {
     }
     pub fn light() -> Self {
         Self {
+            base: Preset::Light,
+            opacity: Opacity::light(),
             colors: Colors::light(),
             elevation: Elevation::new(false),
             #[cfg(feature = "studio")]
@@ -624,6 +754,11 @@ impl Tokens {
         Self::light().high_contrast()
     }
     fn high_contrast(mut self) -> Self {
+        self.base = if self.colors.dark {
+            Preset::HighContrastDark
+        } else {
+            Preset::HighContrastLight
+        };
         let c = &mut self.colors;
         let (surface, ink) = if c.dark {
             (Color32::BLACK, Color32::WHITE)
@@ -666,16 +801,5 @@ pub fn lerp_color(a: egui::Color32, b: egui::Color32, t: f32) -> egui::Color32 {
     )
 }
 
-// Fixed metrics also used in const expressions and context-free layout.
-pub(crate) mod metrics {
-    pub const TREE_ROW_HEIGHT: f32 = 30.0;
-    pub const TREE_INDENT: f32 = 14.0;
-    pub const RESULT_ROW_HEIGHT: f32 = 56.0;
-    pub const MENU_ROW_H: f32 = 30.0;
-    pub const MENU_SCROLL_H: f32 = MENU_ROW_H * 7.5;
-    pub const MENU_W: f32 = 256.0;
-    pub const MENU_MAX_W: f32 = 430.0;
-    pub const W_REGULAR: f32 = 400.0;
-    pub const W_MEDIUM: f32 = 500.0;
-    pub const W_SEMIBOLD: f32 = 600.0;
-}
+#[cfg(feature = "serde")]
+mod persistence;

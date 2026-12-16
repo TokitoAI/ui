@@ -15,7 +15,7 @@ pub enum BannerKind {
     Warning,
     /// Neutral information — a muted grey.
     Info,
-    /// Brand emphasis — the mint `accent` (a healthy / best-choice state in
+    /// Brand emphasis — the mint `primary` (a healthy / best-choice state in
     /// a data table, e.g. plenty of stock).
     Accent,
 }
@@ -64,12 +64,15 @@ pub fn banner(
     ui.painter().rect_filled(
         rect,
         t.radius.rounding_md(),
-        accent.gamma_multiply(if t.colors.dark { 0.16 } else { 0.10 }),
+        accent.gamma_multiply(t.opacity.banner),
     );
     ui.painter().rect_stroke(
         rect.shrink(t.sizes.stroke * 0.5),
         t.radius.rounding_md(),
-        Stroke::new(t.sizes.stroke, accent.gamma_multiply(0.55)),
+        Stroke::new(
+            t.sizes.stroke,
+            accent.gamma_multiply(t.opacity.banner_border),
+        ),
         egui::StrokeKind::Outside,
     );
     ui.painter().text(
@@ -103,7 +106,7 @@ fn banner_actions_width(ui: &Ui, t: &Tokens, actions: BannerActions<'_>) -> f32 
         widths.push(t.spacing.s5);
     }
     if let Some((_, label)) = actions.primary {
-        let galley = button_galley(ui, ButtonKind::Primary, None, label);
+        let galley = button_galley(ui, t, ButtonKind::Primary, None, label);
         widths.push(icon_text_button_width(
             t,
             None,
@@ -112,7 +115,7 @@ fn banner_actions_width(ui: &Ui, t: &Tokens, actions: BannerActions<'_>) -> f32 
         ));
     }
     if let Some(label) = actions.secondary {
-        let galley = button_galley(ui, ButtonKind::Secondary, None, label);
+        let galley = button_galley(ui, t, ButtonKind::Secondary, None, label);
         widths.push(label_text_button_width(t, None, &galley));
     }
     widths.iter().sum::<f32>() + spacing * widths.len().saturating_sub(1) as f32
@@ -272,8 +275,11 @@ pub fn action_banner_with(
     let accent = kind_accent(t, kind);
     let mut out = BannerResponse::default();
     egui::Frame::new()
-        .fill(accent.gamma_multiply(if t.colors.dark { 0.10 } else { 0.07 }))
-        .stroke(Stroke::new(t.sizes.stroke, accent.gamma_multiply(0.45)))
+        .fill(accent.gamma_multiply(t.opacity.notice))
+        .stroke(Stroke::new(
+            t.sizes.stroke,
+            accent.gamma_multiply(t.opacity.notice_border),
+        ))
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::symmetric(
             t.spacing.s3_5 as i8,

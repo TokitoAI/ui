@@ -23,21 +23,14 @@ pub fn menu_button(
     trigger
 }
 
-/// The least outer width of a menu opened by [`popup_menu`].
-pub const MENU_W: f32 = crate::tokens::metrics::MENU_W;
-
-/// The widest outer width a menu grows to for a long label (a 420 pt row plus
-/// the menu's padding and border); past it a label is cut with "…".
-pub const MENU_MAX_W: f32 = crate::tokens::metrics::MENU_MAX_W;
-
 /// Attach a [`menu_button`]-style popup of [`menu_item`]s to any `trigger`
 /// (e.g. a bordered square [`icon_text_button`] with an empty label in a
 /// toolbar): clicking the trigger toggles the popup below it, and it closes
 /// when an item is clicked or the user clicks away. `id_source` keys the
 /// open state — stable and unique, as for [`menu_button`].
 ///
-/// The menu is at least [`MENU_W`] wide (wider only when a row's label needs it,
-/// up to [`MENU_MAX_W`] (430 pt)), on a `card` fill with a hairline border, a
+/// The menu is at least `sizes.menu_width` wide (wider only when a row's label needs it,
+/// up to `sizes.menu_max_width` (430 pt)), on a `card` fill with a hairline border, a
 /// shadow and 4 pt of padding, and its rows sit flush (no item spacing). Build
 /// it from [`menu_row`], [`menu_separator`] and [`menu_label`]. It opens
 /// below the trigger, right-aligned when the trigger is in the right half of
@@ -48,7 +41,7 @@ pub fn popup_menu(
     id_source: impl Hash + std::fmt::Debug,
     add_items: impl FnOnce(&mut Ui),
 ) {
-    popup_menu_w(trigger, t, MENU_W, id_source, add_items);
+    popup_menu_w(trigger, t, t.sizes.menu_width, id_source, add_items);
 }
 
 /// [`popup_menu`] with an explicit outer `width`.
@@ -84,10 +77,10 @@ pub fn popup_menu_w(
         |ui| {
             // `width` is the least width: a row wider than it makes the menu
             // that wide (up to a cap) instead of cutting its label.
-            crate::menu::menu_begin(ui, popup_id, inner_w);
+            crate::menu::menu_begin(ui, t, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
             add_items(ui);
-            crate::menu::menu_end(ui, popup_id, inner_w);
+            crate::menu::menu_end(ui, t, popup_id, inner_w);
         },
     );
 }

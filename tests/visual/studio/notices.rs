@@ -446,13 +446,25 @@ fn notice_row_and_body_heights_are_pinned() {
         let palette = case.tokens;
 
         use egui_kittest::kittest::NodeT;
-        assert_eq!(NOTICE_ROW_H, 52.0);
-        assert_eq!(NOTICE_BODY_GUESS, 240.0);
-        assert_eq!(expanded_body_estimate(None, 600.0), 240.0);
-        assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 600.0), 300.0);
-        assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 300.0), 600.0);
-        assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 1200.0), 150.0);
-        assert_eq!(expanded_body_estimate(Some((300.0, 600.0)), 100.0), 600.0);
+        assert_eq!(case.tokens.studio.notice_row_height, 52.0);
+        assert_eq!(case.tokens.studio.notice_body_estimate, 240.0);
+        assert_eq!(expanded_body_estimate(&case.tokens, None, 600.0), 240.0);
+        assert_eq!(
+            expanded_body_estimate(&case.tokens, Some((300.0, 600.0)), 600.0),
+            300.0
+        );
+        assert_eq!(
+            expanded_body_estimate(&case.tokens, Some((300.0, 600.0)), 300.0),
+            600.0
+        );
+        assert_eq!(
+            expanded_body_estimate(&case.tokens, Some((300.0, 600.0)), 1200.0),
+            150.0
+        );
+        assert_eq!(
+            expanded_body_estimate(&case.tokens, Some((300.0, 600.0)), 100.0),
+            600.0
+        );
         let notices = many_notices(10);
         let mut h = notices_harness(palette, notices, 0.0);
         let a = h

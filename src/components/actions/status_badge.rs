@@ -38,7 +38,7 @@ pub fn status_badge(
     let fill = if kind == BannerKind::Info {
         t.colors.card
     } else {
-        accent.gamma_multiply(if t.colors.dark { 0.18 } else { 0.12 })
+        accent.gamma_multiply(t.opacity.badge)
     };
     ui.painter().rect_filled(rect, rect.height() * 0.5, fill);
     if kind == BannerKind::Info {

@@ -100,8 +100,7 @@ fn provider_button_inner(
     width: f32,
     height: f32,
 ) -> Response {
-    let resp = crate::components::card(ui, t, vec2(width, height), |_| {});
-    resp.widget_info(|| crate::a11y::labelled(egui::Role::Button, ui.is_enabled(), label));
+    let resp = crate::components::card(ui, t, label, vec2(width, height), |_| {});
     let icon_size = t.typography.lead;
     let gap = t.spacing.s2 + t.sizes.stroke;
     let galley = ui.painter().layout_no_wrap(

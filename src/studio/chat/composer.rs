@@ -28,31 +28,26 @@ pub enum ComposerAction {
     Stop,
 }
 
-/// Resting editor height (~2 body lines). Grows with content up to
-/// [`CHAT_COMPOSER_EDITOR_MAX_H`], then scrolls inside.
-pub const CHAT_COMPOSER_EDITOR_MIN_H: f32 =
-    crate::studio::tokens::metrics::CHAT_COMPOSER_EDITOR_MIN_H;
-
-/// Cap before internal scroll (~8 body lines).
-pub const CHAT_COMPOSER_EDITOR_MAX_H: f32 =
-    crate::studio::tokens::metrics::CHAT_COMPOSER_EDITOR_MAX_H;
-
-/// Card chrome around the editor: 1px stroke ×2 + `space_3` vertical margin ×2.
-pub const CHAT_COMPOSER_CHROME_H: f32 = crate::studio::tokens::metrics::CHAT_COMPOSER_CHROME_H;
+// egui frame margins use whole points. Reserve the same rounded inset we paint.
+fn composer_inset(t: &Tokens) -> i8 {
+    (t.studio.chat_composer_chrome_height * 0.5 - t.sizes.stroke)
+        .max(0.0)
+        .round() as i8
+}
 
 /// Outer card height for a given editor height (stroke + vertical margins).
-pub fn chat_composer_card_height(editor_h: f32) -> f32 {
-    CHAT_COMPOSER_CHROME_H + editor_h
+pub fn chat_composer_card_height(t: &Tokens, editor_h: f32) -> f32 {
+    2.0 * (composer_inset(t) as f32 + t.sizes.stroke) + editor_h
 }
 
 /// Measure how tall the editor should be for `text` at `wrap_width`, clamped
 /// to the grow-then-scroll band. Hosts that reserve a bottom panel call this
 /// before painting the composer.
-pub fn chat_composer_editor_height(ui: &Ui, text: &str, wrap_width: f32) -> f32 {
+pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, wrap_width: f32) -> f32 {
     let font = TextStyle::Body.resolve(ui.style());
     let line = ui.fonts_mut(|f| f.row_height(&font)).max(1.0);
     if text.is_empty() {
-        return CHAT_COMPOSER_EDITOR_MIN_H;
+        return t.studio.chat_composer_editor_min_height;
     }
     let galley = ui.fonts_mut(|fonts| {
         fonts.layout(
@@ -62,7 +57,10 @@ pub fn chat_composer_editor_height(ui: &Ui, text: &str, wrap_width: f32) -> f32 
             wrap_width.max(1.0),
         )
     });
-    (galley.size().y + line * 0.25).clamp(CHAT_COMPOSER_EDITOR_MIN_H, CHAT_COMPOSER_EDITOR_MAX_H)
+    (galley.size().y + line * 0.25).clamp(
+        t.studio.chat_composer_editor_min_height,
+        t.studio.chat_composer_editor_max_height,
+    )
 }
 
 /// Multi-line chat composer with a Send / Stop affordance.
@@ -89,12 +87,12 @@ pub fn chat_composer(
         .corner_radius(t.radius.rounding_lg())
         .inner_margin(egui::Margin::symmetric(
             (t.spacing.s4) as i8,
-            (t.spacing.s3) as i8,
+            composer_inset(t),
         ))
         .show(ui, |ui| {
             let send_side = t.sizes.row_height;
             let composer_w = (ui.available_width() - send_side - t.spacing.s3).max(0.0);
-            let editor_height = chat_composer_editor_height(ui, &state.text, composer_w);
+            let editor_height = chat_composer_editor_height(ui, t, &state.text, composer_w);
             // Bound the horizontal layout itself. An unconstrained bottom-aligned
             // row would consume all remaining panel height before placing the editor.
             ui.allocate_ui_with_layout(
@@ -207,7 +205,13 @@ fn send_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, enabled: bool) -
         0.0
     };
     let fill = if enabled {
-        lerp_color(t.colors.primary, t.colors.primary.gamma_multiply(1.15), hv)
+        lerp_color(
+            t.colors.primary,
+            t.colors
+                .primary
+                .gamma_multiply(1.0 + t.studio.opacity.send_hover_gain),
+            hv,
+        )
     } else {
         t.colors.card_hover
     };

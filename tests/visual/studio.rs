@@ -15,7 +15,8 @@ fn transcript_activity_and_long_draft() {
             assert_eq!(draft.text.lines().count(), 50);
             assert!(
                 ui.cursor().top() - before
-                    <= chat_composer_card_height(CHAT_COMPOSER_EDITOR_MAX_H) + t.spacing.s5
+                    <= chat_composer_card_height(t, t.studio.chat_composer_editor_max_height)
+                        + t.spacing.s5
             );
         },
         |h, _| {

@@ -5,9 +5,6 @@ use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, TextStyle, Ui};
 use std::hash::Hash;
 
-/// Height of every [`result_row`] (and [`result_row_skeleton`]).
-pub const RESULT_ROW_HEIGHT: f32 = crate::tokens::metrics::RESULT_ROW_HEIGHT;
-
 /// What one [`result_row`] shows. Build with [`ResultRow::new`] and the
 /// chained setters; everything but the title is optional.
 ///
@@ -86,7 +83,7 @@ impl<'a> ResultRow<'a> {
 /// A full-width, two-line, hover-highlighted clickable row for search
 /// results and pickers — see [`ResultRow`] for what it can show. Every text
 /// run elides with `…` rather than wrapping, so rows keep a fixed
-/// [`RESULT_ROW_HEIGHT`] rhythm; pills never elide.
+/// `sizes.result_row_height` rhythm; pills never elide.
 ///
 /// `id_source` must be stable per row (results reorder between queries).
 pub fn result_row(
@@ -96,7 +93,7 @@ pub fn result_row(
     row: &ResultRow<'_>,
 ) -> Response {
     let width = ui.available_width();
-    let rect = ui.allocate_space(vec2(width, RESULT_ROW_HEIGHT)).1;
+    let rect = ui.allocate_space(vec2(width, t.sizes.result_row_height)).1;
     let response = ui.interact(rect, egui::Id::unique(id_source), Sense::click());
     crate::a11y::describe(&response, egui::Role::ListBoxOption, row.title);
     crate::a11y::selected(&response, row.selected);
@@ -255,7 +252,8 @@ pub fn result_row(
 /// subtitle and meta will be. Show a few while a search is in flight.
 pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, RESULT_ROW_HEIGHT), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, t.sizes.result_row_height), Sense::hover());
     let time = crate::motion::time(ui);
     // Stagger rows so the list shimmers rather than blinking in unison.
     let pulse =
@@ -265,7 +263,11 @@ pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
     } else {
         t.colors.border
     };
-    let fill = lerp_color(base, t.colors.border_strong, pulse * 0.45);
+    let fill = lerp_color(
+        base,
+        t.colors.border_strong,
+        pulse * t.opacity.skeleton_pulse,
+    );
     let pad = t.spacing.s3;
     // Vary the bar lengths a little per row.
     let vary = [1.0, 0.8, 0.9, 0.7][index % 4];

@@ -41,7 +41,7 @@ impl PillColors {
             PillStyle::Tone(kind) => {
                 let accent = kind_accent(t, kind);
                 Self {
-                    fill: accent.gamma_multiply(if t.colors.dark { 0.18 } else { 0.12 }),
+                    fill: accent.gamma_multiply(t.opacity.badge),
                     ink: accent,
                     stroke: None,
                 }

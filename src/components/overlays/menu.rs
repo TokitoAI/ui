@@ -6,15 +6,10 @@
 //! full-bleed hairline with 4 pt above and below; a section label is sentence
 //! case, not the upper-case table-header caption.
 
-use crate::theme::{
-    elided_weighted_galley, text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD,
-};
+use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui};
 use std::hash::Hash;
-
-/// Height of a [`menu_row`].
-pub const MENU_ROW_H: f32 = crate::tokens::metrics::MENU_ROW_H;
 
 /// What a [`menu_row`] shows.
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +25,7 @@ pub struct MenuRow<'a> {
     pub label: &'a str,
     /// A muted keyboard-shortcut hint, right-aligned. Empty paints nothing.
     pub hint: &'a str,
-    /// A check mark in `accent` at the right edge (the active choice).
+    /// A check mark in `primary` at the right edge (the active choice).
     pub checked: bool,
     /// Whether the row reacts to the pointer. A display-only row (an org that
     /// cannot be switched to yet) has no hover and no click.
@@ -86,11 +81,11 @@ fn menu_widest_key(popup: egui::Id) -> egui::Id {
 
 /// Start the content of the popup `popup` whose least content width is
 /// `inner_w`. The menu is laid out at the widest row of the *previous* frame,
-/// clamped to `inner_w..=420`, so it grows for a long label, shrinks when the
+/// clamped to the menu and viewport bounds, so it grows for a long label, shrinks when the
 /// label goes, and is the same width from the first frame it is drawn (no
 /// frame at the old size). A width remembered from a popup that has since
 /// closed is dropped. Pair with [`menu_end`].
-pub(crate) fn menu_begin(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
+pub(crate) fn menu_begin(ui: &mut Ui, t: &Tokens, popup: egui::Id, inner_w: f32) {
     ui.data_mut(|d| d.insert_temp(popup.with("navigation"), Vec::<(egui::Id, String)>::new()));
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("tokito_ui.current_menu"), popup));
     let ctx = ui.ctx().clone();
@@ -99,16 +94,14 @@ pub(crate) fn menu_begin(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
         .data(|d| d.get_temp::<(f32, u64)>(menu_widest_key(popup)))
         .filter(|(_, pass)| now.saturating_sub(*pass) <= 2)
         .map_or(0.0, |(w, _)| w);
-    let used = prev.clamp(inner_w, row_cap(&ctx, inner_w));
+    let used = prev.clamp(inner_w, row_cap(&ctx, t, inner_w));
     ui.set_width(used);
     ctx.data_mut(|d| d.insert_temp(menu_measure_id(), MenuMeasure { widest: 0.0, used }));
 }
 
 /// Reserve the viewport gutters and menu frame before capping a row.
-fn row_cap(ctx: &egui::Context, inner_w: f32) -> f32 {
-    let t = crate::theme::tokens(ctx);
-    t.sizes
-        .panel_width
+fn row_cap(ctx: &egui::Context, t: &Tokens, inner_w: f32) -> f32 {
+    super::popup::menu_inner_width(t.sizes.menu_max_width, t)
         .min(ctx.content_rect().width() - 2.0 * (t.spacing.s2 + t.spacing.s1 + t.sizes.stroke))
         .max(inner_w)
 }
@@ -120,7 +113,7 @@ fn row_cap(ctx: &egui::Context, inner_w: f32) -> f32 {
 /// positioned from its stored size, and a frame drawn at the old width would
 /// show a cut label, or stick out past a right-aligned trigger. If egui will not
 /// redo the pass (its last allowed one), ask for another frame instead.
-pub(crate) fn menu_end(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
+pub(crate) fn menu_end(ui: &mut Ui, t: &Tokens, popup: egui::Id, inner_w: f32) {
     let rows = ui.data_mut(|d| {
         d.remove::<egui::Id>(egui::Id::unique("tokito_ui.current_menu"));
         d.get_temp::<Vec<(egui::Id, String)>>(popup.with("navigation"))
@@ -145,7 +138,7 @@ pub(crate) fn menu_end(ui: &mut Ui, popup: egui::Id, inner_w: f32) {
     }) else {
         return;
     };
-    let mut want = m.widest.clamp(inner_w, row_cap(&ctx, inner_w));
+    let mut want = m.widest.clamp(inner_w, row_cap(&ctx, t, inner_w));
     let now = ctx.cumulative_pass_nr();
     // Two menus sharing one id in one pass (two triggers) agree on the wider.
     ctx.data_mut(|d| {
@@ -208,7 +201,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         ui,
         row.label,
         t.typography.label,
-        W_REGULAR,
+        t.typography.weight_regular,
         Color32::PLACEHOLDER,
     );
     let hint_g = (!row.hint.is_empty()).then(|| {
@@ -219,7 +212,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
                 (true, Some(ink)) => ink,
                 (true, None) => t.colors.muted_foreground,
             },
-            W_REGULAR,
+            t.typography.weight_regular,
         );
         if row.hint_ink.is_none() {
             fmt.extra_letter_spacing = 0.5;
@@ -259,8 +252,10 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         };
     menu_measure(ui.ctx(), natural);
     let width = ui.available_width();
-    let (rect, response) =
-        ui.allocate_exact_size(crate::focus::target(t, vec2(width, MENU_ROW_H)), sense);
+    let (rect, response) = ui.allocate_exact_size(
+        crate::focus::target(t, vec2(width, t.sizes.menu_row_height)),
+        sense,
+    );
     crate::focus::ring(ui, &response);
     crate::a11y::describe(
         &response,
@@ -381,6 +376,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         if row.hint_spinner {
             crate::components::paint_spinner(
                 ui,
+                t,
                 pos2(right - t.spacing.s1_5 - t.spacing.s1_5, cy),
                 t.spacing.s3,
                 t.colors.primary,
@@ -397,7 +393,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
             ui,
             row.label,
             t.typography.label,
-            W_REGULAR,
+            t.typography.weight_regular,
             Color32::PLACEHOLDER,
             room,
         )
@@ -441,7 +437,7 @@ pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
         ui,
         text,
         t.typography.detail,
-        W_MEDIUM,
+        t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
     menu_measure(ui.ctx(), g.size().x + t.spacing.s2 * 2.0);
@@ -478,14 +474,14 @@ fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f3
     ui.painter().rect_filled(
         rect,
         CornerRadius::same((side * t.sizes.org_mark_radius_ratio).round() as u8),
-        t.colors.accent_soft,
+        t.colors.violet_soft,
     );
     let ink = t.colors.org_mark;
     let g = weighted_galley(
         ui,
         initial,
         (side * t.sizes.org_mark_text_ratio).round(),
-        W_SEMIBOLD,
+        t.typography.weight_semibold,
         ink,
     );
     ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
@@ -498,7 +494,11 @@ pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
     let width = (ui.available_width() - t.spacing.s2 * 2.0).max(t.spacing.s7);
     let mut job = egui::text::LayoutJob::single_section(
         text.to_owned(),
-        text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+        text_format(
+            t.typography.small,
+            t.colors.subtle_foreground,
+            t.typography.weight_regular,
+        ),
     );
     job.wrap.max_width = width;
     let g = ui.fonts_mut(|f| f.layout_job(job));
@@ -514,11 +514,7 @@ pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
     );
 }
 
-/// How tall a [`menu_scroll`] list is: 7.5 rows, so a half row shows and the
-/// list reads as scrollable.
-pub const MENU_SCROLL_H: f32 = crate::tokens::metrics::MENU_SCROLL_H;
-
-/// A scrolling list of menu rows, [`MENU_SCROLL_H`] tall at most. Its
+/// A scrolling list of menu rows, `sizes.menu_scroll_height` tall at most. Its
 /// scrollbar shows at rest (egui's floating bar is invisible until the pointer
 /// nears it): a thin `border_strong` handle on the menu's `card`, `text_3` on
 /// hover. `id_source` keys the scroll position.
@@ -563,7 +559,7 @@ fn menu_scroll_with<R>(
 ) -> R {
     ui.scope(|ui| {
         ui.spacing_mut().scroll = egui::style::ScrollStyle {
-            dormant_handle_opacity: 0.8,
+            dormant_handle_opacity: t.opacity.scroll_handle,
             dormant_background_opacity: 0.0,
             ..egui::style::ScrollStyle::thin()
         };
@@ -573,7 +569,7 @@ fn menu_scroll_with<R>(
         w.active.bg_fill = t.colors.muted_foreground;
         egui::ScrollArea::vertical()
             .id_salt(id_source)
-            .max_height(MENU_SCROLL_H)
+            .max_height(t.sizes.menu_scroll_height)
             .auto_shrink([false, true])
             .scroll_bar_visibility(visibility)
             .show(ui, add_rows)

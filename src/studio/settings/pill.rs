@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_MEDIUM};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{vec2, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui};
 
@@ -10,7 +10,7 @@ pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
         ui,
         text,
         t.typography.small,
-        W_MEDIUM,
+        t.typography.weight_medium,
         t.colors.subtle_foreground,
     );
     let (rect, response) = ui.allocate_exact_size(

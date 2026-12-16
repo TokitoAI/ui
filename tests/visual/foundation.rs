@@ -18,7 +18,7 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
         ("Primary", t.colors.primary, t.colors.primary_foreground),
         ("Muted", t.colors.muted, t.colors.muted_foreground),
         ("Highlight", t.colors.muted, t.colors.foreground),
-        ("Accent", t.colors.accent, t.colors.background),
+        ("Violet", t.colors.violet, t.colors.background),
         (
             "Destructive",
             t.colors.destructive,
@@ -36,6 +36,31 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
             tokito_ui::components::switch(ui, t, &mut on, label);
         }
     });
+    for track in [t.colors.slider_track, t.colors.slider_fill] {
+        contrast("slider thumb on track", t.colors.slider_thumb, track, 3.0);
+        contrast("slider track", track, t.colors.background, 3.0);
+    }
+    contrast(
+        "slider thumb on background",
+        t.colors.slider_thumb,
+        t.colors.background,
+        3.0,
+    );
+    let stops = [1, 10, 100].map(|value| tokito_ui::components::TierStop {
+        value,
+        label: value.to_string(),
+        detail: format!("{value} units"),
+    });
+    let _ = tokito_ui::components::tier_slider(
+        ui,
+        t,
+        "contrast-slider",
+        "Quantity",
+        &stops,
+        10,
+        "10 units",
+        Some(1),
+    );
     ui.heading("Surface and text");
     egui::Grid::new("pairs")
         .num_columns(4)
@@ -121,8 +146,84 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
+#[cfg(feature = "serde")]
+fn check_persistence(name: &str, t: Tokens) {
+    use serde_json::{from_value, json, to_value};
+
+    let base = match (name, t.colors.dark) {
+        ("default", true) => "dark",
+        ("default", false) => "light",
+        (_, true) => "high-contrast-dark",
+        (_, false) => "high-contrast-light",
+    };
+    assert_eq!(
+        serde_json::from_str::<Tokens>(&serde_json::to_string(&t).unwrap()).unwrap(),
+        t
+    );
+    assert_eq!(from_value::<Tokens>(json!({"base": base})).unwrap(), t);
+
+    let mut partial = to_value(t).unwrap();
+    assert_eq!(partial["base"], base);
+    for (group, field) in [
+        ("colors", "primary_hover"),
+        ("colors", "foreground"),
+        ("sizes", "control_md"),
+        ("sizes", "ring_width"),
+        ("motion", "fast"),
+        ("opacity", "badge"),
+        #[cfg(feature = "studio")]
+        ("studio", "schematic"),
+    ] {
+        partial[group]
+            .as_object_mut()
+            .unwrap()
+            .remove(field)
+            .unwrap();
+    }
+    #[cfg(feature = "studio")]
+    partial["studio"]["chat"]
+        .as_object_mut()
+        .unwrap()
+        .remove("bubble_bg")
+        .unwrap();
+    for group in ["elevation", "keyboard"] {
+        partial.as_object_mut().unwrap().remove(group).unwrap();
+    }
+    let recovered: Tokens = from_value(partial).unwrap();
+    assert_eq!(recovered, t);
+    contrast(
+        "restored primary hover",
+        recovered.colors.primary_hover,
+        recovered.colors.background,
+        3.0,
+    );
+
+    let mut custom = t;
+    custom.sizes.menu_width += 16.0;
+    custom.opacity.badge = 0.22;
+    custom.colors.primary = t.colors.info;
+    let mut overrides = to_value(custom).unwrap();
+    overrides["colors"]
+        .as_object_mut()
+        .unwrap()
+        .remove("primary_hover")
+        .unwrap();
+    assert_eq!(from_value::<Tokens>(overrides).unwrap(), custom);
+}
+
 #[test]
 fn semantic_contrast_and_persistence() {
+    #[cfg(feature = "serde")]
+    {
+        use serde_json::{from_value, json};
+        assert_eq!(from_value::<Tokens>(json!({})).unwrap(), Tokens::dark());
+        assert_eq!(
+            from_value::<Tokens>(json!({"colors":{"dark":false}})).unwrap(),
+            Tokens::light()
+        );
+        assert!(from_value::<Tokens>(json!({"base":"unknown"})).is_err());
+        assert!(from_value::<Tokens>(json!({"colors":{"primary":null}})).is_err());
+    }
     for (name, presets) in [
         ("default", [Tokens::dark(), Tokens::light()]),
         (
@@ -132,29 +233,9 @@ fn semantic_contrast_and_persistence() {
     ] {
         for t in presets {
             #[cfg(feature = "serde")]
-            assert_eq!(
-                serde_json::from_str::<Tokens>(&serde_json::to_string(&t).unwrap()).unwrap(),
-                t
-            );
-            #[cfg(feature = "serde")]
-            {
-                let mut partial = serde_json::to_value(t).unwrap();
-                partial["sizes"]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("control_md")
-                    .unwrap();
-                partial["motion"]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("fast")
-                    .unwrap();
-                partial.as_object_mut().unwrap().remove("keyboard").unwrap();
-                let recovered: Tokens = serde_json::from_value(partial).unwrap();
-                assert_eq!(recovered, t);
-            }
+            check_persistence(name, t);
             let mut h = testing::builder(t)
-                .with_size([680.0, 470.0])
+                .with_size([680.0, 590.0])
                 .build_ui(|ui| palette(ui, &t));
             h.run_steps(3);
             h.get_by_label("Notifications");

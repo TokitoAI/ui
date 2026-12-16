@@ -626,7 +626,10 @@ fn toast_line(
     let mut clicked = None;
     egui::Frame::popup(ui.style())
         .fill(t.colors.card)
-        .stroke(Stroke::new(t.sizes.stroke, accent.gamma_multiply(0.7)))
+        .stroke(Stroke::new(
+            t.sizes.stroke,
+            accent.gamma_multiply(t.opacity.toast_border),
+        ))
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::symmetric(
             t.spacing.s2_5 as i8,

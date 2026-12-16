@@ -2,20 +2,27 @@ use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{Align, Layout, Response, Sense, Stroke, Ui, UiBuilder, Vec2};
 
-/// An animated, clickable card of fixed `size`.
+/// An animated, clickable card of fixed `size`. Give each card an accessible
+/// `label` that identifies its destination.
 ///
 /// On hover it eases fill `card` → `card_hover` and border `border` →
-/// `border_strong`. `add_contents` runs inside the card with a uniform 16 px
+/// `border_strong`. `add_contents` runs inside the card with a uniform `spacing.s4`
 /// inner margin, clipped to the card bounds.
 ///
 /// Returns the card's [`Response`]. If `add_contents` adds its own interactive
 /// widgets (a kebab menu, say), egui resolves the click to the top-most
 /// widget — but the card response may still report `clicked()`; check the
 /// inner widget's response first when both can fire.
-pub fn card(ui: &mut Ui, t: &Tokens, size: Vec2, add_contents: impl FnOnce(&mut Ui)) -> Response {
+pub fn card(
+    ui: &mut Ui,
+    t: &Tokens,
+    label: &str,
+    size: Vec2,
+    add_contents: impl FnOnce(&mut Ui),
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(crate::focus::target(t, size), Sense::click());
     crate::focus::ring(ui, &response);
-    crate::a11y::describe(&response, egui::Role::Button, "Open card");
+    crate::a11y::describe(&response, egui::Role::Button, label);
     let hv = crate::motion::hover(ui, response.id, response.hovered());
 
     let fill = lerp_color(t.colors.card, t.colors.card_hover, hv);

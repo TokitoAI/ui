@@ -7,7 +7,7 @@ pub fn page_header(ui: &mut Ui, t: &Tokens, title: &str, subtitle: &str) {
         RichText::new(title)
             .text_style(TextStyle::Heading)
             .color(t.colors.foreground),
-        crate::theme::W_SEMIBOLD,
+        t.typography.weight_semibold,
     ));
     crate::a11y::heading(&heading, title, 1);
     ui.add_space(t.spacing.s1_5);

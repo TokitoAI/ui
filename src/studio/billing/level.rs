@@ -9,7 +9,7 @@ use egui::Color32;
 pub enum UsageLevel {
     /// Under 50 % used: `text_2`.
     Quiet,
-    /// 50–74 %: `accent` (the count stays in `text`).
+    /// 50–74 %: `primary` (the count stays in `text`).
     Accent,
     /// 75 % or more, or running on top-up credits: `warning`.
     Warning,

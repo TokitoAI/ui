@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{text_format, W_REGULAR};
+use crate::theme::text_format;
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{pos2, vec2, Response, Sense, Ui};
@@ -21,12 +21,20 @@ pub fn usage_note(
     };
     let ink = ring.level.ink(t);
     let mut job = LayoutJob::default();
-    job.append(lead, 0.0, text_format(t.typography.small, ink, W_REGULAR));
+    job.append(
+        lead,
+        0.0,
+        text_format(t.typography.small, ink, t.typography.weight_regular),
+    );
     if !rest.is_empty() {
         job.append(
             rest,
             t.spacing.s1,
-            text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+            text_format(
+                t.typography.small,
+                t.colors.subtle_foreground,
+                t.typography.weight_regular,
+            ),
         );
     }
     let g = ui.fonts_mut(|f| f.layout_job(job));

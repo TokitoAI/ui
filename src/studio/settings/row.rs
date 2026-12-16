@@ -1,7 +1,7 @@
 use super::*;
 use crate::components::actions::avatar::paint_avatar;
 use crate::studio::account::{paint_provider_mark, ProviderMark};
-use crate::theme::{text_format, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::theme::text_format;
 use crate::{icons, Tokens};
 use egui::{
     pos2, vec2, Align, CornerRadius, Layout, Rect, Response, Sense, Stroke, StrokeKind, Ui,
@@ -242,9 +242,13 @@ pub fn settings_row(
     }
     let text_w = (left_limit - text_x).max(t.spacing.s7);
     let (l_size, l_w, d_size) = if row.prominent {
-        (t.spacing.s3_5, W_SEMIBOLD, t.typography.compact)
+        (
+            t.spacing.s3_5,
+            t.typography.weight_semibold,
+            t.typography.compact,
+        )
     } else {
-        (t.typography.label, W_MEDIUM, t.spacing.s3)
+        (t.typography.label, t.typography.weight_medium, t.spacing.s3)
     };
     let badge_w = row
         .badge
@@ -265,7 +269,7 @@ pub fn settings_row(
     let dg = described.map(|_| {
         let mut job = egui::text::LayoutJob::default();
         if let Some(lead) = row.description_lead {
-            job.append(lead, 0.0, para_format(d_size, t.colors.warning));
+            job.append(lead, 0.0, para_format(t, d_size, t.colors.warning));
         }
         if let Some(d) = row.description {
             let gap = if row.description_lead.is_some() {
@@ -273,7 +277,7 @@ pub fn settings_row(
             } else {
                 0.0
             };
-            job.append(d, gap, para_format(d_size, t.colors.subtle_foreground));
+            job.append(d, gap, para_format(t, d_size, t.colors.subtle_foreground));
         }
         job.wrap.max_width = text_w.max(1.0);
         ui.fonts_mut(|f| f.layout_job(job))
@@ -286,7 +290,7 @@ pub fn settings_row(
         fit_galley(
             ui,
             e,
-            text_format(t.typography.small, note_ink, W_REGULAR),
+            text_format(t.typography.small, note_ink, t.typography.weight_regular),
             text_w,
             usize::MAX,
         )
@@ -302,8 +306,11 @@ pub fn settings_row(
     if let Some(b) = row.badge {
         let bw = row_badge_width(ui, t, b);
         let brect = Rect::from_min_size(
-            pos2(text_x + lw + t.spacing.s2, y + lh / 2.0 - ROW_BADGE_H / 2.0),
-            vec2(bw, ROW_BADGE_H),
+            pos2(
+                text_x + lw + t.spacing.s2,
+                y + lh / 2.0 - t.studio.row_badge_height / 2.0,
+            ),
+            vec2(bw, t.studio.row_badge_height),
         );
         paint_row_badge(ui, t, b, brect);
         ui.interact(brect, id.with("badge"), Sense::hover())

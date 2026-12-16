@@ -35,7 +35,7 @@ pub fn icon_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, ink: Color32
         egui::Align2::CENTER_CENTER,
         glyph,
         icons::font(side * 0.5),
-        lerp_color(ink, t.colors.foreground, 0.3 * hv),
+        lerp_color(ink, t.colors.foreground, t.opacity.icon_hover * hv),
     );
     response
 }

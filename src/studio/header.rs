@@ -33,12 +33,6 @@ pub struct AppHeaderActions {
     pub usage_response: Option<Response>,
 }
 
-/// The room the project name is given before anything else shrinks. Below it
-/// the name keeps shrinking, but only after the chip and the status label
-/// have; under [`NAME_HIDE`] it is not drawn at all.
-const NAME_MIN: f32 = crate::studio::tokens::metrics::NAME_MIN;
-const NAME_HIDE: f32 = crate::studio::tokens::metrics::NAME_HIDE;
-
 /// A shorter form of a status label, cut only at an explicit break (a comma,
 /// a colon, an en or em dash): "Offline, your work is safe" becomes
 /// "Offline". With no break the short form is the label itself, because
@@ -71,11 +65,12 @@ struct HeaderBudget {
 }
 
 /// Decide the header's shrink order for `avail` px: the project name is
-/// elided down to [`NAME_MIN`]; then the account chip collapses; then the
+/// elided down to `studio.project_name_min_width`; then the account chip collapses; then the
 /// status label shortens, then goes; then the name shrinks below its minimum
 /// down to hidden; then the status glyph goes. The slot's room is reserved
 /// first, and every other part is clamped to what remains.
 fn header_budget(
+    t: &Tokens,
     avail: f32,
     gap: f32,
     account_full: f32,
@@ -88,7 +83,9 @@ fn header_budget(
         (StatusStep::GlyphOnly, Some(w)) => w[2] + gap,
         _ => 0.0,
     };
-    let need = |step: StatusStep, account: f32| NAME_MIN + gap + status_w(step) + account;
+    let need = |step: StatusStep, account: f32| {
+        t.studio.project_name_min_width + gap + status_w(step) + account
+    };
     let mut step = if status_widths.is_some() {
         StatusStep::Full
     } else {
@@ -110,7 +107,7 @@ fn header_budget(
     }
     // The name may now shrink below its minimum, down to nothing; only if
     // that is still not enough does the status glyph go.
-    deficit -= NAME_MIN;
+    deficit -= t.studio.project_name_min_width;
     if deficit > 0.0 && step != StatusStep::Hidden {
         step = StatusStep::Hidden;
     }
@@ -231,7 +228,7 @@ pub fn studio_header_with(
                 };
                 [w(full_label), w(short_label), w(None)]
             });
-            let budget = header_budget(avail, status_gap, acct_full, acct_least, status_widths);
+            let budget = header_budget(t, avail, status_gap, acct_full, acct_least, status_widths);
             account_width.set(budget.account_w);
             let shown: Option<SaveStatusView<'_>> = status.and_then(|v| match budget.step {
                 StatusStep::Full => Some(*v),
@@ -253,7 +250,7 @@ pub fn studio_header_with(
             let name_cap =
                 (avail - status_budget - budget.account_w - sp).clamp(0.0, t.sizes.panel_width);
             // Too little room for even "a…": the name is not drawn.
-            let show_name = name_cap >= NAME_HIDE;
+            let show_name = name_cap >= t.studio.project_name_hide_width;
             if !show_name {
                 // nothing to draw
             } else if *is_editing {

@@ -15,7 +15,11 @@ pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
     } else {
         t.colors.border
     };
-    let fill = lerp_color(base, t.colors.border_strong, pulse * 0.45);
+    let fill = lerp_color(
+        base,
+        t.colors.border_strong,
+        pulse * t.opacity.skeleton_pulse,
+    );
     ui.painter().rect_filled(rect, t.radius.rounding_xs(), fill);
 
     response

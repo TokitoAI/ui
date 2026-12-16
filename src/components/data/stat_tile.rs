@@ -66,11 +66,14 @@ pub fn stat_tile(
     let (mut fill, border) = if highlighted {
         (
             lerp_color(
-                t.colors.primary_soft.gamma_multiply(0.75),
+                t.colors.primary_soft.gamma_multiply(t.opacity.selection),
                 t.colors.primary_soft,
                 hv,
             ),
-            Some(t.colors.primary.gamma_multiply(0.45 + 0.35 * hv)),
+            Some(t.colors.primary.gamma_multiply(egui::lerp(
+                t.opacity.stat_border..=t.opacity.stat_border_hover,
+                hv,
+            ))),
         )
     } else if hv > 0.001 {
         (
@@ -81,7 +84,7 @@ pub fn stat_tile(
         (t.colors.card, None)
     };
     if pressed {
-        fill = lerp_color(fill, t.colors.background, 0.35);
+        fill = lerp_color(fill, t.colors.background, t.opacity.stat_dim);
     }
     ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     if let Some(b) = border {

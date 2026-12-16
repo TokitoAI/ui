@@ -51,7 +51,7 @@ pub fn gate_overlay(
     // a real blur, but a multi-step alpha ramp (several concentric fills,
     // each fainter and larger than the last) reads as a soft falloff
     // rather than the hard-edged concentric rings a single pair of flat
-    // circles produced. Colour drifts from `accent` at the rim to
+    // circles produced. Colour drifts from `primary` at the rim to
     // `accent_2` at the core so the glow itself carries the two-tone brand
     // gradient instead of a flat wash.
     let glow_r = (rect.width().min(rect.height()) * 0.42).max(t.feedback.gate_min_radius);
@@ -62,8 +62,8 @@ pub fn gate_overlay(
         // ring layers on top of the softer ones behind it.
         let f = step as f32 / (GLOW_STEPS - 1) as f32;
         let r = glow_r * (1.0 - f * 0.8);
-        let colour = lerp_color(t.colors.primary_soft, t.colors.accent_soft, f);
-        let step_colour = colour.gamma_multiply(0.3 + 0.7 * f);
+        let colour = lerp_color(t.colors.primary_soft, t.colors.violet_soft, f);
+        let step_colour = colour.gamma_multiply(egui::lerp(t.opacity.gate_glow_edge..=1.0, f));
         ui.painter().circle_filled(rect.center(), r, step_colour);
     }
 

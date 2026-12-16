@@ -57,7 +57,7 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
     response
 }
 
-/// A bare 32 x 18 switch for a settings row: `accent` track when on, a 14 pt
+/// A bare 32 x 18 switch for a settings row: `primary` track when on, a 14 pt
 /// knob, no label (the row carries it). Flips `*value` on click. Use
 /// [`toggle`] when the switch has its own trailing label.
 pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {

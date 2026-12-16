@@ -88,6 +88,7 @@ impl ButtonSize {
 /// The text of a button at `size`: a galley with no baked colour.
 pub(crate) fn button_galley(
     ui: &Ui,
+    t: &Tokens,
     kind: ButtonKind,
     size: Option<ButtonSize>,
     label: &str,
@@ -95,17 +96,11 @@ pub(crate) fn button_galley(
     match size {
         Some(ButtonSize::Sm) => {
             let w = if kind != ButtonKind::Secondary {
-                crate::theme::W_SEMIBOLD
+                t.typography.weight_semibold
             } else {
-                crate::theme::W_MEDIUM
+                t.typography.weight_medium
             };
-            crate::theme::weighted_galley(
-                ui,
-                label,
-                crate::theme::tokens(ui.ctx()).typography.label,
-                w,
-                Color32::PLACEHOLDER,
-            )
+            crate::theme::weighted_galley(ui, label, t.typography.label, w, Color32::PLACEHOLDER)
         }
         _ => ui.painter().layout_no_wrap(
             label.to_owned(),
@@ -171,7 +166,7 @@ pub fn text_button_state(
     state: ButtonState,
 ) -> Response {
     let live = ui.is_enabled() && state.enabled && !state.busy;
-    let galley = button_galley(ui, kind, Some(size), label);
+    let galley = button_galley(ui, t, kind, Some(size), label);
     let pad = if size == ButtonSize::Sm {
         t.spacing.s3
     } else {
@@ -202,6 +197,7 @@ pub fn text_button_state(
     if state.busy {
         paint_spinner(
             ui,
+            t,
             pos2(x + t.spacing.s1_5, rect.center().y),
             t.spacing.s3,
             ink,
@@ -232,7 +228,7 @@ pub fn text_button_width(
     } else {
         t.spacing.s4
     };
-    button_galley(ui, kind, Some(size), label).size().x + pad * 2.0
+    button_galley(ui, t, kind, Some(size), label).size().x + pad * 2.0
 }
 
 /// A text button. `height` fixes the row height; width fits the label.
@@ -303,7 +299,7 @@ fn text_button_impl(
 ) -> Response {
     // PLACEHOLDER so the galley has no baked colour — `Painter::galley`'s
     // fallback colour then applies, letting us colour by hover state.
-    let galley = button_galley(ui, kind, size, label);
+    let galley = button_galley(ui, t, kind, size, label);
     let width = label_text_button_width(t, size, &galley);
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());
@@ -392,7 +388,7 @@ pub(crate) fn icon_text_button_impl(
     } else {
         t.spacing.s2
     };
-    let galley = button_galley(ui, kind, size, label);
+    let galley = button_galley(ui, t, kind, size, label);
     let width = icon_text_button_width(t, size, &galley, height);
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::click());

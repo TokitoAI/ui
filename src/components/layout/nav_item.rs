@@ -79,10 +79,10 @@ fn nav_item_inner(
         x += t.typography.lead + (t.spacing.s2 + t.sizes.stroke);
     }
     let (w, ink) = if selected {
-        (crate::theme::W_MEDIUM, t.colors.foreground)
+        (t.typography.weight_medium, t.colors.foreground)
     } else {
         (
-            crate::theme::W_REGULAR,
+            t.typography.weight_regular,
             lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv),
         )
     };

@@ -35,13 +35,6 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
     );
 }
 
-/// Text weight of regular body text.
-pub const W_REGULAR: f32 = crate::tokens::metrics::W_REGULAR;
-/// Text weight of labels and names (`wght` 500).
-pub const W_MEDIUM: f32 = crate::tokens::metrics::W_MEDIUM;
-/// Text weight of titles (`wght` 600).
-pub const W_SEMIBOLD: f32 = crate::tokens::metrics::W_SEMIBOLD;
-
 /// `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
 /// weight; this is how a title is actually bold. A font with no `wght` axis
 /// (egui's built-in fonts) ignores it and draws its regular face; the app

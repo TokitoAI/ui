@@ -1,4 +1,5 @@
 use egui::{vec2, Pos2, Rect};
+use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::{components::*, testing};
 
 struct State {
@@ -30,7 +31,7 @@ fn captions_open_card_but_nested_buttons_do_not_47() {
             .build_ui_state(
                 |ui, state: &mut State| {
                     let t = palette;
-                    let response = card(ui, &t, vec2(320.0, 180.0), |ui| {
+                    let response = card(ui, &t, "Open power supply", vec2(320.0, 180.0), |ui| {
                         state.label = ui.label("Project name").rect;
                         let button = text_button(ui, &t, ButtonKind::Secondary, "Menu", 30.0);
                         state.child = button.rect;
@@ -46,6 +47,10 @@ fn captions_open_card_but_nested_buttons_do_not_47() {
                 State::default(),
             );
         h.run_steps(2);
+        assert_eq!(
+            h.get_by_label("Open power supply").accesskit_node().role(),
+            egui::accesskit::Role::Button
+        );
         case.snapshot(
             &mut h,
             "layout/captions_open_card_but_nested_buttons_do_not_47-1-rest",

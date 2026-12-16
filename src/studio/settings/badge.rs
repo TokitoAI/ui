@@ -1,17 +1,14 @@
 use super::*;
-use crate::theme::{weighted_galley, W_MEDIUM};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui};
-
-/// A [`RowBadge`]'s height.
-pub(super) const ROW_BADGE_H: f32 = crate::studio::tokens::metrics::ROW_BADGE_H;
 
 pub(super) fn row_badge_width(ui: &Ui, t: &Tokens, b: RowBadge<'_>) -> f32 {
     let g = weighted_galley(
         ui,
         b.text,
         t.typography.detail,
-        W_MEDIUM,
+        t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
     g.size().x
@@ -29,7 +26,7 @@ pub(crate) fn badge_colors(
     kind: crate::components::BannerKind,
 ) -> (Color32, Color32, Option<Color32>) {
     use crate::components::BannerKind as K;
-    let wash = |c: Color32| c.gamma_multiply(if t.colors.dark { 0.18 } else { 0.12 });
+    let wash = |c: Color32| c.gamma_multiply(t.opacity.badge);
     match kind {
         K::Info => (
             t.colors.card,
@@ -45,7 +42,7 @@ pub(crate) fn badge_colors(
 
 pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) {
     let (fill, ink, stroke) = badge_colors(t, b.kind);
-    let r = CornerRadius::same((ROW_BADGE_H / 2.0) as u8);
+    let r = CornerRadius::same((t.studio.row_badge_height / 2.0) as u8);
     ui.painter().rect_filled(rect, r, fill);
     if let Some(s) = stroke {
         ui.painter().rect_stroke(
@@ -59,13 +56,20 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
     if b.spinner {
         crate::components::paint_spinner(
             ui,
+            t,
             pos2(x + (t.spacing.s1 + t.sizes.stroke), rect.center().y),
             t.spacing.s2_5,
             ink,
         );
         x += t.spacing.s2_5 + (t.spacing.s1 + t.sizes.stroke);
     }
-    let g = weighted_galley(ui, b.text, t.typography.detail, W_MEDIUM, ink);
+    let g = weighted_galley(
+        ui,
+        b.text,
+        t.typography.detail,
+        t.typography.weight_medium,
+        ink,
+    );
     ui.painter()
         .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
 }
@@ -74,7 +78,8 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
 /// [`SettingsRow::badge`] draws, for a header ("Current plan") or a value.
 pub fn row_badge(ui: &mut Ui, t: &Tokens, badge: RowBadge<'_>) -> Response {
     let w = row_badge_width(ui, t, badge);
-    let (rect, response) = ui.allocate_exact_size(vec2(w, ROW_BADGE_H), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(w, t.studio.row_badge_height), Sense::hover());
     response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, badge.text));
     paint_row_badge(ui, t, badge, rect);
     response

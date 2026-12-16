@@ -1,4 +1,4 @@
-use crate::theme::{weighted_galley, W_REGULAR};
+use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{Response, Sense, Ui};
 
@@ -9,7 +9,7 @@ pub fn settings_value(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
         ui,
         text,
         t.typography.compact,
-        W_REGULAR,
+        t.typography.weight_regular,
         t.colors.subtle_foreground,
     );
     let (rect, response) = ui.allocate_exact_size(g.size(), Sense::hover());

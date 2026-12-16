@@ -1,4 +1,4 @@
-use crate::theme::{text_format, W_MEDIUM, W_REGULAR};
+use crate::theme::text_format;
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{Response, Sense, Ui};
@@ -11,14 +11,22 @@ pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
     job.append(
         main,
         0.0,
-        text_format(t.typography.label, t.colors.foreground, W_MEDIUM),
+        text_format(
+            t.typography.label,
+            t.colors.foreground,
+            t.typography.weight_medium,
+        ),
     );
     if !sub.is_empty() {
         let gap = if main.is_empty() { 0.0 } else { t.spacing.s1 };
         job.append(
             sub,
             gap,
-            text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+            text_format(
+                t.typography.small,
+                t.colors.subtle_foreground,
+                t.typography.weight_regular,
+            ),
         );
     }
     let g = ui.fonts_mut(|f| f.layout_job(job));

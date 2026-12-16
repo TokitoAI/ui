@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{pos2, vec2, Rect, Sense, Ui, UiBuilder};
@@ -66,7 +66,7 @@ pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
         &c,
         s.title,
         t.typography.detail,
-        W_MEDIUM,
+        t.typography.weight_medium,
         t.colors.muted_foreground,
     );
     let (tr, tresp) = c.allocate_exact_size(vec2(inner.width(), tg.size().y), Sense::hover());
@@ -77,12 +77,16 @@ pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
     job.append(
         s.left,
         0.0,
-        text_format(t.typography.title, count_ink, W_SEMIBOLD),
+        text_format(t.typography.title, count_ink, t.typography.weight_semibold),
     );
     job.append(
         s.of_total,
         t.spacing.s1_5,
-        text_format(t.typography.compact, t.colors.subtle_foreground, W_REGULAR),
+        text_format(
+            t.typography.compact,
+            t.colors.subtle_foreground,
+            t.typography.weight_regular,
+        ),
     );
     let bg = c.fonts_mut(|f| f.layout_job(job));
     let (br, bresp) = c.allocate_exact_size(vec2(inner.width(), bg.size().y), Sense::hover());

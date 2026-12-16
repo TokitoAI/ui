@@ -111,6 +111,38 @@ impl ChatColors {
         }
     }
 }
+/// Product-specific blend strengths. Hover gains add to full intensity.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct StudioOpacity {
+    pub activity_dot: f32,
+    pub activity_rest: f32,
+    pub activity_peak: f32,
+    pub plan_border: f32,
+    pub plan_inner_border: f32,
+    pub pill_hover_gain: f32,
+    pub send_hover_gain: f32,
+}
+
+impl Default for StudioOpacity {
+    fn default() -> Self {
+        Self {
+            activity_dot: 0.75,
+            activity_rest: 0.35,
+            activity_peak: 0.9,
+            plan_border: 0.45,
+            plan_inner_border: 0.10,
+            pill_hover_gain: 0.5,
+            send_hover_gain: 0.15,
+        }
+    }
+}
+
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -119,6 +151,31 @@ impl ChatColors {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct StudioTokens {
+    pub opacity: StudioOpacity,
+    pub project_name_min_width: f32,
+    pub project_name_hide_width: f32,
+    pub notice_row_height: f32,
+    pub notice_body_estimate: f32,
+    pub notice_viewport_margin: f32,
+    pub row_badge_height: f32,
+    pub fact_min_height: f32,
+    pub fact_stack_width: f32,
+    pub chip_height: f32,
+    pub chip_avatar_size: f32,
+    pub chip_max_width: f32,
+    pub chip_min_name_width: f32,
+    pub chip_padding_left: f32,
+    pub chip_padding_right: f32,
+    pub chip_gap: f32,
+    pub chip_org_gap: f32,
+    pub slot_button_height: f32,
+    pub usage_ring_gap: f32,
+    pub chat_composer_editor_min_height: f32,
+    pub chat_composer_editor_max_height: f32,
+    pub chat_composer_chrome_height: f32,
+    pub chip_dot_radius: f32,
+    pub chip_dot_inset: f32,
+    pub chat_wave_growth: f32,
     pub usage_stroke: f32,
     pub status_spin_rate: f32,
     pub chat_wave_phase: f32,
@@ -129,13 +186,37 @@ pub struct StudioTokens {
     pub account_row_height: f32,
     pub project_name_max_width: f32,
     pub saved_duration: std::time::Duration,
-    pub number_input_debounce: std::time::Duration,
     pub schematic: Schematic,
     pub chat: ChatColors,
 }
 impl Default for StudioTokens {
     fn default() -> Self {
         Self {
+            opacity: StudioOpacity::default(),
+            project_name_min_width: 80.0,
+            project_name_hide_width: 24.0,
+            notice_row_height: 52.0,
+            notice_body_estimate: 240.0,
+            notice_viewport_margin: 200.0,
+            row_badge_height: 20.0,
+            fact_min_height: 34.0,
+            fact_stack_width: 120.0,
+            chip_height: 30.0,
+            chip_avatar_size: 22.0,
+            chip_max_width: 220.0,
+            chip_min_name_width: 48.0,
+            chip_padding_left: 4.0,
+            chip_padding_right: 9.0,
+            chip_gap: 7.0,
+            chip_org_gap: 4.0,
+            slot_button_height: 30.0,
+            usage_ring_gap: 6.0,
+            chat_composer_editor_min_height: 44.0,
+            chat_composer_editor_max_height: 160.0,
+            chat_composer_chrome_height: 26.0,
+            chip_dot_radius: 3.5,
+            chip_dot_inset: 2.5,
+            chat_wave_growth: 1.2,
             usage_stroke: 2.5,
             status_spin_rate: 1.0,
             chat_wave_phase: 0.72,
@@ -146,7 +227,6 @@ impl Default for StudioTokens {
             account_row_height: 46.0,
             project_name_max_width: 260.0,
             saved_duration: std::time::Duration::from_secs(2),
-            number_input_debounce: crate::tokens::DEFAULT_NUMBER_DEBOUNCE,
             schematic: Schematic::default(),
             chat: ChatColors::default(),
         }
@@ -160,29 +240,4 @@ impl StudioTokens {
             ..Self::default()
         }
     }
-}
-
-// Fixed metrics also used in const expressions and context-free layout.
-pub(crate) mod metrics {
-    pub const NAME_MIN: f32 = 80.0;
-    pub const NAME_HIDE: f32 = 24.0;
-    pub const NOTICE_ROW_H: f32 = 52.0;
-    pub const NOTICE_BODY_GUESS: f32 = 240.0;
-    pub const NOTICE_MARGIN: f32 = 200.0;
-    pub const ROW_BADGE_H: f32 = 20.0;
-    pub const FACT_MIN_H: f32 = 34.0;
-    pub const STACK_BELOW_W: f32 = 120.0;
-    pub const CHIP_H: f32 = 30.0;
-    pub const CHIP_AV: f32 = 22.0;
-    pub const CHIP_MAX_W: f32 = 220.0;
-    pub const CHIP_MIN_NAME_W: f32 = 48.0;
-    pub const CHIP_PAD_L: f32 = 4.0;
-    pub const CHIP_PAD_R: f32 = 9.0;
-    pub const CHIP_GAP: f32 = 7.0;
-    pub const CHIP_ORG_GAP: f32 = 4.0;
-    pub const SLOT_BTN_H: f32 = 30.0;
-    pub const RING_GAP: f32 = 6.0;
-    pub const CHAT_COMPOSER_EDITOR_MIN_H: f32 = 44.0;
-    pub const CHAT_COMPOSER_EDITOR_MAX_H: f32 = 160.0;
-    pub const CHAT_COMPOSER_CHROME_H: f32 = 26.0;
 }

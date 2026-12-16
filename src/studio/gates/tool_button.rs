@@ -14,7 +14,7 @@ use egui::{Color32, Rect, Response, Sense, Stroke, Ui, Vec2};
 /// glyph, hand-drawn schematic strokes, an image, whatever). For the common
 /// Phosphor case, use [`paint_phosphor_glyph`](crate::components::paint_phosphor_glyph) as the closure.
 ///
-/// Hover eases an underlay fill in; the ink is `accent` when selected,
+/// Hover eases an underlay fill in; the ink is `primary` when selected,
 /// `text` otherwise (interpolated with `text_2` on hover).
 pub fn cad_tool_button<F>(
     ui: &mut Ui,

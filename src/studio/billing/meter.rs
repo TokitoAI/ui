@@ -1,7 +1,7 @@
 use super::*;
 use crate::components::paint_spinner;
 use crate::studio::settings::next_card_row;
-use crate::theme::{text_format, weighted_galley, W_MEDIUM, W_REGULAR, W_SEMIBOLD};
+use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{pos2, vec2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, UiBuilder};
@@ -35,14 +35,14 @@ pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinn
         ui,
         left,
         t.typography.small,
-        W_REGULAR,
+        t.typography.weight_regular,
         t.colors.subtle_foreground,
     );
     let rg = weighted_galley(
         ui,
         right,
         t.typography.small,
-        W_REGULAR,
+        t.typography.weight_regular,
         t.colors.subtle_foreground,
     );
     let h = lg.size().y.max(rg.size().y);
@@ -58,6 +58,7 @@ pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinn
     if spinner {
         paint_spinner(
             ui,
+            t,
             pos2(rx - t.spacing.s1_5 - t.spacing.s1_5, rect.center().y),
             t.spacing.s3,
             t.colors.subtle_foreground,
@@ -139,19 +140,23 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
         &child,
         m.label,
         t.typography.label,
-        W_MEDIUM,
+        t.typography.weight_medium,
         t.colors.foreground,
     );
     let mut job = LayoutJob::default();
     job.append(
         &format!("{} left", m.left),
         0.0,
-        text_format(t.typography.label, count_ink, W_SEMIBOLD),
+        text_format(t.typography.label, count_ink, t.typography.weight_semibold),
     );
     job.append(
         &format!(" of {}", m.total),
         0.0,
-        text_format(t.typography.small, t.colors.subtle_foreground, W_REGULAR),
+        text_format(
+            t.typography.small,
+            t.colors.subtle_foreground,
+            t.typography.weight_regular,
+        ),
     );
     let cg = child.fonts_mut(|f| f.layout_job(job));
     let h1 = lg.size().y.max(cg.size().y);
