@@ -2,6 +2,15 @@ use egui::{vec2, Key};
 use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::{components::*, icons::ph, testing, theme};
 
+fn clear_focus<S>(h: &mut egui_kittest::Harness<'_, S>) {
+    h.ctx.memory_mut(|m| {
+        if let Some(fid) = m.focused() {
+            m.surrender_focus(fid);
+        }
+    });
+    h.run_steps(2);
+}
+
 #[test]
 fn card_variants_sizes_and_states() {
     testing::steps(|case| {
@@ -129,16 +138,38 @@ fn card_variants_sizes_and_states() {
             h.get_by_label("New board, 2-layer").accesskit_node().role(),
             egui::accesskit::Role::Button
         );
+        let rest_img = h.render().expect("card rest frame");
         h.key_press(Key::Tab);
         h.run_steps(2);
+        assert!(
+            testing::stroke_colours(&h).contains(&t.colors.ring),
+            "focused card must render focus ring"
+        );
+        let focus_img = h.render().expect("card focus frame");
         case.snapshot(&mut h, "layout/card-interactive-focus");
 
+        clear_focus(&mut h);
         let card_pos = h
             .get_by_role_and_label(egui::accesskit::Role::Button, "Active project")
             .rect()
             .center();
         h.hover_at(card_pos);
         h.run_steps(2);
+        assert!(
+            !testing::stroke_colours(&h).contains(&t.colors.ring),
+            "card hover snapshot must not carry a leftover focus ring"
+        );
+        let hover_img = h.render().expect("card hover frame");
+        assert_ne!(
+            hover_img.as_raw(),
+            focus_img.as_raw(),
+            "card hover must differ from focus"
+        );
+        assert_ne!(
+            hover_img.as_raw(),
+            rest_img.as_raw(),
+            "card hover must render visible hover styling"
+        );
         case.snapshot(&mut h, "layout/card-interactive-hover");
 
         h.event(egui::Event::PointerButton {
@@ -148,6 +179,12 @@ fn card_variants_sizes_and_states() {
             modifiers: egui::Modifiers::NONE,
         });
         h.run_steps(2);
+        let pressed_img = h.render().expect("card pressed frame");
+        assert_ne!(
+            pressed_img.as_raw(),
+            hover_img.as_raw(),
+            "card pressed must differ from hover"
+        );
         case.snapshot(&mut h, "layout/card-interactive-pressed");
         h.event(egui::Event::PointerButton {
             pos: card_pos,
@@ -363,13 +400,25 @@ fn collapsible_and_accordion_keyboard() {
         assert!(ah.state().multi.is_open("m2"));
         case.snapshot(&mut ah, "layout/accordion-multiple-toggled");
 
-        // Hover and pressed states on First section.
+        // Hover and pressed states on First section (focus cleared so hover is isolated).
+        clear_focus(&mut ah);
+        let acc_rest_img = ah.render().expect("accordion rest frame");
         let acc_pos = ah
             .get_by_role_and_label(egui::accesskit::Role::Button, "First section")
             .rect()
             .center();
         ah.hover_at(acc_pos);
         ah.run_steps(2);
+        assert!(
+            !testing::stroke_colours(&ah).contains(&t.colors.ring),
+            "accordion hover snapshot must not carry a focus ring"
+        );
+        let acc_hover_img = ah.render().expect("accordion hover frame");
+        assert_ne!(
+            acc_hover_img.as_raw(),
+            acc_rest_img.as_raw(),
+            "accordion hover must render visible hover styling"
+        );
         case.snapshot(&mut ah, "layout/accordion-hover");
         ah.event(egui::Event::PointerButton {
             pos: acc_pos,
@@ -378,6 +427,12 @@ fn collapsible_and_accordion_keyboard() {
             modifiers: egui::Modifiers::NONE,
         });
         ah.run_steps(2);
+        let acc_pressed_img = ah.render().expect("accordion pressed frame");
+        assert_ne!(
+            acc_pressed_img.as_raw(),
+            acc_hover_img.as_raw(),
+            "accordion pressed must differ from hover"
+        );
         case.snapshot(&mut ah, "layout/accordion-pressed");
         ah.event(egui::Event::PointerButton {
             pos: acc_pos,

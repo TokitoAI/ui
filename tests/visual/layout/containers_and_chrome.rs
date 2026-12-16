@@ -536,6 +536,85 @@ fn carousel_controls_keyboard_and_dots() {
         loc.get_by_label("Siguiente diapositiva").click();
         loc.run_steps(3);
         assert_eq!(loc.state().index, 1);
+
+        // Non-English CarouselLabels on Vertical Outside placement (carousel.rs vertical_centered).
+        let mut vloc = testing::builder(t)
+            .with_size(vec2(380.0, 260.0))
+            .build_ui_state(
+                |ui, st: &mut CarouselState| {
+                    let mut labels = CarouselLabels::english();
+                    labels.previous_slide = "Diapositiva anterior";
+                    labels.next_slide = "Siguiente diapositiva";
+                    let _ = Carousel::new(ui, "vloc_carousel")
+                        .accessible_label("Carrusel vertical")
+                        .orientation(CarouselOrientation::Vertical)
+                        .controls(CarouselControls::Outside)
+                        .labels(labels)
+                        .height(120.0)
+                        .show_dots(false)
+                        .loop_slides(true)
+                        .show(ui, &t, st, 3, |ui, idx| {
+                            let _ = Card::new()
+                                .width(ui.available_width())
+                                .min_height(ui.available_height())
+                                .size(CardSize::Sm)
+                                .show(ui, &t, |ui, s| {
+                                    s.header(ui, |ui, h| {
+                                        h.title(ui, &format!("Vertical {}", idx + 1));
+                                    });
+                                });
+                        });
+                },
+                CarouselState::new(0),
+            );
+        vloc.run_steps(2);
+        vloc.get_by_label("Carrusel vertical");
+        vloc.get_by_label("Diapositiva anterior");
+        vloc.get_by_label("Siguiente diapositiva").click();
+        vloc.run_steps(3);
+        assert_eq!(vloc.state().index, 1);
+        vloc.get_by_label("Diapositiva anterior").click();
+        vloc.run_steps(3);
+        assert_eq!(vloc.state().index, 0);
+
+        // Non-English CarouselLabels on Overlay placement.
+        let mut oloc = testing::builder(t)
+            .with_size(vec2(420.0, 170.0))
+            .build_ui_state(
+                |ui, st: &mut CarouselState| {
+                    let mut labels = CarouselLabels::english();
+                    labels.previous_slide = "Diapositiva anterior";
+                    labels.next_slide = "Siguiente diapositiva";
+                    let _ = Carousel::new(ui, "oloc_carousel")
+                        .accessible_label("Carrusel superpuesto")
+                        .controls(CarouselControls::Overlay)
+                        .labels(labels)
+                        .height(120.0)
+                        .show_dots(false)
+                        .loop_slides(true)
+                        .show(ui, &t, st, 3, |ui, idx| {
+                            let _ = Card::new()
+                                .width(ui.available_width())
+                                .min_height(ui.available_height())
+                                .size(CardSize::Sm)
+                                .show(ui, &t, |ui, s| {
+                                    s.header(ui, |ui, h| {
+                                        h.title(ui, &format!("Superpuesto {}", idx + 1));
+                                    });
+                                });
+                        });
+                },
+                CarouselState::new(0),
+            );
+        oloc.run_steps(2);
+        oloc.get_by_label("Carrusel superpuesto");
+        oloc.get_by_label("Diapositiva anterior");
+        oloc.get_by_label("Siguiente diapositiva").click();
+        oloc.run_steps(3);
+        assert_eq!(oloc.state().index, 1);
+        oloc.get_by_label("Diapositiva anterior").click();
+        oloc.run_steps(3);
+        assert_eq!(oloc.state().index, 0);
     });
 }
 
@@ -1000,6 +1079,7 @@ fn headers_items_and_empty() {
                     .show(ui, &t);
             });
         ih.run_steps(2);
+        let item_rest_img = ih.render().expect("item rest frame");
         let ipos = ih
             .get_by_role_and_label(
                 egui::accesskit::Role::Button,
@@ -1009,6 +1089,12 @@ fn headers_items_and_empty() {
             .center();
         ih.hover_at(ipos);
         ih.run_steps(2);
+        let item_hover_img = ih.render().expect("item hover frame");
+        assert_ne!(
+            item_hover_img.as_raw(),
+            item_rest_img.as_raw(),
+            "item hover must render visible hover styling"
+        );
         case.snapshot(&mut ih, "layout/item-hover");
         ih.event(egui::Event::PointerButton {
             pos: ipos,
@@ -1017,6 +1103,12 @@ fn headers_items_and_empty() {
             modifiers: Modifiers::NONE,
         });
         ih.run_steps(2);
+        let item_pressed_img = ih.render().expect("item pressed frame");
+        assert_ne!(
+            item_pressed_img.as_raw(),
+            item_hover_img.as_raw(),
+            "item pressed must differ from hover"
+        );
         case.snapshot(&mut ih, "layout/item-pressed");
 
         // Empty variants + legacy empty_state.
@@ -1116,16 +1208,43 @@ fn list_row_states_and_rtl() {
             .accesskit_node()
             .is_disabled());
         assert!(h.get_by_label("LM2596S-3.3").rect().height() >= 24.0);
+        let lr_rest_img = h.render().expect("list-row rest frame");
         case.snapshot(&mut h, "layout/list-row-states");
 
         h.key_press(Key::Tab);
         h.run_steps(2);
         assert!(h.get_by_label("LM2596S-3.3").accesskit_node().is_focused());
+        assert!(
+            testing::stroke_colours(&h).contains(&t.colors.ring),
+            "focused list_row must render focus ring"
+        );
+        let lr_focus_img = h.render().expect("list-row focus frame");
         case.snapshot(&mut h, "layout/list-row-focus");
 
+        h.ctx.memory_mut(|m| {
+            if let Some(fid) = m.focused() {
+                m.surrender_focus(fid);
+            }
+        });
+        h.run_steps(2);
         let pos = h.get_by_label("TPS62130A").rect().center();
         h.hover_at(pos);
         h.run_steps(2);
+        assert!(
+            !testing::stroke_colours(&h).contains(&t.colors.ring),
+            "list-row hover snapshot must not carry a leftover focus ring"
+        );
+        let lr_hover_img = h.render().expect("list-row hover frame");
+        assert_ne!(
+            lr_hover_img.as_raw(),
+            lr_focus_img.as_raw(),
+            "list-row hover must differ from focus"
+        );
+        assert_ne!(
+            lr_hover_img.as_raw(),
+            lr_rest_img.as_raw(),
+            "list-row hover must render visible hover styling"
+        );
         case.snapshot(&mut h, "layout/list-row-hover");
 
         h.event(egui::Event::PointerButton {
@@ -1135,6 +1254,12 @@ fn list_row_states_and_rtl() {
             modifiers: Modifiers::NONE,
         });
         h.run_steps(2);
+        let lr_pressed_img = h.render().expect("list-row pressed frame");
+        assert_ne!(
+            lr_pressed_img.as_raw(),
+            lr_hover_img.as_raw(),
+            "list-row pressed must differ from hover"
+        );
         case.snapshot(&mut h, "layout/list-row-pressed");
         h.event(egui::Event::PointerButton {
             pos,

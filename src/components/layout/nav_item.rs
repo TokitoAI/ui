@@ -311,6 +311,7 @@ fn nav_item_render(
         crate::a11y::disabled(&response);
     }
 
+    let pressed = enabled && response.is_pointer_button_down_on();
     let hv = if enabled {
         crate::motion::hover(ui, response.id, response.hovered())
     } else {
@@ -327,6 +328,8 @@ fn nav_item_render(
             NavItemVariant::Quiet => t.colors.row_selected,
             NavItemVariant::Accent => t.colors.primary_soft,
         }
+    } else if pressed {
+        t.colors.row_selected
     } else {
         t.colors.row_hover.gamma_multiply(hv)
     };

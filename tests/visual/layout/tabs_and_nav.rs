@@ -2,6 +2,15 @@ use egui::{vec2, Key};
 use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::{components::*, icons::ph, testing, theme};
 
+fn clear_focus<S>(h: &mut egui_kittest::Harness<'_, S>) {
+    h.ctx.memory_mut(|m| {
+        if let Some(fid) = m.focused() {
+            m.surrender_focus(fid);
+        }
+    });
+    h.run_steps(2);
+}
+
 #[test]
 fn tabs_variants_orientation_and_roving() {
     testing::steps(|case| {
@@ -94,17 +103,39 @@ fn tabs_variants_orientation_and_roving() {
             .is_disabled());
 
         // Focus, hover, pressed, and disabled per-state snapshots on Tabs.
+        let tabs_rest_img = h.render().expect("tabs rest frame");
         h.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
             .focus();
         h.run_steps(2);
+        assert!(
+            testing::stroke_colours(&h).contains(&t.colors.ring),
+            "focused tab must render focus ring"
+        );
+        let tabs_focus_img = h.render().expect("tabs focus frame");
         case.snapshot(&mut h, "layout/tabs-focus");
 
+        clear_focus(&mut h);
         let routing_pos = h
             .get_by_role_and_label(egui::accesskit::Role::Tab, "Routing")
             .rect()
             .center();
         h.hover_at(routing_pos);
         h.run_steps(2);
+        assert!(
+            !testing::stroke_colours(&h).contains(&t.colors.ring),
+            "tabs hover snapshot must not carry a leftover focus ring"
+        );
+        let tabs_hover_img = h.render().expect("tabs hover frame");
+        assert_ne!(
+            tabs_hover_img.as_raw(),
+            tabs_focus_img.as_raw(),
+            "tabs hover must differ from focus"
+        );
+        assert_ne!(
+            tabs_hover_img.as_raw(),
+            tabs_rest_img.as_raw(),
+            "tabs hover must render visible hover styling"
+        );
         case.snapshot(&mut h, "layout/tabs-hover");
 
         h.event(egui::Event::PointerButton {
@@ -114,6 +145,12 @@ fn tabs_variants_orientation_and_roving() {
             modifiers: egui::Modifiers::NONE,
         });
         h.run_steps(2);
+        let tabs_pressed_img = h.render().expect("tabs pressed frame");
+        assert_ne!(
+            tabs_pressed_img.as_raw(),
+            tabs_hover_img.as_raw(),
+            "tabs pressed must differ from hover"
+        );
         case.snapshot(&mut h, "layout/tabs-pressed");
         h.event(egui::Event::PointerButton {
             pos: routing_pos,
@@ -513,13 +550,35 @@ fn nav_item_variants_and_states() {
         );
         assert!(h.get_by_label("Archived").accesskit_node().is_disabled());
         assert!(h.get_by_label("General").rect().height() >= 24.0);
+        let nav_rest_img = h.render().expect("nav-item rest frame");
         h.key_press(Key::Tab);
         h.run_steps(2);
+        assert!(
+            testing::stroke_colours(&h).contains(&t.colors.ring),
+            "focused nav-item must render focus ring"
+        );
+        let nav_focus_img = h.render().expect("nav-item focus frame");
         case.snapshot(&mut h, "layout/nav-item-matrix-focus");
 
+        clear_focus(&mut h);
         let legacy_pos = h.get_by_label("Legacy nav").rect().center();
         h.hover_at(legacy_pos);
         h.run_steps(2);
+        assert!(
+            !testing::stroke_colours(&h).contains(&t.colors.ring),
+            "nav-item hover snapshot must not carry a leftover focus ring"
+        );
+        let nav_hover_img = h.render().expect("nav-item hover frame");
+        assert_ne!(
+            nav_hover_img.as_raw(),
+            nav_focus_img.as_raw(),
+            "nav-item hover must differ from focus"
+        );
+        assert_ne!(
+            nav_hover_img.as_raw(),
+            nav_rest_img.as_raw(),
+            "nav-item hover must render visible hover styling"
+        );
         case.snapshot(&mut h, "layout/nav-item-hover");
 
         h.event(egui::Event::PointerButton {
@@ -529,6 +588,12 @@ fn nav_item_variants_and_states() {
             modifiers: egui::Modifiers::NONE,
         });
         h.run_steps(2);
+        let nav_pressed_img = h.render().expect("nav-item pressed frame");
+        assert_ne!(
+            nav_pressed_img.as_raw(),
+            nav_hover_img.as_raw(),
+            "nav-item pressed must differ from hover"
+        );
         case.snapshot(&mut h, "layout/nav-item-pressed");
         h.event(egui::Event::PointerButton {
             pos: legacy_pos,

@@ -187,10 +187,16 @@ impl<'a> Item<'a> {
         let enabled = ui.is_enabled() && !self.disabled;
         let id = self.id_source.unwrap_or_else(|| ui.next_auto_id());
         let hover_key = id.with("hovered");
-        let prev_hv = if self.interactive && enabled {
-            ui.data(|d| d.get_temp::<bool>(hover_key).unwrap_or(false))
+        let pressed_key = id.with("pressed");
+        let (prev_hv, prev_pressed) = if self.interactive && enabled {
+            ui.data(|d| {
+                (
+                    d.get_temp::<bool>(hover_key).unwrap_or(false),
+                    d.get_temp::<bool>(pressed_key).unwrap_or(false),
+                )
+            })
         } else {
-            false
+            (false, false)
         };
         let hv = if self.interactive && enabled {
             crate::motion::hover(ui, id.with("hv"), prev_hv)
@@ -208,6 +214,8 @@ impl<'a> Item<'a> {
         };
         let fill = if !enabled {
             rest_fill.gamma_multiply(t.opacity.disabled)
+        } else if self.interactive && !self.selected && prev_pressed {
+            t.colors.row_selected
         } else if self.interactive && !self.selected {
             lerp_color(rest_fill, t.colors.row_hover, hv)
         } else {
@@ -321,7 +329,10 @@ impl<'a> Item<'a> {
         };
         let response = ui.interact(frame_resp.rect, id.with("row"), sense);
         if self.interactive {
-            ui.data_mut(|d| d.insert_temp(hover_key, response.hovered() && enabled));
+            ui.data_mut(|d| {
+                d.insert_temp(hover_key, response.hovered() && enabled);
+                d.insert_temp(pressed_key, response.is_pointer_button_down_on() && enabled);
+            });
             if enabled && response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
