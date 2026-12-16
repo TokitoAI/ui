@@ -22,6 +22,8 @@ pub struct AccountOrg<'a> {
 
 /// What the account chip and menu show about a signed-in person.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct AccountInfo<'a> {
     /// Display name; empty when the person has not set one.
     pub name: &'a str,
@@ -30,6 +32,18 @@ pub struct AccountInfo<'a> {
     /// The person's picture, already decoded and uploaded by the caller.
     /// `None` shows the initials.
     pub picture: Option<AvatarPicture>,
+}
+
+impl<'a> AccountInfo<'a> {
+    /// Use initials until a picture has been uploaded.
+    pub fn new(name: &'a str, email: &'a str, orgs: &'a [AccountOrg<'a>]) -> Self {
+        Self {
+            name,
+            email,
+            orgs,
+            picture: None,
+        }
+    }
 }
 
 impl AccountInfo<'_> {
@@ -76,6 +90,7 @@ impl AccountInfo<'_> {
 
 /// What sits at the top-right of a header.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum AccountSlot<'a> {
     /// A settings gear, for a host that has no account.
     Gear,
@@ -87,6 +102,7 @@ pub enum AccountSlot<'a> {
 
 /// A choice made in the account slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AccountAction {
     SignIn,
     OpenAccount,
@@ -137,6 +153,8 @@ pub fn account_slot_limited(
 /// hint ("412 credits left", "Activating…", "Payment failed"). It sits under
 /// the active org row, since the plan belongs to the org.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct AccountPlanLine<'a> {
     pub icon: crate::brand::PlanIcon,
     pub label: &'a str,
@@ -147,8 +165,23 @@ pub struct AccountPlanLine<'a> {
     pub hint_spinner: bool,
 }
 
+impl<'a> AccountPlanLine<'a> {
+    /// A plan line with the standard hint colour.
+    pub fn new(icon: crate::brand::PlanIcon, label: &'a str, hint: &'a str) -> Self {
+        Self {
+            icon,
+            label,
+            hint,
+            hint_ink: None,
+            hint_spinner: false,
+        }
+    }
+}
+
 /// What a signed-in account slot shows besides the chip.
 #[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct AccountExtras<'a> {
     /// A plan line in the account menu; clicking it reports
     /// [`SlotOutcome::open_billing`].
@@ -164,6 +197,7 @@ pub struct AccountExtras<'a> {
 
 /// What happened in an [`account_slot_with`] this frame.
 #[derive(Clone, Debug, Default)]
+#[must_use]
 pub struct SlotOutcome {
     pub action: Option<AccountAction>,
     /// The menu's plan line was clicked: open Plan & billing.
@@ -814,6 +848,7 @@ pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hi
 
 /// Which brand mark a [`provider_button`] carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProviderMark {
     /// The official multicolour Google "G".
     Google,
@@ -973,6 +1008,7 @@ pub fn has_non_ascii_digits(raw: &str) -> bool {
 }
 
 /// What [`code_input`] saw this frame.
+#[must_use]
 pub struct CodeInputResponse {
     pub response: Response,
     /// The text changed (typed or pasted) this frame.
@@ -1087,7 +1123,7 @@ mod tests {
                 "studio/code_normalization_strips_separators_and_caps_length",
                 [360.0, 100.0],
                 |ui, t| {
-                    code_input(ui, t, "code", &mut normalize_code("4821 0733"), 240.0);
+                    let _ = code_input(ui, t, "code", &mut normalize_code("4821 0733"), 240.0);
                 },
             );
         });
@@ -1104,7 +1140,7 @@ mod tests {
                 "studio/non_ascii_digits_are_detected_and_dropped",
                 [360.0, 100.0],
                 |ui, t| {
-                    code_input(ui, t, "code", &mut normalize_code("4821 0733"), 240.0);
+                    let _ = code_input(ui, t, "code", &mut normalize_code("4821 0733"), 240.0);
                 },
             );
         });

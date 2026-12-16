@@ -13,6 +13,7 @@ use std::hash::Hash;
 
 /// Sort direction for a [`SortState`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SortDir {
     /// Unsorted — the natural row order.
     #[default]
@@ -39,6 +40,8 @@ impl SortDir {
 /// from [`sortable_header`] click responses, then read in your row-building
 /// loop to decide order.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct SortState {
     pub column: usize,
     pub dir: SortDir,
@@ -91,6 +94,7 @@ pub fn sortable_header(
 
 /// How a [`DataColumn`] claims horizontal space in a [`data_table`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ColumnWidth {
     /// Exactly this many points, whatever the table width.
     Fixed(f32),
@@ -103,6 +107,8 @@ pub enum ColumnWidth {
 /// One column of a [`data_table`]: header label, width policy, alignment,
 /// and whether clicking the header sorts by it.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
+#[must_use]
 pub struct DataColumn<'a> {
     /// Header text. Empty for an unlabeled column (a status dot, a row menu).
     pub label: &'a str,
@@ -158,6 +164,7 @@ impl<'a> DataColumn<'a> {
 
 /// Background tone of one [`data_table`] row.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RowTone {
     /// The table's own surface.
     #[default]
@@ -169,6 +176,8 @@ pub enum RowTone {
 
 /// Options for one [`data_table`] frame. Build with [`DataTable::new`] and
 /// the chained setters.
+#[non_exhaustive]
+#[must_use]
 pub struct DataTable<'a> {
     /// Number of body rows.
     pub row_count: usize,
@@ -270,6 +279,7 @@ impl<'a> DataTable<'a> {
 
 /// What happened in a [`data_table`] this frame.
 #[derive(Debug, Clone, Copy, Default)]
+#[must_use]
 pub struct DataTableResponse {
     /// The row whose background was clicked (not a link / input inside it —
     /// those win the click and report through their own responses).
@@ -685,6 +695,8 @@ pub fn data_table(
 
 /// One line of a [`cell_text`] stack.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
+#[must_use]
 pub struct CellText<'a> {
     text: &'a str,
     size: f32,
@@ -943,6 +955,8 @@ pub const RESULT_ROW_HEIGHT: f32 = 56.0;
 /// subtitle                                       [chip]
 /// ```
 #[derive(Clone, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct ResultRow<'a> {
     title: &'a str,
     mono: bool,
@@ -1224,7 +1238,7 @@ mod data_table_tests {
                         DataColumn::new("Part", ColumnWidth::Flex(100.0)),
                         DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
                     ];
-                    data_table(
+                    let _ = data_table(
                         ui,
                         t,
                         "table",
@@ -1359,7 +1373,7 @@ mod data_table_tests {
                         DataColumn::new("Part", ColumnWidth::Flex(100.0)),
                         DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
                     ];
-                    data_table(
+                    let _ = data_table(
                         ui,
                         t,
                         "table",
@@ -1414,7 +1428,7 @@ mod data_table_tests {
                         DataColumn::new("Part", ColumnWidth::Flex(100.0)),
                         DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
                     ];
-                    data_table(
+                    let _ = data_table(
                         ui,
                         t,
                         "table",
@@ -1474,7 +1488,7 @@ mod data_table_tests {
                         DataColumn::new("Part", ColumnWidth::Flex(100.0)),
                         DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
                     ];
-                    data_table(
+                    let _ = data_table(
                         ui,
                         t,
                         "table",
@@ -1610,6 +1624,8 @@ const MAX_INDENT_LEVELS: usize = 8;
 
 /// What one [`tree_row`] shows.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct TreeRowView<'a> {
     /// 0 for a top-level row.
     pub depth: usize,
@@ -1621,7 +1637,21 @@ pub struct TreeRowView<'a> {
     pub selected: bool,
 }
 
+impl<'a> TreeRowView<'a> {
+    /// Start with an unselected leaf at the root of the tree.
+    pub fn new(glyph: &'a str, label: &'a str) -> Self {
+        Self {
+            depth: 0,
+            glyph,
+            label,
+            expanded: None,
+            selected: false,
+        }
+    }
+}
+
 /// A [`tree_row`]'s clicks: the row itself, and the caret apart from it.
+#[must_use]
 pub struct TreeRowResponse {
     pub response: Response,
     /// The caret was clicked: open or close the row, don't select it.

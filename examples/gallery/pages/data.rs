@@ -9,13 +9,10 @@ impl Gallery {
                 (1, "Power", Some(false), true),
                 (1, "Sensors", None, false),
             ] {
-                let view = c::TreeRowView {
-                    depth,
-                    glyph: icons::ph::FOLDER_SIMPLE,
-                    label,
-                    expanded,
-                    selected,
-                };
+                let mut view = c::TreeRowView::new(icons::ph::FOLDER_SIMPLE, label);
+                view.depth = depth;
+                view.expanded = expanded;
+                view.selected = selected;
                 let _ = c::tree_row(ui, t, ("gallery_tree", label), &view);
             }
         });

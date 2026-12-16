@@ -19,6 +19,8 @@ pub const MENU_ROW_H: f32 = 30.0;
 
 /// What a [`menu_row`] shows.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct MenuRow<'a> {
     /// A Phosphor glyph ([`icons::ph`]) in `text_2`.
     pub icon: Option<&'a str>,

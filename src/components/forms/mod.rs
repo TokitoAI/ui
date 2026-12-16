@@ -545,6 +545,7 @@ pub fn segmented(
 }
 
 /// Result of a [`number_input`] frame.
+#[must_use]
 pub struct NumberInputResponse {
     /// The inner text edit's response (focus, hover — attach tooltips here).
     pub response: Response,
@@ -556,6 +557,7 @@ pub struct NumberInputResponse {
 
 /// Look of a [`number_input`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NumberInputStyle {
     /// Reads as plain text until hovered / focused — an editable table cell
     /// (a BOM line quantity). 28 px tall.
@@ -735,6 +737,7 @@ pub struct TierStop {
 }
 
 /// Result of a [`tier_slider`] frame.
+#[must_use]
 pub struct TierSliderResponse {
     /// The track's response: focusable and named `caption` for
     /// accessibility (and kittest queries). Attach tooltips here.

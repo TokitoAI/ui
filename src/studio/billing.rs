@@ -26,6 +26,7 @@ use egui::{
 /// a window with nothing left to spend: a used-up week with top-ups left is
 /// a warning, because the run still goes ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UsageLevel {
     /// Under 50 % used: `text_2`.
     Quiet,
@@ -77,6 +78,8 @@ impl UsageLevel {
 
 /// What a [`usage_ring`] shows.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct UsageRing<'a> {
     /// The share of the window used, 0–100: the arc's length.
     pub used_percent: u8,
@@ -276,6 +279,8 @@ fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinner: bool) {
 
 /// What a [`usage_meter`] shows. Every string is formatted by the caller.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct UsageMeter<'a> {
     /// "This week", or "Team credits this week" for an org pool.
     pub label: &'a str,
@@ -294,6 +299,23 @@ pub struct UsageMeter<'a> {
     /// The last known value while the server can't be reached: the count in
     /// `text_2`, the bar in `text_3`.
     pub stale: bool,
+}
+
+impl<'a> UsageMeter<'a> {
+    /// Start with a current, active window. Set `level` for top-ups or exhaustion.
+    pub fn new(label: &'a str, left: &'a str, total: &'a str, used_percent: u8) -> Self {
+        Self {
+            label,
+            left,
+            total,
+            used_percent,
+            level: UsageLevel::from(used_percent, false, false),
+            reset_text: "",
+            right_text: "",
+            right_spinner: false,
+            stale: false,
+        }
+    }
 }
 
 /// The credits row of a settings card: "{label} … {left} left of {total}", a
@@ -364,6 +386,8 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
 
 /// What a [`usage_summary`] shows: the body of the header ring's popover.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct UsageSummary<'a> {
     /// "Pro · credits this week", 11.5 / 500 in `text_3`.
     pub title: &'a str,
@@ -379,6 +403,23 @@ pub struct UsageSummary<'a> {
     /// Draw the bar and the footer line. Off for an org with no weekly
     /// window, where there is nothing to fill.
     pub bar: bool,
+}
+
+impl<'a> UsageSummary<'a> {
+    /// A current window with a usage bar and no footer text.
+    pub fn new(title: &'a str, left: &'a str, of_total: &'a str, used_percent: u8) -> Self {
+        Self {
+            title,
+            left,
+            of_total,
+            used_percent,
+            level: UsageLevel::from(used_percent, false, false),
+            reset_text: "",
+            right_text: "",
+            stale: false,
+            bar: true,
+        }
+    }
 }
 
 /// The header ring's popover body: a small title, the big count, a 6 pt bar,
@@ -489,6 +530,8 @@ pub fn usage_note(
 
 /// A [`PlanOption`]'s button.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct PlanButton<'a> {
     pub kind: ButtonKind,
     pub label: &'a str,
@@ -499,8 +542,22 @@ pub struct PlanButton<'a> {
     pub busy: bool,
 }
 
+impl<'a> PlanButton<'a> {
+    /// An enabled plan action.
+    pub fn new(kind: ButtonKind, label: &'a str) -> Self {
+        Self {
+            kind,
+            label,
+            enabled: true,
+            busy: false,
+        }
+    }
+}
+
 /// One column of the plan picker.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct PlanOption<'a> {
     pub icon: PlanIcon,
     /// The plan's name, 14 / 600.
@@ -524,6 +581,31 @@ pub struct PlanOption<'a> {
     /// The recommended option: a 1 px `accent` border at 45 % and accent
     /// check marks.
     pub recommended: bool,
+}
+
+impl<'a> PlanOption<'a> {
+    /// Create an option with no recommendation, tax line or error.
+    pub fn new(
+        icon: PlanIcon,
+        name: &'a str,
+        price: &'a str,
+        unit: &'a str,
+        button: PlanButton<'a>,
+    ) -> Self {
+        Self {
+            icon,
+            name,
+            badge: None,
+            price,
+            unit,
+            tax_line: None,
+            features: &[],
+            button,
+            hint: None,
+            error: None,
+            recommended: false,
+        }
+    }
 }
 
 /// One plan option, filling the width it is given. Returns the button's
@@ -842,6 +924,7 @@ pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
 
 /// The tone of a [`pill_link`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PillTone {
     /// `row_hover` fill, `border`, `text_2`.
     Neutral,
@@ -853,11 +936,24 @@ pub enum PillTone {
 
 /// What a [`pill_link`] shows.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct PillLink<'a> {
     /// A 14 pt plan icon before the text.
     pub icon: Option<PlanIcon>,
     pub text: &'a str,
     pub tone: PillTone,
+}
+
+impl<'a> PillLink<'a> {
+    /// A text-only link.
+    pub fn new(text: &'a str, tone: PillTone) -> Self {
+        Self {
+            icon: None,
+            text,
+            tone,
+        }
+    }
 }
 
 /// A clickable round pill: a 14 pt plan icon, the text (12 / 500) and a 12 pt

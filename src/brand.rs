@@ -125,6 +125,7 @@ mod plans {
 
     /// A plan icon this build bundles: the launch set.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    #[non_exhaustive]
     pub enum Plan {
         /// The mark in one tone, tinted `text_2` at paint time.
         Free,
@@ -169,6 +170,7 @@ mod plans {
 
     /// What a plan icon draws.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[non_exhaustive]
     pub enum PlanIcon {
         /// A bundled icon.
         Bundled(Plan),

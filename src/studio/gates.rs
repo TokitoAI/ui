@@ -109,6 +109,8 @@ pub fn inline_gate(
 
 /// What an [`inline_gate_with`] shows.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct InlineGate<'a> {
     /// A 16 pt accent glyph before the title. `None` when the title says it
     /// all (out of credits: "You've used this week's 12 credits").
@@ -125,8 +127,23 @@ pub struct InlineGate<'a> {
     pub link: Option<&'a str>,
 }
 
+impl<'a> InlineGate<'a> {
+    /// A gate with a title and body. Set optional actions on the returned value.
+    pub fn new(title: &'a str, body: &'a str) -> Self {
+        Self {
+            title,
+            body,
+            glyph: None,
+            note: None,
+            button: None,
+            link: None,
+        }
+    }
+}
+
 /// What was clicked in an [`inline_gate_with`] this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[must_use]
 pub struct InlineGateResponse {
     pub button: bool,
     pub link: bool,
