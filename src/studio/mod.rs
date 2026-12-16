@@ -1,6 +1,6 @@
 //! Product-specific primitives. Enable the `studio` feature to use these.
 pub mod tokens;
-pub use tokens::StudioTokens;
+pub use tokens::{KitMetrics, StudioTokens};
 pub mod account;
 pub use account::*;
 pub mod billing;

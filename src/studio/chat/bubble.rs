@@ -16,8 +16,7 @@ pub enum BubbleKind {
 /// Avatar disc shown next to a [`chat_bubble`]. The assistant variant paints
 /// a sparkle glyph; the user variant paints a person glyph.
 pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
-    let side = t.sizes.control_compact;
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+    let response = paint_avatar(ui, t, kind);
     crate::a11y::describe(
         &response,
         egui::Role::Image,
@@ -27,37 +26,36 @@ pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
             "Assistant"
         },
     );
-    let (fill, ink, glyph_size) = match kind {
-        BubbleKind::Assistant | BubbleKind::AssistantPanel => {
-            (t.studio.chat.avatar_bg, t.colors.primary, t.spacing.s3_5)
-        }
+    response
+}
+
+/// The avatar disc with no accessibility node: [`message`](super::message)
+/// names the whole row instead.
+pub(super) fn paint_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
+    let side = t.sizes.control_compact;
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+    let (fill, ink, glyph_size, glyph) = match kind {
         BubbleKind::User => (
             t.studio.chat.avatar_bg_user,
             t.colors.foreground,
             t.spacing.s3,
+            icons::ph::USER,
+        ),
+        _ => (
+            t.studio.chat.avatar_bg,
+            t.colors.primary,
+            t.spacing.s3_5,
+            icons::ph::SPARKLE,
         ),
     };
     ui.painter().circle_filled(rect.center(), side * 0.5, fill);
-    match kind {
-        BubbleKind::Assistant | BubbleKind::AssistantPanel => {
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                icons::ph::SPARKLE,
-                icons::font(glyph_size),
-                ink,
-            );
-        }
-        BubbleKind::User => {
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                icons::ph::USER,
-                icons::font(glyph_size),
-                ink,
-            );
-        }
-    }
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        icons::font(glyph_size),
+        ink,
+    );
     response
 }
 
@@ -94,7 +92,8 @@ pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(
             BubbleKind::User => egui::Margin::symmetric((t.spacing.s4) as i8, (t.spacing.s3) as i8),
         };
         let max_bubble_width = if kind == BubbleKind::User {
-            (ui.available_width() * 0.72).min(t.sizes.content_width)
+            (ui.available_width() * t.studio.kit.user_bubble_max_fraction)
+                .min(t.sizes.content_width)
         } else {
             ui.available_width()
         };
