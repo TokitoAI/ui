@@ -18,6 +18,7 @@ These rules are standing:
 1. **Builders and fixers run on `sonnet`, from a detailed plan.**
    - The orchestrator writes the plan: exact files with line ranges, the steps, the tests to add, and the acceptance checks.
    - Joel: "sonnet is good, needs detailed plans".
+   - **Strict:** plan properly before handing off to `sonnet`, and never give it complex decisions or planning. The orchestrator makes every design and technical call in the plan, so the builder only executes. If a builder hits an open question, it stops and asks; it never decides. (Joel, 2026-12-16)
    - `opus` only for first-round adversarial reviews, hard design questions and tricky debugging.
    - `haiku` for mechanical work.
 2. **One slice per agent.**
