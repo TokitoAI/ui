@@ -579,9 +579,11 @@ fn billing_visual() {
             );
         });
         ui.add_space(12.0);
-        let orgs = [tokito_ui::studio::account::AccountOrg::new(
-            "o", "Personal", true,
-        )];
+        let orgs = [tokito_ui::studio::account::AccountOrg {
+            id: "o",
+            name: "Personal",
+            active: true,
+        }];
         let info =
             tokito_ui::studio::account::AccountInfo::new("Joel Libni", "joel@tokito.dev", &orgs);
         tokito_ui::studio::account::account_chip_attention(ui, t, &info, 220.0, false, true);

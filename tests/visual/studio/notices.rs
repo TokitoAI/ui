@@ -179,15 +179,13 @@ fn many_notices(n: usize) -> &'static [tokito_ui::studio::notices::Notice<'stati
     let text: &'static str = Box::leak("licence text line\n".repeat(40).into_boxed_str());
     Box::leak(
         (0..n)
-            .map(|i| {
-                tokito_ui::studio::notices::Notice::new(
-                    Box::leak(format!("crate {i}").into_boxed_str()),
-                    Box::leak(
-                        format!("MIT · Copyright (c) 2020 Holder {i}\nUsed by:\ncrate{i} 1.0 https://example.com/{i}")
-                            .into_boxed_str(),
-                    ),
-                    text,
-                )
+            .map(|i| tokito_ui::studio::notices::Notice {
+                name: Box::leak(format!("crate {i}").into_boxed_str()),
+                summary: Box::leak(
+                    format!("MIT · Copyright (c) 2020 Holder {i}\nUsed by:\ncrate{i} 1.0 https://example.com/{i}")
+                        .into_boxed_str(),
+                ),
+                text,
             })
             .collect::<Vec<_>>()
             .into_boxed_slice(),
