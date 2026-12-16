@@ -21,12 +21,17 @@ pub enum Announce {
 }
 impl Announce {
     pub(super) fn speak(self, ctx: &egui::Context, id: Id, msg: &str) {
-        let live = if self == Self::Assertive {
-            Live::Assertive
-        } else {
-            Live::Polite
-        };
-        a11y::announce(ctx, id, live, if self == Self::Off { "" } else { msg });
+        if self != Self::Off {
+            a11y::announce(ctx, id, self.live(), msg);
+        }
+    }
+
+    fn live(self) -> Live {
+        match self {
+            Self::Off => Live::Off,
+            Self::Polite => Live::Polite,
+            Self::Assertive => Live::Assertive,
+        }
     }
 }
 #[must_use]
@@ -112,12 +117,18 @@ pub fn alert(
     } else {
         opts.title
     };
-    let message = format!("{} {}", opts.title, opts.description);
-    opts.announce
-        .speak(ui.ctx(), id.with("live"), message.trim());
-    let response = a11y::group(ui, id, Role::Group, name, |ui| {
+    let role = if danger { Role::Alert } else { Role::Status };
+    let response = a11y::group(ui, id, role, name, |ui| {
+        // The named surface owns both its controls and its live semantics.
+        // A second live node would announce the same update twice.
         a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
-            n.set_description(opts.description)
+            if !opts.title.is_empty() {
+                n.set_description(opts.description);
+            }
+            n.set_live(opts.announce.live());
+            if opts.announce != Announce::Off {
+                n.set_live_atomic();
+            }
         });
         egui::Frame::new()
             .fill(t.colors.card)

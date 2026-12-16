@@ -283,3 +283,111 @@ fn swipe_and_window_blur() {
         case.snapshot(&mut h, "feedback/toast-swiped");
     });
 }
+
+#[test]
+fn collapsed_notifications_keep_their_live_nodes() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut stack = ToastStack::default();
+        stack.enqueue(ToastOptions::new("First").lifetime(ToastLifetime::Persistent));
+        stack.enqueue(ToastOptions::new("Second").lifetime(ToastLifetime::Persistent));
+        let mut h = testing::builder(t).with_size([500., 330.]).build_ui_state(
+            move |ui, stack: &mut ToastStack| {
+                let _ = toaster(
+                    ui.ctx(),
+                    &t,
+                    "activity",
+                    stack,
+                    Toaster::new("Activity").expand(false),
+                );
+            },
+            stack,
+        );
+        h.run_steps(4);
+        let first = h
+            .get_by_role_and_label(Role::Status, "First")
+            .accesskit_node()
+            .id();
+        let second = h
+            .get_by_role_and_label(Role::Status, "Second")
+            .accesskit_node()
+            .id();
+        assert_eq!(h.query_all_by_label("Dismiss notification").count(), 1);
+        case.snapshot(&mut h, "feedback/toast-live-collapsed");
+        let hover = h.get_by_label("Dismiss notification").rect().center();
+        for expanded in [true, false] {
+            h.hover_at(if expanded { hover } else { egui::pos2(1., 1.) });
+            for _ in 0..4 {
+                h.run_steps(1);
+                assert_eq!(h.query_all_by_role(Role::Status).count(), 2);
+                for (label, id) in [("First", first), ("Second", second)] {
+                    let node = h.get_by_role_and_label(Role::Status, label);
+                    assert_eq!(node.accesskit_node().id(), id);
+                    assert_eq!(node.accesskit_node().live(), egui::accesskit::Live::Polite);
+                }
+            }
+            assert_eq!(
+                h.query_all_by_label("Dismiss notification").count(),
+                if expanded { 2 } else { 1 }
+            );
+            case.snapshot(
+                &mut h,
+                if expanded {
+                    "feedback/toast-live-hover"
+                } else {
+                    "feedback/toast-live-recollapsed"
+                },
+            );
+        }
+    });
+}
+
+#[test]
+fn legacy_overlay_leaves_alt_t_to_the_host() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut stack = ToastStack::default();
+        stack.push_error("Upload failed");
+        let mut h = testing::builder(t).with_size([500., 240.]).build_ui_state(
+            move |ui, state: &mut (ToastStack, bool)| {
+                let _ = toast_overlay(ui.ctx(), &t, &mut state.0);
+                state.1 |= ui.input_mut(|input| input.consume_key(Modifiers::ALT, Key::T));
+            },
+            (stack, false),
+        );
+        h.run_steps(4);
+        h.key_press_modifiers(Modifiers::ALT, Key::T);
+        h.run_steps(2);
+        assert!(h.state().1);
+        case.snapshot(&mut h, "feedback/legacy-host-shortcut");
+    });
+}
+
+#[test]
+fn legacy_overlay_expires_while_unfocused() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let now = Instant::now();
+        let mut stack = ToastStack::default();
+        stack.set_clock(now);
+        stack.enqueue(
+            ToastOptions::new("Saved").lifetime(ToastLifetime::Timed(Duration::from_secs(2))),
+        );
+        let mut h = testing::builder(t).with_size([500., 240.]).build_ui_state(
+            move |ui, stack: &mut ToastStack| {
+                let _ = toast_overlay(ui.ctx(), &t, stack);
+            },
+            stack,
+        );
+        h.run_steps(4);
+        h.input_mut().focused = false;
+        h.event(egui::Event::WindowFocused(false));
+        h.run_steps(2);
+        assert_eq!(h.state().count(), 1);
+        case.snapshot(&mut h, "feedback/legacy-blur");
+        h.state_mut().set_clock(now + Duration::from_secs(4));
+        h.run_steps(3);
+        assert!(h.state().is_empty());
+        case.snapshot(&mut h, "feedback/legacy-expired");
+    });
+}

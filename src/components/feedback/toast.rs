@@ -468,6 +468,10 @@ impl ToastStack {
 
 /// Paint live toasts anchored to the bottom-right of the egui screen.
 ///
+/// This compatibility entry point leaves Alt+T to the host and lets timers
+/// run while the window is unfocused. Use [`toaster`] with [`Toaster::new`]
+/// to opt into its focus shortcut and pause on window blur.
+///
 /// Call once per frame. The stack is mutated in place: expired (non-sticky)
 /// toasts are pruned, toasts the user dismisses via the ✕ button are removed,
 /// and egui is asked to repaint while a timed toast is still live so its
@@ -489,7 +493,7 @@ pub fn toast_overlay(
     t: &Tokens,
     stack: &mut ToastStack,
 ) -> Vec<ToastActionClick> {
-    let mut opts = Toaster::new("Notifications");
+    let mut opts = Toaster::new("Notifications").pause_on_blur(false);
     opts.legacy = true;
     toaster(ctx, t, "tokito_ui_toasts", stack, opts).actions
 }
@@ -1083,7 +1087,8 @@ pub fn toaster(
 ) -> ToasterResponse {
     let id = Id::unique(id);
     let mut out = ToasterResponse::default();
-    let hot = !stack.is_empty()
+    let hot = !opts.legacy
+        && !stack.is_empty()
         && !keyboard::composing(ctx)
         && ctx.input_mut(|i| i.consume_shortcut(&opts.hotkey));
     let focused = ctx.memory(|m| m.focused());
@@ -1159,7 +1164,9 @@ pub fn toaster(
     if !opts.legacy && anchor.y() == Align::Max {
         visible.reverse();
     }
-    for item in &visible {
+    // Keep one stable live node per retained message. A hover or collapse
+    // changes the cards, never the lifetime or order of their announcements.
+    for item in &stack.items {
         item.speak(ctx, id.with(("live", item.id)));
     }
     let area = egui::Area::new(id)

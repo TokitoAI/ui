@@ -5,8 +5,124 @@ use crate::{
     theme, Tokens,
 };
 use egui::{text::LayoutJob, FontId, Id, Response, RichText, Role, Ui};
-use egui_extras::syntax_highlighting::{highlight, CodeTheme};
-use std::ops::RangeInclusive;
+use std::{
+    ops::{Range, RangeInclusive},
+    sync::{Arc, LazyLock},
+};
+use syntect::{
+    easy::ScopeRangeIterator,
+    parsing::{ParseState, Scope, ScopeStack, SyntaxSet},
+    util::LinesWithEndings,
+};
+
+// Cache semantic ranges only. Theme switches can recolor a cached block without
+// reparsing the source, and the order of tokens never determines their ink.
+#[derive(Clone, Copy)]
+enum SyntaxRole {
+    Plain,
+    Keyword,
+    String,
+    Comment,
+    Type,
+    Function,
+    Number,
+    Punctuation,
+}
+
+impl SyntaxRole {
+    fn color(self, t: &Tokens) -> egui::Color32 {
+        let c = &t.colors;
+        match self {
+            Self::Plain => c.foreground,
+            Self::Keyword => c.violet,
+            Self::String => c.success,
+            Self::Comment => c.muted_foreground,
+            Self::Type => c.info,
+            Self::Function => c.primary,
+            Self::Number => c.warning,
+            Self::Punctuation => c.subtle_foreground,
+        }
+    }
+
+    fn from_scopes(stack: &ScopeStack) -> Self {
+        use SyntaxRole::*;
+        static RULES: LazyLock<Vec<(Scope, SyntaxRole)>> = LazyLock::new(|| {
+            [
+                ("comment", Comment),
+                ("punctuation.definition.comment", Comment),
+                ("string", String),
+                ("punctuation.definition.string", String),
+                ("constant.character.escape", String),
+                ("constant.numeric", Number),
+                ("constant.language", Keyword),
+                ("keyword.operator", Punctuation),
+                ("keyword", Keyword),
+                ("storage.type.primitive", Type),
+                ("storage", Keyword),
+                ("entity.name.function", Function),
+                ("support.function", Function),
+                ("variable.function", Function),
+                ("entity.name.type", Type),
+                ("entity.name.class", Type),
+                ("support.type", Type),
+                ("support.class", Type),
+                ("punctuation", Punctuation),
+            ]
+            .into_iter()
+            .map(|(scope, role)| (Scope::new(scope).expect("static syntax scope"), role))
+            .collect()
+        });
+        stack
+            .as_slice()
+            .iter()
+            .rev()
+            .find_map(|scope| {
+                RULES
+                    .iter()
+                    .find(|(prefix, _)| prefix.is_prefix_of(*scope))
+                    .map(|(_, role)| *role)
+            })
+            .unwrap_or(Plain)
+    }
+}
+
+type Spans = Arc<[(Range<usize>, SyntaxRole)]>;
+#[derive(Default)]
+struct CodeParser;
+
+impl CodeParser {
+    fn parse(source: &str, language: &str) -> Option<Spans> {
+        static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+        let syntax = SYNTAXES
+            .find_syntax_by_name(language)
+            .or_else(|| SYNTAXES.find_syntax_by_token(language))?;
+        let mut state = ParseState::new(syntax);
+        let mut stack = ScopeStack::new();
+        let mut spans = Vec::new();
+        let mut offset = 0;
+        for line in LinesWithEndings::from(source) {
+            let operations = state.parse_line(line, &SYNTAXES).ok()?;
+            for (range, op) in ScopeRangeIterator::new(&operations, line) {
+                stack.apply(op).ok()?;
+                if !range.is_empty() {
+                    spans.push((
+                        offset + range.start..offset + range.end,
+                        SyntaxRole::from_scopes(&stack),
+                    ));
+                }
+            }
+            offset += line.len();
+        }
+        Some(spans.into())
+    }
+}
+
+impl egui::cache::ComputerMut<(&str, &str), Spans> for CodeParser {
+    fn compute(&mut self, (source, language): (&str, &str)) -> Spans {
+        Self::parse(source, language).unwrap_or_default()
+    }
+}
+type CodeCache = egui::cache::FrameCache<Spans, CodeParser>;
 
 #[must_use]
 #[non_exhaustive]
@@ -134,21 +250,12 @@ pub fn code_block(
                     ui.separator();
                 }
                 let font = FontId::monospace(t.typography.mono);
-                let syntax = if ui.visuals().dark_mode {
-                    CodeTheme::dark(font.size)
-                } else {
-                    CodeTheme::light(font.size)
-                };
-                let job = highlight(ui.ctx(), ui.style(), &syntax, opts.source, opts.language);
-                let mut colors = Vec::new();
-                let palette = [
-                    t.colors.foreground,
-                    t.colors.violet,
-                    t.colors.success,
-                    t.colors.info,
-                    t.colors.warning,
-                    t.colors.primary,
-                ];
+                let spans = ui.memory_mut(|m| {
+                    m.caches
+                        .cache::<CodeCache>()
+                        .get((opts.source, opts.language))
+                        .clone()
+                });
                 let mut section = 0;
                 let mut offset = 0;
                 let digits = opts.source.lines().count().to_string().len();
@@ -201,25 +308,14 @@ pub fn code_block(
                         for (i, line) in opts.source.split('\n').enumerate() {
                             let mut out = LayoutJob::default();
                             let end = offset + line.len();
-                            while section < job.sections.len() {
-                                let token = &job.sections[section];
-                                let lo = token.byte_range.start.0.max(offset);
-                                let hi = token.byte_range.end.0.min(end);
+                            while let Some((range, role)) = spans.get(section) {
+                                let lo = range.start.max(offset);
+                                let hi = range.end.min(end);
                                 if hi > lo {
-                                    let mut fmt = token.format.clone();
-                                    let index = colors
-                                        .iter()
-                                        .position(|c| *c == fmt.color)
-                                        .unwrap_or_else(|| {
-                                            colors.push(fmt.color);
-                                            colors.len() - 1
-                                        });
-                                    fmt.color = palette[index % palette.len()];
-                                    fmt.font_id = font.clone();
-                                    fmt.underline = egui::Stroke::NONE;
+                                    let fmt = egui::TextFormat::simple(font.clone(), role.color(t));
                                     out.append(&opts.source[lo..hi], 0., fmt);
                                 }
-                                if token.byte_range.end.0 > end {
+                                if range.end > end {
                                     break;
                                 }
                                 section += 1;

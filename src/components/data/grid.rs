@@ -404,6 +404,9 @@ pub fn data_grid(
                                 (d..=last).find(|i| eligible(*i))
                             };
                             if let Some(j) = next {
+                                if mods.shift && opts.selection == DataSelection::Multiple {
+                                    state.anchor.get_or_insert(keys[state.order[index]]);
+                                }
                                 state.header = false;
                                 row = Some(j);
                                 state.page = j / size;
