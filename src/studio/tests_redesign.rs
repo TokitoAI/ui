@@ -335,6 +335,7 @@ fn escape_in_a_focused_field_does_not_close_the_modal() {
         for _ in 0..3 {
             h.step();
         }
+        crate::testing::capture(&mut h, "studio/field-focused-before-escape");
         h.key_press(egui::Key::Escape);
         for _ in 0..3 {
             h.step();

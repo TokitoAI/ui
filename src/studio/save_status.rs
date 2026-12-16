@@ -10,6 +10,7 @@ use std::hash::Hash;
 
 /// Whether a [`SaveStatusView`] wants the person's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SaveTone {
     /// Calm: nothing to do.
     #[default]
@@ -22,6 +23,8 @@ pub enum SaveTone {
 /// What [`save_status`] shows. The app derives one of these from its sync
 /// state; the widget holds none of that state itself.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct SaveStatusView<'a> {
     /// A Phosphor glyph (`icons::ph::CLOUD_CHECK`, …).
     pub glyph: &'a str,
@@ -31,6 +34,18 @@ pub struct SaveStatusView<'a> {
     pub tone: SaveTone,
     /// Spin the glyph (1 revolution per second) while work is in flight.
     pub busy: bool,
+}
+
+impl<'a> SaveStatusView<'a> {
+    /// Describe the current sync state for the header.
+    pub fn new(glyph: &'a str, label: Option<&'a str>, tone: SaveTone, busy: bool) -> Self {
+        Self {
+            glyph,
+            label,
+            tone,
+            busy,
+        }
+    }
 }
 
 /// Per-widget animation memory for [`save_status`], kept in egui's temp data.

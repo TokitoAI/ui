@@ -44,11 +44,37 @@ pub fn builder<S>(t: Tokens) -> HarnessBuilder<S> {
 #[track_caller]
 pub fn assert_snapshot<S>(h: &mut Harness<'_, S>, name: &str, t: &Tokens) {
     let variant = if t.dark { "dark" } else { "light" };
-    h.try_snapshot_options(
+    let image = h.render().unwrap_or_else(|error| panic!("{name}: {error}"));
+    let image = fit_contents(image, (t.space_2 * h.ctx.pixels_per_point()).ceil() as u32);
+    egui_kittest::try_image_snapshot_options(
+        &image,
         format!("{name}-{variant}"),
         &SnapshotOptions::new().threshold(0.0).max_failed_pixels(0),
     )
     .unwrap_or_else(|error| panic!("{error}"));
+}
+
+// Harness::fit_contents recalculates layout, advances time and can dismiss a
+// popup or skip the pressed frame. Fit the rendered frame instead. Preserve
+// the origin so that moving a widget still fails the comparison. An empty
+// viewport after dismissal and a full-bleed surface keep their original size.
+fn fit_contents(image: image::RgbaImage, margin: u32) -> image::RgbaImage {
+    let (width, height) = image.dimensions();
+    let mut right = 0;
+    let mut bottom = 0;
+    for (y, mut row) in image.rows().enumerate() {
+        if let Some(x) = row.rposition(|pixel| pixel[3] != 0) {
+            right = right.max(x as u32 + 1);
+            bottom = y as u32 + 1;
+        }
+    }
+    let w = right.saturating_add(margin).min(width);
+    let h = bottom.saturating_add(margin).min(height);
+    if bottom == 0 || (w, h) == (width, height) {
+        image
+    } else {
+        image::imageops::crop_imm(&image, 0, 0, w, h).to_image()
+    }
 }
 
 /// Capture a static view in both presets with animations settled.

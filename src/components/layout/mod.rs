@@ -949,6 +949,7 @@ pub fn empty_state(ui: &mut Ui, t: &Tokens, message: &str) {
 /// One entry in a [`tab_bar`]: either a tab with an icon + label, or a
 /// vertical divider for visual grouping.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum TabItem<'a> {
     Tab {
         icon: &'a str,

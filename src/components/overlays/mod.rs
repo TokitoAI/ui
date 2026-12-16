@@ -332,6 +332,7 @@ pub fn modal_closable(
 
 /// How a [`modal_with`] dialog frames its content.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum ModalChrome {
     /// The classic dialog: the title and a close button on the first line,
     /// then the content inside a 16 pt inset.
@@ -677,6 +678,7 @@ mod modal_tests {
             assert_eq!(harness.state().clicks, 1);
             assert!(harness.state().open);
             assert!(harness.state().dialog_is_top_layer);
+            crate::testing::capture(&mut harness, "overlays/dialog-after-click");
             harness.key_press(egui::Key::Escape);
             harness.run();
             assert!(!harness.state().open);
@@ -795,6 +797,7 @@ mod modal_tests {
             assert!(harness.state().open, "picking a net closed the modal");
             assert!(harness.state().rows.is_empty(), "select stayed open");
 
+            crate::testing::capture(&mut harness, "overlays/net-selected");
             // Escape still dismisses the modal after the popup closed.
             harness.key_press(egui::Key::Escape);
             harness.run();

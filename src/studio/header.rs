@@ -12,6 +12,7 @@ use super::*;
 
 /// Actions emitted by [`app_header`] in a single frame.
 #[derive(Clone, Debug, Default)]
+#[must_use]
 pub struct AppHeaderActions {
     /// User clicked the back chevron.
     pub back: bool,

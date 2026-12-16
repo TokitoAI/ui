@@ -13,6 +13,7 @@ use egui::{Align, Layout, Response, RichText, Sense, Stroke, Ui};
 /// (Apply / Discard) and to drift events from the document layer (stale-on-
 /// apply rejection).
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum SuggestionCardStatus {
     /// User has not acted yet; Apply / Discard buttons are live.
     Pending,
@@ -35,6 +36,8 @@ pub enum SuggestionCardStatus {
 /// per op (typically `vec![true; ops.len()]`) and the card mutates the
 /// selected flag in place as the user toggles per-op checkboxes.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct SuggestionCardState {
     /// One entry per op in the batch. `true` means the op will be applied
     /// when the user clicks "Apply selected".
@@ -71,6 +74,7 @@ pub struct SuggestionOpRow<'a> {
 /// mutates host state beyond the per-row selection flags; everything else
 /// is reported back via this enum so the host can decide what to do.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum SuggestionCardAction {
     /// Hover landed on a different op row (or left the card). The host
     /// uses this to highlight the affected element on the canvas — see

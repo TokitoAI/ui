@@ -8,10 +8,8 @@ fn transcript_activity_and_long_draft() {
         |ui, t| {
             chat_event(ui, t, ph::CHECK, "Updated parts · 3 steps");
             chat_live_event(ui, t, "Checking availability", Some("47s"));
-            let mut draft = ChatComposerState {
-                text: "Power supply and voltage regulators\n".repeat(50),
-                ..Default::default()
-            };
+            let mut draft = ChatComposerState::default();
+            draft.text = "Power supply and voltage regulators\n".repeat(50);
             let before = ui.cursor().top();
             chat_composer(ui, t, &mut draft, "Ask a question");
             assert_eq!(draft.text.lines().count(), 50);

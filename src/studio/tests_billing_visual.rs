@@ -458,7 +458,7 @@ fn billing_visual() {
             "· until Mon 5:30 AM",
         );
         ui.add_space(12.0);
-        c::inline_gate_with(
+        let _ = c::inline_gate_with(
             ui,
             t,
             InlineGate {

@@ -84,6 +84,7 @@ pub fn ghost_icon_button(
 
 /// Visual weight of a [`text_button`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum ButtonKind {
     /// Accent fill — the one primary action on a surface.
     Primary,
@@ -160,6 +161,7 @@ pub(crate) fn paint_button_chrome(
 
 /// How big a [`text_button_sized`] is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum ButtonSize {
     /// 30 pt tall, 12 pt side padding, 13 pt text at weight 500 (600 for a
     /// primary button): a button that sits inside a settings row or a header.
@@ -210,6 +212,8 @@ pub(crate) fn button_galley(
 
 /// The state of a [`text_button_state`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[must_use]
 pub struct ButtonState {
     /// A disabled button has no hover and no click, and is drawn in
     /// `card_hover` with `text_disabled`.
@@ -220,6 +224,24 @@ pub struct ButtonState {
     /// The narrowest the button gets: two buttons offered as equals (a
     /// confirm and its "Keep") share one width.
     pub min_width: f32,
+}
+
+impl ButtonState {
+    /// Prevent activation while keeping the resting label visible.
+    pub fn disabled() -> Self {
+        Self {
+            enabled: false,
+            ..Self::default()
+        }
+    }
+
+    /// Show progress and suppress activation until the action completes.
+    pub fn busy() -> Self {
+        Self {
+            busy: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for ButtonState {
@@ -551,6 +573,7 @@ pub fn paint_phosphor_glyph(glyph: &'static str) -> impl FnOnce(&egui::Painter, 
 /// How a small inline pill is painted — a [`CellText::badge`], a
 /// [`ResultRow::badge`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PillStyle {
     /// Solid accent fill with accent ink — the one recommended item
     /// ("Best"), as [`accent_badge`].

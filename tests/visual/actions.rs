@@ -19,10 +19,7 @@ fn button_states_and_icon_names() {
                     ButtonKind::Danger,
                     ButtonSize::Sm,
                     "Delete",
-                    ButtonState {
-                        enabled: false,
-                        ..Default::default()
-                    },
+                    ButtonState::disabled(),
                 );
                 text_button_state(
                     ui,
@@ -30,10 +27,7 @@ fn button_states_and_icon_names() {
                     ButtonKind::Primary,
                     ButtonSize::Md,
                     "Saving",
-                    ButtonState {
-                        busy: true,
-                        ..Default::default()
-                    },
+                    ButtonState::busy(),
                 );
             });
         },

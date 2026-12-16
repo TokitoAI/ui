@@ -43,6 +43,9 @@ to regenerate changed images and inspect the diff before committing.
 A grid can cover a variant and size matrix if every combination is visible.
 Use `testing::steps` to capture each interaction separately, including hover,
 focus, pressed, open, invalid and keypress states. Keep each theme in its own PNG.
+The harness trims unused transparent space on the right and bottom after rendering.
+This preserves widget positions and takes no extra input steps. Full-bleed panels
+and blank frames after dismissal keep the original viewport.
 
 ---
 

@@ -9,36 +9,36 @@ impl Gallery {
         // Header save status: the app owns the state; the widget only draws it.
         // Click it for the popover; its buttons step through the states.
         let states = [
-            tokito_ui::studio::SaveStatusView {
-                glyph: icons::ph::CLOUD_CHECK,
-                label: Some("Saved"),
-                tone: tokito_ui::studio::SaveTone::Neutral,
-                busy: false,
-            },
-            tokito_ui::studio::SaveStatusView {
-                glyph: icons::ph::CLOUD_ARROW_UP,
-                label: Some("Saving"),
-                tone: tokito_ui::studio::SaveTone::Neutral,
-                busy: true,
-            },
-            tokito_ui::studio::SaveStatusView {
-                glyph: icons::ph::CLOUD_SLASH,
-                label: Some("Offline, your work is safe"),
-                tone: tokito_ui::studio::SaveTone::Neutral,
-                busy: false,
-            },
-            tokito_ui::studio::SaveStatusView {
-                glyph: icons::ph::CLOUD_WARNING,
-                label: Some("A change wasn't added"),
-                tone: tokito_ui::studio::SaveTone::Attention,
-                busy: false,
-            },
-            tokito_ui::studio::SaveStatusView {
-                glyph: icons::ph::CLOUD_CHECK,
-                label: None,
-                tone: tokito_ui::studio::SaveTone::Neutral,
-                busy: false,
-            },
+            tokito_ui::studio::SaveStatusView::new(
+                icons::ph::CLOUD_CHECK,
+                Some("Saved"),
+                tokito_ui::studio::SaveTone::Neutral,
+                false,
+            ),
+            tokito_ui::studio::SaveStatusView::new(
+                icons::ph::CLOUD_ARROW_UP,
+                Some("Saving"),
+                tokito_ui::studio::SaveTone::Neutral,
+                true,
+            ),
+            tokito_ui::studio::SaveStatusView::new(
+                icons::ph::CLOUD_SLASH,
+                Some("Offline, your work is safe"),
+                tokito_ui::studio::SaveTone::Neutral,
+                false,
+            ),
+            tokito_ui::studio::SaveStatusView::new(
+                icons::ph::CLOUD_WARNING,
+                Some("A change wasn't added"),
+                tokito_ui::studio::SaveTone::Attention,
+                false,
+            ),
+            tokito_ui::studio::SaveStatusView::new(
+                icons::ph::CLOUD_CHECK,
+                None,
+                tokito_ui::studio::SaveTone::Neutral,
+                false,
+            ),
         ];
         let view = states[self.save_state % states.len()];
         let header = tokito_ui::studio::app_header(
@@ -48,16 +48,15 @@ impl Gallery {
             &mut self.header_editing,
             Some(&view),
             "gallery_account",
-            &tokito_ui::studio::AccountSlot::SignedIn(tokito_ui::studio::AccountInfo {
-                name: "Joel Libni",
-                email: "joel@example.com",
-                orgs: &[tokito_ui::studio::AccountOrg {
+            &tokito_ui::studio::AccountSlot::SignedIn(tokito_ui::studio::AccountInfo::new(
+                "Joel Libni",
+                "joel@example.com",
+                &[tokito_ui::studio::AccountOrg {
                     id: "personal",
                     name: "Personal",
                     active: true,
                 }],
-                picture: None,
-            }),
+            )),
         );
         if let Some(trigger) = &header.status_response {
             c::popover(trigger, "gallery_save_status", 220.0, |ui| {
@@ -216,6 +215,7 @@ impl Gallery {
                 tokito_ui::studio::AiHelperRailState::Hidden => 0.0,
                 tokito_ui::studio::AiHelperRailState::CollapsedGlyph => 44.0,
                 tokito_ui::studio::AiHelperRailState::Expanded => 240.0,
+                _ => 0.0,
             };
             if rail_w > 0.0 {
                 ui.allocate_ui_with_layout(

@@ -185,6 +185,8 @@ pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut 
 
 /// One line of [`settings_facts`].
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct Fact<'a> {
     pub label: &'a str,
     pub value: &'a str,
@@ -318,6 +320,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
 
 /// The leading visual of a [`SettingsRow`].
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Leading<'a> {
     /// A round [`avatar`](crate::components::avatar()) of `diameter`: its colour
     /// from `seed` (the email), its initials from `name` (the display name, or
@@ -366,6 +369,8 @@ impl Leading<'_> {
 
 /// A status pill beside a [`SettingsRow`]'s label (see [`row_badge`]).
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+#[must_use]
 pub struct RowBadge<'a> {
     pub kind: crate::components::BannerKind,
     pub text: &'a str,
@@ -374,8 +379,21 @@ pub struct RowBadge<'a> {
     pub spinner: bool,
 }
 
+impl<'a> RowBadge<'a> {
+    /// A stationary status badge.
+    pub fn new(kind: crate::components::BannerKind, text: &'a str) -> Self {
+        Self {
+            kind,
+            text,
+            spinner: false,
+        }
+    }
+}
+
 /// What a [`settings_row`] shows on its left.
 #[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct SettingsRow<'a> {
     pub label: &'a str,
     /// A wrapping description under the label, 12 in `text_2`.
@@ -766,6 +784,7 @@ pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
 
 /// What an [`inline_text_field`] says about its value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FieldStatus<'a> {
     Idle,
     /// A trailing spinner and "Saving".

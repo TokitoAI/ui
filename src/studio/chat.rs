@@ -13,6 +13,7 @@ use std::hash::Hash;
 
 /// The party a [`chat_bubble`] or [`chat_avatar`] belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BubbleKind {
     Assistant,
     /// Structured assistant content that needs a contained surface, such as
@@ -295,6 +296,8 @@ fn activity_dots(ui: &mut Ui, t: &Tokens, time: f32) -> Response {
 
 /// State for [`chat_composer`].
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+#[must_use]
 pub struct ChatComposerState {
     /// The current draft text.
     pub text: String,
@@ -309,6 +312,7 @@ pub struct ChatComposerState {
 
 /// Composer actions emitted in a single frame.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum ComposerAction {
     /// User submitted the draft. The state's `text` has already been cleared.
     Submit(String),
@@ -638,6 +642,7 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
 
 /// Visibility / size state of the [`ai_helper_rail`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AiHelperRailState {
     /// Not rendered at all.
     Hidden,
@@ -649,6 +654,7 @@ pub enum AiHelperRailState {
 
 /// Action emitted by the [`ai_helper_rail`] in a single frame.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum AiHelperRailAction {
     /// The user clicked a suggestion chip; index into the slice passed in.
     SuggestionClicked(usize),
@@ -943,6 +949,7 @@ fn truncate_for(ui: &Ui, s: &str, text_style: TextStyle, max_w: f32) -> String {
 /// Actions emitted by the [`conversation_sidebar`] header / chrome (not the
 /// individual rows — those return their own `Response`).
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum SidebarAction {
     /// User hit "+ New conversation".
     NewConversation,

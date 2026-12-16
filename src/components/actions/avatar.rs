@@ -98,6 +98,8 @@ pub fn avatar_with_picture(
 /// avatar to show. It borrows nothing: the caller keeps the
 /// [`TextureHandle`] alive for as long as it hands this out.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[must_use]
 pub struct AvatarPicture {
     pub id: TextureId,
     /// The texture's size in pixels; its aspect decides the centred square

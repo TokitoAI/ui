@@ -13,6 +13,7 @@ use std::{hash::Hash, time::Duration};
 
 /// Visual tone of a [`banner`] — picks its accent colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BannerKind {
     /// Positive / ready state — the `success` colour.
     Success,
@@ -28,6 +29,7 @@ pub enum BannerKind {
 }
 
 /// Interaction result from [`status_card`] and [`status_overlay`].
+#[must_use]
 pub struct StatusOverlayResponse<R> {
     /// Value returned by the caller's content closure.
     pub inner: R,
@@ -244,6 +246,7 @@ pub fn banner(
 
 /// Visual + semantic kind of a [`Toast`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ToastKind {
     #[default]
     Info,
@@ -1315,6 +1318,7 @@ mod toast_overlay_tests {
                 "button {undo:?} isn't inline right of the message {text:?}"
             );
 
+            crate::testing::capture(&mut harness, "feedback/undo-line-initial");
             // A second change while it shows replaces it: still one toast.
             harness.state_mut().stack.push_action_line(
                 "boards",
@@ -1736,6 +1740,8 @@ pub fn action_banner(
 
 /// The trailing controls of an [`action_banner_with`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+#[must_use]
 pub struct BannerActions<'a> {
     /// A primary [`icon_text_button`]: `(glyph, label)`.
     pub primary: Option<(&'a str, &'a str)>,
@@ -1748,6 +1754,7 @@ pub struct BannerActions<'a> {
 
 /// What was clicked on an [`action_banner_with`] this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[must_use]
 pub struct BannerResponse {
     pub primary: bool,
     pub secondary: bool,
