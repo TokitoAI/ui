@@ -1,0 +1,590 @@
+use crate::tokens::Tokens;
+use crate::{icons, lerp_color};
+use egui::{pos2, vec2, Align2, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, UiBuilder};
+use std::hash::Hash;
+
+/// Split axis of a [`ResizableGroup`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResizableDirection {
+    /// Panels sit side-by-side separated by vertical splitters.
+    #[default]
+    Horizontal,
+    /// Panels stack top-to-bottom separated by horizontal splitters.
+    Vertical,
+}
+
+/// Visual handle decoration between resizable panels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HandleStyle {
+    /// Clean 1 px border hairline that highlights on hover, drag, or focus.
+    #[default]
+    Line,
+    /// Hairline plus a centred grip pill (shadcn `withHandle`).
+    WithGrip,
+}
+
+/// Size constraints for one panel in a [`ResizableGroup`].
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PanelSpec {
+    /// Initial share percentage (`0.0..=100.0`). Normalized across the group.
+    pub default_size: f32,
+    /// Minimum expanded share percentage (`0.0..=100.0`).
+    pub min_size: f32,
+    /// Maximum share percentage (`0.0..=100.0`).
+    pub max_size: f32,
+    /// Snap to `collapsed_size` when dragged past half of `min_size` or toggled with Enter.
+    pub collapsible: bool,
+    /// Share percentage while collapsed (typically `0.0`).
+    pub collapsed_size: f32,
+}
+
+impl PanelSpec {
+    /// Create a panel spec with `default_size` percent (min 10 %, max 100 %).
+    pub fn new(default_size: f32) -> Self {
+        Self {
+            default_size: default_size.clamp(0.0, 100.0),
+            min_size: 10.0,
+            max_size: 100.0,
+            collapsible: false,
+            collapsed_size: 0.0,
+        }
+    }
+
+    /// Set the minimum expanded share percentage.
+    pub fn min_size(mut self, min: f32) -> Self {
+        self.min_size = min.clamp(0.0, 100.0);
+        self
+    }
+
+    /// Set the maximum share percentage.
+    pub fn max_size(mut self, max: f32) -> Self {
+        self.max_size = max.clamp(0.0, 100.0);
+        self
+    }
+
+    /// Allow collapsing this panel to `collapsed_size` percent.
+    pub fn collapsible(mut self, collapsible: bool, collapsed_size: f32) -> Self {
+        self.collapsible = collapsible;
+        self.collapsed_size = collapsed_size.clamp(0.0, 100.0);
+        self
+    }
+}
+
+/// Multi-pane resizable split group with draggable handles, collapsible panels,
+/// RTL mirroring, and WAI-ARIA Window Splitter keyboard & AccessKit semantics.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let specs = [
+///     tokito_ui::components::PanelSpec::new(35.0).min_size(15.0).collapsible(true, 0.0),
+///     tokito_ui::components::PanelSpec::new(65.0).min_size(25.0),
+/// ];
+/// let _ = tokito_ui::components::ResizableGroup::new(ui, "editor_split")
+///     .handle_style(tokito_ui::components::HandleStyle::WithGrip)
+///     .show(ui, &t, &specs, |ui, idx, collapsed| {
+///         if !collapsed {
+///             ui.label(format!("Pane {idx}"));
+///         }
+///     });
+/// # });
+/// ```
+#[must_use]
+#[derive(Clone, Debug)]
+pub struct ResizableGroup {
+    id: egui::Id,
+    direction: ResizableDirection,
+    handle_style: HandleStyle,
+    step_percent: f32,
+    jump_percent: f32,
+    disabled: bool,
+    size: Option<egui::Vec2>,
+}
+
+/// Result returned by [`ResizableGroup::show`] and [`ResizableGroup::show_controlled`].
+#[must_use]
+pub struct ResizableGroupResponse {
+    /// Outer group rect response.
+    pub response: Response,
+    /// Current panel percentages (summing to 100.0).
+    pub sizes: Vec<f32>,
+    /// `true` if any split proportion changed this frame.
+    pub changed: bool,
+}
+
+impl ResizableGroup {
+    /// Create a resizable group scoped to `ui` with a stable `id_source`.
+    pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
+        Self {
+            id: ui.make_persistent_id(id_source),
+            direction: ResizableDirection::default(),
+            handle_style: HandleStyle::default(),
+            step_percent: 2.0,
+            jump_percent: 10.0,
+            disabled: false,
+            size: None,
+        }
+    }
+
+    /// Choose horizontal (side-by-side) or vertical (top-to-bottom) splitting.
+    pub fn direction(mut self, direction: ResizableDirection) -> Self {
+        self.direction = direction;
+        self
+    }
+
+    /// Choose plain hairline or centred grip handle.
+    pub fn handle_style(mut self, style: HandleStyle) -> Self {
+        self.handle_style = style;
+        self
+    }
+
+    /// Override the arrow-key adjustment step in percent (default `2.0`).
+    pub fn step_percent(mut self, step: f32) -> Self {
+        self.step_percent = step.max(0.5);
+        self
+    }
+
+    /// Override the Shift+Arrow / PageUp / PageDown adjustment step in percent (default `10.0`).
+    pub fn jump_percent(mut self, jump: f32) -> Self {
+        self.jump_percent = jump.max(1.0);
+        self
+    }
+
+    /// Disable resizing across all handles in this group.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Give the group an explicit size instead of consuming `ui.available_size()`.
+    pub fn size(mut self, size: egui::Vec2) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Uncontrolled split group whose proportions persist in egui memory under `id`.
+    pub fn show(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        specs: &[PanelSpec],
+        add_panel: impl FnMut(&mut Ui, usize, bool),
+    ) -> ResizableGroupResponse {
+        let state_id = self.id.with("sizes");
+        let mut sizes = ui.data(|d| {
+            d.get_temp::<Vec<f32>>(state_id)
+                .filter(|v| v.len() == specs.len())
+                .unwrap_or_else(|| normalize_defaults(specs))
+        });
+        let resp = self.show_controlled(ui, t, specs, &mut sizes, add_panel);
+        ui.data_mut(|d| d.insert_temp(state_id, sizes));
+        resp
+    }
+
+    /// Controlled split group mutating `sizes` in place.
+    pub fn show_controlled(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        specs: &[PanelSpec],
+        sizes: &mut [f32],
+        mut add_panel: impl FnMut(&mut Ui, usize, bool),
+    ) -> ResizableGroupResponse {
+        let alloc_size = self.size.unwrap_or_else(|| ui.available_size());
+        let (outer_rect, response) = ui.allocate_exact_size(alloc_size, Sense::hover());
+        if specs.is_empty() || sizes.len() != specs.len() {
+            return ResizableGroupResponse {
+                response,
+                sizes: sizes.to_vec(),
+                changed: false,
+            };
+        }
+
+        let enabled = ui.is_enabled() && !self.disabled;
+        let rtl = crate::theme::is_rtl(ui.ctx());
+        let handle_count = specs.len().saturating_sub(1);
+        let handle_thickness = t.sizes.resize_handle_hit;
+        let total_axis = match self.direction {
+            ResizableDirection::Horizontal => {
+                (outer_rect.width() - handle_thickness * handle_count as f32).max(1.0)
+            }
+            ResizableDirection::Vertical => {
+                (outer_rect.height() - handle_thickness * handle_count as f32).max(1.0)
+            }
+        };
+
+        let mut changed = false;
+        let defaults = normalize_defaults(specs);
+
+        // Compute panel and handle rects.
+        let mut panel_rects = Vec::with_capacity(specs.len());
+        let mut handle_rects = Vec::with_capacity(handle_count);
+        let mut cursor = match (self.direction, rtl) {
+            (ResizableDirection::Horizontal, true) => outer_rect.right(),
+            (ResizableDirection::Horizontal, false) => outer_rect.left(),
+            (ResizableDirection::Vertical, _) => outer_rect.top(),
+        };
+
+        for (i, &pct) in sizes.iter().enumerate() {
+            let px = (pct / 100.0) * total_axis;
+            let prect = match (self.direction, rtl) {
+                (ResizableDirection::Horizontal, true) => {
+                    let left = (cursor - px).max(outer_rect.left());
+                    let r = Rect::from_min_max(
+                        pos2(left, outer_rect.top()),
+                        pos2(cursor, outer_rect.bottom()),
+                    );
+                    cursor = left;
+                    r
+                }
+                (ResizableDirection::Horizontal, false) => {
+                    let right = (cursor + px).min(outer_rect.right());
+                    let r = Rect::from_min_max(
+                        pos2(cursor, outer_rect.top()),
+                        pos2(right, outer_rect.bottom()),
+                    );
+                    cursor = right;
+                    r
+                }
+                (ResizableDirection::Vertical, _) => {
+                    let bottom = (cursor + px).min(outer_rect.bottom());
+                    let r = Rect::from_min_max(
+                        pos2(outer_rect.left(), cursor),
+                        pos2(outer_rect.right(), bottom),
+                    );
+                    cursor = bottom;
+                    r
+                }
+            };
+            panel_rects.push(prect);
+
+            if i < handle_count {
+                let hrect = match (self.direction, rtl) {
+                    (ResizableDirection::Horizontal, true) => {
+                        let left = cursor - handle_thickness;
+                        let r = Rect::from_min_max(
+                            pos2(left, outer_rect.top()),
+                            pos2(cursor, outer_rect.bottom()),
+                        );
+                        cursor = left;
+                        r
+                    }
+                    (ResizableDirection::Horizontal, false) => {
+                        let right = cursor + handle_thickness;
+                        let r = Rect::from_min_max(
+                            pos2(cursor, outer_rect.top()),
+                            pos2(right, outer_rect.bottom()),
+                        );
+                        cursor = right;
+                        r
+                    }
+                    (ResizableDirection::Vertical, _) => {
+                        let bottom = cursor + handle_thickness;
+                        let r = Rect::from_min_max(
+                            pos2(outer_rect.left(), cursor),
+                            pos2(outer_rect.right(), bottom),
+                        );
+                        cursor = bottom;
+                        r
+                    }
+                };
+                handle_rects.push(hrect);
+            }
+        }
+
+        // Render panels first, then interactive handles on top.
+        for (i, prect) in panel_rects.iter().enumerate() {
+            let collapsed = specs[i].collapsible && sizes[i] <= specs[i].collapsed_size + 0.1;
+            let pid = self.id.with(("pane", i));
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .id_salt(pid)
+                    .max_rect(*prect)
+                    .accessibility_role(egui::Role::Pane),
+            );
+            child.set_clip_rect(prect.intersect(ui.clip_rect()));
+            crate::a11y::set_name(ui.ctx(), child.unique_id(), &format!("Panel {}", i + 1));
+            if prect.width() > 0.5 && prect.height() > 0.5 {
+                add_panel(&mut child, i, collapsed);
+            }
+        }
+
+        let prev_size_key_base = self.id.with("restore_pct");
+        for (h_idx, hrect) in handle_rects.into_iter().enumerate() {
+            let hid = self.id.with(("handle", h_idx));
+            let sense = if enabled {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            };
+            let hresp = ui.interact(hrect, hid, sense);
+            let orientation = match self.direction {
+                ResizableDirection::Horizontal => egui::accesskit::Orientation::Vertical,
+                ResizableDirection::Vertical => egui::accesskit::Orientation::Horizontal,
+            };
+            let a_spec = specs[h_idx];
+            let b_spec = specs[h_idx + 1];
+            let pair_total = sizes[h_idx] + sizes[h_idx + 1];
+            let min_a = if a_spec.collapsible {
+                a_spec.collapsed_size
+            } else {
+                a_spec.min_size
+            }
+            .max(pair_total - b_spec.max_size)
+            .clamp(0.0, pair_total);
+            let max_a = a_spec
+                .max_size
+                .min(
+                    pair_total
+                        - if b_spec.collapsible {
+                            b_spec.collapsed_size
+                        } else {
+                            b_spec.min_size
+                        },
+                )
+                .clamp(min_a, pair_total);
+
+            let label = format!("Resize panels {} and {}", h_idx + 1, h_idx + 2);
+            crate::a11y::splitter(
+                &hresp,
+                &label,
+                orientation,
+                f64::from(min_a)..=f64::from(max_a),
+                f64::from(sizes[h_idx]),
+            );
+            crate::a11y::node(&hresp, |n| {
+                n.set_numeric_value_step(f64::from(self.step_percent));
+                n.set_numeric_value_jump(f64::from(self.jump_percent));
+            });
+            if !enabled {
+                crate::a11y::disabled(&hresp);
+            }
+
+            let mut delta_pct = 0.0f32;
+            let mut explicit_target: Option<f32> = None;
+
+            if enabled {
+                if hresp.dragged() {
+                    let d = hresp.drag_delta();
+                    let axis_px = match (self.direction, rtl) {
+                        (ResizableDirection::Horizontal, true) => -d.x,
+                        (ResizableDirection::Horizontal, false) => d.x,
+                        (ResizableDirection::Vertical, _) => d.y,
+                    };
+                    delta_pct += (axis_px / total_axis) * 100.0;
+                }
+                if hresp.double_clicked() {
+                    let target_a = defaults[h_idx].clamp(min_a, max_a);
+                    explicit_target = Some(target_a);
+                }
+
+                // Keyboard control when handle is focused (WAI-ARIA Window Splitter APG).
+                if hresp.has_focus() && !crate::keyboard::composing(ui.ctx()) {
+                    let (dec_key, inc_key) = match (self.direction, rtl) {
+                        (ResizableDirection::Horizontal, true) => (Key::ArrowRight, Key::ArrowLeft),
+                        (ResizableDirection::Horizontal, false) => {
+                            (Key::ArrowLeft, Key::ArrowRight)
+                        }
+                        (ResizableDirection::Vertical, _) => (Key::ArrowUp, Key::ArrowDown),
+                    };
+                    let mut enter_pressed = false;
+                    ui.input_mut(|i| {
+                        if i.consume_key(Modifiers::SHIFT, inc_key)
+                            || i.consume_key(Modifiers::NONE, Key::PageUp)
+                        {
+                            delta_pct += self.jump_percent;
+                        } else if i.consume_key(Modifiers::SHIFT, dec_key)
+                            || i.consume_key(Modifiers::NONE, Key::PageDown)
+                        {
+                            delta_pct -= self.jump_percent;
+                        } else if i.consume_key(Modifiers::NONE, inc_key) {
+                            delta_pct += self.step_percent;
+                        } else if i.consume_key(Modifiers::NONE, dec_key) {
+                            delta_pct -= self.step_percent;
+                        } else if i.consume_key(Modifiers::NONE, Key::Home) {
+                            explicit_target = Some(min_a);
+                        } else if i.consume_key(Modifiers::NONE, Key::End) {
+                            explicit_target = Some(max_a);
+                        } else if i.consume_key(Modifiers::NONE, Key::Enter) {
+                            enter_pressed = true;
+                        }
+                    });
+                    if enter_pressed {
+                        if a_spec.collapsible {
+                            let collapsed = sizes[h_idx] <= a_spec.collapsed_size + 0.1;
+                            if collapsed {
+                                let restored = ui
+                                    .data(|d| d.get_temp::<f32>(prev_size_key_base.with(h_idx)))
+                                    .unwrap_or(defaults[h_idx])
+                                    .max(a_spec.min_size);
+                                explicit_target = Some(restored.clamp(min_a, max_a));
+                            } else {
+                                ui.data_mut(|d| {
+                                    d.insert_temp(prev_size_key_base.with(h_idx), sizes[h_idx]);
+                                });
+                                explicit_target = Some(a_spec.collapsed_size);
+                            }
+                        } else {
+                            explicit_target = Some(defaults[h_idx].clamp(min_a, max_a));
+                        }
+                    }
+                    // AccessKit actions (Increment / Decrement / SetValue).
+                    ui.input(|i| {
+                        for ev in &i.events {
+                            if let egui::Event::AccessKitActionRequest(req) = ev {
+                                if req.target_node == hresp.id.accesskit_id() {
+                                    match req.action {
+                                        egui::accesskit::Action::Increment => {
+                                            delta_pct += self.step_percent;
+                                        }
+                                        egui::accesskit::Action::Decrement => {
+                                            delta_pct -= self.step_percent;
+                                        }
+                                        egui::accesskit::Action::SetValue => {
+                                            if let Some(
+                                                egui::accesskit::ActionData::NumericValue(v),
+                                            ) = req.data
+                                            {
+                                                explicit_target = Some(v as f32);
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                if let Some(target_a) = explicit_target {
+                    let clamped_a = target_a.clamp(min_a, max_a);
+                    if (clamped_a - sizes[h_idx]).abs() > 0.01 {
+                        sizes[h_idx] = clamped_a;
+                        sizes[h_idx + 1] = (pair_total - clamped_a).max(0.0);
+                        changed = true;
+                    }
+                } else if delta_pct.abs() > 0.001 {
+                    let raw_a = sizes[h_idx] + delta_pct;
+                    let new_a = if a_spec.collapsible && raw_a < a_spec.min_size * 0.5 {
+                        a_spec.collapsed_size
+                    } else if a_spec.collapsible
+                        && sizes[h_idx] <= a_spec.collapsed_size + 0.1
+                        && delta_pct > 0.0
+                    {
+                        a_spec.min_size.min(max_a)
+                    } else {
+                        raw_a.clamp(a_spec.min_size.max(min_a), max_a)
+                    };
+                    let new_b = (pair_total - new_a).max(0.0);
+                    let final_a = if b_spec.collapsible && new_b < b_spec.min_size * 0.5 {
+                        (pair_total - b_spec.collapsed_size).clamp(min_a, max_a)
+                    } else {
+                        new_a.clamp(min_a, max_a)
+                    };
+                    if (final_a - sizes[h_idx]).abs() > 0.01 {
+                        sizes[h_idx] = final_a;
+                        sizes[h_idx + 1] = (pair_total - final_a).max(0.0);
+                        changed = true;
+                    }
+                }
+            }
+
+            // Paint handle visual.
+            let active = hresp.dragged() || hresp.has_focus();
+            let hv = if enabled {
+                crate::motion::hover(ui, hresp.id, hresp.hovered() || active)
+            } else {
+                0.0
+            };
+            let line_color = if !enabled {
+                t.colors.border.gamma_multiply(t.opacity.disabled)
+            } else if active {
+                t.colors.primary
+            } else {
+                lerp_color(t.colors.border, t.colors.border_strong, hv)
+            };
+            let line_w = if active || hv > 0.5 {
+                t.sizes.stroke_heavy
+            } else {
+                t.sizes.stroke
+            };
+            match self.direction {
+                ResizableDirection::Horizontal => {
+                    let cx = hrect.center().x;
+                    ui.painter().line_segment(
+                        [pos2(cx, hrect.top()), pos2(cx, hrect.bottom())],
+                        Stroke::new(line_w, line_color),
+                    );
+                }
+                ResizableDirection::Vertical => {
+                    let cy = hrect.center().y;
+                    ui.painter().line_segment(
+                        [pos2(hrect.left(), cy), pos2(hrect.right(), cy)],
+                        Stroke::new(line_w, line_color),
+                    );
+                }
+            }
+
+            if self.handle_style == HandleStyle::WithGrip {
+                let pill_size = match self.direction {
+                    ResizableDirection::Horizontal => vec2(t.spacing.s3, t.sizes.target_size),
+                    ResizableDirection::Vertical => vec2(t.sizes.target_size, t.spacing.s3),
+                };
+                let pill_rect = Rect::from_center_size(hrect.center(), pill_size);
+                ui.painter()
+                    .rect_filled(pill_rect, t.radius.rounding_xs(), t.colors.card);
+                ui.painter().rect_stroke(
+                    pill_rect,
+                    t.radius.rounding_xs(),
+                    Stroke::new(t.sizes.stroke, line_color),
+                    egui::StrokeKind::Inside,
+                );
+                let grip_glyph = match self.direction {
+                    ResizableDirection::Horizontal => icons::ph::DOTS_SIX_VERTICAL,
+                    ResizableDirection::Vertical => icons::ph::DOTS_SIX,
+                };
+                ui.painter().text(
+                    pill_rect.center(),
+                    Align2::CENTER_CENTER,
+                    grip_glyph,
+                    icons::font(t.sizes.icon_xs),
+                    if enabled {
+                        t.colors.muted_foreground
+                    } else {
+                        t.colors.disabled_foreground
+                    },
+                );
+            }
+
+            crate::focus::ring_at(ui, &hresp, hrect);
+            if enabled && (hresp.hovered() || hresp.dragged()) {
+                ui.ctx().set_cursor_icon(match self.direction {
+                    ResizableDirection::Horizontal => egui::CursorIcon::ResizeHorizontal,
+                    ResizableDirection::Vertical => egui::CursorIcon::ResizeVertical,
+                });
+            }
+        }
+
+        ResizableGroupResponse {
+            response,
+            sizes: sizes.to_vec(),
+            changed,
+        }
+    }
+}
+
+fn normalize_defaults(specs: &[PanelSpec]) -> Vec<f32> {
+    let sum: f32 = specs.iter().map(|s| s.default_size.max(0.0)).sum();
+    if sum <= 0.0 {
+        let even = 100.0 / specs.len().max(1) as f32;
+        return vec![even; specs.len()];
+    }
+    specs
+        .iter()
+        .map(|s| (s.default_size.max(0.0) / sum) * 100.0)
+        .collect()
+}

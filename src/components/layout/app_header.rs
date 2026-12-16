@@ -1,6 +1,295 @@
+use crate::lerp_color;
 use crate::tokens::Tokens;
-use egui::{Align, Layout, Response, Ui};
+use egui::{
+    pos2, vec2, Align, Key, Layout, Modifiers, Response, Sense, Stroke, TextEdit, TextStyle, Ui,
+};
 use std::hash::Hash;
+
+/// Configurable product-neutral application header bar (`Role::Banner`) with
+/// leading, centre, and trailing slots, optional bottom divider, and RTL mirroring.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = tokito_ui::components::AppHeader::new(ui, "top_bar", "Application header")
+///     .bordered(true)
+///     .show(
+///         ui,
+///         &t,
+///         |ui| { ui.label("Workspace"); },
+///         |ui| { ui.strong("Power supply"); },
+///         |ui| { let _ = ui.button("Export"); },
+///     );
+/// # });
+/// ```
+#[must_use]
+#[derive(Clone, Debug)]
+pub struct AppHeader<'a> {
+    id: egui::Id,
+    label: &'a str,
+    height: Option<f32>,
+    bordered: bool,
+}
+
+/// Result returned by [`AppHeader::show`].
+#[must_use]
+pub struct AppHeaderResponse<L, C, R> {
+    /// Outer banner landmark response.
+    pub response: Response,
+    /// Return value of the leading slot.
+    pub leading: L,
+    /// Return value of the centre slot.
+    pub centre: C,
+    /// Return value of the trailing slot.
+    pub trailing: R,
+}
+
+impl<'a> AppHeader<'a> {
+    /// Create a generic application header scoped to `ui`.
+    pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug, accessible_label: &'a str) -> Self {
+        Self {
+            id: ui.make_persistent_id(id_source),
+            label: accessible_label,
+            height: None,
+            bordered: false,
+        }
+    }
+
+    /// Override header bar height (defaults to `tokens.sizes.header_height`).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height.max(1.0));
+        self
+    }
+
+    /// Paint a bottom hairline divider beneath the header.
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = bordered;
+        self
+    }
+
+    /// Render the three header slots in logical order (leading → centre → trailing).
+    pub fn show<L, C, R>(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        leading: impl FnOnce(&mut Ui) -> L,
+        centre: impl FnOnce(&mut Ui) -> C,
+        trailing: impl FnOnce(&mut Ui) -> R,
+    ) -> AppHeaderResponse<L, C, R> {
+        let height = self.height.unwrap_or(t.sizes.header_height);
+        let mut l_out = None;
+        let mut c_out = None;
+        let mut r_out = None;
+        let banner = crate::a11y::group(ui, self.id, egui::Role::Banner, self.label, |ui| {
+            let frame_resp = egui::Frame::new()
+                .fill(t.colors.popover)
+                .inner_margin(egui::Margin::symmetric(t.spacing.s3 as i8, 0))
+                .show(ui, |ui| {
+                    ui.set_height(height);
+                    ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Center), |ui| {
+                        l_out = Some(leading(ui));
+                        c_out = Some(centre(ui));
+                        let trailing_layout = if crate::theme::is_rtl(ui.ctx()) {
+                            Layout::left_to_right(Align::Center)
+                        } else {
+                            Layout::right_to_left(Align::Center)
+                        };
+                        ui.with_layout(trailing_layout, |ui| {
+                            r_out = Some(trailing(ui));
+                        });
+                    });
+                });
+            if self.bordered {
+                let rect = frame_resp.response.rect;
+                ui.painter().line_segment(
+                    [rect.left_bottom(), rect.right_bottom()],
+                    Stroke::new(t.sizes.stroke, t.colors.border),
+                );
+            }
+        });
+
+        AppHeaderResponse {
+            response: banner.response,
+            leading: l_out.expect("leading slot ran"),
+            centre: c_out.expect("centre slot ran"),
+            trailing: r_out.expect("trailing slot ran"),
+        }
+    }
+}
+
+/// Result returned by [`editable_title`].
+#[must_use]
+pub struct EditableTitleResponse {
+    /// Interactive button or text-edit response.
+    pub response: Response,
+    /// `true` on the frame Enter committed a non-empty trimmed title.
+    pub committed: bool,
+    /// `true` on the frame Escape cancelled editing.
+    pub cancelled: bool,
+}
+
+/// Inline-editable header title: renders as a focusable button at rest and
+/// switches to a single-line [`TextEdit`] when activated, restoring focus to
+/// the title button on commit (Enter) or cancel (Escape).
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let mut name = "Power supply".to_owned();
+/// let mut editing = false;
+/// let resp = tokito_ui::components::editable_title(
+///     ui,
+///     &t,
+///     "doc_title",
+///     &mut name,
+///     &mut editing,
+///     240.0,
+///     "Document title",
+/// );
+/// let _ = resp.committed;
+/// # });
+/// ```
+pub fn editable_title(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    value: &mut String,
+    is_editing: &mut bool,
+    max_width: f32,
+    accessible_name: &str,
+) -> EditableTitleResponse {
+    let id = ui.make_persistent_id(id_source);
+    let btn_id = id.with("btn");
+    let edit_id = id.with("edit");
+    let return_key = id.with("return_focus");
+    let enabled = ui.is_enabled();
+    let mut committed = false;
+    let mut cancelled = false;
+
+    if *is_editing && enabled {
+        crate::keyboard::claim_escape(ui.ctx(), edit_id);
+        let edit_w = max_width.max(t.sizes.menu_min_width);
+        let edit = crate::keyboard::guard_enter(
+            ui.ctx(),
+            TextEdit::singleline(value)
+                .id(edit_id)
+                .desired_width(edit_w)
+                .font(TextStyle::Body),
+        );
+        let resp = ui.add(edit);
+        crate::a11y::describe(&resp, egui::Role::TextInput, accessible_name);
+        crate::focus::ring(ui, &resp);
+
+        if !resp.has_focus() && !resp.lost_focus() {
+            resp.request_focus();
+        }
+        let esc = crate::keyboard::take_escape(ui.ctx(), edit_id);
+        let enter = !crate::keyboard::composing(ui.ctx())
+            && resp.lost_focus()
+            && ui.input(|i| i.key_pressed(Key::Enter) && i.modifiers == Modifiers::NONE);
+
+        if esc {
+            *is_editing = false;
+            cancelled = true;
+            if let Some(ret) = ui.data(|d| d.get_temp::<crate::focus::FocusReturn>(return_key)) {
+                ret.restore(ui.ctx());
+            } else {
+                ui.memory_mut(|m| m.request_focus(btn_id));
+            }
+        } else if enter {
+            let trimmed = value.trim().to_owned();
+            if !trimmed.is_empty() {
+                *value = trimmed;
+                committed = true;
+            }
+            *is_editing = false;
+            ui.memory_mut(|m| m.request_focus(btn_id));
+        } else if resp.lost_focus() {
+            *is_editing = false;
+        }
+
+        return EditableTitleResponse {
+            response: resp,
+            committed,
+            cancelled,
+        };
+    }
+
+    let font = TextStyle::Body.resolve(ui.style());
+    let ink_rest = if enabled {
+        t.colors.foreground
+    } else {
+        t.colors.disabled_foreground
+    };
+    let galley = crate::theme::elided_weighted_galley(
+        ui,
+        value,
+        font.size,
+        t.typography.weight_semibold,
+        ink_rest,
+        (max_width - t.spacing.s3).max(t.sizes.target_size),
+    );
+    let desired = vec2(
+        galley.size().x + t.spacing.s3,
+        (galley.size().y + t.spacing.s2).max(t.sizes.control_sm),
+    );
+    let (rect, _) = ui.allocate_exact_size(crate::focus::target(t, desired), Sense::hover());
+    let resp = ui.interact(
+        rect,
+        btn_id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let a11y_label = format!("Rename {accessible_name}: {value}");
+    crate::a11y::button(&resp, &a11y_label);
+    if !enabled {
+        crate::a11y::disabled(&resp);
+    }
+    let hv = if enabled {
+        crate::motion::hover(ui, resp.id, resp.hovered())
+    } else {
+        0.0
+    };
+    if hv > 0.0 {
+        ui.painter().rect_filled(
+            rect,
+            t.radius.rounding_xs(),
+            t.colors.row_hover.gamma_multiply(hv),
+        );
+    }
+    let ink = if !enabled {
+        t.colors.disabled_foreground
+    } else {
+        lerp_color(t.colors.foreground, t.colors.foreground, hv)
+    };
+    ui.painter().galley(
+        pos2(
+            rect.left() + t.spacing.s1_5,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        ink,
+    );
+    crate::focus::ring(ui, &resp);
+    if enabled && resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if enabled && resp.clicked() {
+        let ret = crate::focus::FocusReturn::capture(ui.ctx());
+        ui.data_mut(|d| d.insert_temp(return_key, ret));
+        *is_editing = true;
+        ui.memory_mut(|m| m.request_focus(edit_id));
+    }
+
+    EditableTitleResponse {
+        response: resp,
+        committed,
+        cancelled,
+    }
+}
 
 /// Product-neutral header. Draw leading content, the centre contents and
 /// finally the trailing slot against the opposite edge. Each slot receives
@@ -24,24 +313,7 @@ pub fn app_header(
     centre: impl FnOnce(&mut Ui),
     trailing: impl FnOnce(&mut Ui),
 ) -> Response {
-    let id = ui.make_persistent_id(id_source);
-    crate::a11y::group(ui, id, egui::Role::Banner, label, |ui| {
-        egui::Frame::new()
-            .fill(t.colors.popover)
-            .inner_margin(egui::Margin::symmetric(t.spacing.s3 as i8, 0))
-            .show(ui, |ui| {
-                ui.set_height(t.sizes.header_height);
-                ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Center), |ui| {
-                    leading(ui);
-                    centre(ui);
-                    let trailing_layout = if crate::theme::is_rtl(ui.ctx()) {
-                        Layout::left_to_right(Align::Center)
-                    } else {
-                        Layout::right_to_left(Align::Center)
-                    };
-                    ui.with_layout(trailing_layout, trailing);
-                });
-            });
-    })
-    .response
+    AppHeader::new(ui, id_source, label)
+        .show(ui, t, leading, centre, trailing)
+        .response
 }

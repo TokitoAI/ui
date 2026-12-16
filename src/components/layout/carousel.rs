@@ -1,0 +1,684 @@
+use crate::tokens::Tokens;
+use crate::{icons, lerp_color};
+use egui::{
+    pos2, vec2, Align, Align2, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, UiBuilder,
+};
+use std::hash::Hash;
+
+/// Slide progression axis for a [`Carousel`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CarouselOrientation {
+    /// Horizontal slide track.
+    #[default]
+    Horizontal,
+    /// Vertical slide track.
+    Vertical,
+}
+
+/// Placement of Previous / Next controls for a [`Carousel`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CarouselControls {
+    /// Controls sit outside the viewport edges.
+    #[default]
+    Outside,
+    /// Controls float inset over the viewport edges.
+    Overlay,
+    /// No built-in controls; caller drives [`CarouselState`] directly.
+    None,
+}
+
+/// Caller-owned slide index for [`Carousel`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CarouselState {
+    /// Zero-based active slide index.
+    pub index: usize,
+}
+
+impl CarouselState {
+    /// Create state starting at `index`.
+    #[must_use]
+    pub fn new(index: usize) -> Self {
+        Self { index }
+    }
+
+    /// Returns `true` if stepping backwards is permitted.
+    #[must_use]
+    pub fn can_prev(&self, count: usize, loop_slides: bool) -> bool {
+        count > 1 && (loop_slides || self.index > 0)
+    }
+
+    /// Returns `true` if stepping forwards is permitted.
+    #[must_use]
+    pub fn can_next(&self, count: usize, loop_slides: bool) -> bool {
+        count > 1 && (loop_slides || self.index + 1 < count)
+    }
+
+    /// Advance one slide backward. Returns `true` if `index` changed.
+    pub fn prev(&mut self, count: usize, loop_slides: bool) -> bool {
+        if !self.can_prev(count, loop_slides) {
+            return false;
+        }
+        if self.index == 0 {
+            self.index = count - 1;
+        } else {
+            self.index -= 1;
+        }
+        true
+    }
+
+    /// Advance one slide forward. Returns `true` if `index` changed.
+    pub fn next(&mut self, count: usize, loop_slides: bool) -> bool {
+        if !self.can_next(count, loop_slides) {
+            return false;
+        }
+        if self.index + 1 >= count {
+            self.index = 0;
+        } else {
+            self.index += 1;
+        }
+        true
+    }
+}
+
+/// Slide carousel with horizontal/vertical tracks, smooth reduced-motion-aware
+/// offset transitions, drag/swipe navigation, loop mode, multi-slide views,
+/// Prev/Next buttons, dot indicators, RTL mirroring, and WAI-ARIA Carousel
+/// keyboard and AccessKit semantics.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let mut state = tokito_ui::components::CarouselState::new(0);
+/// let resp = tokito_ui::components::Carousel::new(ui, "gallery_carousel")
+///     .height(120.0)
+///     .show_dots(true)
+///     .show(ui, &t, &mut state, 3, |ui, idx| {
+///         ui.label(format!("Slide {}", idx + 1));
+///     });
+/// let _ = resp.changed;
+/// # });
+/// ```
+#[must_use]
+#[derive(Clone, Debug)]
+pub struct Carousel<'a> {
+    id: egui::Id,
+    orientation: CarouselOrientation,
+    controls: CarouselControls,
+    show_dots: bool,
+    loop_slides: bool,
+    items_per_view: usize,
+    gap: Option<f32>,
+    height: Option<f32>,
+    accessible_label: &'a str,
+}
+
+/// Result returned by [`Carousel::show`].
+#[must_use]
+pub struct CarouselResponse {
+    /// Outer region response.
+    pub response: Response,
+    /// Active zero-based slide index after interaction this frame.
+    pub index: usize,
+    /// `true` if the active slide changed this frame.
+    pub changed: bool,
+}
+
+impl<'a> Carousel<'a> {
+    /// Create a carousel scoped to `ui` with a stable `id_source`.
+    pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
+        Self {
+            id: ui.make_persistent_id(id_source),
+            orientation: CarouselOrientation::default(),
+            controls: CarouselControls::default(),
+            show_dots: false,
+            loop_slides: false,
+            items_per_view: 1,
+            gap: None,
+            height: None,
+            accessible_label: "Carousel",
+        }
+    }
+
+    /// Select horizontal or vertical slide axis.
+    pub fn orientation(mut self, orientation: CarouselOrientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Choose `Outside`, `Overlay`, or `None` Prev/Next buttons.
+    pub fn controls(mut self, controls: CarouselControls) -> Self {
+        self.controls = controls;
+        self
+    }
+
+    /// Show dot indicators below the carousel.
+    pub fn show_dots(mut self, show: bool) -> Self {
+        self.show_dots = show;
+        self
+    }
+
+    /// Wrap from the last slide back to the first (and vice versa).
+    pub fn loop_slides(mut self, loop_slides: bool) -> Self {
+        self.loop_slides = loop_slides;
+        self
+    }
+
+    /// Number of slides visible simultaneously in the viewport (minimum `1`).
+    pub fn items_per_view(mut self, count: usize) -> Self {
+        self.items_per_view = count.max(1);
+        self
+    }
+
+    /// Spacing between slides (defaults to `tokens.spacing.s3`).
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = Some(gap.max(0.0));
+        self
+    }
+
+    /// Explicit viewport height (defaults to `tokens.sizes.menu_scroll_height`).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height.max(1.0));
+        self
+    }
+
+    /// Accessible label for the carousel landmark (`Role::Region`).
+    pub fn accessible_label(mut self, label: &'a str) -> Self {
+        self.accessible_label = label;
+        self
+    }
+
+    /// Render the carousel.
+    pub fn show(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        state: &mut CarouselState,
+        slide_count: usize,
+        mut add_slide: impl FnMut(&mut Ui, usize),
+    ) -> CarouselResponse {
+        let max_index = slide_count.saturating_sub(self.items_per_view.min(slide_count.max(1)));
+        let page_count = max_index + 1;
+        if slide_count > 0 {
+            state.index = state.index.min(max_index);
+        } else {
+            state.index = 0;
+        }
+        let original = state.index;
+        let enabled = ui.is_enabled();
+        let rtl = crate::theme::is_rtl(ui.ctx());
+        let gap = self.gap.unwrap_or(t.spacing.s3);
+        let viewport_h = self.height.unwrap_or(t.sizes.menu_scroll_height);
+        let btn_side = t.sizes.control_sm;
+
+        let region_resp = crate::a11y::group(
+            ui,
+            self.id,
+            egui::Role::Region,
+            self.accessible_label,
+            |ui| {
+                let uid = ui.unique_id();
+                crate::a11y::node_by_id(ui.ctx(), uid, |n| {
+                    n.set_role_description("carousel".to_owned());
+                });
+
+                let (prev_glyph, next_glyph) = match self.orientation {
+                    CarouselOrientation::Horizontal => (
+                        crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_LEFT),
+                        crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_RIGHT),
+                    ),
+                    CarouselOrientation::Vertical => (icons::ph::CARET_UP, icons::ph::CARET_DOWN),
+                };
+
+                let prev_id = self.id.with("prev");
+                let next_id = self.id.with("next");
+                let viewport_id = self.id.with("viewport");
+                let drag_key = self.id.with("drag_px");
+
+                // Handle keyboard navigation when viewport or any control has focus.
+                let focused = ui.memory(|m| m.focused());
+                let carousel_focused = focused.is_some_and(|fid| {
+                    fid == viewport_id
+                        || fid == prev_id
+                        || fid == next_id
+                        || (0..page_count).any(|i| fid == self.id.with(("dot", i)))
+                });
+                if enabled && carousel_focused && !crate::keyboard::composing(ui.ctx()) {
+                    let (prev_key, next_key) = match (self.orientation, rtl) {
+                        (CarouselOrientation::Horizontal, true) => {
+                            (Key::ArrowRight, Key::ArrowLeft)
+                        }
+                        (CarouselOrientation::Horizontal, false) => {
+                            (Key::ArrowLeft, Key::ArrowRight)
+                        }
+                        (CarouselOrientation::Vertical, _) => (Key::ArrowUp, Key::ArrowDown),
+                    };
+                    ui.input_mut(|i| {
+                        if i.consume_key(Modifiers::NONE, next_key) {
+                            state.next(page_count, self.loop_slides);
+                        } else if i.consume_key(Modifiers::NONE, prev_key) {
+                            state.prev(page_count, self.loop_slides);
+                        } else if i.consume_key(Modifiers::NONE, Key::Home) {
+                            state.index = 0;
+                        } else if i.consume_key(Modifiers::NONE, Key::End) {
+                            state.index = max_index;
+                        }
+                    });
+                }
+
+                let mut render_viewport =
+                    |ui: &mut Ui,
+                     state: &mut CarouselState,
+                     avail_w: f32,
+                     overlay_controls: bool| {
+                        let (vp_rect, _) = ui.allocate_exact_size(
+                            vec2(avail_w.max(t.sizes.target_size), viewport_h),
+                            Sense::hover(),
+                        );
+                        let vp_resp = ui.interact(
+                            vp_rect,
+                            viewport_id,
+                            if enabled {
+                                Sense::drag()
+                            } else {
+                                Sense::hover()
+                            },
+                        );
+
+                        // Pointer swipe/drag support.
+                        let mut drag_offset =
+                            ui.data(|d| d.get_temp::<f32>(drag_key).unwrap_or(0.0));
+                        let slide_extent = match self.orientation {
+                            CarouselOrientation::Horizontal => ((vp_rect.width()
+                                - gap * (self.items_per_view - 1) as f32)
+                                / self.items_per_view as f32)
+                                .max(1.0),
+                            CarouselOrientation::Vertical => ((vp_rect.height()
+                                - gap * (self.items_per_view - 1) as f32)
+                                / self.items_per_view as f32)
+                                .max(1.0),
+                        };
+                        let stride = slide_extent + gap;
+
+                        if enabled && vp_resp.dragged() {
+                            let d = vp_resp.drag_delta();
+                            let delta = match (self.orientation, rtl) {
+                                (CarouselOrientation::Horizontal, true) => -d.x,
+                                (CarouselOrientation::Horizontal, false) => d.x,
+                                (CarouselOrientation::Vertical, _) => d.y,
+                            };
+                            drag_offset += delta;
+                            ui.data_mut(|d| d.insert_temp(drag_key, drag_offset));
+                        } else if vp_resp.drag_stopped() {
+                            let threshold = slide_extent * 0.25;
+                            if drag_offset < -threshold {
+                                state.next(page_count, self.loop_slides);
+                            } else if drag_offset > threshold {
+                                state.prev(page_count, self.loop_slides);
+                            }
+                            drag_offset = 0.0;
+                            ui.data_mut(|d| d.insert_temp(drag_key, 0.0f32));
+                        }
+
+                        let target_offset = state.index as f32 * stride;
+                        let anim_offset = crate::motion::value(
+                            ui.ctx(),
+                            self.id.with("offset"),
+                            target_offset,
+                            t.motion.base,
+                        ) - drag_offset;
+
+                        for i in 0..slide_count {
+                            let slide_start = i as f32 * stride - anim_offset;
+                            let srect = match (self.orientation, rtl) {
+                                (CarouselOrientation::Horizontal, true) => Rect::from_min_size(
+                                    pos2(
+                                        vp_rect.right() - slide_start - slide_extent,
+                                        vp_rect.top(),
+                                    ),
+                                    vec2(slide_extent, vp_rect.height()),
+                                ),
+                                (CarouselOrientation::Horizontal, false) => Rect::from_min_size(
+                                    pos2(vp_rect.left() + slide_start, vp_rect.top()),
+                                    vec2(slide_extent, vp_rect.height()),
+                                ),
+                                (CarouselOrientation::Vertical, _) => Rect::from_min_size(
+                                    pos2(vp_rect.left(), vp_rect.top() + slide_start),
+                                    vec2(vp_rect.width(), slide_extent),
+                                ),
+                            };
+                            if !srect.intersects(vp_rect) {
+                                continue;
+                            }
+                            let sid = self.id.with(("slide", i));
+                            let mut child = ui.new_child(
+                                UiBuilder::new()
+                                    .id_salt(sid)
+                                    .max_rect(srect)
+                                    .accessibility_role(egui::Role::Group),
+                            );
+                            child.set_clip_rect(srect.intersect(vp_rect).intersect(ui.clip_rect()));
+                            let cuid = child.unique_id();
+                            crate::a11y::node_by_id(ui.ctx(), cuid, |n| {
+                                n.set_role_description("slide".to_owned());
+                                n.set_label(format!("{} of {slide_count}", i + 1));
+                            });
+                            add_slide(&mut child, i);
+                        }
+
+                        if overlay_controls {
+                            let inset = t.spacing.s2;
+                            let (prev_pos, next_pos) = match (self.orientation, rtl) {
+                                (CarouselOrientation::Horizontal, true) => (
+                                    pos2(
+                                        vp_rect.right() - inset - btn_side * 0.5,
+                                        vp_rect.center().y,
+                                    ),
+                                    pos2(
+                                        vp_rect.left() + inset + btn_side * 0.5,
+                                        vp_rect.center().y,
+                                    ),
+                                ),
+                                (CarouselOrientation::Horizontal, false) => (
+                                    pos2(
+                                        vp_rect.left() + inset + btn_side * 0.5,
+                                        vp_rect.center().y,
+                                    ),
+                                    pos2(
+                                        vp_rect.right() - inset - btn_side * 0.5,
+                                        vp_rect.center().y,
+                                    ),
+                                ),
+                                (CarouselOrientation::Vertical, _) => (
+                                    pos2(
+                                        vp_rect.center().x,
+                                        vp_rect.top() + inset + btn_side * 0.5,
+                                    ),
+                                    pos2(
+                                        vp_rect.center().x,
+                                        vp_rect.bottom() - inset - btn_side * 0.5,
+                                    ),
+                                ),
+                            };
+                            let prev_rect =
+                                Rect::from_center_size(prev_pos, vec2(btn_side, btn_side));
+                            if draw_carousel_btn_at(
+                                ui,
+                                t,
+                                prev_rect,
+                                prev_id,
+                                prev_glyph,
+                                "Previous slide",
+                                enabled && state.can_prev(page_count, self.loop_slides),
+                            )
+                            .clicked()
+                            {
+                                state.prev(page_count, self.loop_slides);
+                            }
+                            let next_rect =
+                                Rect::from_center_size(next_pos, vec2(btn_side, btn_side));
+                            if draw_carousel_btn_at(
+                                ui,
+                                t,
+                                next_rect,
+                                next_id,
+                                next_glyph,
+                                "Next slide",
+                                enabled && state.can_next(page_count, self.loop_slides),
+                            )
+                            .clicked()
+                            {
+                                state.next(page_count, self.loop_slides);
+                            }
+                        }
+                    };
+
+                match self.controls {
+                    CarouselControls::Outside => match self.orientation {
+                        CarouselOrientation::Horizontal => {
+                            let total_w = ui.available_width();
+                            let vp_w = (total_w - (btn_side + t.spacing.s2) * 2.0)
+                                .max(t.sizes.target_size);
+                            ui.allocate_ui_with_layout(
+                                vec2(total_w, self.height.unwrap_or(btn_side).max(btn_side)),
+                                crate::theme::horizontal(ui.ctx(), Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = t.spacing.s2;
+                                    if draw_carousel_btn(
+                                        ui,
+                                        t,
+                                        prev_id,
+                                        prev_glyph,
+                                        "Previous slide",
+                                        enabled && state.can_prev(page_count, self.loop_slides),
+                                        btn_side,
+                                    )
+                                    .clicked()
+                                    {
+                                        state.prev(page_count, self.loop_slides);
+                                    }
+                                    render_viewport(ui, state, vp_w, false);
+                                    if draw_carousel_btn(
+                                        ui,
+                                        t,
+                                        next_id,
+                                        next_glyph,
+                                        "Next slide",
+                                        enabled && state.can_next(page_count, self.loop_slides),
+                                        btn_side,
+                                    )
+                                    .clicked()
+                                    {
+                                        state.next(page_count, self.loop_slides);
+                                    }
+                                },
+                            );
+                        }
+                        CarouselOrientation::Vertical => {
+                            let avail_w = ui.available_width();
+                            ui.vertical_centered(|ui| {
+                                ui.spacing_mut().item_spacing.y = t.spacing.s2;
+                                if draw_carousel_btn(
+                                    ui,
+                                    t,
+                                    prev_id,
+                                    prev_glyph,
+                                    "Previous slide",
+                                    enabled && state.can_prev(page_count, self.loop_slides),
+                                    btn_side,
+                                )
+                                .clicked()
+                                {
+                                    state.prev(page_count, self.loop_slides);
+                                }
+                                render_viewport(ui, state, avail_w, false);
+                                if draw_carousel_btn(
+                                    ui,
+                                    t,
+                                    next_id,
+                                    next_glyph,
+                                    "Next slide",
+                                    enabled && state.can_next(page_count, self.loop_slides),
+                                    btn_side,
+                                )
+                                .clicked()
+                                {
+                                    state.next(page_count, self.loop_slides);
+                                }
+                            });
+                        }
+                    },
+                    CarouselControls::Overlay => {
+                        let avail_w = ui.available_width();
+                        render_viewport(ui, state, avail_w, true);
+                    }
+                    CarouselControls::None => {
+                        let avail_w = ui.available_width();
+                        render_viewport(ui, state, avail_w, false);
+                    }
+                }
+
+                if self.show_dots && page_count > 1 {
+                    ui.add_space(t.spacing.s2);
+                    let dot_hit = t.sizes.target_size;
+                    let total_dots_w = page_count as f32 * dot_hit
+                        + (page_count.saturating_sub(1)) as f32 * t.spacing.s1;
+                    let pad = ((ui.available_width() - total_dots_w) * 0.5).max(0.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(pad);
+                        ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                        crate::a11y::group(
+                            ui,
+                            self.id.with("dots"),
+                            egui::Role::TabList,
+                            "Slide pagination",
+                            |ui| {
+                                for i in 0..page_count {
+                                    let active = i == state.index;
+                                    let (rect, _) = ui.allocate_exact_size(
+                                        vec2(dot_hit, dot_hit),
+                                        Sense::hover(),
+                                    );
+                                    let resp = ui.interact(
+                                        rect,
+                                        self.id.with(("dot", i)),
+                                        if enabled {
+                                            Sense::click()
+                                        } else {
+                                            Sense::hover()
+                                        },
+                                    );
+                                    crate::a11y::describe(
+                                        &resp,
+                                        egui::Role::Tab,
+                                        &format!("Go to slide {}", i + 1),
+                                    );
+                                    crate::a11y::selected(&resp, active);
+                                    if active {
+                                        crate::a11y::node(&resp, |n| {
+                                            n.set_aria_current(egui::accesskit::AriaCurrent::True);
+                                        });
+                                    }
+                                    if !enabled {
+                                        crate::a11y::disabled(&resp);
+                                    }
+                                    let hv = if enabled {
+                                        crate::motion::hover(ui, resp.id, resp.hovered())
+                                    } else {
+                                        0.0
+                                    };
+                                    let dot_color = if !enabled {
+                                        t.colors.disabled_foreground
+                                    } else if active {
+                                        t.colors.primary
+                                    } else {
+                                        lerp_color(t.colors.border_strong, t.colors.foreground, hv)
+                                    };
+                                    let dot_r = if active {
+                                        t.spacing.s1 + t.sizes.stroke
+                                    } else {
+                                        t.spacing.s1
+                                    };
+                                    ui.painter().circle_filled(rect.center(), dot_r, dot_color);
+                                    crate::focus::ring(ui, &resp);
+                                    if enabled && resp.hovered() {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    }
+                                    if enabled && resp.clicked() {
+                                        state.index = i;
+                                    }
+                                }
+                            },
+                        );
+                    });
+                }
+            },
+        )
+        .response;
+
+        CarouselResponse {
+            response: region_resp,
+            index: state.index,
+            changed: state.index != original,
+        }
+    }
+}
+
+fn draw_carousel_btn(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: egui::Id,
+    glyph: &str,
+    label: &str,
+    enabled: bool,
+    side: f32,
+) -> Response {
+    let (rect, _) =
+        ui.allocate_exact_size(crate::focus::target(t, vec2(side, side)), Sense::hover());
+    draw_carousel_btn_at(ui, t, rect, id, glyph, label, enabled)
+}
+
+fn draw_carousel_btn_at(
+    ui: &mut Ui,
+    t: &Tokens,
+    rect: Rect,
+    id: egui::Id,
+    glyph: &str,
+    label: &str,
+    enabled: bool,
+) -> Response {
+    let resp = ui.interact(
+        rect,
+        id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    crate::a11y::button(&resp, label);
+    if !enabled {
+        crate::a11y::disabled(&resp);
+    }
+    let hv = if enabled {
+        crate::motion::hover(ui, resp.id, resp.hovered())
+    } else {
+        0.0
+    };
+    let fill = if !enabled {
+        t.colors.card.gamma_multiply(t.opacity.disabled)
+    } else {
+        lerp_color(t.colors.card, t.colors.card_hover, hv)
+    };
+    let border = if !enabled {
+        t.colors.border.gamma_multiply(t.opacity.disabled)
+    } else {
+        lerp_color(t.colors.border, t.colors.border_strong, hv)
+    };
+    let ink = if !enabled {
+        t.colors.disabled_foreground
+    } else {
+        lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv)
+    };
+    let radius = egui::CornerRadius::same((rect.width().min(rect.height()) * 0.5) as u8);
+    ui.painter().rect_filled(rect, radius, fill);
+    ui.painter().rect_stroke(
+        rect.shrink(t.sizes.stroke * 0.5),
+        radius,
+        Stroke::new(t.sizes.stroke, border),
+        egui::StrokeKind::Outside,
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        icons::font(t.sizes.icon_sm),
+        ink,
+    );
+    crate::focus::ring(ui, &resp);
+    if enabled && resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
