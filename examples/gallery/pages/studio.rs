@@ -1,6 +1,7 @@
 use super::super::*;
 impl Gallery {
     pub(crate) fn studio(&mut self, ui: &mut egui::Ui, t: &Tokens) {
+        chat_kit(ui, t);
         // ---- chat shell preview ----
         c::section_header(ui, t, "Chat shell", None);
         ui.add_space(t.spacing.s2_5);
@@ -51,11 +52,9 @@ impl Gallery {
             &tokito_ui::studio::AccountSlot::SignedIn(tokito_ui::studio::AccountInfo::new(
                 "Joel Libni",
                 "joel@example.com",
-                &[tokito_ui::studio::AccountOrg {
-                    id: "personal",
-                    name: "Personal",
-                    active: true,
-                }],
+                &[tokito_ui::studio::AccountOrg::new(
+                    "personal", "Personal", true,
+                )],
             )),
         );
         if let Some(trigger) = &header.status_response {
@@ -268,4 +267,205 @@ impl Gallery {
                 tokito_ui::studio::floating_help_button(ui, t);
             });
     }
+}
+
+/// The chat kit: message, bubble, attachment, marker, trace, questionnaire,
+/// the scroller, conversation rows and the tool rail, each with its variants.
+/// Demo state lives in egui's memory so the page needs no fields.
+fn chat_kit(ui: &mut egui::Ui, t: &Tokens) {
+    use tokito_ui::studio::*;
+    c::section_header(ui, t, "Chat kit", None);
+    ui.add_space(t.spacing.s2_5);
+
+    ui.label("Bubble: seven variants, either edge");
+    for (i, v) in [
+        BubbleVariant::Default,
+        BubbleVariant::Secondary,
+        BubbleVariant::Muted,
+        BubbleVariant::Tinted,
+        BubbleVariant::Outline,
+        BubbleVariant::Ghost,
+        BubbleVariant::Destructive,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let align = if i % 2 == 0 {
+            MessageAlign::Start
+        } else {
+            MessageAlign::End
+        };
+        let _ = bubble(
+            ui,
+            t,
+            ("kit-bubble", i),
+            BubbleOptions::new().variant(v).align(align),
+            |ui| ui.label(format!("{v:?}")),
+        );
+        ui.add_space(t.spacing.s1);
+    }
+    ui.add_space(t.spacing.s3);
+
+    ui.label("Message: avatar, header, footer, group");
+    let _ = message(
+        ui,
+        t,
+        "kit-message",
+        MessageOptions::new()
+            .avatar(MessageAvatar::Role(BubbleKind::Assistant))
+            .sender("Tokito")
+            .header(|ui| {
+                ui.label("Tokito");
+            })
+            .footer(|ui| {
+                ui.label("Just now");
+            }),
+        |ui| {
+            let _ = bubble(
+                ui,
+                t,
+                "kit-message-bubble",
+                BubbleOptions::new()
+                    .variant(BubbleVariant::Secondary)
+                    .reactions(
+                        BubbleReactions::new()
+                            .passive(icons::ph::THUMBS_UP)
+                            .passive("+2"),
+                    ),
+                |ui| ui.label("A bubble with reactions anchored to its edge."),
+            );
+        },
+    );
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Attachment: states, sizes");
+    ui.horizontal_wrapped(|ui| {
+        for (i, state) in [
+            AttachmentState::Idle,
+            AttachmentState::Uploading,
+            AttachmentState::Processing,
+            AttachmentState::Error,
+            AttachmentState::Done,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let _ = attachment(
+                ui,
+                t,
+                ("kit-attachment", i),
+                AttachmentOptions::new("report.pdf")
+                    .state(state)
+                    .progress(Some(0.4))
+                    .action(icons::ph::X, "Remove report.pdf"),
+            );
+        }
+    });
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Marker and trace");
+    let _ = marker(
+        ui,
+        t,
+        "kit-marker",
+        MarkerOptions::new("Checking the logs")
+            .icon(MarkerIcon::Spinner)
+            .status(true)
+            .shimmer(true),
+    );
+    let _ = marker(
+        ui,
+        t,
+        "kit-checkpoint",
+        MarkerOptions::new("Checkpoint")
+            .variant(MarkerVariant::Separator)
+            .action("Restore", "Restore to this checkpoint"),
+    );
+    let _ = trace(ui, t, "kit-trace", |tr| {
+        let _ = tr.line(TraceLine::new("Searched the catalog").icon(icons::ph::MAGNIFYING_GLASS));
+        let _ = tr.line(
+            TraceLine::new("Running the checks")
+                .icon(icons::ph::GEAR)
+                .status(TraceStatus::Running),
+        );
+        let _ = tr.collapsible(
+            "kit-open",
+            TraceLine::new("Checked 4 parts"),
+            TraceOpen::Default(true),
+            |ui| {
+                ui.label("All four are in stock.");
+            },
+        );
+    });
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Questionnaire");
+    let id = ui.make_persistent_id("kit-questionnaire");
+    let mut state: QuestionnaireState = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let out = Questionnaire::new("kit-q")
+        .shortcuts(QuestionnaireShortcuts::Letters)
+        .item(
+            QuestionnaireItem::new("scope", "Which files are in scope?")
+                .required(true)
+                .choice("one", "Component only")
+                .choice("all", "The whole crate"),
+        )
+        .item(
+            QuestionnaireItem::new("extra", "Anything else?")
+                .input("Other instructions", "Type another answer…"),
+        )
+        .show(ui, t, &mut state);
+    if out.submitted.is_some() {
+        state.reset();
+    }
+    ui.data_mut(|d| d.insert_temp(id, state));
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Message scroller");
+    let _ = ui.allocate_ui(egui::vec2(ui.available_width().min(520.0), 180.0), |ui| {
+        let _ = MessageScroller::new("kit-scroller")
+            .auto_scroll(true)
+            .show(ui, t, |rows| {
+                for n in 0..30u32 {
+                    let _ = rows.item(("row", n), n % 2 == 0, |ui| {
+                        ui.label(format!("Message {n}"))
+                    });
+                }
+            });
+    });
+    ui.add_space(t.spacing.s4);
+
+    ui.label("Conversations and tools");
+    thread_list(ui, t, "kit-threads", "Conversations", |list| {
+        let _ = list.row(
+            ThreadRowOptions::new("Power budget")
+                .preview("12 V rail")
+                .selected(true),
+        );
+        let _ = list.row(
+            ThreadRowOptions::new("Connectors")
+                .preview("USB-C")
+                .unread(true),
+        );
+        let _ = list.row(
+            ThreadRowOptions::new("Running")
+                .preview("Checking")
+                .busy(true),
+        );
+    });
+    cad_tool_rail(ui, t, "kit-tools", "Schematic tools", false, |rail| {
+        for (name, key, glyph, selected) in [
+            ("Select", "Q", icons::ph::CURSOR, true),
+            ("Wire", "W", icons::ph::PEN_NIB, false),
+        ] {
+            let _ = rail.button(
+                CadToolButtonOptions::new(name)
+                    .shortcut(key)
+                    .selected(selected)
+                    .variant(CadToolVariant::Outline),
+                c::paint_phosphor_glyph(glyph),
+            );
+        }
+    });
+    ui.add_space(t.spacing.s5);
 }
