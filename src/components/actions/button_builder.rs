@@ -31,6 +31,10 @@ pub struct Button<'a> {
     height: Option<f32>,
     ink: Option<Color32>,
     name: Option<&'a str>,
+    frame: ButtonFrame,
+    glyph_px: Option<f32>,
+    font: Option<(f32, f32)>,
+    gap: Option<f32>,
 }
 
 impl<'a> Button<'a> {
@@ -48,6 +52,10 @@ impl<'a> Button<'a> {
             height: None,
             ink: None,
             name: None,
+            frame: ButtonFrame::Chrome,
+            glyph_px: None,
+            font: None,
+            gap: None,
         }
     }
 
@@ -113,16 +121,52 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Frameless icon chrome. [`ButtonFrame::OnHover`] is `icon_button`;
+    /// [`ButtonFrame::GhostHover`] is `ghost_icon_button`.
+    pub fn frame(mut self, frame: ButtonFrame) -> Self {
+        self.frame = frame;
+        self
+    }
+
+    /// Glyph size for a frameless icon button. `icon_button` uses `side * 0.5`.
+    pub fn glyph_size(mut self, px: f32) -> Self {
+        self.glyph_px = Some(px);
+        self
+    }
+
+    /// Label size and weight. Small free-function buttons use the label size.
+    pub fn label_font(mut self, size: f32, weight: f32) -> Self {
+        self.font = Some((size, weight));
+        self
+    }
+
+    /// Space between a small button's icon and its label.
+    pub fn content_gap(mut self, gap: f32) -> Self {
+        self.gap = Some(gap);
+        self
+    }
+
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        let shown = ui.is_enabled() && !self.disabled;
-        let live = shown && !self.busy;
+        if self.frame != ButtonFrame::Chrome {
+            return self.show_frameless(ui, t);
+        }
+        let parent_enabled = ui.is_enabled();
+        let live = parent_enabled && !self.disabled && !self.busy;
         let height = self.height.unwrap_or_else(|| self.size.height(t));
-        let icon_px = self.size.icon(t);
+        let icon_px = self.glyph_px.unwrap_or_else(|| self.size.icon(t));
         let pad = self.size.pad(t);
-        let gap = t.spacing.s2;
+        let gap = self.gap.unwrap_or(t.spacing.s2);
         let galley = if self.label.is_empty() {
             None
+        } else if let Some((size, weight)) = self.font {
+            Some(crate::theme::weighted_galley(
+                ui,
+                self.label,
+                size,
+                weight,
+                Color32::PLACEHOLDER,
+            ))
         } else {
             Some(ui.painter().layout_no_wrap(
                 self.label.to_owned(),
@@ -145,12 +189,17 @@ impl<'a> Button<'a> {
             content += icon_px;
             pieces += 1.0;
         }
+        let spin_d = t.spacing.s3;
+        let spin_gap = t.spacing.s2 - t.sizes.stroke;
         if self.busy {
-            content += icon_px;
+            content += spin_d;
             pieces += 1.0;
         }
         if pieces > 1.0 {
             content += gap * (pieces - 1.0);
+            if self.busy {
+                content += spin_gap - gap;
+            }
         }
         let square = self.size.square() || (self.label.is_empty() && self.leading.is_some());
         let width = if square {
@@ -180,16 +229,20 @@ impl<'a> Button<'a> {
             crate::a11y::busy(&response);
             crate::a11y::node(&response, |node| node.clear_disabled());
         }
-        if !shown {
+        if self.disabled || !parent_enabled {
             crate::a11y::disabled(&response);
         }
         if self.invalid {
             crate::a11y::invalid(&response);
         }
-        let hv = crate::motion::hover(ui, response.id, shown && response.hovered());
+        let hv = crate::motion::hover(ui, response.id, live && response.hovered());
         let pressed = live && response.is_pointer_button_down_on();
-        let (fill, variant_ink, border) = chrome(t, self.variant, hv, pressed, shown);
-        let ink = self.ink.unwrap_or(variant_ink);
+        let (fill, variant_ink, border) = chrome(t, self.variant, hv, pressed, !self.disabled);
+        let ink = if self.disabled || !parent_enabled {
+            variant_ink
+        } else {
+            self.ink.unwrap_or(variant_ink)
+        };
         let border = if self.invalid {
             Some(t.colors.destructive)
         } else {
@@ -219,10 +272,14 @@ impl<'a> Button<'a> {
             }
             x
         };
-        let spin = if self.busy { icon_px } else { 0.0 };
         if self.busy {
-            let x = advance(&mut cursor, spin);
-            paint_spinner(ui, t, pos2(x + spin * 0.5, rect.center().y), icon_px, ink);
+            let x = if rtl { cursor - spin_d } else { cursor };
+            if rtl {
+                cursor -= spin_d + spin_gap;
+            } else {
+                cursor += spin_d + spin_gap;
+            }
+            paint_spinner(ui, t, pos2(x + spin_d * 0.5, rect.center().y), spin_d, ink);
         }
         if let Some(glyph) = self.leading {
             let x = advance(&mut cursor, icon_px);
@@ -260,11 +317,70 @@ impl<'a> Button<'a> {
                 ink,
             );
         }
-        if shown && response.hovered() {
+        if live && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         response
     }
+
+    fn show_frameless(self, ui: &mut Ui, t: &Tokens) -> Response {
+        let side = self.height.unwrap_or_else(|| self.size.height(t));
+        let glyph = self.leading.unwrap_or("");
+        let (rect, response) = ui.allocate_exact_size(
+            crate::focus::target(t, egui::Vec2::splat(side)),
+            Sense::click(),
+        );
+        group::ring_above(ui, &response, rect);
+        let name = self.name.unwrap_or(icons::accessible_name(glyph));
+        crate::a11y::describe(&response, egui::Role::Button, name);
+        let hv = crate::motion::hover(ui, response.id, response.hovered());
+        let ghost = self.frame == ButtonFrame::GhostHover;
+        if hv > 0.001 {
+            let fill = if ghost {
+                t.colors.row_hover
+            } else {
+                t.colors.card
+            };
+            ui.painter()
+                .rect_filled(rect, t.radius.rounding_sm(), fill.gamma_multiply(hv));
+            if !ghost {
+                ui.painter().rect_stroke(
+                    rect.shrink(t.sizes.stroke * 0.5),
+                    t.radius.rounding_sm(),
+                    Stroke::new(t.sizes.stroke, t.colors.border.gamma_multiply(hv)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+        let px = self
+            .glyph_px
+            .unwrap_or(if ghost { t.sizes.icon_md } else { side * 0.5 });
+        let ink = self.ink.unwrap_or(t.colors.foreground);
+        let mix = if ghost { hv } else { t.opacity.icon_hover * hv };
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            glyph,
+            icons::font(px),
+            lerp_color(ink, t.colors.foreground, mix),
+        );
+        if ghost && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        response
+    }
+}
+
+/// How a frameless icon button paints. [`ButtonFrame::Chrome`] is the variant fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonFrame {
+    /// Variant fill and border.
+    Chrome,
+    /// No frame at rest. Hover paints a card fill and a border. The glyph is `side * 0.5`.
+    OnHover,
+    /// No frame at rest. Hover paints `row_hover` and no border. The glyph is `icon_md`.
+    GhostHover,
 }
 
 fn chrome(
@@ -275,11 +391,7 @@ fn chrome(
     live: bool,
 ) -> (Color32, Color32, Option<Color32>) {
     if !live {
-        return (
-            t.colors.card_hover,
-            t.colors.disabled_foreground,
-            Some(t.colors.border),
-        );
+        return (t.colors.card_hover, t.colors.disabled_foreground, None);
     }
     let mix = if pressed { 1.0 } else { hv };
     match variant {

@@ -188,15 +188,13 @@ pub fn button_group_separator(ui: &mut Ui, t: &crate::Tokens) -> egui::Response 
     response
 }
 
-/// Focus ring on the foreground layer so a joined neighbour cannot cover it.
+/// Focus ring on the widget's own layer, clipped to the current UI.
 pub(crate) fn ring_above(ui: &Ui, response: &Response, rect: Rect) {
     if !crate::focus::is_focus_visible(ui, response) {
         return;
     }
     let t = crate::theme::tokens(ui.ctx());
-    let mut layer = response.layer_id;
-    layer.order = egui::Order::Foreground;
-    let painter = ui.ctx().layer_painter(layer);
+    let painter = ui.painter().with_clip_rect(ui.clip_rect());
     painter.rect_stroke(
         rect.expand(t.sizes.ring_offset),
         t.radius.rounding_sm(),

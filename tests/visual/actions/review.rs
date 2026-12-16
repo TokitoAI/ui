@@ -136,7 +136,7 @@ fn toggle_group_icons_keyboard_and_disabled() {
             .build_ui(|ui| {
                 let icons = [
                     ToggleGroupItem::new("Day").icon(ph::SUN),
-                    ToggleGroupItem::new("").icon(ph::PLUS),
+                    ToggleGroupItem::icon_named(ph::PLUS, "Add"),
                     ToggleGroupItem::new("Night").icon(ph::MOON),
                 ];
                 let _ =
@@ -396,23 +396,30 @@ fn button_builder_routes_free_functions() {
                         assert!(square.rect.width() >= 24.0);
                         let icon = icon_button(ui, &t, ph::GEAR_SIX, 28.0, t.colors.foreground);
                         let built_icon = Button::icon(ph::GEAR_SIX)
-                            .variant(ActionVariant::Outline)
+                            .frame(ButtonFrame::OnHover)
                             .height(28.0)
                             .ink(t.colors.foreground)
+                            .glyph_size(28.0 * 0.5)
                             .show(ui, &t);
                         assert!((icon.rect.width() - built_icon.rect.width()).abs() < 0.5);
                         let ghost = ghost_icon_button(ui, &t, ph::X, 28.0, t.colors.foreground);
                         let built_ghost = Button::icon(ph::X)
-                            .variant(ActionVariant::Ghost)
+                            .frame(ButtonFrame::GhostHover)
                             .height(28.0)
                             .ink(t.colors.foreground)
+                            .glyph_size(t.sizes.icon_md)
                             .show(ui, &t);
                         assert!((ghost.rect.width() - built_ghost.rect.width()).abs() < 0.5);
                     });
                     let toggle = ToggleButton::new("Bold")
                         .size(ActionSize::Icon)
                         .show(ui, &t);
-                    assert!((toggle.rect.width() - toggle.rect.height()).abs() < 0.5);
+                    assert!(
+                        toggle.rect.width() > toggle.rect.height() + 1.0,
+                        "a text label is not squared by an icon size"
+                    );
+                    let named = ToggleButton::icon(ph::PLUS, "Add mark").show(ui, &t);
+                    assert!((named.rect.width() - named.rect.height()).abs() < 0.5);
                     if probe.arm {
                         probe.changed |= toggle.changed();
                     }
@@ -428,6 +435,10 @@ fn button_builder_routes_free_functions() {
             );
         h.run_steps(2);
         assert!(h.query_all_by_label("Rename").next().is_some());
+        assert_eq!(
+            h.get_by_label("Add mark").accesskit_node().role(),
+            egui::Role::Button
+        );
         assert!(h.get_by_label("Wait").accesskit_node().is_busy());
         assert!(!h.get_by_label("Wait").accesskit_node().is_disabled());
         h.get_by_label("Wait").click();
@@ -795,4 +806,153 @@ fn motion_frames() {
         h.run_steps(20);
         testing::assert_snapshot(&mut h, "actions/review-motion", &tokens);
     }
+}
+
+fn near(pixel: [u8; 4], ink: [u8; 4]) -> bool {
+    pixel.iter().zip(ink).all(|(a, b)| a.abs_diff(b) <= 18)
+}
+
+#[test]
+fn icon_buttons_are_frameless_until_hover() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(180.0, 60.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    icon_button(
+                        ui,
+                        &t,
+                        ph::GEAR_SIX,
+                        t.sizes.control_md,
+                        t.colors.foreground,
+                    );
+                    ghost_icon_button(ui, &t, ph::X, t.sizes.control_md, t.colors.foreground);
+                });
+            });
+        h.run_steps(2);
+        let border = t.colors.border.to_array();
+        let image = h.render().unwrap();
+        let scale = h.ctx.pixels_per_point();
+        for label in ["Settings", "Close"] {
+            let rect = h.get_by_label(label).rect();
+            let x = (rect.left() * scale).round() as u32;
+            let y = (rect.center().y * scale).round() as u32;
+            assert!(
+                !near(image.get_pixel(x, y).0, border),
+                "{label} paints a border at rest"
+            );
+        }
+        case.snapshot(&mut h, "actions/review-icon-frameless");
+        let pos = h.get_by_label("Settings").rect().center();
+        h.hover_at(pos);
+        h.run_steps(2);
+        let image = h.render().unwrap();
+        let rect = h.get_by_label("Settings").rect();
+        let x = (rect.left() * scale).round() as u32;
+        let y = (rect.center().y * scale).round() as u32;
+        assert!(
+            near(image.get_pixel(x.saturating_add(1), y).0, border)
+                || near(image.get_pixel(x, y).0, border),
+            "icon_button has no hover border"
+        );
+        case.snapshot(&mut h, "actions/review-icon-frameless-hover");
+    });
+}
+
+#[test]
+fn disabled_ink_loses_and_busy_does_not_hover() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let cursor = std::cell::Cell::new(egui::CursorIcon::Default);
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(280.0, 80.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    let _ = Button::new("Plain").disabled(true).show(ui, &t);
+                    let _ = Button::new("Inked")
+                        .ink(t.colors.destructive)
+                        .disabled(true)
+                        .show(ui, &t);
+                    let _ = Button::new("Wait").busy(true).show(ui, &t);
+                });
+                cursor.set(ui.ctx().output(|o| o.cursor_icon));
+            });
+        h.run_steps(2);
+        let image = h.render().unwrap();
+        let scale = h.ctx.pixels_per_point();
+        let inked = h.get_by_label("Inked").rect();
+        let custom = t.colors.destructive.to_array();
+        let left = (inked.left() * scale).floor() as u32;
+        let right = (inked.right() * scale).ceil() as u32;
+        let top = (inked.top() * scale).floor() as u32;
+        let bottom = (inked.bottom() * scale).ceil() as u32;
+        for y in top..bottom {
+            for x in left..right {
+                assert!(
+                    !near(image.get_pixel(x, y).0, custom),
+                    "disabled button kept the custom ink"
+                );
+            }
+        }
+        let wait = h.get_by_label("Wait").rect();
+        let rest = image
+            .get_pixel(
+                (wait.center().x * scale).round() as u32,
+                (wait.center().y * scale).round() as u32,
+            )
+            .0;
+        case.snapshot(&mut h, "actions/review-disabled-ink");
+        h.hover_at(h.get_by_label("Wait").rect().center());
+        h.run_steps(2);
+        let image = h.render().unwrap();
+        let wait = h.get_by_label("Wait").rect();
+        let x = (wait.center().x * scale).round() as u32;
+        let y = (wait.center().y * scale).round() as u32;
+        assert_eq!(image.get_pixel(x, y).0, rest, "busy button eased on hover");
+        assert_ne!(cursor.get(), egui::CursorIcon::PointingHand);
+    });
+}
+
+#[test]
+fn focus_ring_stays_inside_the_scroll_viewport() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let viewport = std::cell::Cell::new(egui::Rect::NOTHING);
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(180.0, 120.0))
+            .build_ui(|ui| {
+                ui.label("Above");
+                egui::ScrollArea::vertical()
+                    .id_salt("ring-clip")
+                    .max_height(40.0)
+                    .animated(false)
+                    .vertical_scroll_offset(22.0)
+                    .show(ui, |ui| {
+                        viewport.set(ui.clip_rect());
+                        let _ = Button::new("Clip").show(ui, &t);
+                        ui.add_space(280.0);
+                    });
+            });
+        h.run_steps(2);
+        h.get_by_label("Clip").focus();
+        h.run_steps(2);
+        let image = h.render().unwrap();
+        let scale = h.ctx.pixels_per_point();
+        let ring = t.colors.ring.to_array();
+        let view = viewport.get();
+        assert!(view.height() > 0.0, "scroll viewport was not measured");
+        let mut outside = 0;
+        for (x, y, pixel) in image.enumerate_pixels() {
+            if !near(pixel.0, ring) {
+                continue;
+            }
+            let at = egui::pos2(x as f32 / scale, y as f32 / scale);
+            if !view.expand(1.0).contains(at) {
+                outside += 1;
+            }
+        }
+        assert_eq!(outside, 0, "focus ring escaped the scroll viewport");
+        case.snapshot(&mut h, "actions/review-ring-clip");
+    });
 }

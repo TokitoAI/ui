@@ -18,6 +18,7 @@ use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 #[must_use]
 pub struct ToggleButton<'a> {
     label: &'a str,
+    icon: Option<&'a str>,
     pressed: bool,
     variant: ToggleVariant,
     size: ActionSize,
@@ -28,9 +29,22 @@ impl<'a> ToggleButton<'a> {
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
+            icon: None,
             pressed: false,
             variant: ToggleVariant::Default,
             size: ActionSize::Default,
+            disabled: false,
+        }
+    }
+
+    /// A square icon toggle. `name` is the accessible name; icon sizes do not square a text label.
+    pub fn icon(glyph: &'a str, name: &'a str) -> Self {
+        Self {
+            label: name,
+            icon: Some(glyph),
+            pressed: false,
+            variant: ToggleVariant::Default,
+            size: ActionSize::Icon,
             disabled: false,
         }
     }
@@ -64,7 +78,12 @@ impl<'a> ToggleButton<'a> {
             Color32::PLACEHOLDER,
         );
         let height = self.size.height(t);
-        let width = if self.size.square() {
+        let square = self.icon.is_some() && self.size.square();
+        debug_assert!(
+            self.icon.is_none() || !self.label.is_empty(),
+            "an icon toggle requires a name"
+        );
+        let width = if square {
             height
         } else {
             galley.size().x + self.size.pad(t) * 2.0
@@ -116,8 +135,20 @@ impl<'a> ToggleButton<'a> {
                 egui::StrokeKind::Outside,
             );
         }
-        ui.painter()
-            .galley(rect.center() - galley.size() * 0.5, galley, ink);
+        if square {
+            if let Some(glyph) = self.icon {
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    glyph,
+                    crate::icons::font(self.size.icon(t)),
+                    ink,
+                );
+            }
+        } else {
+            ui.painter()
+                .galley(rect.center() - galley.size() * 0.5, galley, ink);
+        }
         if live && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }

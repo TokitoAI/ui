@@ -12,7 +12,7 @@
 //! adds the software-renderable screenshot harness.
 //!
 //! Choose a [preset](Tokens), install it with [`theme::apply`], and draw
-//! widgets from [`components`], including the actions builders. Use [`theme::tokens`] to read the active
+//! widgets from [`components`]. Use [`theme::tokens`] to read the active
 //! palette. The family modules re-export their controls through [`components`].
 //! The optional `studio` module contains the desktop product widgets.
 

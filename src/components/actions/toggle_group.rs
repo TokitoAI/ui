@@ -31,6 +31,15 @@ impl<'a> ToggleGroupItem<'a> {
         self.icon = Some(glyph);
         self
     }
+
+    /// An icon-only item. `name` is required; there is no generated fallback.
+    pub fn icon_named(glyph: &'a str, name: &'a str) -> Self {
+        Self {
+            label: name,
+            disabled: false,
+            icon: Some(glyph),
+        }
+    }
 }
 
 /// A set of toggle buttons with one tab stop.
@@ -388,11 +397,9 @@ impl<'a> ToggleGroup<'a> {
 }
 
 fn item_name<'a>(item: &ToggleGroupItem<'a>) -> &'a str {
-    if !item.label.is_empty() {
-        item.label
-    } else if let Some(icon) = item.icon {
-        crate::icons::accessible_name(icon)
-    } else {
-        "Item"
-    }
+    debug_assert!(
+        !item.label.is_empty(),
+        "an icon-only toggle group item requires a name"
+    );
+    item.label
 }
