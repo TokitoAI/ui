@@ -143,6 +143,14 @@ pub fn place_tier_labels(
 /// must be stable and unique — drag state is keyed off it. The widget is
 /// named `caption` with a slider role and its value, so kittest can find it
 /// by label.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # fn draw(ui: &mut egui::Ui, t: &Tokens, stops: &[TierStop]) {
+/// let tier = tier_slider(ui, t, "count", "Boards", stops, 10, "10 boards", None);
+/// let selected = tier.committed;
+/// # }
+/// ```
 pub fn tier_slider(
     ui: &mut Ui,
     t: &Tokens,
@@ -153,7 +161,30 @@ pub fn tier_slider(
     current_detail: &str,
     marked: Option<usize>,
 ) -> TierSliderResponse {
-    let id = egui::Id::unique(id_source);
+    tier_control(
+        ui,
+        t,
+        egui::Id::unique(id_source),
+        caption,
+        stops,
+        current,
+        current_detail,
+        marked,
+        false,
+    )
+}
+
+pub(super) fn tier_control(
+    ui: &mut Ui,
+    t: &Tokens,
+    id: egui::Id,
+    caption: &str,
+    stops: &[TierStop],
+    current: u64,
+    current_detail: &str,
+    marked: Option<usize>,
+    read_only: bool,
+) -> TierSliderResponse {
     let drag_id = id.with("tier_slider_drag");
     let cancel_id = id.with("tier_slider_cancelled");
     let cap_font = egui::FontId::proportional(t.typography.detail);
@@ -214,7 +245,7 @@ pub fn tier_slider(
     let mut preview = None;
     let mut dragging = false;
 
-    if has_track {
+    if has_track && ui.is_enabled() && !read_only {
         // Pointer: preview while pressed / dragged, commit on release.
         let pointer_x = response.interact_pointer_pos().map(|p| p.x);
         let was_cancelled = ui.data(|d| d.get_temp::<bool>(cancel_id)).unwrap_or(false);
@@ -302,7 +333,22 @@ pub fn tier_slider(
             (steps, home, end)
         });
         if committed.is_none() && !dragging {
-            let target = if home {
+            let requested = ui.input(|i| {
+                i.accesskit_action_requests(id, egui::accesskit::Action::SetValue)
+                    .find_map(|r| match r.data {
+                        Some(egui::accesskit::ActionData::NumericValue(n)) if n.is_finite() => {
+                            Some(n as u64)
+                        }
+                        _ => None,
+                    })
+            });
+            let target = if let Some(value) = requested {
+                values
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, v)| v.abs_diff(value))
+                    .map(|(i, _)| i)
+            } else if home {
                 Some(0)
             } else if end {
                 Some(stops.len() - 1)
@@ -342,10 +388,22 @@ pub fn tier_slider(
         )
     });
     if has_track {
+        let enabled = ui.is_enabled();
         ui.ctx().accesskit_node_builder(id, |b| {
             use egui::accesskit::Action;
             b.set_min_numeric_value(lo as f64);
             b.set_max_numeric_value(hi as f64);
+            b.set_value(format!(
+                "{shown_value} {current_detail}",
+                current_detail = shown.map_or(current_detail, |i| stops[i].detail.as_str())
+            ));
+            if read_only {
+                b.set_read_only();
+            }
+            if !enabled || read_only {
+                return;
+            }
+            b.add_action(Action::SetValue);
             if values.iter().any(|&v| v > current) {
                 b.add_action(Action::Increment);
             }
