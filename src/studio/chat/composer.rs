@@ -1,3 +1,5 @@
+use super::attachment::attachment_group_over;
+use super::{attachment, AttachmentOptions, AttachmentState};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{vec2, Align, Layout, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
@@ -16,6 +18,50 @@ pub struct ChatComposerState {
     /// and the Send button do nothing and Send is drawn disabled. A gate
     /// above the composer says why.
     pub held: bool,
+    /// Files attached to the draft. They show above the editor with a remove
+    /// button each.
+    pub attachments: Vec<ComposerAttachment>,
+    /// Show the attach button before the editor. Its press is reported as
+    /// [`ComposerAction::AttachClicked`].
+    pub attach_enabled: bool,
+}
+
+/// A file attached to a draft, as the host describes it.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+#[must_use]
+pub struct ComposerAttachment {
+    /// The host's id for it, reported back in the actions.
+    pub id: u64,
+    pub title: String,
+    /// File type and size, or the reason an upload failed.
+    pub description: String,
+    pub state: AttachmentState,
+    pub progress: Option<f32>,
+}
+
+impl ComposerAttachment {
+    pub fn new(id: u64, title: impl Into<String>) -> Self {
+        Self {
+            id,
+            title: title.into(),
+            description: String::new(),
+            state: AttachmentState::Done,
+            progress: None,
+        }
+    }
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = description.into();
+        self
+    }
+    pub fn state(mut self, state: AttachmentState) -> Self {
+        self.state = state;
+        self
+    }
+    pub fn progress(mut self, progress: Option<f32>) -> Self {
+        self.progress = progress;
+        self
+    }
 }
 
 /// Composer actions emitted in a single frame.
@@ -26,6 +72,10 @@ pub enum ComposerAction {
     Submit(String),
     /// User pressed the Stop affordance while streaming.
     Stop,
+    /// The remove button of the attachment with this id.
+    RemoveAttachment(u64),
+    /// The attach button.
+    AttachClicked,
 }
 
 // egui frame margins use whole points. Reserve the same rounded inset we paint.
@@ -90,8 +140,34 @@ pub fn chat_composer(
             composer_inset(t),
         ))
         .show(ui, |ui| {
+            if !state.attachments.is_empty() {
+                let id = ui.scope_id().with("composer_attachments");
+                attachment_group_over(ui, t, id, "Attachments", false, t.colors.card, |ui| {
+                    for a in &state.attachments {
+                        let mut o = AttachmentOptions::new(&a.title)
+                            .state(a.state)
+                            .progress(a.progress)
+                            .size(super::AttachmentSize::Sm);
+                        if !a.description.is_empty() {
+                            o = o.description(&a.description);
+                        }
+                        let name = format!("Remove {}", a.title);
+                        let out =
+                            attachment(ui, t, ("attachment", a.id), o.action(icons::ph::X, &name));
+                        if out.actions.first().is_some_and(|r| r.clicked()) {
+                            action = Some(ComposerAction::RemoveAttachment(a.id));
+                        }
+                    }
+                });
+                ui.add_space(t.spacing.s2);
+            }
             let send_side = t.sizes.row_height;
-            let composer_w = (ui.available_width() - send_side - t.spacing.s3).max(0.0);
+            let attach_w = if state.attach_enabled {
+                t.sizes.target_size + t.spacing.s2
+            } else {
+                0.0
+            };
+            let composer_w = (ui.available_width() - send_side - t.spacing.s3 - attach_w).max(0.0);
             let editor_height = chat_composer_editor_height(ui, t, &state.text, composer_w);
             // Bound the horizontal layout itself. An unconstrained bottom-aligned
             // row would consume all remaining panel height before placing the editor.
@@ -114,6 +190,21 @@ pub fn chat_composer(
                                 i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
                             }
                         });
+                    }
+                    if state.attach_enabled {
+                        let r = crate::components::icon_button(
+                            ui,
+                            t,
+                            icons::ph::PAPERCLIP,
+                            t.sizes.target_size,
+                            t.colors.subtle_foreground,
+                        )
+                        .on_hover_text("Attach file");
+                        crate::a11y::button(&r, "Attach file");
+                        if r.clicked() {
+                            action = Some(ComposerAction::AttachClicked);
+                        }
+                        ui.add_space(t.spacing.s2);
                     }
                     let (edit_rect, _) =
                         ui.allocate_exact_size(vec2(composer_w, editor_height), Sense::hover());

@@ -15,10 +15,7 @@ fn blocked_application_is_read_only_without_claiming_document_drift() {
                     &palette,
                     "Proposed schematic edit",
                     SuggestionCardStatus::ApplyBlocked,
-                    &[SuggestionOpRow {
-                        summary: "Connect verified pins",
-                        provenance_label: "",
-                    }],
+                    &[SuggestionOpRow::new("Connect verified pins", "")],
                     state,
                 );
                 assert!(!matches!(

@@ -22,6 +22,7 @@ pub fn has_non_ascii_digits(raw: &str) -> bool {
 
 /// What [`code_input`] saw this frame.
 #[must_use]
+#[non_exhaustive]
 pub struct CodeInputResponse {
     pub response: Response,
     /// The text changed (typed or pasted) this frame.
@@ -48,6 +49,13 @@ pub fn code_input(
     let before = value.clone();
     let response = text_input(ui, t, id_source, value, "1234 5678", width);
     let non_ascii_digits = has_non_ascii_digits(value);
+    crate::a11y::node(&response, |n| {
+        n.set_label("Verification code");
+        n.set_description(format!("{CODE_LEN} digits"));
+    });
+    if non_ascii_digits {
+        crate::a11y::invalid(&response);
+    }
     let normalized = normalize_code(value);
     if normalized != *value {
         *value = normalized;

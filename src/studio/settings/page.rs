@@ -46,7 +46,7 @@ pub fn settings_page<R>(
         );
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-        response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, title));
+        crate::a11y::heading(&response, title, 1);
         ui.painter().galley(rect.min, g, t.colors.foreground);
         ui.add_space(t.spacing.s4_5);
         add_contents(ui)
@@ -72,7 +72,7 @@ pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
     );
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, title));
+    crate::a11y::heading(&response, title, 2);
     ui.painter().galley(rect.min, g, t.colors.foreground);
     ui.add_space(t.spacing.s2);
 }
@@ -97,7 +97,7 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
     );
     let h = g.size().y.max(ng.size().y).max(t.sizes.icon_button);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
-    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, title));
+    crate::a11y::heading(&response, title, 2);
     ui.painter().galley(
         pos2(rect.left(), rect.center().y - g.size().y / 2.0),
         g,
@@ -132,7 +132,7 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     );
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
-    response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
+    crate::a11y::heading(&response, text, 3);
     ui.painter().galley(
         rect.min + vec2(t.spacing.half, 0.0),
         g,

@@ -22,37 +22,51 @@ pub fn chat_activity(
     detail: &str,
 ) {
     ui.push_id(id_source, |ui| {
-        chat_bubble(ui, t, BubbleKind::AssistantPanel, |ui| {
-            let available = ui.available_width().max(0.0);
-            let content_width = if available < t.studio.chat_compact_width {
-                available
-            } else {
-                available.min(t.sizes.panel_width)
-            };
-            let time = crate::motion::time(ui);
-            ui.allocate_ui_with_layout(
-                vec2(content_width, 0.0),
-                Layout::top_down(Align::Min).with_cross_justify(true),
-                |ui| {
-                    ui.horizontal(|ui| {
-                        badge(ui, t, label);
-                        ui.add_space(t.spacing.s1);
-                        activity_dots(ui, t, time);
-                    });
+        let said = if detail.trim().is_empty() {
+            label.to_owned()
+        } else {
+            format!("{label}: {detail}")
+        };
+        // A polite, busy status: assistive technology hears the work, not
+        // the three animated dots.
+        let node = ui.scope_id().with("chat_activity");
+        crate::a11y::group(ui, node, egui::Role::Status, &said, |ui| {
+            crate::a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
+                n.set_live(egui::accesskit::Live::Polite);
+                n.set_busy();
+            });
+            chat_bubble(ui, t, BubbleKind::AssistantPanel, |ui| {
+                let available = ui.available_width().max(0.0);
+                let content_width = if available < t.studio.chat_compact_width {
+                    available
+                } else {
+                    available.min(t.sizes.panel_width)
+                };
+                let time = crate::motion::time(ui);
+                ui.allocate_ui_with_layout(
+                    vec2(content_width, 0.0),
+                    Layout::top_down(Align::Min).with_cross_justify(true),
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            badge(ui, t, label);
+                            ui.add_space(t.spacing.s1);
+                            activity_dots(ui, t, time);
+                        });
 
-                    if !detail.trim().is_empty() {
-                        ui.add_space(t.spacing.s2);
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(detail)
-                                    .italics()
-                                    .color(t.colors.subtle_foreground),
-                            )
-                            .wrap(),
-                        );
-                    }
-                },
-            );
+                        if !detail.trim().is_empty() {
+                            ui.add_space(t.spacing.s2);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(detail)
+                                        .italics()
+                                        .color(t.colors.subtle_foreground),
+                                )
+                                .wrap(),
+                            );
+                        }
+                    },
+                );
+            });
         });
     });
 }

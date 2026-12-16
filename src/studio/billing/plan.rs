@@ -177,7 +177,7 @@ fn plan_option_inner(
                 t.colors.foreground,
             );
             let (hr, hresp) = ui.allocate_exact_size(vec2(w, t.spacing.s5), Sense::hover());
-            hresp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, opt.name));
+            crate::a11y::heading(&hresp, opt.name, 3);
             let iw = plan_icon_width(t.spacing.s5);
             paint_plan_icon(
                 ui,

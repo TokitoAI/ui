@@ -101,6 +101,8 @@ fn provider_button_inner(
     height: f32,
 ) -> Response {
     let resp = crate::components::card(ui, t, label, vec2(width, height), |_| {});
+    crate::a11y::button(&resp, label);
+    crate::focus::ring(ui, &resp);
     let icon_size = t.typography.lead;
     let gap = t.spacing.s2 + t.sizes.stroke;
     let galley = ui.painter().layout_no_wrap(
