@@ -5,13 +5,47 @@
 //! A menu row is 30 pt tall with no spacing between rows; a separator is a
 //! full-bleed hairline with 4 pt above and below; a section label is sentence
 //! case, not the upper-case table-header caption.
+//!
+//! ```
+//! # egui::__run_test_ui(|ui| {
+//! use tokito_ui::menu::{menu_row, menu_separator, MenuRow};
+//! let t = tokito_ui::Tokens::dark();
+//! let row = MenuRow::new("Settings").icon(tokito_ui::icons::ph::GEAR).hint("⌘,");
+//! if menu_row(ui, &t, row).clicked() {
+//!     // open the settings
+//! }
+//! menu_separator(ui, &t);
+//! # });
+//! ```
 
+use super::menu_item::CheckState;
+pub(crate) use super::menu_nav::{
+    begin, clear_menu_focus, menu_end, menu_has_focus, open_sub, request_menu_focus, set_open_sub,
+    MenuFocus, MenuOptions, SubSlot,
+};
+use super::menu_nav::{focus_pass_key, menu_measure, with_frame, RowRef};
 use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui};
+use egui::{
+    accesskit::Toggled, pos2, vec2, Align2, Color32, CornerRadius, Id, Rect, Response, Sense,
+    Stroke, Ui,
+};
 use std::hash::Hash;
 
+/// A selection mark drawn in a row's leading slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RowToggle {
+    /// A checkbox item: a tick, a dash when mixed, nothing when off.
+    Checkbox(CheckState),
+    /// A radio item: a dot when it is the chosen one.
+    Radio(bool),
+}
+
 /// What a [`menu_row`] shows.
+///
+/// Build one with [`MenuRow::new`] and the chained setters, for example
+/// `MenuRow::new("Rename").icon(ph::PENCIL).hint("F2")`.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
@@ -38,6 +72,20 @@ pub struct MenuRow<'a> {
     pub hint_ink: Option<Color32>,
     /// A 12 pt spinner before the hint ("Activating…").
     pub hint_spinner: bool,
+    /// Paint the row in the destructive colour.
+    pub destructive: bool,
+    /// Dim the row and take it out of the keyboard order. It stays visible.
+    pub disabled: bool,
+    /// Draw a caret at the end: the row opens a submenu.
+    pub submenu: bool,
+    /// Keep the hover fill while the submenu it opened is showing.
+    pub active: bool,
+    /// A checkbox or radio mark in the leading slot.
+    pub toggle: Option<RowToggle>,
+    /// A click does not close the menu (Radix `onSelect` with `preventDefault`).
+    pub keep_open: bool,
+    /// What typeahead matches instead of the label (Radix `textValue`).
+    pub typeahead: Option<&'a str>,
 }
 
 impl Default for MenuRow<'_> {
@@ -54,149 +102,120 @@ impl Default for MenuRow<'_> {
             plan: None,
             hint_ink: None,
             hint_spinner: false,
+            destructive: false,
+            disabled: false,
+            submenu: false,
+            active: false,
+            toggle: None,
+            keep_open: false,
+            typeahead: None,
         }
     }
 }
 
-/// What the rows of the menu being built measured, and the width it was built at.
-#[derive(Clone, Copy, Debug)]
-struct MenuMeasure {
-    /// The widest natural row width seen so far this frame.
-    widest: f32,
-    /// The content width this frame was laid out at.
-    used: f32,
-}
-
-fn menu_measure_id() -> egui::Id {
-    egui::Id::unique("tokito_ui_menu_measure")
-}
-
-fn menu_changed_key(popup: egui::Id) -> egui::Id {
-    popup.with("tokito_ui_menu_changed")
-}
-
-fn menu_widest_key(popup: egui::Id) -> egui::Id {
-    popup.with("tokito_ui_menu_widest")
-}
-
-/// Start the content of the popup `popup` whose least content width is
-/// `inner_w`. The menu is laid out at the widest row of the *previous* frame,
-/// clamped to the menu and viewport bounds, so it grows for a long label, shrinks when the
-/// label goes, and is the same width from the first frame it is drawn (no
-/// frame at the old size). A width remembered from a popup that has since
-/// closed is dropped. Pair with [`menu_end`].
-pub(crate) fn menu_begin(ui: &mut Ui, t: &Tokens, popup: egui::Id, inner_w: f32) {
-    ui.data_mut(|d| d.insert_temp(popup.with("navigation"), Vec::<(egui::Id, String)>::new()));
-    ui.data_mut(|d| d.insert_temp(egui::Id::unique("tokito_ui.current_menu"), popup));
-    let ctx = ui.ctx().clone();
-    let now = ctx.cumulative_pass_nr();
-    let prev = ctx
-        .data(|d| d.get_temp::<(f32, u64)>(menu_widest_key(popup)))
-        .filter(|(_, pass)| now.saturating_sub(*pass) <= 2)
-        .map_or(0.0, |(w, _)| w);
-    let used = prev.clamp(inner_w, row_cap(&ctx, t, inner_w));
-    ui.set_width(used);
-    ctx.data_mut(|d| d.insert_temp(menu_measure_id(), MenuMeasure { widest: 0.0, used }));
-}
-
-/// Reserve the viewport gutters and menu frame before capping a row.
-fn row_cap(ctx: &egui::Context, t: &Tokens, inner_w: f32) -> f32 {
-    super::popup::menu_inner_width(t.sizes.menu_max_width, t)
-        .min(ctx.content_rect().width() - 2.0 * (t.spacing.s2 + t.spacing.s1 + t.sizes.stroke))
-        .max(inner_w)
-}
-
-/// Finish the popup `popup` started with [`menu_begin`]: remember the widest
-/// row for the next frame. When the width it would now use differs from the
-/// width this frame used, redo the pass at the new width (`request_discard`),
-/// so the first frame anyone sees is already right: a reopened popup is
-/// positioned from its stored size, and a frame drawn at the old width would
-/// show a cut label, or stick out past a right-aligned trigger. If egui will not
-/// redo the pass (its last allowed one), ask for another frame instead.
-pub(crate) fn menu_end(ui: &mut Ui, t: &Tokens, popup: egui::Id, inner_w: f32) {
-    let rows = ui.data_mut(|d| {
-        d.remove::<egui::Id>(egui::Id::unique("tokito_ui.current_menu"));
-        d.get_temp::<Vec<(egui::Id, String)>>(popup.with("navigation"))
-            .unwrap_or_default()
-    });
-    if let Some(index) = ui
-        .memory(|m| m.focused())
-        .and_then(|id| rows.iter().position(|r| r.0 == id))
-    {
-        let labels: Vec<_> = rows.iter().map(|r| r.1.as_str()).collect();
-        if let Some(next) = crate::keyboard::Roving::new(crate::keyboard::Axis::Vertical)
-            .navigate_labels(ui.ctx(), popup, &labels, index)
-        {
-            ui.memory_mut(|m| m.request_focus(rows[next].0));
+impl<'a> MenuRow<'a> {
+    /// A plain row with `label`.
+    pub fn new(label: &'a str) -> Self {
+        Self {
+            label,
+            ..Self::default()
         }
     }
-    let ctx = ui.ctx().clone();
-    let Some(m) = ctx.data_mut(|d| {
-        let m = d.get_temp::<MenuMeasure>(menu_measure_id());
-        d.remove::<MenuMeasure>(menu_measure_id());
-        m
-    }) else {
-        return;
-    };
-    let mut want = m.widest.clamp(inner_w, row_cap(&ctx, t, inner_w));
-    let now = ctx.cumulative_pass_nr();
-    // Two menus sharing one id in one pass (two triggers) agree on the wider.
-    ctx.data_mut(|d| {
-        if let Some((w, pass)) = d.get_temp::<(f32, u64)>(menu_widest_key(popup)) {
-            if pass == now {
-                want = want.max(w);
-            }
-        }
-        d.insert_temp(menu_widest_key(popup), (want, now));
-    });
-    if (want - m.used).abs() > 0.5 {
-        // A width that flips back on the very next pass (a label that changes
-        // with every pass) would redo forever: change it at most once in two
-        // passes, and keep the width in use meanwhile.
-        let last = ctx
-            .data(|d| d.get_temp::<u64>(menu_changed_key(popup)))
-            .unwrap_or(0);
-        if last != 0 && now.saturating_sub(last) <= 1 {
-            ctx.data_mut(|d| d.insert_temp(menu_widest_key(popup), (m.used, now)));
-            return;
-        }
-        ctx.data_mut(|d| d.insert_temp(menu_changed_key(popup), now));
-        if want > m.used {
-            // Size the area at the new width now, so the redone pass is placed for it.
-            ui.set_min_width(want);
-        }
-        ctx.request_discard("menu width");
-        if !ctx.will_discard() {
-            ctx.request_repaint();
-        }
+    /// A Phosphor glyph before the label.
+    pub fn icon(mut self, glyph: &'a str) -> Self {
+        self.icon = Some(glyph);
+        self
     }
-}
-
-/// Record a row's natural width for the menu being built, if any.
-fn menu_measure(ctx: &egui::Context, natural: f32) {
-    ctx.data_mut(|d| {
-        if let Some(m) = d.get_temp::<MenuMeasure>(menu_measure_id()) {
-            let widest = m.widest.max(natural);
-            d.insert_temp(menu_measure_id(), MenuMeasure { widest, ..m });
-        }
-    });
+    /// An [`org_mark`]-style initial instead of an icon.
+    pub fn mark(mut self, name: &'a str) -> Self {
+        self.mark = Some(name);
+        self
+    }
+    /// Leave the icon slot empty so the label lines up with iconed rows.
+    pub fn indent(mut self, yes: bool) -> Self {
+        self.indent = yes;
+        self
+    }
+    /// A muted shortcut hint at the end.
+    pub fn hint(mut self, hint: &'a str) -> Self {
+        self.hint = hint;
+        self
+    }
+    /// Show the tick for the active choice.
+    pub fn checked(mut self, yes: bool) -> Self {
+        self.checked = yes;
+        self
+    }
+    /// Whether the row reacts to the pointer and keyboard.
+    pub fn interactive(mut self, yes: bool) -> Self {
+        self.interactive = yes;
+        self
+    }
+    /// The hint as a status in `ink`.
+    pub fn hint_ink(mut self, ink: Color32) -> Self {
+        self.hint_ink = Some(ink);
+        self
+    }
+    /// A spinner before the hint.
+    pub fn hint_spinner(mut self, yes: bool) -> Self {
+        self.hint_spinner = yes;
+        self
+    }
+    /// A plan icon in the icon slot.
+    #[cfg(feature = "studio")]
+    pub fn plan(mut self, plan: crate::brand::PlanIcon) -> Self {
+        self.plan = Some(plan);
+        self
+    }
+    /// Paint the row in the destructive colour.
+    pub fn destructive(mut self, yes: bool) -> Self {
+        self.destructive = yes;
+        self
+    }
+    /// Dim the row and skip it in keyboard navigation.
+    pub fn disabled(mut self, yes: bool) -> Self {
+        self.disabled = yes;
+        self
+    }
+    /// Draw the submenu caret.
+    pub fn submenu(mut self, yes: bool) -> Self {
+        self.submenu = yes;
+        self
+    }
+    /// A checkbox or radio mark in the leading slot.
+    pub fn toggle(mut self, toggle: RowToggle) -> Self {
+        self.toggle = Some(toggle);
+        self
+    }
+    /// A click leaves the menu open.
+    pub fn keep_open(mut self, yes: bool) -> Self {
+        self.keep_open = yes;
+        self
+    }
+    /// What typeahead matches instead of the label.
+    pub fn typeahead_label(mut self, text: &'a str) -> Self {
+        self.typeahead = Some(text);
+        self
+    }
 }
 
 /// A 30 pt menu row. Rest: no fill. Hover or keyboard focus: `row_hover`.
-/// Pressed: `row_selected`. Disabled (inside `add_enabled_ui(false, …)`):
-/// `text_disabled` and no hover. Returns the row's [`Response`]; test
-/// `.clicked()`.
+/// Pressed: `row_selected`. Disabled (inside `add_enabled_ui(false, …)` or
+/// [`MenuRow::disabled`]): `text_disabled`, no hover, and out of the keyboard
+/// order. Returns the row's [`Response`]; test `.clicked()`.
 ///
 /// A row reports its natural width to the popup around it, which is that
 /// wide from the next frame (up to its cap); past the cap a label is cut with
 /// "…" and shown in full on hover.
 pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
+    let ctx = ui.ctx().clone();
+    let enabled = ui.is_enabled() && !row.disabled;
+    let live = row.interactive && enabled;
     let sense = if row.interactive {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let enabled = ui.is_enabled();
     let label_g = weighted_galley(
         ui,
         row.label,
@@ -229,66 +248,67 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let has_plan = row.plan.is_some();
     #[cfg(not(feature = "studio"))]
     let has_plan = false;
-    let lead_w = if row.icon.is_some() || row.mark.is_some() || has_plan || row.indent {
-        t.sizes.icon_md + t.spacing.s2_5
-    } else {
-        0.0
-    };
+    let slot = t.sizes.icon_md + t.spacing.s2_5;
+    let toggle_w = if row.toggle.is_some() { slot } else { 0.0 };
+    let lead_w = toggle_w
+        + if row.icon.is_some() || row.mark.is_some() || has_plan || row.indent {
+            slot
+        } else {
+            0.0
+        };
     let spin_w = if row.hint_spinner {
         t.spacing.s3 + t.spacing.s1_5
     } else {
         0.0
     };
+    let tick_w = if row.checked { slot } else { 0.0 };
+    let caret_w = if row.submenu { slot } else { 0.0 };
     let natural = t.spacing.s2 * 2.0
         + lead_w
         + label_g.size().x
         + hint_g
             .as_ref()
             .map_or(0.0, |g| t.spacing.s2_5 + g.size().x + spin_w)
-        + if row.checked {
-            t.spacing.s2_5 + t.sizes.icon_md
-        } else {
-            0.0
-        };
-    menu_measure(ui.ctx(), natural);
+        + tick_w
+        + caret_w;
+    menu_measure(&ctx, natural);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(
         crate::focus::target(t, vec2(width, t.sizes.menu_row_height)),
         sense,
     );
     crate::focus::ring(ui, &response);
-    crate::a11y::describe(
-        &response,
-        if !row.interactive {
-            egui::Role::Label
-        } else if row.checked {
-            egui::Role::MenuItemRadio
-        } else {
-            egui::Role::MenuItem
-        },
-        row.label,
-    );
-    if row.checked {
-        crate::a11y::checked(&response, true);
-    }
+    describe_row(&response, &row, enabled);
     if row.hint_spinner {
         crate::a11y::busy(&response);
     }
-    if row.interactive && enabled {
-        ui.data_mut(|d| {
-            if let Some(popup) = d.get_temp::<egui::Id>(egui::Id::unique("tokito_ui.current_menu"))
-            {
-                d.get_temp_mut_or_default::<Vec<(egui::Id, String)>>(popup.with("navigation"))
-                    .push((response.id, row.label.to_owned()));
-            }
-        });
+    let hover_moved =
+        live && response.hovered() && ctx.input(|i| i.pointer.delta() != vec2(0.0, 0.0));
+    let hover_focus = with_frame(&ctx, |f| {
+        if live {
+            f.rows.push(RowRef {
+                id: response.id,
+                label: row.typeahead.unwrap_or(row.label).to_owned(),
+            });
+        }
+        if hover_moved {
+            f.hovered = Some(response.id);
+        }
+        f.options.hover_focus
+    })
+    .unwrap_or(false);
+    if live && response.has_focus() {
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(focus_pass_key(), pass));
     }
-    let live = row.interactive && enabled;
+    if hover_focus && hover_moved && !response.has_focus() {
+        response.request_focus();
+    }
     // A row reached by the keyboard scrolls into view.
     if live && response.has_focus() {
-        let key = egui::Id::unique("tokito_ui_menu_row_focus_scrolled");
-        let now = ui.ctx().cumulative_pass_nr();
-        let last = ui.data(|d| d.get_temp::<(egui::Id, u64)>(key));
+        let key = Id::unique("tokito_ui_menu_row_focus_scrolled");
+        let now = ctx.cumulative_pass_nr();
+        let last = ui.data(|d| d.get_temp::<(Id, u64)>(key));
         if last.is_none_or(|(id, pass)| id != response.id || now.saturating_sub(pass) > 2) {
             response.scroll_to_me(None);
         }
@@ -297,96 +317,125 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let hv = crate::motion::hover(
         ui,
         response.id,
-        live && (response.hovered() || response.has_focus()),
+        live && (response.hovered() || response.has_focus() || row.active),
     );
-    let fill = if live && response.is_pointer_button_down_on() {
-        t.colors.row_selected
+    let hover_fill = if row.destructive {
+        t.colors.destructive_soft
     } else {
-        t.colors.row_hover.gamma_multiply(hv)
+        t.colors.row_hover
+    };
+    let fill = if live && response.is_pointer_button_down_on() {
+        if row.destructive {
+            t.colors.destructive_soft
+        } else {
+            t.colors.row_selected
+        }
+    } else {
+        hover_fill.gamma_multiply(hv)
     };
     if fill.a() > 0 {
         ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     }
 
-    let ink = if enabled {
+    let ink = if !enabled {
+        t.colors.disabled_foreground
+    } else if row.destructive {
+        t.colors.destructive
+    } else {
         t.colors.foreground
-    } else {
-        t.colors.disabled_foreground
     };
-    let icon_ink = if enabled {
-        t.colors.subtle_foreground
-    } else {
+    let icon_ink = if !enabled {
         t.colors.disabled_foreground
+    } else if row.destructive {
+        t.colors.destructive
+    } else {
+        t.colors.subtle_foreground
+    };
+    let flow = Flow {
+        rtl: crate::theme::is_rtl(&ctx),
+        rect,
     };
     let cy = rect.center().y;
-    let mut x = rect.left() + t.spacing.s2;
+    let isz = t.sizes.icon_md;
+    let mut lead = t.spacing.s2;
+    if let Some(toggle) = row.toggle {
+        paint_toggle(ui, t, &flow, lead, toggle, ink);
+        lead += slot;
+    }
     if let Some(glyph) = row.icon {
         ui.painter().text(
-            pos2(x + t.sizes.icon_md / 2.0, cy),
+            pos2(flow.start(lead, isz) + isz / 2.0, cy),
             Align2::CENTER_CENTER,
             glyph,
-            icons::font(t.sizes.icon_md),
+            icons::font(isz),
             icon_ink,
         );
-        x += t.sizes.icon_md + t.spacing.s2_5;
+        lead += slot;
     } else if has_plan {
         #[cfg(feature = "studio")]
         crate::brand::paint_plan_icon(
             ui,
             t,
             row.plan.expect("plan slot"),
-            Rect::from_center_size(
-                pos2(x + t.sizes.icon_md / 2.0, cy),
-                vec2(t.sizes.icon_md, t.sizes.icon_md),
-            ),
+            Rect::from_center_size(pos2(flow.start(lead, isz) + isz / 2.0, cy), vec2(isz, isz)),
         );
-        x += t.sizes.icon_md + t.spacing.s2_5;
+        lead += slot;
     } else if let Some(initial) = row.mark {
         // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
         paint_org_mark(
             ui,
             t,
             Rect::from_center_size(
-                pos2(x + t.sizes.icon_md / 2.0, cy),
+                pos2(flow.start(lead, isz) + isz / 2.0, cy),
                 vec2(t.sizes.icon_button, t.sizes.icon_button),
             ),
             &initial_of(initial),
         );
-        x += t.sizes.icon_md + t.spacing.s2_5;
+        lead += slot;
     } else if row.indent {
-        x += t.sizes.icon_md + t.spacing.s2_5;
+        lead += slot;
     }
-    let mut right = rect.right() - t.spacing.s2;
+    let mut trail = t.spacing.s2;
+    if row.submenu {
+        let caret = crate::theme::directional_icon(&ctx, icons::ph::CARET_RIGHT);
+        ui.painter().text(
+            pos2(flow.end(trail, isz) + isz / 2.0, cy),
+            Align2::CENTER_CENTER,
+            caret,
+            icons::font(isz),
+            icon_ink,
+        );
+        trail += slot;
+    }
     if row.checked {
         ui.painter().text(
-            pos2(right, cy),
-            Align2::RIGHT_CENTER,
+            pos2(flow.end(trail, isz) + isz / 2.0, cy),
+            Align2::CENTER_CENTER,
             icons::ph::CHECK,
-            icons::font(t.sizes.icon_md),
+            icons::font(isz),
             t.colors.primary,
         );
-        right -= t.sizes.icon_md + t.spacing.s2_5;
+        trail += slot;
     }
     if let Some(g) = hint_g {
         let w = g.size().x;
-        let ink = row.hint_ink.unwrap_or(t.colors.muted_foreground);
+        let hint_ink = if enabled {
+            row.hint_ink.unwrap_or(t.colors.muted_foreground)
+        } else {
+            t.colors.disabled_foreground
+        };
         ui.painter()
-            .galley(pos2(right - w, cy - g.size().y / 2.0), g, ink);
-        right -= w;
+            .galley(pos2(flow.end(trail, w), cy - g.size().y / 2.0), g, hint_ink);
+        trail += w;
         if row.hint_spinner {
-            crate::components::paint_spinner(
-                ui,
-                t,
-                pos2(right - t.spacing.s1_5 - t.spacing.s1_5, cy),
-                t.spacing.s3,
-                t.colors.primary,
-            );
-            right -= spin_w;
+            let cx = flow.end(trail + t.spacing.s3, t.spacing.s3) + t.spacing.s3 / 2.0;
+            crate::components::paint_spinner(ui, t, pos2(cx, cy), t.spacing.s3, t.colors.primary);
+            trail += spin_w;
         }
-        right -= t.spacing.s2_5;
+        trail += t.spacing.s2_5;
     }
     // The label gets what is left of the row (it ends in "…" when cut).
-    let room = right - x;
+    let room = rect.width() - lead - trail;
     let cut = label_g.size().x > room + 0.5;
     let g = if cut {
         elided_weighted_galley(
@@ -400,9 +449,19 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     } else {
         label_g
     };
-    ui.painter().galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+    let gw = g.size().x;
+    ui.painter()
+        .galley(pos2(flow.start(lead, gw), cy - g.size().y / 2.0), g, ink);
     if live && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if live
+        && response.clicked()
+        && !row.keep_open
+        && !row.submenu
+        && with_frame(&ctx, |f| f.options.close_on_click).unwrap_or(false)
+    {
+        ui.close();
     }
     if cut {
         return response.on_hover_text(row.label);
@@ -410,13 +469,103 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     response
 }
 
+/// The AccessKit role, name and state of a row.
+fn describe_row(response: &Response, row: &MenuRow<'_>, enabled: bool) {
+    use egui::Role;
+    let role = match (row.interactive, row.toggle, row.checked) {
+        (false, ..) => Role::Label,
+        (_, Some(RowToggle::Checkbox(_)), _) => Role::MenuItemCheckBox,
+        (_, Some(RowToggle::Radio(_)), _) | (_, None, true) => Role::MenuItemRadio,
+        _ => Role::MenuItem,
+    };
+    crate::a11y::describe(response, role, row.label);
+    let toggled = match row.toggle {
+        Some(RowToggle::Checkbox(CheckState::Checked)) | Some(RowToggle::Radio(true)) => {
+            Some(Toggled::True)
+        }
+        Some(RowToggle::Checkbox(CheckState::Indeterminate)) => Some(Toggled::Mixed),
+        Some(_) => Some(Toggled::False),
+        None => row.checked.then_some(Toggled::True),
+    };
+    if let Some(toggled) = toggled {
+        crate::a11y::node(response, |n| n.set_toggled(toggled));
+    }
+    if row.submenu {
+        crate::a11y::set_has_popup(&response.ctx, response.id, egui::accesskit::HasPopup::Menu);
+    }
+    if row.disabled || !enabled {
+        crate::a11y::disabled(response);
+    }
+}
+
+/// Horizontal placement from the start edge of a row, mirrored under RTL.
+struct Flow {
+    rtl: bool,
+    rect: Rect,
+}
+
+impl Flow {
+    /// Left x of an item `w` wide that sits `off` in from the start edge.
+    fn start(&self, off: f32, w: f32) -> f32 {
+        if self.rtl {
+            self.rect.right() - off - w
+        } else {
+            self.rect.left() + off
+        }
+    }
+    /// Left x of an item `w` wide that sits `off` in from the end edge.
+    fn end(&self, off: f32, w: f32) -> f32 {
+        if self.rtl {
+            self.rect.left() + off
+        } else {
+            self.rect.right() - off - w
+        }
+    }
+}
+
+/// The tick, dot or dash of a checkbox or radio item, in the leading slot.
+fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, ink: Color32) {
+    let isz = t.sizes.icon_md;
+    let centre = pos2(flow.start(lead, isz) + isz / 2.0, flow.rect.center().y);
+    let painter = ui.painter();
+    match toggle {
+        RowToggle::Checkbox(CheckState::Checked) => {
+            painter.text(
+                centre,
+                Align2::CENTER_CENTER,
+                icons::ph::CHECK,
+                icons::font(isz),
+                ink,
+            );
+        }
+        RowToggle::Checkbox(CheckState::Indeterminate) => {
+            let half = isz / 4.0;
+            painter.hline(
+                (centre.x - half)..=(centre.x + half),
+                centre.y,
+                Stroke::new(t.sizes.stroke_heavy, ink),
+            );
+        }
+        RowToggle::Radio(true) => {
+            painter.circle_filled(centre, isz / 5.0, ink);
+        }
+        _ => {}
+    }
+}
+
 /// A full-bleed 1 px `border` hairline with 4 pt above and below (9 pt in
 /// all). It runs into the menu's 4 pt padding, as a separator does in a
-/// shadcn/ui dropdown, so it spans the whole card.
+/// shadcn/ui dropdown, so it spans the whole card. It is a non-focusable
+/// separator to assistive technology.
 pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), t.spacing.s2 + t.sizes.stroke),
         Sense::hover(),
+    );
+    crate::a11y::separator(
+        &response,
+        "Separator",
+        egui::accesskit::Orientation::Horizontal,
     );
     let y = rect.center().y.floor() + 0.5;
     ui.painter().hline(
@@ -427,9 +576,15 @@ pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
 }
 
 /// A menu section label: sentence case, 11.5 / 500 in `text_3` (6 above,
-/// 4 below, 8 in from the left). Not [`caption_label`](crate::components::caption_label),
+/// 4 below, 8 in from the start). Not [`caption_label`](crate::components::caption_label),
 /// which is the upper-case table-header style.
 pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
+    label_row(ui, t, text, false);
+}
+
+/// A [`menu_label`], optionally inset to line up with rows that have an icon
+/// or a check slot.
+pub(crate) fn label_row(ui: &mut Ui, t: &Tokens, text: &str, inset: bool) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), t.spacing.s5), Sense::hover());
     response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, text));
@@ -440,9 +595,21 @@ pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
         t.typography.weight_medium,
         Color32::PLACEHOLDER,
     );
-    menu_measure(ui.ctx(), g.size().x + t.spacing.s2 * 2.0);
+    let slot = if inset {
+        t.sizes.icon_md + t.spacing.s2_5
+    } else {
+        0.0
+    };
+    menu_measure(ui.ctx(), g.size().x + slot + t.spacing.s2 * 2.0);
+    let flow = Flow {
+        rtl: crate::theme::is_rtl(ui.ctx()),
+        rect,
+    };
     ui.painter().galley(
-        pos2(rect.left() + t.spacing.s2, rect.top() + t.spacing.s1_5),
+        pos2(
+            flow.start(t.spacing.s2 + slot, g.size().x),
+            rect.top() + t.spacing.s1_5,
+        ),
         g,
         t.colors.muted_foreground,
     );

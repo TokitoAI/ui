@@ -24,7 +24,7 @@ pub fn select(
     );
     crate::focus::ring(ui, &response);
     let popup_id = egui::Id::unique(id_source);
-    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let open = super::engine::is_open(ui.ctx(), popup_id);
     crate::a11y::describe(&response, egui::Role::ComboBox, current);
     crate::a11y::set_has_popup(ui.ctx(), response.id, egui::accesskit::HasPopup::Listbox);
     crate::a11y::expanded(&response, open);
@@ -70,14 +70,12 @@ pub fn select(
         frame: menu_frame(t),
         align: egui::RectAlign::BOTTOM_START,
     };
-    let inner_w = menu_inner_width(look.width, t);
     toggle_popup(
         &response,
         popup_id,
         egui::PopupCloseBehavior::CloseOnClick,
         Some(look),
         |ui| {
-            crate::menu::menu_begin(ui, t, popup_id, inner_w);
             ui.spacing_mut().item_spacing.y = 0.0;
             // The options know which popup they are in (to scroll to the checked one).
             ui.data_mut(|d| d.insert_temp(open_select_id(), popup_id));
@@ -88,7 +86,6 @@ pub fn select(
                 popup_id.with("select_scroll"),
                 add_options,
             );
-            crate::menu::menu_end(ui, t, popup_id, inner_w);
         },
     );
     response

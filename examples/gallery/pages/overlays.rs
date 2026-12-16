@@ -2,6 +2,8 @@
 mod overlays_dialogs;
 #[path = "overlays/floating.rs"]
 mod overlays_floating;
+#[path = "overlays/menus.rs"]
+mod overlays_menus;
 use super::super::*;
 impl Gallery {
     pub(crate) fn overlays(&mut self, ui: &mut egui::Ui, t: &Tokens) {
@@ -44,5 +46,6 @@ impl Gallery {
         );
         overlays_dialogs::show(ui, t);
         overlays_floating::show(ui, t);
+        overlays_menus::show(ui, t);
     }
 }
