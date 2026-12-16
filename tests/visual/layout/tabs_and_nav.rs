@@ -93,6 +93,41 @@ fn tabs_variants_orientation_and_roving() {
             .accesskit_node()
             .is_disabled());
 
+        // Focus, hover, pressed, and disabled per-state snapshots on Tabs.
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
+            .focus();
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/tabs-focus");
+
+        let routing_pos = h
+            .get_by_role_and_label(egui::accesskit::Role::Tab, "Routing")
+            .rect()
+            .center();
+        h.hover_at(routing_pos);
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/tabs-hover");
+
+        h.event(egui::Event::PointerButton {
+            pos: routing_pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        case.snapshot(&mut h, "layout/tabs-pressed");
+        h.event(egui::Event::PointerButton {
+            pos: routing_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+        assert_eq!(h.state().active, "two");
+
+        // Reset back to General and verify keyboard roving (ArrowRight skips Disabled).
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
+            .click();
+        h.run_steps(2);
         h.get_by_role_and_label(egui::accesskit::Role::Tab, "General")
             .focus();
         h.run_steps(2);
@@ -111,6 +146,36 @@ fn tabs_variants_orientation_and_roving() {
         h.key_press(Key::End);
         h.run_steps(2);
         assert_eq!(h.state().active, "four");
+
+        // Disabled tab ignores clicks; dedicated disabled tabs snapshot.
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "Disabled")
+            .click();
+        h.run_steps(2);
+        assert_eq!(h.state().active, "four");
+        let mut dh = testing::builder(t)
+            .with_size(vec2(380.0, 120.0))
+            .build_ui_state(
+                |ui, active: &mut String| {
+                    let defs = [
+                        TabDef::new("a", "Active"),
+                        TabDef::new("b", "Unavailable").disabled(true),
+                    ];
+                    let _ = Tabs::new(ui, "dis_tabs").show(ui, &t, &defs, active, |ui, id| {
+                        ui.label(format!("Panel {id}"));
+                    });
+                },
+                "a".to_owned(),
+            );
+        dh.run_steps(2);
+        assert!(dh
+            .get_by_role_and_label(egui::accesskit::Role::Tab, "Unavailable")
+            .accesskit_node()
+            .is_disabled());
+        dh.get_by_role_and_label(egui::accesskit::Role::Tab, "Unavailable")
+            .click();
+        dh.run_steps(2);
+        assert_eq!(dh.state().as_str(), "a");
+        case.snapshot(&mut dh, "layout/tabs-disabled");
 
         // Manual activation: ArrowRight moves focus without changing active tab until Enter.
         let mut mh = testing::builder(t)
@@ -476,5 +541,28 @@ fn nav_item_variants_and_states() {
         h.get_by_label("Archived").click();
         h.run_steps(2);
         assert_eq!(h.state().disabled_clicks, 0);
+
+        // Dedicated disabled NavItem snapshot + click-ignored assertion.
+        let mut dh = testing::builder(t)
+            .with_size(vec2(260.0, 72.0))
+            .build_ui_state(
+                |ui, clicks: &mut usize| {
+                    if NavItem::new("Archived")
+                        .icon(ph::ARCHIVE)
+                        .disabled(true)
+                        .show(ui, &t)
+                        .clicked()
+                    {
+                        *clicks += 1;
+                    }
+                },
+                0usize,
+            );
+        dh.run_steps(2);
+        assert!(dh.get_by_label("Archived").accesskit_node().is_disabled());
+        dh.get_by_label("Archived").click();
+        dh.run_steps(2);
+        assert_eq!(*dh.state(), 0);
+        case.snapshot(&mut dh, "layout/nav-item-disabled");
     });
 }

@@ -427,26 +427,115 @@ fn carousel_controls_keyboard_and_dots() {
         assert_eq!(h.state().c.index, 2);
         assert!(h.get_by_label("Next slide").accesskit_node().is_disabled());
 
-        // Horizontal overlay multi-slide carousel snapshot with full-width cards filling each slide.
-        case.render("layout/carousel-overlay-multi", [480.0, 170.0], |ui, t| {
-            let mut st = CarouselState::new(0);
-            let _ = Carousel::new(ui, "ov_carousel")
-                .controls(CarouselControls::Overlay)
-                .items_per_view(2)
-                .loop_slides(true)
-                .height(140.0)
-                .show(ui, t, &mut st, 4, |ui, idx| {
-                    let _ = Card::new()
-                        .width(ui.available_width())
-                        .size(CardSize::Sm)
-                        .show(ui, t, |ui, s| {
-                            s.header(ui, |ui, h| {
-                                h.title(ui, &format!("Card {}", idx + 1));
-                                h.description(ui, "Slide fills slot width");
-                            });
+        // Horizontal overlay multi-slide carousel snapshot: cards fill full 140px slide height
+        // and overlay arrows are centred vertically on the viewport.
+        let mut ov = testing::builder(t)
+            .with_size(vec2(480.0, 170.0))
+            .build_ui_state(
+                |ui, st: &mut CarouselState| {
+                    let _ = Carousel::new(ui, "ov_carousel")
+                        .controls(CarouselControls::Overlay)
+                        .items_per_view(2)
+                        .loop_slides(true)
+                        .height(140.0)
+                        .show(ui, &t, st, 4, |ui, idx| {
+                            let slide_h = ui.available_height();
+                            let _ = Card::new()
+                                .id(ui, ("ov_card", idx))
+                                .width(ui.available_width())
+                                .min_height(slide_h)
+                                .size(CardSize::Sm)
+                                .accessible_name(if idx == 0 {
+                                    "Slide card 1"
+                                } else {
+                                    "Slide card 2"
+                                })
+                                .show(ui, &t, |ui, s| {
+                                    s.header(ui, |ui, h| {
+                                        h.title(ui, &format!("Card {}", idx + 1));
+                                        h.description(ui, "Fills full slide height");
+                                    });
+                                    s.content(ui, |ui| {
+                                        ui.add_space(t.spacing.s5);
+                                        ui.label(format!("Revision {}", idx + 1));
+                                    });
+                                });
                         });
-                });
-        });
+                },
+                CarouselState::new(0),
+            );
+        ov.run_steps(3);
+        let card1_r = ov
+            .get_by_role_and_label(egui::accesskit::Role::Region, "Slide card 1")
+            .rect();
+        let prev_r = ov.get_by_label("Previous slide").rect();
+        let next_r = ov.get_by_label("Next slide").rect();
+        assert!(
+            card1_r.height() >= 135.0,
+            "slide card should fill 140px viewport height, got {}",
+            card1_r.height()
+        );
+        assert!(
+            (prev_r.center().y - card1_r.center().y).abs() <= 2.0,
+            "overlay prev arrow ({}) must centre vertically on card ({})",
+            prev_r.center().y,
+            card1_r.center().y
+        );
+        assert!(
+            (next_r.center().y - card1_r.center().y).abs() <= 2.0,
+            "overlay next arrow ({}) must centre vertically on card ({})",
+            next_r.center().y,
+            card1_r.center().y
+        );
+        case.snapshot(&mut ov, "layout/carousel-overlay-multi");
+
+        // Non-English CarouselLabels override + AccessKit name verification.
+        let mut loc = testing::builder(t)
+            .with_size(vec2(480.0, 210.0))
+            .build_ui_state(
+                |ui, st: &mut CarouselState| {
+                    let mut labels = CarouselLabels::english();
+                    labels.previous_slide = "Diapositiva anterior";
+                    labels.next_slide = "Siguiente diapositiva";
+                    labels.start_autoplay = "Iniciar presentación automática";
+                    labels.stop_autoplay = "Detener presentación automática";
+                    labels.go_to_slide_prefix = "Ir a la diapositiva";
+                    labels.slide_pagination = "Paginación de diapositivas";
+                    let _ = Carousel::new(ui, "loc_carousel")
+                        .accessible_label("Carrusel destacado")
+                        .labels(labels)
+                        .height(130.0)
+                        .show_dots(true)
+                        .loop_slides(true)
+                        .autoplay(1.0)
+                        .show(ui, &t, st, 3, |ui, idx| {
+                            let _ = Card::new()
+                                .width(ui.available_width())
+                                .min_height(ui.available_height())
+                                .size(CardSize::Sm)
+                                .show(ui, &t, |ui, s| {
+                                    s.header(ui, |ui, h| {
+                                        h.title(ui, &format!("Diapositiva {}", idx + 1));
+                                    });
+                                });
+                        });
+                },
+                CarouselState::new(0),
+            );
+        loc.run_steps(2);
+        loc.get_by_label("Carrusel destacado");
+        loc.get_by_label("Diapositiva anterior");
+        loc.get_by_label("Siguiente diapositiva");
+        loc.get_by_label("Iniciar presentación automática");
+        loc.get_by_label("Paginación de diapositivas");
+        loc.get_by_label("Ir a la diapositiva 1");
+        case.snapshot(&mut loc, "layout/carousel-custom-labels");
+        loc.get_by_label("Iniciar presentación automática").click();
+        loc.run_steps(2);
+        loc.get_by_label("Detener presentación automática");
+        loc.get_by_label("Siguiente diapositiva").click();
+        loc.run_steps(3);
+        assert_eq!(loc.state().index, 1);
     });
 }
 
@@ -1029,6 +1118,11 @@ fn list_row_states_and_rtl() {
         assert!(h.get_by_label("LM2596S-3.3").rect().height() >= 24.0);
         case.snapshot(&mut h, "layout/list-row-states");
 
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert!(h.get_by_label("LM2596S-3.3").accesskit_node().is_focused());
+        case.snapshot(&mut h, "layout/list-row-focus");
+
         let pos = h.get_by_label("TPS62130A").rect().center();
         h.hover_at(pos);
         h.run_steps(2);
@@ -1054,6 +1148,36 @@ fn list_row_states_and_rtl() {
         h.get_by_label("Discontinued").click();
         h.run_steps(2);
         assert_eq!(h.state().disabled_clicks, 0);
+
+        // Dedicated disabled list_row snapshot + click-ignored assertion.
+        let mut dh = testing::builder(t)
+            .with_size(vec2(320.0, 72.0))
+            .build_ui_state(
+                |ui, clicks: &mut usize| {
+                    ui.add_enabled_ui(false, |ui| {
+                        let job = tokito_ui::icons::icon_text(
+                            ph::ARCHIVE,
+                            t.sizes.icon_base,
+                            "Discontinued",
+                            t.typography.label,
+                            t.colors.disabled_foreground,
+                        );
+                        if list_row(ui, &t, job, false).clicked() {
+                            *clicks += 1;
+                        }
+                    });
+                },
+                0usize,
+            );
+        dh.run_steps(2);
+        assert!(dh
+            .get_by_label("Discontinued")
+            .accesskit_node()
+            .is_disabled());
+        dh.get_by_label("Discontinued").click();
+        dh.run_steps(2);
+        assert_eq!(*dh.state(), 0);
+        case.snapshot(&mut dh, "layout/list-row-disabled");
 
         // RTL list_row renders text right-aligned.
         let mut rh = testing::builder(t)

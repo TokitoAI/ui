@@ -29,6 +29,55 @@ pub enum CarouselControls {
     None,
 }
 
+/// Localisable accessible labels for [`Carousel`] controls.
+///
+/// Defaults to English via [`CarouselLabels::english`] / [`Default::default`].
+/// Override any field to localise or customise control names.
+///
+/// ```
+/// let mut labels = tokito_ui::components::CarouselLabels::english();
+/// labels.previous_slide = "Diapositiva anterior";
+/// labels.next_slide = "Siguiente diapositiva";
+/// assert_eq!(labels.previous_slide, "Diapositiva anterior");
+/// ```
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CarouselLabels<'a> {
+    /// Accessible name for the Previous control (default `"Previous slide"`).
+    pub previous_slide: &'a str,
+    /// Accessible name for the Next control (default `"Next slide"`).
+    pub next_slide: &'a str,
+    /// Accessible name for the autoplay button when paused (default `"Start automatic slide show"`).
+    pub start_autoplay: &'a str,
+    /// Accessible name for the autoplay button when running (default `"Stop automatic slide show"`).
+    pub stop_autoplay: &'a str,
+    /// Prefix for indicator dot names, formatted as `"{go_to_slide_prefix} {n}"` (default `"Go to slide"`).
+    pub go_to_slide_prefix: &'a str,
+    /// Accessible name for the dot indicator `TabList` (default `"Slide pagination"`).
+    pub slide_pagination: &'a str,
+}
+
+impl Default for CarouselLabels<'static> {
+    fn default() -> Self {
+        Self::english()
+    }
+}
+
+impl<'a> CarouselLabels<'a> {
+    /// Default English control labels.
+    pub const fn english() -> CarouselLabels<'static> {
+        CarouselLabels {
+            previous_slide: "Previous slide",
+            next_slide: "Next slide",
+            start_autoplay: "Start automatic slide show",
+            stop_autoplay: "Stop automatic slide show",
+            go_to_slide_prefix: "Go to slide",
+            slide_pagination: "Slide pagination",
+        }
+    }
+}
+
 /// Caller-owned slide index and autoplay state for [`Carousel`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CarouselState {
@@ -137,6 +186,7 @@ pub struct Carousel<'a> {
     pause_on_focus: bool,
     allow_autoplay_under_reduced_motion: bool,
     accessible_label: &'a str,
+    labels: CarouselLabels<'a>,
 }
 
 /// Result returned by [`Carousel::show`].
@@ -169,6 +219,7 @@ impl<'a> Carousel<'a> {
             pause_on_focus: true,
             allow_autoplay_under_reduced_motion: false,
             accessible_label: "Carousel",
+            labels: CarouselLabels::english(),
         }
     }
 
@@ -217,6 +268,13 @@ impl<'a> Carousel<'a> {
     /// Accessible label for the carousel landmark (`Role::Region`).
     pub fn accessible_label(mut self, label: &'a str) -> Self {
         self.accessible_label = label;
+        self
+    }
+
+    /// Override the localisable accessible labels for Previous, Next, Play/Pause,
+    /// indicator dots, and the dot `TabList` (defaults to [`CarouselLabels::english`]).
+    pub fn labels(mut self, labels: CarouselLabels<'a>) -> Self {
+        self.labels = labels;
         self
     }
 
@@ -489,7 +547,7 @@ impl<'a> Carousel<'a> {
                                 prev_rect,
                                 prev_id,
                                 prev_glyph,
-                                "Previous slide",
+                                self.labels.previous_slide,
                                 enabled && state.can_prev(page_count, self.loop_slides),
                             );
                             if pr.hovered() {
@@ -507,7 +565,7 @@ impl<'a> Carousel<'a> {
                                 next_rect,
                                 next_id,
                                 next_glyph,
-                                "Next slide",
+                                self.labels.next_slide,
                                 enabled && state.can_next(page_count, self.loop_slides),
                             );
                             if nr.hovered() {
@@ -536,7 +594,7 @@ impl<'a> Carousel<'a> {
                                         t,
                                         prev_id,
                                         prev_glyph,
-                                        "Previous slide",
+                                        self.labels.previous_slide,
                                         enabled && state.can_prev(page_count, self.loop_slides),
                                         btn_side,
                                     );
@@ -560,7 +618,7 @@ impl<'a> Carousel<'a> {
                                         t,
                                         next_id,
                                         next_glyph,
-                                        "Next slide",
+                                        self.labels.next_slide,
                                         enabled && state.can_next(page_count, self.loop_slides),
                                         btn_side,
                                     );
@@ -583,7 +641,7 @@ impl<'a> Carousel<'a> {
                                     t,
                                     prev_id,
                                     prev_glyph,
-                                    "Previous slide",
+                                    self.labels.previous_slide,
                                     enabled && state.can_prev(page_count, self.loop_slides),
                                     btn_side,
                                 );
@@ -607,7 +665,7 @@ impl<'a> Carousel<'a> {
                                     t,
                                     next_id,
                                     next_glyph,
-                                    "Next slide",
+                                    self.labels.next_slide,
                                     enabled && state.can_next(page_count, self.loop_slides),
                                     btn_side,
                                 );
@@ -678,9 +736,9 @@ impl<'a> Carousel<'a> {
                                 icons::ph::PAUSE
                             };
                             let label = if effectively_paused {
-                                "Start automatic slide show"
+                                self.labels.start_autoplay
                             } else {
-                                "Stop automatic slide show"
+                                self.labels.stop_autoplay
                             };
                             let pr = draw_carousel_btn(
                                 ui,
@@ -714,7 +772,7 @@ impl<'a> Carousel<'a> {
                                 ui,
                                 self.id.with("dots"),
                                 egui::Role::TabList,
-                                "Slide pagination",
+                                self.labels.slide_pagination,
                                 |ui| {
                                     for i in 0..page_count {
                                         let active = i == state.index;
@@ -737,7 +795,11 @@ impl<'a> Carousel<'a> {
                                         crate::a11y::describe(
                                             &resp,
                                             egui::Role::Tab,
-                                            &format!("Go to slide {}", i + 1),
+                                            &format!(
+                                                "{} {}",
+                                                self.labels.go_to_slide_prefix,
+                                                i + 1
+                                            ),
                                         );
                                         crate::a11y::selected(&resp, active);
                                         if active {

@@ -77,6 +77,7 @@ pub struct Card<'a> {
     disabled: bool,
     accessible_name: Option<&'a str>,
     width: Option<f32>,
+    min_height: Option<f32>,
 }
 
 impl Default for Card<'_> {
@@ -96,6 +97,7 @@ impl<'a> Card<'a> {
             disabled: false,
             accessible_name: None,
             width: None,
+            min_height: None,
         }
     }
 
@@ -138,6 +140,12 @@ impl<'a> Card<'a> {
     /// Constrain the card width instead of filling the parent's available width.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
+        self
+    }
+
+    /// Enforce a minimum outer height for equal-height card grids or carousel slides.
+    pub fn min_height(mut self, min_height: f32) -> Self {
+        self.min_height = Some(min_height.max(0.0));
         self
     }
 
@@ -230,6 +238,9 @@ impl<'a> Card<'a> {
                                 |w| (w - margin * 2.0).max(0.0),
                             );
                             ui.set_width(target_w);
+                            if let Some(mh) = self.min_height {
+                                ui.set_min_height((mh - margin * 2.0).max(0.0));
+                            }
                             if self.interactive {
                                 ui.style_mut().interaction.selectable_labels = false;
                             }
