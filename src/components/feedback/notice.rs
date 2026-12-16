@@ -25,7 +25,10 @@ pub fn inline_notice(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str, dismissib
         ))
         .show(ui, |ui| {
             ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), t.sizes.control_sm),
+                egui::vec2(
+                    ui.available_size_before_wrap().x,
+                    ui.spacing().interact_size.y,
+                ),
                 crate::theme::horizontal(ui.ctx(), egui::Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = t.spacing.s2;
