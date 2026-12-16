@@ -1231,14 +1231,15 @@ fn drag_direction_separates_stacked_thumbs_at_either_end() {
 }
 
 #[test]
-fn invalid_group_and_number_use_the_outer_border_and_fixed_rows_fit() {
+fn invalid_controls_use_their_outer_border_and_fixed_rows_fit() {
     testing::steps(|case| {
         let t = case.tokens;
-        let bounds = std::cell::Cell::new([egui::Rect::NOTHING; 2]);
+        let edges = std::cell::RefCell::new(Vec::new());
         let view_heights = std::cell::Cell::new([0.0; 2]);
         let line_height = std::cell::Cell::new(0.0);
         let mut h = testing::builder(t)
-            .with_size([320.0, 270.0])
+            .with_size([320.0, 740.0])
+            .with_pixels_per_point(2.0)
             .build_ui(|ui| {
                 let invalid = |key, label| {
                     control(key, label)
@@ -1260,21 +1261,99 @@ fn invalid_group_and_number_use_the_outer_border_and_fixed_rows_fit() {
                         5,
                     )
                 });
-                bounds.set([group.response.rect, number.response.rect]);
+                let mut edges = edges.borrow_mut();
+                edges.clear();
+                edges.push(("input group", group.response.rect.left_center()));
+                edges.push(("number field", number.response.rect.left_center()));
+                let input = input(
+                    ui,
+                    &t,
+                    InputOptions::new(invalid("text", "Text")),
+                    &mut String::new(),
+                );
+                edges.push(("text field", input.rect.left_center()));
+                let otp = input_otp(
+                    ui,
+                    &t,
+                    OtpOptions::new(invalid("code", "Code"), 2.try_into().unwrap()),
+                    &mut String::new(),
+                );
+                edges.push(("first OTP cell", otp.response.rect.left_center()));
+                edges.push(("second OTP cell", otp.response.rect.center()));
+                let checkbox =
+                    check_field(ui, &t, invalid("check", "Confirm"), &mut CheckState::Off);
+                edges.push(("checkbox", checkbox.rect.left_center()));
+                let switch = switch_field(
+                    ui,
+                    &t,
+                    invalid("switch", "Updates"),
+                    SwitchLabel::External,
+                    &mut false,
+                );
+                edges.push(("switch track", switch.rect.left_center()));
+                radio_group(
+                    ui,
+                    &t,
+                    invalid("radios", "Units"),
+                    Axis::Horizontal,
+                    &[Choice::new(0, "Metric")],
+                    &mut None,
+                );
+                let select = native_select(
+                    ui,
+                    &t,
+                    NativeSelectOptions::new(invalid("select", "Mode")),
+                    &options(),
+                    &mut Some(0),
+                );
+                edges.push(("select trigger", select.rect.left_center()));
+                let slider = slider_field(
+                    ui,
+                    &t,
+                    SliderOptions::new(invalid("slider", "Opacity"), 0.0..=10.0),
+                    &mut 5.0,
+                );
+                let radius = t.sizes.slider_thumb_radius;
+                let left_edge = |thumb: egui::Rect| thumb.center() - egui::vec2(radius, 0.0);
+                edges.push(("slider thumb", left_edge(slider.rect)));
+                let range = range_slider(
+                    ui,
+                    &t,
+                    SliderOptions::new(invalid("range", "Range"), 0.0..=10.0),
+                    "Lower",
+                    "Upper",
+                    &mut 2.0,
+                    &mut 8.0,
+                );
+                edges.push(("lower range thumb", left_edge(range.lower.rect)));
+                edges.push(("upper range thumb", left_edge(range.upper.rect)));
+                let stops = [1, 2].map(|value| TierStop {
+                    value,
+                    label: value.to_string(),
+                    detail: String::new(),
+                });
+                let tier = tier_field(ui, &t, invalid("tier", "Tier"), &stops, 1, "", None);
+                edges.push((
+                    "tier thumb",
+                    tier.response.rect.left_top()
+                        + egui::vec2(t.spacing.half, radius + t.spacing.s1 / 2.0),
+                ));
                 line_height.set(ui.text_style_height(&egui::TextStyle::Body));
                 let heights = [(2, "Two rows"), (3, "Three rows")].map(|(rows, label)| {
-                    ui.scope(|ui| {
-                        textarea(
-                            ui,
-                            &t,
-                            TextareaOptions::new(control(label, label).size(FieldSize::Large))
-                                .height(TextareaHeight::Fixed(rows.try_into().unwrap())),
-                            &mut "first\nsecond\nthird\nfourth".to_owned(),
-                        )
-                    })
-                    .response
-                    .rect
-                    .height()
+                    let area = ui
+                        .scope(|ui| {
+                            textarea(
+                                ui,
+                                &t,
+                                TextareaOptions::new(invalid(label, label).size(FieldSize::Large))
+                                    .height(TextareaHeight::Fixed(rows.try_into().unwrap())),
+                                &mut "first\nsecond\nthird\nfourth".to_owned(),
+                            )
+                        })
+                        .response
+                        .rect;
+                    edges.push((label, area.left_center()));
+                    area.height()
                 });
                 view_heights.set(heights);
             });
@@ -1288,19 +1367,49 @@ fn invalid_group_and_number_use_the_outer_border_and_fixed_rows_fit() {
         let image = h.render().unwrap();
         let scale = h.ctx.pixels_per_point();
         let ink = t.colors.destructive.to_array();
-        for rect in bounds.get() {
-            let x = (scale * rect.left()).round() as u32;
-            let y = (scale * rect.center().y).round() as u32;
+        let stroke = (t.sizes.stroke * scale).ceil() as u32;
+        let mut samples = edges.borrow().clone();
+        samples.push((
+            "radio indicator",
+            h.get_by_label("Metric").rect().left_center(),
+        ));
+        for (name, edge) in samples {
+            let x = (edge.x * scale).round() as u32;
+            let y = (edge.y * scale).floor() as u32;
+            let start = x.saturating_sub(stroke);
+            let end = x + stroke;
             assert!(
-                (x..=x + 1).any(|x| image.get_pixel(x, y).0 == ink),
-                "outer border at {rect:?}"
+                (start..=end).any(|column| image.get_pixel(column, y).0 == ink),
+                "{name}: missing invalid border at {edge:?}",
             );
             assert!(
-                (x + 3..x + 8).all(|x| image.get_pixel(x, y).0 != ink),
-                "second border at {rect:?}"
+                (x + 3 * stroke..x + 5 * stroke).all(|column| image.get_pixel(column, y).0 != ink),
+                "{name}: unexpected second border inside {edge:?}",
             );
         }
+        let select = h.get_by_role(Role::ComboBox).rect().left_center();
+        let x = (select.x * scale).round() as u32;
+        let y = (select.y * scale).floor() as u32;
+        let assert_select_outline = |image: &image::RgbaImage| {
+            assert!(
+                (x - stroke..x).any(|column| image.get_pixel(column, y).0 == ink),
+                "invalid select outline must be outside the trigger at {select:?}",
+            );
+            assert!(
+                (x + 1..x + 3 * stroke).all(|column| image.get_pixel(column, y).0 != ink),
+                "unexpected inner select outline at {select:?}",
+            );
+        };
+        assert_select_outline(&image);
         case.snapshot(&mut h, "forms/invalid-outer-borders-fixed-rows");
+
+        h.get_by_role(Role::ComboBox).focus();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::ALT, Key::ArrowDown);
+        h.run_steps(3);
+        assert!(h.query_by_role(Role::ListBox).is_some());
+        assert_select_outline(&h.render().unwrap());
+        case.snapshot(&mut h, "forms/invalid-outer-borders-select-open");
     });
 }
 
