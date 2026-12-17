@@ -48,8 +48,7 @@ pub fn feature_card(
                     color: t.colors.muted_foreground,
                 },
             );
-            let needed = ui.cursor().min.y - top;
-            needed
+            ui.cursor().min.y - top
         })
         .inner
 }

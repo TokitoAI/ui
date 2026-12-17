@@ -64,6 +64,7 @@ pub const FAMILIES: [Family; 6] = [
             "radio_group",
             "checkbox",
             "switch",
+            "toggle",
             "segmented",
             "slider_field",
             "range_slider",

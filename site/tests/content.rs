@@ -49,7 +49,7 @@ fn the_family_lists_equal_the_readme_table() {
         content::components_total(),
         FAMILIES.iter().map(|f| f.items.len()).sum::<usize>()
     );
-    assert_eq!(content::components_total(), 96);
+    assert_eq!(content::components_total(), 97);
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn the_counts_in_the_prose_match_the_library() {
         c.description.chars().count()
     );
     assert!(content::TITLE.chars().count() <= 60);
-    assert_eq!(c.stats[0].value, "96");
+    assert_eq!(c.stats[0].value, "97");
     assert_eq!(c.stats[1].value, "12");
     assert_eq!(c.faq.len(), 12);
 }

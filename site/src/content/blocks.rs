@@ -17,19 +17,19 @@ pub fn info(id: BlockId) -> BlockInfo {
     let (description, alt) = match id {
         BlockId::AppShell => (
             "A sidebar that collapses to an icon rail, a header with a breadcrumb and a page of items.",
-            "A sidebar and a header above a list of recent designs. The sidebar is open here, with its labels.",
+            "App shell: a sidebar, a header with a breadcrumb and a list of recent designs",
         ),
         BlockId::Dashboard => (
             "Key figures, an alert to act on and a sortable table of recent builds.",
-            "The dashboard block: four stat tiles, an alert about end-of-life parts and a table of recent builds with status badges",
+            "Dashboard: four stat tiles, an alert about end-of-life parts and a table of recent builds with status badges",
         ),
         BlockId::Settings => (
             "A section list on one side, cards of controls on the other.",
-            "Settings: a section list beside an Appearance card with a theme switch, a toggle and a density select",
+            "Settings: a section list beside an Appearance card with a System, Light and Dark picker, a Reduce motion switch and a Density select",
         ),
         BlockId::CommandPalette => (
             "Ctrl+K or a button opens a searchable list of actions.",
-            "Command palette: a searchable list of actions over a dimmed page",
+            "Command palette: with 'export' typed in the search field, the list shows two actions over a dimmed page",
         ),
         BlockId::InspectorSheet => (
             "A parts list whose rows open a side sheet with that part's details.",
@@ -48,19 +48,19 @@ pub fn info(id: BlockId) -> BlockInfo {
             "File tree: a project's files and folders beside a details card for the opened file",
         ),
         BlockId::ChartsDashboard => (
-            "Four charts, each explorable with the keyboard, with legends that hide a series.",
-            "Charts dashboard: four charts, an area, a bar, a line and a donut chart, each in a card",
+            "Four charts that you can explore with the keyboard. Click a legend entry to hide or show its series.",
+            "Charts dashboard: four cards, each with one chart (area, bar, line and donut)",
         ),
         BlockId::DateRangeFilter => (
-            "Presets and a two-month calendar above a table, with a result count.",
+            "A table of orders with a result count. A preset menu and a two-month calendar open over it.",
             "Date range filter: a range calendar open over a table of orders, with a preset menu and the chosen days highlighted",
         ),
         BlockId::SignInDialog => (
-            "A sign-in dialog with inline validation. It stops at the busy state, where your app starts its request.",
+            "A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`, and your app sends the request.",
             "Sign-in dialog: a dialog with email and password fields, each with an error message under it",
         ),
         BlockId::EmptyStates => (
-            "A setup checklist, and screens for no projects, no search results and being offline.",
+            "A setup checklist, and screens for no projects, no search results and no connection.",
             "Empty states: a welcome checklist with a progress bar, under tabs for the no-projects, no-results and offline screens",
         ),
     };

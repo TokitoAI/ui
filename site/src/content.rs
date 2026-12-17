@@ -368,7 +368,7 @@ impl Content {
             hero: Hero {
                 badges: vec![LIB_TAG.to_owned(), "egui 0.38".to_owned(), "MIT licence".to_owned()],
                 h1: "Accessible components for egui",
-                lead: r("TokitoUI is a component library for Rust apps built with egui. It gives you buttons, forms, menus, dialogs, tables, charts and date pickers that share one theme, work with the keyboard and tell screen readers what they are."),
+                lead: r("TokitoUI is a component library for Rust apps built with egui. It gives you buttons, forms, menus, dialogs, tables, charts and date pickers. They share one theme, work with the keyboard and tell screen readers what they are."),
                 second: r("Your app stays one native binary: no webview, no Electron and no JavaScript runtime."),
                 primary: Cta { label: "Get started", href: format!("#{}", id::INSTALL) },
                 secondary: Cta { label: "View on GitHub", href: REPO.to_owned() },
@@ -388,8 +388,8 @@ impl Content {
                 heading("Why", "Why we built it", None),
                 vec![
                     r("We build Tokito, a desktop app for designing circuit boards, in Rust. We wanted it to be a native program that draws its own interface, with no browser engine inside."),
-                    r("egui made that practical. It is fast, its code is plain Rust, and it runs on Windows, macOS, Linux and the web. It ships the basic widgets and leaves the design system to you."),
-                    r("A full desktop app needs more than the basics: dialogs that give focus back when they close, menus that work with arrow keys, data tables, date pickers, charts and toasts, all in one look and all readable by a screen reader. We did not find one set of egui components that covered all of that, so we wrote one."),
+                    r("egui made that practical. Its code is plain Rust, and it runs on Windows, macOS, Linux and the web. It ships the basic widgets and leaves the design system to you."),
+                    r("A full desktop app needs more than the basics. It needs dialogs that give focus back when they close, menus that work with arrow keys, data tables, date pickers, charts and toasts. All of it should share one look and be readable by a screen reader. We did not find one set of egui components that covered all of that, so we wrote one."),
                     r("Many Rust teams build their interface with web technology instead, in a webview or in Electron. That is a sound choice when you want web skills and web libraries. TokitoUI is for teams who want their whole interface in Rust."),
                     r("Tokito draws its panels, dialogs, menus and settings with TokitoUI, and we add new controls here before the app uses them. The code is open under the MIT licence so that other egui apps can use it too."),
                 ],

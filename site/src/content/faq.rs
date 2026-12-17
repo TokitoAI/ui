@@ -43,7 +43,7 @@ pub fn faq() -> Vec<Faq> {
         ),
         qa(
             "Is TokitoUI accessible?",
-            "Yes, on the desktop. Each interactive component reports an AccessKit role, name and state, follows the WAI-ARIA keyboard pattern for its kind, draws a shared focus ring and keeps a 24 by 24 point hit target. In browsers, eframe 0.38 does not pass the accessibility tree to the page yet.".to_owned(),
+            "Yes, on the desktop. Each interactive component reports an AccessKit role, name and state, follows the WAI-ARIA keyboard pattern for its kind. Each also draws a shared focus ring and keeps a 24 by 24 point hit target. In browsers, eframe 0.38 does not pass the accessibility tree to the page yet.".to_owned(),
         ),
         qa(
             "Can I change how it looks?",
@@ -59,7 +59,7 @@ pub fn faq() -> Vec<Faq> {
         ),
         qa(
             "How do I test my own screens?",
-            "Turn on the `testing` feature. Its harness renders a screen in the dark and light themes, compares each picture with a PNG in your repository, and can press keys and click between pictures.".to_owned(),
+            "Turn on the `testing` feature. Its harness renders a screen in the dark and light themes and compares each picture with a PNG in your repository. It can also press keys and click between pictures.".to_owned(),
         ),
         qa(
             "What licence is it under?",
@@ -71,7 +71,7 @@ pub fn faq() -> Vec<Faq> {
         ),
         qa(
             "Why is there a text version of this page?",
-            "This page is a TokitoUI app compiled to WebAssembly and drawn on a canvas. Browsers can't read a canvas aloud or search inside it, so the text version has the same content as HTML, and it aims to meet WCAG 2.2 AA.".to_owned(),
+            "This page is a TokitoUI app compiled to WebAssembly and drawn on a canvas. Browsers can't read a canvas aloud or search inside it. The text version has the same content as HTML and aims to meet WCAG 2.2 AA.".to_owned(),
         ),
     ]
 }
