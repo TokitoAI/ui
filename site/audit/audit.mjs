@@ -163,6 +163,9 @@ async function sectionShots(where, page, prefix) {
   const ids = await page.evaluate(() => [...document.querySelectorAll("main > section[id]")].map((s) => s.id));
   for (const id of ids) {
     await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: "start", behavior: "instant" }), id);
+    // The page keeps loading="lazy" for readers. A section scrolled to its top leaves its lower pictures
+    // outside the browser's lazy-load margin, so the audit loads them now; each file must still load and decode.
+    await page.evaluate((id) => document.querySelectorAll(`#${id} img`).forEach((img) => { img.loading = "eager"; }), id);
     await page
       .waitForFunction(
         (id) => [...document.querySelectorAll(`#${id} img`)].every((img) => img.complete && img.naturalWidth > 0),
