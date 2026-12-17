@@ -1,3 +1,10 @@
+//! The tier slider: pick one of a few named stops on a log-scaled track.
+//!
+//! [`tier_slider`] is the standalone widget, for example a board count that
+//! moves a price break. The module also holds the pure helpers it uses to place
+//! stops, labels and keyboard steps. Inside a form, reach it through
+//! [`tier_field`](crate::components::tier_field), which adds a
+//! [`Control`](super::Control).
 use crate::components::*;
 use crate::lerp_color;
 use crate::tokens::Tokens;
@@ -144,12 +151,34 @@ pub fn place_tier_labels(
 /// named `caption` with a slider role and its value, so kittest can find it
 /// by label.
 ///
+/// # Keyboard
+///
+/// On the focused track the arrow keys (Right and Up step up, Left and Down
+/// step down, swapped for Left and Right in a right-to-left theme) move to the
+/// neighbouring stop and commit it at once. Home and End jump to the first and
+/// last stop. Space and Enter do nothing. While a drag is held, Escape cancels
+/// it instead of taking focus away.
+///
+/// # Accessibility
+///
+/// The track has the role `Slider`, named by `caption`, with the first and
+/// last stop values as its range. Its text value is the value on show followed
+/// by that stop's detail line. When enabled it offers the set-value action
+/// (which snaps to the nearest stop), and increment and decrement when a
+/// stop exists above or below `current`.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, stops: &[TierStop]) {
-/// let tier = tier_slider(ui, t, "count", "Boards", stops, 10, "10 boards", None);
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let stops = vec![
+///     TierStop { value: 1, label: "1".into(), detail: "One board".into() },
+///     TierStop { value: 10, label: "10".into(), detail: "Ten boards".into() },
+///     TierStop { value: 100, label: "100".into(), detail: "A hundred boards".into() },
+/// ];
+/// let tier = tier_slider(ui, &t, "count", "Boards", &stops, 10, "10 boards", None);
 /// let selected = tier.committed;
-/// # }
+/// # });
 /// ```
 pub fn tier_slider(
     ui: &mut Ui,

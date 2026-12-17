@@ -1,4 +1,10 @@
-//! Egui-drawn select-only picker with native keyboard navigation.
+//! A select-only drop-down: [`native_select`] picks one value from a list.
+//!
+//! The list is drawn by egui as a floating menu, but the keyboard behaves as in
+//! a native select: arrows and typeahead change the value without opening it.
+//! Reach for it when a [`radio_group`](super::radio_group) would be too long.
+//! It takes [`Choice`] values, so choices can be disabled or put under group
+//! headings.
 use super::{Choice, Control};
 use crate::components::overlays::engine::floating::Floating;
 use crate::components::overlays::engine::trigger::wire_trigger;
@@ -7,37 +13,83 @@ use crate::{a11y, focus, keyboard, Tokens};
 use egui::{Id, Key, Modifiers, Response, Role, Ui};
 use std::hash::Hash;
 
+/// The options for [`native_select`]: the control and its placeholder.
 #[must_use]
 #[non_exhaustive]
 pub struct NativeSelectOptions<'a> {
+    /// Identity, name and state of the select.
     pub control: Control<'a>,
+    /// Muted text shown on the closed select while nothing is picked.
     pub placeholder: &'a str,
 }
 impl<'a> NativeSelectOptions<'a> {
+    /// Creates options for `control` with an empty placeholder.
     pub fn new(control: Control<'a>) -> Self {
         Self {
             control,
             placeholder: "",
         }
     }
+    /// Sets the text shown while nothing is picked.
     pub fn placeholder(mut self, value: &'a str) -> Self {
         self.placeholder = value;
         self
     }
 }
-/// Select-only picker. Closed arrows and typeahead commit directly. Space or Alt+Down opens the list.
+/// Draws a closed select showing the picked label (or the placeholder) and a
+/// caret, and stores the picked key in `selected`. `None` means nothing is
+/// picked. Returns the trigger's response; `.changed()` is true on the frame
+/// the pick changes.
+///
+/// The list opens below the trigger at the trigger's width and scrolls when it
+/// is taller than `sizes.menu_scroll_height`. The picked row is marked with a
+/// check. Disabled choices are shown dimmed and skipped. With `read_only` the
+/// select shows its value but cannot be opened or changed; with no enabled
+/// choice it is disabled. A choice's `group` becomes a heading over the
+/// choices next to it that share it.
+///
+/// # Keyboard
+///
+/// Closed, on the focused select:
+///
+/// - Up, Down, Left, Right, Home, End, PageUp and PageDown pick the matching
+///   enabled choice at once, without wrapping. Down with nothing picked takes
+///   the first enabled choice.
+/// - Typing the start of a label picks the next enabled choice that matches.
+/// - Alt+Down, Space or Enter opens the list.
+///
+/// Open:
+///
+/// - The same keys move the highlight instead of picking.
+/// - Enter or Space picks the highlighted choice and closes the list.
+/// - Tab picks the highlighted choice and closes the list, then focus moves on.
+/// - Escape closes the list and keeps the old pick.
+///
+/// Clicking a choice picks it and returns focus to the select. Keys are
+/// ignored while an IME composition is active.
+///
+/// # Accessibility
+///
+/// The trigger has the role `ComboBox`, named by the control's name, with the
+/// picked label as its value. It reports a listbox popup, expanded or collapsed,
+/// and while open it points at the list and at the highlighted option. The list
+/// is a `ListBox` named like the trigger; each choice is a `ListBoxOption` that
+/// reports whether it is picked, and each group heading is a `Group`.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut Option<u8>) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = None;
 /// native_select(
 ///     ui,
-///     t,
+///     &t,
 ///     NativeSelectOptions::new(Control::new(ui.scope_id().with("view"), "View"))
 ///         .placeholder("Choose a view"),
 ///     &[Choice::new(0, "Layout"), Choice::new(1, "Schematic")],
-///     v,
+///     &mut v,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     ui: &mut Ui,

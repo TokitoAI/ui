@@ -1,4 +1,12 @@
-//! Stepped and continuous numeric controls.
+//! Sliders for picking a number: [`slider_field`], [`range_slider`] and
+//! [`tier_field`].
+//!
+//! Use [`slider_field`] to pick one number from a range, [`range_slider`] to
+//! pick a lower and an upper bound on one rail, and [`tier_field`] to pick one
+//! of a few named, log-spaced stops. All take a [`Control`], so they sit in a
+//! [`field`](fn@crate::components::field) like any other control. Pointer
+//! dragging, the keyboard and assistive-technology actions all drive the same
+//! value.
 use super::{Control, TierSliderResponse, TierStop};
 use crate::{a11y, focus, keyboard::Axis, theme, Tokens};
 use egui::{
@@ -7,16 +15,28 @@ use egui::{
 };
 use std::ops::RangeInclusive;
 
+/// The options for [`slider_field`] and [`range_slider`]: the control, the
+/// limits, the orientation and the step.
 #[must_use]
 #[non_exhaustive]
 #[derive(Clone)]
 pub struct SliderOptions<'a> {
+    /// Identity, name and state of the slider.
     pub control: Control<'a>,
+    /// The smallest and largest value the rail covers. The bounds must be
+    /// finite, with the start no greater than the end.
     pub limits: RangeInclusive<f64>,
+    /// The orientation: `Vertical` for an upright rail with its minimum at the
+    /// bottom; any other value gives a horizontal rail.
     pub axis: Axis,
+    /// The distance between allowed values, counted from the minimum. `None`
+    /// allows any value; a key press then moves by 1/100 of the range. Must be
+    /// positive and finite.
     pub step: Option<f64>,
 }
 impl<'a> SliderOptions<'a> {
+    /// Creates options for `control` over `limits`: a horizontal rail with no
+    /// step.
     pub fn new(control: Control<'a>, limits: RangeInclusive<f64>) -> Self {
         Self {
             control,
@@ -25,60 +45,118 @@ impl<'a> SliderOptions<'a> {
             step: None,
         }
     }
+    /// Sets the orientation of the rail.
     pub fn axis(mut self, axis: Axis) -> Self {
         self.axis = axis;
         self
     }
+    /// Sets the distance between allowed values.
     pub fn step(mut self, step: f64) -> Self {
         self.step = Some(step);
         self
     }
 }
+/// What [`range_slider`] returns: one response for the whole slider and one
+/// for each thumb.
 #[must_use]
 pub struct RangeResponse {
+    /// The group's response. `.changed()` is true when either thumb moved.
     pub response: Response,
+    /// The lower thumb's response.
     pub lower: Response,
+    /// The upper thumb's response.
     pub upper: Response,
 }
 struct Thumb<'a> {
     value: &'a mut f64,
     name: &'a str,
 }
-/// Supply a localized configuration error with `Control::configuration_error`.
-/// Continuous or stepped slider. Up and logical forward increase the value.
+/// Draws a slider for one number and returns its response; `.changed()` is
+/// true on the frame the value changes. A click or drag on the rail moves the
+/// thumb. With a [`SliderOptions::step`] the value snaps to a multiple of the
+/// step counted from the minimum.
+///
+/// The configuration is invalid when the bounds or step are not finite, the
+/// step is not positive, or `value` lies outside `limits`. An invalid slider
+/// is disabled, is reported invalid and shows an error line in the
+/// `destructive` colour under it. Set [`Control::configuration_error`] to
+/// replace the default English message.
+///
+/// # Keyboard
+///
+/// On the focused thumb:
+///
+/// - Right and Up raise the value, Left and Down lower it. In a right-to-left
+///   theme Left raises and Right lowers a horizontal slider.
+/// - Home and End jump to the lowest and highest reachable value.
+/// - One key press moves by the step, or by 1/100 of the range without one.
+///
+/// Nothing moves when the control is disabled or `read_only`.
+///
+/// # Accessibility
+///
+/// The thumb has the role `Slider`, named by the control's name, with its
+/// orientation, minimum, maximum, current value and step. While editable it
+/// offers the set-value action, and increment and decrement when the value has
+/// room to move. It carries the description and the required, read-only,
+/// disabled and invalid states.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut f64) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = 1.0;
 /// slider_field(
 ///     ui,
-///     t,
+///     &t,
 ///     SliderOptions::new(Control::new(ui.scope_id().with("zoom"), "Zoom"), 1.0..=10.0)
 ///         .step(1.0),
-///     v,
+///     &mut v,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn slider_field(ui: &mut Ui, t: &Tokens, opts: SliderOptions<'_>, value: &mut f64) -> Response {
     let name = opts.control.name;
     rail(ui, t, opts, &mut [Thumb { value, name }]).1.remove(0)
 }
-/// Two independently focusable thumbs on a single rail with dependent bounds.
+/// Draws one rail with two thumbs, for picking a lower and an upper bound.
+/// The lower thumb can never pass the upper, and the other way round.
+/// `lower_name` and `upper_name` name the thumbs for assistive technology.
+///
+/// Options and snapping follow [`slider_field`]. The configuration is also
+/// invalid when `lower` is above `upper`. A press on the rail moves the nearer
+/// thumb; if the thumbs are stacked, the first drag direction picks one.
+///
+/// # Keyboard
+///
+/// Each thumb is its own Tab stop and takes the keys of [`slider_field`],
+/// limited by the other thumb: Home on the upper thumb stops at the lower one.
+///
+/// # Accessibility
+///
+/// The slider is a `Group` named by the control's name. Each thumb is a
+/// `Slider` named by `lower_name` or `upper_name`, with its own value, range
+/// and actions, and reports the read-only, required and invalid states.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, lo: &mut f64, hi: &mut f64) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut lo = 20.0;
+/// let mut hi = 80.0;
 /// let _range = range_slider(
 ///     ui,
-///     t,
+///     &t,
 ///     SliderOptions::new(
 ///         Control::new(ui.scope_id().with("range"), "Range"),
 ///         0.0..=100.0,
 ///     ),
 ///     "Minimum",
 ///     "Maximum",
-///     lo,
-///     hi,
+///     &mut lo,
+///     &mut hi,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn range_slider(
     ui: &mut Ui,
@@ -476,21 +554,50 @@ fn rail(
     }
     (response, body.inner)
 }
-/// Supply a localized configuration error with `Control::configuration_error`.
-/// Logarithmic tier picker with caller-owned commit and preview events.
+/// Draws a log-scaled tier picker and returns when the user commits a stop or
+/// previews one. `stops` are the allowed values (ascending, each at least 1),
+/// `current` is the value now in use, `detail` is the line shown under the
+/// track at rest, and `marked` rings one stop. The widget never changes
+/// `current`: apply [`TierSliderResponse::committed`] yourself.
+///
+/// This is [`tier_slider`](crate::components::tier_slider) driven by a
+/// [`Control`]: the control's name is the caption, `size` scales the thumb,
+/// `width` caps the width, and `read_only` stops commits. With bad stops the
+/// field is disabled, reported invalid, and shows [`Control::configuration_error`]
+/// or a default message.
+///
+/// # Keyboard
+///
+/// On the focused track, the arrow keys step to the neighbouring stop and
+/// commit at once; Home and End jump to the first and last stop. Escape during
+/// a pointer drag cancels it. See [`tier_slider`](crate::components::tier_slider).
+///
+/// # Accessibility
+///
+/// The track has the role `Slider`, named by the control's name, with the
+/// first and last stop values as its range and the value on show plus its
+/// detail line as its text value. See
+/// [`tier_slider`](crate::components::tier_slider) for the actions it offers.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, stops: &[TierStop]) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let stops = vec![
+///     TierStop { value: 1, label: "1".into(), detail: "One board".into() },
+///     TierStop { value: 10, label: "10".into(), detail: "Ten boards".into() },
+///     TierStop { value: 100, label: "100".into(), detail: "A hundred boards".into() },
+/// ];
 /// let _result = tier_field(
 ///     ui,
-///     t,
+///     &t,
 ///     Control::new(ui.scope_id().with("boards"), "Boards"),
-///     stops,
+///     &stops,
 ///     1,
 ///     "One board",
 ///     None,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn tier_field(
     ui: &mut Ui,

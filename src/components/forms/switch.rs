@@ -1,3 +1,9 @@
+//! Standalone on/off switches: [`toggle`] with a trailing label and [`switch`]
+//! for a settings row.
+//!
+//! Both flip a caller-owned `bool`. To put a switch in a
+//! [`field`](fn@crate::components::field) with validation or a description,
+//! use [`switch_field`](crate::components::switch_field).
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Response, Sense, TextStyle, Ui};
@@ -5,13 +11,25 @@ use egui::{pos2, vec2, Color32, Rect, Response, Sense, TextStyle, Ui};
 /// A switch / toggle with a trailing `label`.
 ///
 /// Flips `*value` on click and animates the knob + track. Returns the row's
-/// [`Response`].
+/// [`Response`]; `.changed()` is true on the frame it flips. The label is
+/// drawn after the track, on the other side in a right-to-left theme.
+///
+/// # Keyboard
+///
+/// Space or Enter flips the focused switch, as egui turns both into a click.
+///
+/// # Accessibility
+///
+/// The role is `Switch`, named by `label`, and the on state is reported as
+/// checked. Icon-font glyphs in `label` are left out of the name.
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, enabled: &mut bool) {
-/// toggle(ui, t, enabled, "Show grid");
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut enabled = false;
+/// toggle(ui, &t, &mut enabled, "Show grid");
+/// # });
 /// ```
 pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
     let track = vec2(
@@ -84,11 +102,22 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
 /// knob, no label (the row carries it). Flips `*value` on click. Use
 /// [`toggle`] when the switch has its own trailing label.
 ///
+/// # Keyboard
+///
+/// Space or Enter flips the focused switch.
+///
+/// # Accessibility
+///
+/// The role is `Switch`, named by `label` even though nothing visible shows it.
+/// The on state is reported as checked.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, enabled: &mut bool) {
-/// switch(ui, t, enabled, "Show grid");
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut enabled = false;
+/// switch(ui, &t, &mut enabled, "Show grid");
+/// # });
 /// ```
 pub fn switch(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Response {
     let size = vec2(t.spacing.s6, t.sizes.icon_md + t.spacing.half);
