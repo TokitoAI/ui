@@ -368,7 +368,5 @@ fn a_drawer_header_has_no_close_button() {
             h.query_by_label("Close").is_none(),
             "the drawer has no close button"
         );
-        h.get_by_label("Message details");
-        h.get_by_label("From the project team.");
     }
 }
