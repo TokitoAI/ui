@@ -240,8 +240,12 @@ def is_allowed(url):
     return False
 
 
-def is_self_link(url):
-    return url == SELF_URL or (url.startswith(SELF_URL) and url[len(SELF_URL)] in "/#?")
+def is_repo_file_link(url):
+    """A link to a file or folder of this repository, which a relative link can name.
+
+    Pull requests, compare pages, releases and the security policy have no relative form.
+    """
+    return any(url.startswith(f"{SELF_URL}/{kind}/") for kind in ("blob", "tree", "raw", "blame"))
 
 
 def check_links(root, docs, problems, online_urls):
@@ -270,8 +274,8 @@ def check_links(root, docs, problems, online_urls):
                 if not target.startswith("https://"):
                     problems.add(doc.rel, line, f"only https:// links are allowed, found {target}")
                     continue
-                if is_self_link(target):
-                    problems.add(doc.rel, line, f"use a relative link for this repository, not {target}")
+                if is_repo_file_link(target):
+                    problems.add(doc.rel, line, f"use a relative link for a file of this repository, not {target}")
                     continue
                 if not is_allowed(target):
                     problems.add(doc.rel, line, f"{target} is not on the allow-list; add it to ALLOWED after `just docs-online` shows it loads")

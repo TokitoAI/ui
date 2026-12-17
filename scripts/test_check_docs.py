@@ -73,9 +73,11 @@ class Links(unittest.TestCase):
         found = run({"README.md": doc("[x](http://tokito.dev)")})
         self.assertEqual(found, ["README.md:3: only https:// links are allowed, found http://tokito.dev"])
 
-    def test_an_absolute_self_link_is_reported_in_markdown_but_not_in_templates(self):
-        found = run({"README.md": doc("[x](https://github.com/TokitoAI/ui/issues)")})
+    def test_an_absolute_link_to_a_repository_file_is_reported_in_markdown_but_not_in_templates(self):
+        found = run({"README.md": doc("[x](https://github.com/TokitoAI/ui/blob/master/src/lib.rs)")})
         self.assertIn("use a relative link", found[0])
+        for page in ("pull/1", "issues/2", "compare/v1.0.0...HEAD", "releases/tag/v1.0.0"):
+            self.assertEqual(run({"README.md": doc(f"[x](https://github.com/TokitoAI/ui/{page})")}), [], page)
         template = "contact_links:\n  - url: https://github.com/TokitoAI/ui/security/policy\n"
         self.assertEqual(run({".github/ISSUE_TEMPLATE/config.yml": template}), [])
 
@@ -117,7 +119,7 @@ class Leaks(unittest.TestCase):
     def test_private_repositories_and_issues_are_reported(self):
         self.assertEqual(len(run({"README.md": doc("[x](https://github.com/TokitoAI/tokito)")})), 2)
         self.assertEqual(len(run({"README.md": doc("Fixed in tokito#785.")})), 1)
-        self.assertEqual(run({"README.md": doc("[x](https://github.com/TokitoAI/ui)")}), ["README.md:3: use a relative link for this repository, not https://github.com/TokitoAI/ui"])
+        self.assertEqual(run({"README.md": doc("[x](https://github.com/TokitoAI/ui)")}), [])
 
     def test_internal_names_are_reported_in_scripts_and_the_justfile(self):
         self.assertEqual(len(run({".buildkite/steps/run.sh": "# Infisical is listening\n"})), 1)
