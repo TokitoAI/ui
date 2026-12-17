@@ -179,9 +179,10 @@ pub fn ring_inset(ui: &Ui, response: &Response, rect: Rect) {
 /// ```
 /// let ctx = egui::Context::default();
 /// let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(60.0, 24.0));
-/// let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+/// let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
 ///     tokito_ui::focus::paint_ring_inset(ui, rect, egui::CornerRadius::same(4));
 /// });
+/// output.textures_delta.clear();
 /// let ring = output
 ///     .shapes
 ///     .iter()
@@ -225,9 +226,10 @@ pub fn ring_circle(ui: &Ui, response: &Response, center: egui::Pos2, radius: f32
 ///
 /// ```
 /// let ctx = egui::Context::default();
-/// let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+/// let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
 ///     tokito_ui::focus::paint_ring_circle(ui, egui::pos2(20.0, 20.0), 8.0);
 /// });
+/// output.textures_delta.clear();
 /// assert!(output
 ///     .shapes
 ///     .iter()
