@@ -280,7 +280,10 @@ impl Floating {
             .order(layer.order)
             .fixed_pos(placed.rect.min)
             .constrain(false)
-            .interactable(is_open);
+            .interactable(is_open)
+            // The engine fades through `crate::motion`; egui's own fade-in
+            // would add a second one that ignores reduced motion.
+            .fade_in(false);
         if let Some(role) = self.role {
             area = area.role(role);
         }

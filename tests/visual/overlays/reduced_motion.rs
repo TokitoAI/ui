@@ -2,8 +2,8 @@
 //! (`animation_time > 0`) and only the reduced-motion preference is on, so a
 //! family that ignores the preference slides or scales for several frames.
 //! With the preference honoured, TokitoUI places the surface at its final
-//! bounds on the pass it first appears, and it never moves afterwards.
-//! Pixels are not asserted stable: egui's `Area` fade-in ignores the preference.
+//! bounds and full opacity on the pass it first appears, and neither its
+//! bounds nor its pixels change afterwards.
 use egui::accesskit::Role;
 use egui::{vec2, Key, Modifiers, Pos2, Rect};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -72,6 +72,7 @@ fn check<S>(
         "{name}: {first:?}"
     );
     case.snapshot(&mut h, &format!("overlays/{name}-reduced-motion"));
+    let mut pixels = None;
     for pass in 1..=12 {
         h.run_steps(1);
         assert_eq!(
@@ -79,7 +80,17 @@ fn check<S>(
             Some(first),
             "{name} moved on pass {pass} after it appeared"
         );
+        if pass == 3 {
+            pixels = Some(h.render().expect("frame after focus lands"));
+        }
     }
+    // Pixels are compared from the third pass on: a dialog's first control
+    // takes focus, and draws its ring, a frame or two after the dialog appears.
+    // egui's own area fade-in, which ignores reduced motion, runs well past it.
+    assert!(
+        Some(h.render().expect("settled frame")) == pixels,
+        "{name} kept animating after it appeared"
+    );
 }
 
 struct Flag {
