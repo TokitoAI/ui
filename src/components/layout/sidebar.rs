@@ -1,5 +1,5 @@
 use crate::components::layout::collapsing::draw_animated_body;
-use crate::components::{is_open, set_open, Sheet, SheetSide, SheetSize};
+use crate::components::{is_open, set_open, DialogLabels, Sheet, SheetSide, SheetSize};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -161,6 +161,7 @@ pub struct Sidebar<'a> {
     resizable: bool,
     shortcut_enabled: bool,
     accessible_label: &'a str,
+    sheet_labels: DialogLabels,
 }
 
 /// Result returned by [`Sidebar::show`].
@@ -191,6 +192,10 @@ impl<'a> Sidebar<'a> {
             resizable: false,
             shortcut_enabled: true,
             accessible_label: "Sidebar navigation",
+            sheet_labels: DialogLabels {
+                close: "Close sidebar".to_owned(),
+                ..DialogLabels::default()
+            },
         }
     }
 
@@ -247,6 +252,13 @@ impl<'a> Sidebar<'a> {
     /// sheet, which also shows it as its title.
     pub fn accessible_label(mut self, label: &'a str) -> Self {
         self.accessible_label = label;
+        self
+    }
+
+    /// Text for the mobile sheet's own controls. The close button is named
+    /// "Close sidebar" by default.
+    pub fn sheet_labels(mut self, labels: DialogLabels) -> Self {
+        self.sheet_labels = labels;
         self
     }
 
@@ -316,6 +328,7 @@ impl<'a> Sidebar<'a> {
             }
             let shown = Sheet::new(sheet_id, side)
                 .title(self.accessible_label)
+                .labels(self.sheet_labels)
                 .size(SheetSize::Px(sheet_w))
                 .show(ui.ctx(), t, |ui| {
                     let mut sb = SidebarUi {
