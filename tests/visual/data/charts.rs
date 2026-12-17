@@ -372,3 +372,61 @@ fn a_side_legend_starts_at_the_inline_start_edge() {
         }
     });
 }
+
+#[test]
+fn the_label_list_runs_in_the_reading_direction() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size([480., 480.])
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    let data = [
+                        ChartDatum::new(Id::unique("a"), "Alpha"),
+                        ChartDatum::new(Id::unique("b"), "Beta"),
+                    ];
+                    let series = [ChartSeries::new(
+                        Id::unique("one"),
+                        "One",
+                        &[Some(3.), Some(5.)],
+                    )];
+                    let _ = chart(
+                        ui,
+                        &t,
+                        "list",
+                        &data,
+                        &series,
+                        &mut ChartState::default(),
+                        ChartOptions::new(ChartKind::Pie, "Yield", "Two runs")
+                            .labels(LabelMode::List),
+                    );
+                });
+            h.run_steps(4);
+            let painted = testing::painted_text(&h);
+            let find = |prefix: &str| {
+                painted
+                    .iter()
+                    .map(|(s, ..)| s.clone())
+                    .find(|s| s.starts_with(prefix) && s.contains("  "))
+                    .unwrap_or_else(|| panic!("no `{prefix}` list entry was painted"))
+            };
+            let first = testing::text_span(&h, &find("Alpha"));
+            let second = testing::text_span(&h, &find("Beta"));
+            // A label wrapped into a row after the first has its indent inside its galley, so
+            // the edge that faces the start of the row is not the text's own edge.
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    first.1 > 400. && second.0 < first.0,
+                    "RTL list starts at the right edge and runs left: {first:?} {second:?}"
+                );
+                case.snapshot(&mut h, "data/chart-label-list-rtl");
+            } else {
+                assert!(
+                    first.0 < 80. && second.1 > first.1,
+                    "LTR list starts at the left edge and runs right: {first:?} {second:?}"
+                );
+            }
+        }
+    });
+}
