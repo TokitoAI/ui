@@ -1,3 +1,4 @@
+//! Text helpers shared by the data components.
 use egui::{Color32, Ui};
 
 /// Lay `text` out on one line, eliding with `…` past `max_width`.

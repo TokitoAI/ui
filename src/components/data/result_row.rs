@@ -1,3 +1,7 @@
+//! Two-line rows for search results and pickers, and their loading placeholder.
+//!
+//! Use [`result_row`] for each hit in a result list, and [`result_row_skeleton`]
+//! to fill the list while a search is still running.
 use super::*;
 use crate::components::*;
 use crate::lerp_color;
@@ -86,6 +90,17 @@ impl<'a> ResultRow<'a> {
 /// `sizes.result_row_height` rhythm; pills never elide.
 ///
 /// `id_source` must be stable per row (results reorder between queries).
+///
+/// # Keyboard
+///
+/// The row is a tab stop, and Enter or Space clicks it, as for any egui click
+/// target.
+///
+/// # Accessibility
+///
+/// The row has the `ListBoxOption` role with the title as its name and a selected
+/// state. Its description joins the aside, subtitle, meta, chip and badge texts
+/// with commas.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -276,7 +291,11 @@ pub fn result_row(
 }
 
 /// A [`result_row`]-sized loading placeholder: pulsing bars where the title,
-/// subtitle and meta will be. Show a few while a search is in flight.
+/// subtitle and meta will be. Show a few while a search is in flight. Pass each
+/// one a different `index` so the pulses stagger and the bar lengths vary.
+///
+/// The placeholder has the `Status` role, named "Loading results", and is marked
+/// busy.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

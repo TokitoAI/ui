@@ -1,3 +1,8 @@
+//! The plot renderer for area, bar and line charts, built on `egui_plot`.
+//!
+//! It turns the visible categories and series into bars and lines, stacks them
+//! when asked, and reports where each sample landed so the explorer in the
+//! parent module can hit-test and announce it.
 use super::*;
 use egui_plot::{Bar, BarChart, FilledArea, Line, Plot, PlotPoint};
 

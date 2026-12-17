@@ -1,4 +1,12 @@
-//! Categorical charts. The same accessible explorer drives plot and polar renderers.
+//! Categorical charts: area, bar, line, pie, donut, radar and radial.
+//!
+//! Call [`chart`] with a list of [`ChartDatum`] (the categories), a list of
+//! [`ChartSeries`] (one value per category) and a [`ChartOptions`] that picks
+//! the [`ChartKind`] and its look. Keep one [`ChartState`] between frames: it
+//! holds the inspected point, the legend toggles and the visible range. The
+//! same accessible explorer drives the plot renderer (area, bar, line) and the
+//! polar renderer (pie, donut, radar, radial), so keyboard and screen reader
+//! behaviour is the same for every kind.
 use super::{table, ColumnWidth, DataColumn, DataStatus, Table};
 use crate::{a11y, focus, icons, keyboard, theme, Tokens};
 use egui::{
@@ -8,48 +16,183 @@ use std::{collections::HashSet, ops::Range};
 mod cartesian;
 mod polar;
 
-macro_rules! choices {
-    ($($ty:ident { $($name:ident),+ })*) => {
-        $(
-            #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-            #[non_exhaustive]
-            pub enum $ty { $($name),+ }
-        )*
-    };
+/// The shape a chart is drawn in.
+///
+/// Area, Bar and Line share Cartesian axes; the others are polar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChartKind {
+    /// A line per series with the space beneath it filled (see [`ChartOptions::fill`]).
+    Area,
+    /// One bar per category and series, side by side or stacked.
+    Bar,
+    /// A line per series through its values, one point per category.
+    Line,
+    /// A full disc split into slices; one series gives one slice per category.
+    Pie,
+    /// A pie with a hole in the middle; extra series become concentric rings.
+    Donut,
+    /// A polygon per series on one spoke per category. Needs at least three categories.
+    Radar,
+    /// Concentric rings, one per category, each sweeping an arc in proportion to its value.
+    Radial,
 }
-choices! {
-    ChartKind { Area, Bar, Line, Pie, Donut, Radar, Radial }
-    Curve { Smooth, Linear, Step }
-    StackMode { None, Stacked, Percent }
-    ChartGrid { None, Cartesian, Polygon, PolygonFill, Circle, CircleFill, CircleNoSpokes, Custom }
-    Mark { None, Dot, PerDatum, Custom }
-    LabelMode { Hidden, Value, List, Custom }
-    Indicator { Dot, Line, Dashed, Hidden }
-    LegendPosition { Hidden, Top, Bottom, Start, End }
-    ChartSize { Compact, Default, Large, Fit }
+
+/// How a Line or Area chart joins neighbouring points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Curve {
+    /// An eased S-shaped curve that is level at every point.
+    Smooth,
+    /// A straight segment from point to point.
+    Linear,
+    /// A level run that jumps to the next value at the next category.
+    Step,
 }
+
+/// How the series of a Bar or Area chart combine at each category.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StackMode {
+    /// Series are independent: bars sit side by side and areas start at zero.
+    None,
+    /// Each series starts where the previous one ended, so heights add up.
+    Stacked,
+    /// Like `Stacked`, scaled so every category totals 100. Needs non-negative values.
+    Percent,
+}
+
+/// The background grid behind a chart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChartGrid {
+    /// No grid.
+    None,
+    /// Horizontal and vertical lines on the plot; the default for Area, Bar and Line.
+    Cartesian,
+    /// Radar: four polygon rings with a spoke to each category; the default for Radar.
+    Polygon,
+    /// Radar: like `Polygon`, with alternating rings shaded.
+    PolygonFill,
+    /// Radar: four circular rings with a spoke to each category.
+    Circle,
+    /// Radar: like `Circle`, with alternating rings shaded.
+    CircleFill,
+    /// Radar: four circular rings and no spokes.
+    CircleNoSpokes,
+    /// Draw no built-in grid; the caller paints it with [`ChartOptions::paint_grid`].
+    Custom,
+}
+
+/// Whether and how a dot is drawn on each sample.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Mark {
+    /// No dots, except on a chart with a single sample.
+    None,
+    /// A dot on every sample, in its series colour.
+    Dot,
+    /// A dot on every sample, coloured by its category instead of its series.
+    PerDatum,
+    /// Every sample is painted by [`ChartOptions::paint_mark`].
+    Custom,
+}
+
+/// Where a chart prints each sample's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LabelMode {
+    /// No value labels.
+    Hidden,
+    /// The value is printed just above each sample.
+    Value,
+    /// Every visible sample is listed below the chart as category and value.
+    List,
+    /// Like `Value`; pair it with [`ChartOptions::label_format`] to choose the text.
+    Custom,
+}
+
+/// The marker drawn beside each series row in a [`ChartTooltip`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Indicator {
+    /// A filled dot.
+    Dot,
+    /// A solid vertical bar.
+    Line,
+    /// A dashed vertical bar.
+    Dashed,
+    /// No marker.
+    Hidden,
+}
+
+/// Where the legend sits relative to the chart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LegendPosition {
+    /// No legend, so series cannot be toggled with the pointer.
+    Hidden,
+    /// Above the chart.
+    Top,
+    /// Below the chart.
+    Bottom,
+    /// Beside the chart on the leading edge; above it when the chart is narrow.
+    Start,
+    /// Beside the chart on the trailing edge; below it when the chart is narrow.
+    End,
+}
+
+/// The height of the chart area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChartSize {
+    /// `sizes.menu_width` tall (256 px with the default tokens).
+    Compact,
+    /// `sizes.panel_width` tall (420 px with the default tokens).
+    Default,
+    /// `sizes.panel_width + sizes.header_height` tall (472 px with the default tokens).
+    Large,
+    /// All the height the parent has left, but never less than `sizes.menu_min_width`.
+    Fit,
+}
+
+/// One sample of a chart: the series it belongs to and the category it sits in.
+///
+/// [`ChartResponse`] and [`ChartState::active`] name samples with this key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChartPoint {
+    /// The [`ChartSeries::id`] of the series the sample belongs to.
     pub series: Id,
+    /// The [`ChartDatum::id`] of the category the sample sits in.
     pub datum: Id,
 }
+
+/// The part of a chart that outlives one frame. Keep one per chart.
 #[derive(Clone, Default)]
 #[non_exhaustive]
 pub struct ChartState {
+    /// The sample whose tooltip is shown, set by hover, arrow keys or a click.
     pub active: Option<ChartPoint>,
+    /// Ids switched off in the legend: series ids, or category ids for a one-series pie or donut.
     pub hidden: HashSet<Id>,
+    /// The categories shown, as indices into the data list. `None` shows all of them.
     pub range: Option<Range<usize>>,
     pinned: bool,
 }
+
+/// One category of a chart, such as a month or a product. It labels a slot on the shared axis.
 #[must_use]
 #[non_exhaustive]
 pub struct ChartDatum<'a> {
+    /// A stable id for the category; it must be unique within one chart.
     pub id: Id,
+    /// The category's name, used on the axis, in tooltips, in the legend of a one-series pie and in the data table.
     pub label: &'a str,
     slot: Option<usize>,
     icon: &'a str,
 }
 impl<'a> ChartDatum<'a> {
+    /// Create a category with the given id and label, coloured by its position.
     pub fn new(id: Id, label: &'a str) -> Self {
         Self {
             id,
@@ -58,22 +201,32 @@ impl<'a> ChartDatum<'a> {
             icon: "",
         }
     }
+    /// Pin the category's colour to palette slot `slot` (0 is `chart_1`, wrapping after 8)
+    /// so it keeps its hue when other categories are hidden. Defaults to the category's position.
     pub fn slot(mut self, slot: usize) -> Self {
         self.slot = Some(slot);
         self
     }
-    setters!(icon: &'a str);
+    setters!(
+        /// Set an icon glyph shown in place of the label on a radar axis and in the legend of a one-series pie or donut.
+        icon: &'a str
+    );
 }
+/// One data series: a named list of values, one per category.
 #[must_use]
 #[non_exhaustive]
 pub struct ChartSeries<'a> {
+    /// A stable id for the series; it must be unique within one chart.
     pub id: Id,
+    /// The series name, used in the legend, in tooltips and as a column in the data table.
     pub name: &'a str,
+    /// One value per category, in the order of the data list. `None` marks a gap and splits a line there.
     pub values: &'a [Option<f64>],
     slot: Option<usize>,
     icon: &'a str,
 }
 impl<'a> ChartSeries<'a> {
+    /// Create a series. `values` must have one entry per [`ChartDatum`]; the chart shows an error otherwise.
     pub fn new(id: Id, name: &'a str, values: &'a [Option<f64>]) -> Self {
         Self {
             id,
@@ -83,15 +236,21 @@ impl<'a> ChartSeries<'a> {
             icon: "",
         }
     }
+    /// Pin the series colour to palette slot `slot` (0 is `chart_1`, wrapping after 8)
+    /// so it keeps its hue when other series are hidden. Defaults to the series' position.
     pub fn slot(mut self, slot: usize) -> Self {
         self.slot = Some(slot);
         self
     }
-    setters!(icon: &'a str);
+    setters!(
+        /// Set an icon glyph shown in the legend and, when [`ChartTooltip::icons`] is on, in the tooltip.
+        icon: &'a str
+    );
 }
 type FormatValue<'a> = &'a dyn Fn(ChartPoint, f64) -> String;
 type Paint<'a> = &'a dyn Fn(&Painter, Rect, ChartPoint, &Tokens);
 type PaintGrid<'a> = &'a dyn Fn(&Painter, Rect, &Tokens);
+/// What the tooltip of the active sample shows. Pass it to [`ChartOptions::tooltip`].
 #[must_use]
 #[non_exhaustive]
 pub struct ChartTooltip<'a> {
@@ -107,6 +266,7 @@ impl Default for ChartTooltip<'_> {
     }
 }
 impl<'a> ChartTooltip<'a> {
+    /// Create a tooltip with a dot indicator, a category heading and series icons.
     pub fn new() -> Self {
         Self {
             indicator: Indicator::Dot,
@@ -116,16 +276,27 @@ impl<'a> ChartTooltip<'a> {
             value: None,
         }
     }
-    setters!(indicator: Indicator, label: bool, icons: bool);
+    setters!(
+        /// Set the marker drawn beside each series row. Default: [`Indicator::Dot`].
+        indicator: Indicator,
+        /// Set whether the tooltip starts with a heading naming the category. Default: `true`.
+        label: bool,
+        /// Set whether a series icon replaces the indicator on rows whose series has one. Default: `true`.
+        icons: bool,
+    );
+    /// Set a function that turns the category label into the tooltip heading.
     pub fn title(mut self, f: &'a dyn Fn(&str) -> String) -> Self {
         self.title = Some(f);
         self
     }
+    /// Set a function that turns a sample and its value into the text shown for it.
+    /// By default the value prints as a plain number.
     pub fn value(mut self, f: FormatValue<'a>) -> Self {
         self.value = Some(f);
         self
     }
 }
+/// The look and behaviour of one chart. Start with [`ChartOptions::new`] and chain setters.
 #[must_use]
 #[non_exhaustive]
 pub struct ChartOptions<'a> {
@@ -155,6 +326,13 @@ pub struct ChartOptions<'a> {
     paint_shape: Option<Paint<'a>>,
 }
 impl<'a> ChartOptions<'a> {
+    /// Create options for a chart of the given kind.
+    ///
+    /// `name` is the visible heading and the accessible name of the figure.
+    /// `summary` is its accessible description: say what the data shows.
+    /// Defaults: [`ChartSize::Default`], [`Curve::Smooth`], [`StackMode::None`],
+    /// both axes shown, a grid fitting the kind, filled areas, no dots, no
+    /// labels, no legend, a default tooltip and no range controls.
     pub fn new(kind: ChartKind, name: &'a str, summary: &'a str) -> Self {
         Self {
             kind,
@@ -188,50 +366,86 @@ impl<'a> ChartOptions<'a> {
         }
     }
     setters!(
+        /// Set the height of the chart area. Default: [`ChartSize::Default`].
         size: ChartSize,
+        /// Set how Line and Area charts join points. Bars and polar kinds ignore it. Default: [`Curve::Smooth`].
         curve: Curve,
+        /// Set how series combine in Bar and Area charts, and how a Radial chart scales its rings.
+        /// With `Percent` each Radial ring is a share of its own total instead of the largest total. Default: [`StackMode::None`].
         stack: StackMode,
+        /// Set whether a Bar chart draws horizontal bars, with categories down the vertical axis. Other kinds ignore it. Default: `false`.
         horizontal: bool,
+        /// Set the background grid. On a Radial chart any value except `None` draws a faint track behind each ring.
+        /// Default: [`ChartGrid::Polygon`] for Radar and [`ChartGrid::Cartesian`] otherwise.
         grid: ChartGrid,
+        /// Set whether Area charts fill the space under each line and Radar charts fill each polygon. Default: `true`.
         fill: bool,
+        /// Set whether an Area fill fades from faint at the baseline to stronger at the line, instead of one flat tint.
+        /// It has no effect when `fill` is off. Default: `false`.
         gradient: bool,
+        /// Set whether and how each sample gets a dot. Default: [`Mark::None`].
         mark: Mark,
+        /// Set where sample values are printed. Default: [`LabelMode::Hidden`].
         labels: LabelMode,
+        /// Set whether Pie, Donut and Radial charts leave a thin gap between neighbouring slices. Default: `true`.
         separator: bool,
+        /// Set text drawn in the middle of a Pie, Donut or Radial chart, such as a total. Empty draws nothing.
         center: &'a str,
+        /// Set the share of the available radius that Pie, Donut, Radial and Radar charts use, clamped to 0..=1. A value that is not finite makes the chart show an error. Default: `1.0`.
         radius_fraction: f32,
+        /// Set where the legend sits. A visible legend lets pointer users hide series, or slices of a one-series Pie or Donut. Default: [`LegendPosition::Hidden`].
         legend: LegendPosition,
+        /// Set the tooltip for the active sample, or `None` for no tooltip. Default: [`ChartTooltip::new`].
         tooltip: Option<ChartTooltip<'a>>,
+        /// Set whether two sliders above the chart let the user choose the first and last category shown. Default: `false`.
         interactive: bool,
+        /// Set the loading, empty or error state. Anything but `Ready` replaces the plot with a message. Default: [`DataStatus::Ready`].
         status: DataStatus<'a>,
     );
+    /// Show or hide each axis: `x` for the category axis, `y` for the value axis.
+    /// It only affects Area, Bar and Line charts. Both are shown by default.
     pub fn axes(mut self, x: bool, y: bool) -> Self {
         self.axes = [x, y];
         self
     }
+    /// Set a function that turns a sample and its value into the text printed by
+    /// [`LabelMode::Value`], [`LabelMode::List`] and [`LabelMode::Custom`].
     pub fn label_format(mut self, f: FormatValue<'a>) -> Self {
         self.label_format = Some(f);
         self
     }
+    /// Set the painter used for each sample when the mark mode is [`Mark::Custom`]. It gets a small
+    /// square centred on the sample.
     pub fn paint_mark(mut self, f: Paint<'a>) -> Self {
         self.paint_mark = Some(f);
         self
     }
+    /// Set a painter for a grid of your own, given the whole chart area. It runs after the
+    /// plot on Area, Bar and Line charts and before the shapes on polar charts. Use it with
+    /// [`ChartGrid::Custom`].
     pub fn paint_grid(mut self, f: PaintGrid<'a>) -> Self {
         self.paint_grid = Some(f);
         self
     }
+    /// Set a painter called once per slice or ring segment in Pie, Donut and Radial
+    /// charts, with a square centred on the segment.
     pub fn paint_shape(mut self, f: Paint<'a>) -> Self {
         self.paint_shape = Some(f);
         self
     }
 }
+/// What happened in a chart this frame, returned by [`chart`].
 #[must_use]
 pub struct ChartResponse {
+    /// The response of the whole figure.
     pub response: Response,
+    /// The sample nearest the pointer while it is over the chart.
     pub hovered: Option<ChartPoint>,
+    /// The sample that was clicked, or activated with Enter, this frame.
     pub activated: Option<ChartPoint>,
+    /// Whether the visible category range changed this frame.
     pub range_changed: bool,
+    /// Whether a legend entry was toggled this frame.
     pub legend_changed: bool,
 }
 
@@ -524,17 +738,63 @@ fn range_controls(ui: &mut Ui, v: &View<'_>, state: &mut ChartState) {
         state.range = Some(range);
     }
 }
-/// Render an accessible figure. Use arrow keys to inspect values, Enter to pin
-/// a tooltip and Escape to dismiss it. Missing samples split connected paths.
+/// Draw a chart as an accessible figure and return what the user did to it.
+///
+/// `id` scopes the chart's widget ids; keep it stable and unique on the page.
+/// `data` lists the categories and `series` gives one value per category.
+/// Keep one [`ChartState`] across frames. If the data is invalid (duplicate ids,
+/// a series of the wrong length, a value that is not finite, a negative value in
+/// a Pie, Donut, Radial or Radar chart or in a `Percent` stack, or fewer than
+/// three Radar categories) the chart shows an error instead. A `None` value
+/// leaves a gap and splits a connected path there.
+///
+/// # Keyboard
+///
+/// Tab moves focus to the chart's value list. Up and Down step through all
+/// samples, and Home, End, PageUp and PageDown jump through them; none of these
+/// wrap. Left and Right step through the samples of the current series.
+/// Enter or Space pins the tooltip on the active sample, and Escape unpins it
+/// and clears the active sample. With [`ChartOptions::interactive`] on, Home and
+/// End on a focused "From" or "Through" slider jump it to its limit.
+///
+/// # Accessibility
+///
+/// The figure has the `Figure` role, the `name` given to [`ChartOptions::new`]
+/// as its name and `summary` as its description. The value list has the
+/// `ListBox` role, named "{name} values"; each sample is a `ListBoxOption`
+/// named "category · series · value", with its position in the set and a
+/// selected state, and the list points at the active one as its active
+/// descendant. Each legend entry is a `CheckBox` that reports whether its
+/// series is shown. A loading status marks the figure busy and an error status
+/// marks it invalid. A collapsed "Show data" table repeats every value as text.
 ///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::components::*;
-/// let t=tokito_ui::theme::tokens(ui.ctx());
-/// let data=[ChartDatum::new(egui::Id::unique("q1"),"Q1")];
-/// let series=[ChartSeries::new(egui::Id::unique("n"),"Orders",&[Some(45.)])];
-/// let _=chart(ui,&t,"orders",&data,&series,&mut ChartState::default(),
-///     ChartOptions::new(ChartKind::Bar,"Orders","45 in the first quarter"));
+/// let t = Tokens::dark();
+/// let data = [
+///     ChartDatum::new(egui::Id::new("q1"), "Q1"),
+///     ChartDatum::new(egui::Id::new("q2"), "Q2"),
+///     ChartDatum::new(egui::Id::new("q3"), "Q3"),
+/// ];
+/// let orders = [Some(45.), Some(62.), None];
+/// let series = [ChartSeries::new(egui::Id::new("orders"), "Orders", &orders)];
+/// // Keep the state between frames, for example in your app struct.
+/// let mut state = ChartState::default();
+/// let out = chart(
+///     ui,
+///     &t,
+///     "orders",
+///     &data,
+///     &series,
+///     &mut state,
+///     ChartOptions::new(ChartKind::Line, "Orders", "Orders per quarter, no data for Q3")
+///         .legend(LegendPosition::Bottom)
+///         .mark(Mark::Dot),
+/// );
+/// if out.legend_changed {
+///     // `state.hidden` now holds the series the user switched off.
+/// }
 /// # });
 /// ```
 pub fn chart(

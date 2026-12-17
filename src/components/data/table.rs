@@ -1,3 +1,8 @@
+//! Sortable tables: [`data_table`] with sortable headers, row tones and selection, and the read-only [`table`].
+//!
+//! Reach for [`table`] to show values, [`data_table`] when the user sorts or
+//! clicks rows, and [`data_grid`](super::data_grid) when the table also needs
+//! a keyboard cursor, filtering and paging (it is built on this module).
 use super::*;
 use crate::tokens::Tokens;
 use crate::{a11y, theme};
@@ -39,7 +44,9 @@ impl SortDir {
 #[non_exhaustive]
 #[must_use]
 pub struct SortState {
+    /// The index of the sort key in the columns slice given to [`data_table`].
     pub column: usize,
+    /// The direction of the sort. [`SortDir::None`] means the rows are not sorted.
     pub dir: SortDir,
 }
 
@@ -249,7 +256,14 @@ impl<'a> DataTable<'a> {
         }
     }
 
-    setters!(name: &'a str, striped: bool);
+    setters!(
+        /// Set the accessible name of the table. Default: `"Data"`.
+        name: &'a str,
+        /// Set whether every second body row gets a card-coloured band. Default: `false`.
+        striped: bool,
+    );
+    /// Set a function that gives body row `i` a stable id, so a row keeps its widget
+    /// state when the order changes. By default the id comes from the row index.
     pub fn row_id(mut self, key: &'a dyn Fn(usize) -> Id) -> Self {
         self.row_id = Some(key);
         self
@@ -453,6 +467,21 @@ pub fn column_widths(columns: &[DataColumn<'_>], header_min: &[f32], width: f32)
 /// arrow included for a sortable column, so toggling a sort never makes a
 /// header clip either) or its widest [`DataColumn::fit_values`] value,
 /// whichever is wider, plus `cell_padding` on both sides.
+///
+/// ```no_run
+/// # use tokito_ui::{components::*, testing::inspect::*, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let columns = [
+///     DataColumn::new("Name", ColumnWidth::Flex(120.)),
+///     DataColumn::numeric("Price", ColumnWidth::Fixed(80.)),
+/// ];
+/// let min = header_min_widths(ui, &t, &columns, t.spacing.s2_5);
+/// // Feed the minimums to `column_widths` to resolve the final widths.
+/// let widths = column_widths(&columns, &min, 400.);
+/// assert_eq!(widths.len(), 2);
+/// # });
+/// ```
 pub fn header_min_widths(
     ui: &Ui,
     t: &Tokens,
@@ -511,14 +540,65 @@ pub fn header_min_widths(
 /// Callers pre-sort their data by `sort` *before* calling this, then index
 /// into the sorted vector inside `build_row`.
 ///
+/// # Keyboard
+///
+/// Sortable headers and body rows are tab stops. Enter or Space on a header
+/// cycles its sort direction, and on a row reports it as
+/// [`DataTableResponse::clicked`]. For arrow-key navigation across cells use
+/// [`data_grid`](super::data_grid).
+///
+/// # Accessibility
+///
+/// The table has the `Table` role and the name from [`DataTable::name`]; its row
+/// count includes the header row. Headers are `ColumnHeader`s that report the
+/// sort direction of the sorted column. Each body row is a `Row` named "Row N"
+/// with its index and a selected state, and each cell is a
+/// `Cell` with its column index and the column label as description.
+///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::{components::*, icons::ph};
-/// let t = tokito_ui::theme::tokens(ui.ctx());
-/// let cols=[DataColumn::numeric("Price",ColumnWidth::Flex(t.sizes.control_md))];
-/// let mut sort=SortState::default();
-/// let _=data_table(ui,&t,"prices",&cols,&mut sort,DataTable::new(1,t.sizes.control_md),
-///     |row,_|row.col(|ui|{ui.label("$14");}));
+/// let t = Tokens::dark();
+/// let columns = [
+///     DataColumn::new("Part", ColumnWidth::Flex(t.sizes.control_lg)),
+///     DataColumn::numeric("Price", ColumnWidth::Fixed(96.)),
+/// ];
+/// let mut parts: Vec<(&str, f64)> = vec![("Resistor", 0.12), ("Capacitor", 0.31)];
+/// // Keep the sort and the selected row between frames.
+/// let mut sort = SortState::default();
+/// let mut selected = Some(0);
+/// // Sort the data before drawing, as the sort state says.
+/// if sort.dir != SortDir::None {
+///     parts.sort_by(|a, b| match sort.column {
+///         1 => a.1.total_cmp(&b.1),
+///         _ => a.0.cmp(b.0),
+///     });
+///     if sort.dir == SortDir::Desc {
+///         parts.reverse();
+///     }
+/// }
+/// let out = data_table(
+///     ui,
+///     &t,
+///     "parts",
+///     &columns,
+///     &mut sort,
+///     DataTable::new(parts.len(), t.sizes.control_md)
+///         .name("Parts")
+///         .selected(selected),
+///     |row, i| {
+///         row.col(|ui| {
+///             ui.label(parts[i].0);
+///         });
+///         row.col(|ui| {
+///             ui.label(format!("${:.2}", parts[i].1));
+///         });
+///     },
+/// );
+/// if let Some(i) = out.clicked {
+///     selected = Some(i);
+/// }
+/// # let _ = selected;
 /// # });
 /// ```
 pub fn data_table(
@@ -965,6 +1045,9 @@ pub struct Table<'a> {
     scroll: bool,
 }
 impl<'a> Table<'a> {
+    /// Create a table of `rows` body rows. `name` is its accessible name.
+    /// Defaults: [`DataDensity::Default`], no caption or footer, not striped,
+    /// framed, [`DataStatus::Ready`] and not scrolling.
     pub fn new(name: &'a str, rows: usize) -> Self {
         Self {
             name,
@@ -979,12 +1062,19 @@ impl<'a> Table<'a> {
         }
     }
     setters!(
+        /// Set muted text shown above the table. Empty shows nothing.
         caption: &'a str,
+        /// Set a bold totals strip under the rows: one text per column, in column order. Empty shows no strip.
         footer: &'a [&'a str],
+        /// Set the row height and cell padding. Default: [`DataDensity::Default`].
         density: DataDensity,
+        /// Set whether every second row gets a card-coloured band. Default: `false`.
         striped: bool,
+        /// Set whether the table is a rounded, bordered card with a tinted header. Default: `true`.
         framed: bool,
+        /// Set the loading, empty or error state. Anything but `Ready` shows a message in place of the rows; so does a table with no rows. Default: [`DataStatus::Ready`].
         status: DataStatus<'a>,
+        /// Set whether the table fills the available height and scrolls its rows, with the header and footer fixed. When `false` it is as tall as its rows. Default: `false`.
         scroll: bool,
     );
 }
