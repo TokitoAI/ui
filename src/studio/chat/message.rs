@@ -1,3 +1,9 @@
+//! One row of a conversation: a message with its avatar, header, body and
+//! footer, and the group that tightens consecutive rows.
+//!
+//! Reach for [`message`] when the transcript needs avatars and sender names.
+//! Use [`chat_user_message`] for the simple right-anchored user prompt.
+
 use super::*;
 use crate::components::AvatarPicture;
 use crate::studio::labels::StudioLabels;
@@ -10,8 +16,10 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MessageAlign {
+    /// The leading edge. This is the default.
     #[default]
     Start,
+    /// The trailing edge.
     End,
 }
 
@@ -53,6 +61,8 @@ impl Default for MessageOptions<'_> {
 }
 
 impl<'a> MessageOptions<'a> {
+    /// Start a message on the leading edge, with no avatar, no sender, no
+    /// header and no footer.
     pub fn new() -> Self {
         Self {
             align: MessageAlign::Start,
@@ -62,10 +72,12 @@ impl<'a> MessageOptions<'a> {
             footer: None,
         }
     }
+    /// Set which edge of the conversation the message sits on.
     pub fn align(mut self, align: MessageAlign) -> Self {
         self.align = align;
         self
     }
+    /// Set what the avatar slot shows.
     pub fn avatar(mut self, avatar: MessageAvatar<'a>) -> Self {
         self.avatar = avatar;
         self
@@ -93,7 +105,9 @@ impl<'a> MessageOptions<'a> {
 /// What [`message`] returns.
 #[must_use]
 pub struct MessageResponse<R> {
+    /// What the `body` closure returned.
     pub inner: R,
+    /// The response of the whole row, avatar and footer included.
     pub response: egui::Response,
 }
 
@@ -101,13 +115,39 @@ fn gutter(t: &Tokens) -> f32 {
     t.sizes.control_compact + t.spacing.s3
 }
 
-/// One row of a conversation: an optional avatar anchored to the bottom of
-/// the message surface, an optional header above, `body` (usually a
-/// [`bubble`]), and an optional footer below.
+fn inherited_key() -> egui::Id {
+    egui::Id::NULL.with("tokito_ui.message_align")
+}
+
+fn set_inherited_align(ui: &Ui, align: MessageAlign) {
+    ui.data_mut(|d| d.insert_temp(inherited_key(), align));
+}
+
+fn clear_inherited_align(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<MessageAlign>(inherited_key()));
+}
+
+/// The edge of the [`message`] being drawn, for a bubble inside it.
+pub(crate) fn inherited_align(ui: &Ui) -> MessageAlign {
+    ui.data(|d| d.get_temp::<MessageAlign>(inherited_key()))
+        .unwrap_or_default()
+}
+
+/// Draw one row of a conversation: an optional avatar anchored to the bottom
+/// of the message surface, an optional header above, `body` (usually a
+/// [`bubble`]), and an optional footer below. It returns what `body` returned
+/// and the response of the whole row.
 ///
-/// The row is a `Role::Article` named by the sender, so a transcript reads as
-/// a feed (WAI-ARIA Feed pattern). The avatar and the layout mirror under
-/// right-to-left direction: `Start` and `End` are logical edges.
+/// The avatar and the layout mirror under right-to-left direction:
+/// [`MessageAlign::Start`] and [`MessageAlign::End`] are logical edges. While
+/// `body` runs, a [`bubble`] inside it reads the row's alignment from it.
+///
+/// # Accessibility
+///
+/// The row is a `Role::Article` named by [`MessageOptions::sender`], else by
+/// the avatar role ("You" or "Assistant"), else "Message", so a transcript
+/// reads as a feed (WAI-ARIA Feed pattern). A [`MessageAvatar::Role`] avatar
+/// adds no node of its own, because the row's name already says who spoke.
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -128,24 +168,6 @@ fn gutter(t: &Tokens) -> f32 {
 /// );
 /// # });
 /// ```
-fn inherited_key() -> egui::Id {
-    egui::Id::NULL.with("tokito_ui.message_align")
-}
-
-fn set_inherited_align(ui: &Ui, align: MessageAlign) {
-    ui.data_mut(|d| d.insert_temp(inherited_key(), align));
-}
-
-fn clear_inherited_align(ui: &Ui) {
-    ui.data_mut(|d| d.remove::<MessageAlign>(inherited_key()));
-}
-
-/// The edge of the [`message`] being drawn, for a bubble inside it.
-pub(crate) fn inherited_align(ui: &Ui) -> MessageAlign {
-    ui.data(|d| d.get_temp::<MessageAlign>(inherited_key()))
-        .unwrap_or_default()
-}
-
 pub fn message<'a, R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -277,7 +299,7 @@ pub fn message<'a, R>(
     }
 }
 
-/// Stacks consecutive messages from one sender with a tighter gap. Give the
+/// Stack consecutive messages from one sender with a tighter gap. Give the
 /// earlier messages [`MessageAvatar::Spacer`] so their bubbles line up with
 /// the avatar on the last one. The group is a named `Role::Group`
 /// ([`StudioLabels::messages`]).
@@ -308,13 +330,23 @@ pub fn message_group<R>(
     })
 }
 
-/// A right-anchored user message that hugs short text and wraps long text.
+/// Draw a right-anchored user message that hugs short text and wraps long
+/// text.
 ///
 /// Unlike the generic [`chat_bubble`] composition surface, this primitive
 /// owns text measurement so a short prompt does not expand to the desktop
 /// width. It grows with its content until the smaller of
 /// `studio.kit.user_bubble_max_fraction` of the host row or the content
-/// width, then wraps. The user avatar stays on the trailing edge.
+/// width, then wraps. The user avatar stays on the trailing edge, and the
+/// text can be selected.
+///
+/// ```
+/// # use tokito_ui::{studio::chat_user_message, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_user_message(ui, &t, "Add a 12 V rail to the board.");
+/// # });
+/// ```
 pub fn chat_user_message(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
         chat_avatar(ui, t, BubbleKind::User);

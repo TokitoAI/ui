@@ -1,3 +1,5 @@
+//! What the account chip and menu know about a person: [`AccountInfo`] and
+//! [`AccountOrg`], plus the painting both share.
 use super::*;
 use crate::components::actions::avatar::*;
 
@@ -33,6 +35,7 @@ use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct AccountOrg<'a> {
+    /// The org's stable id, handed back in [`AccountAction::SelectOrg`].
     pub id: &'a str,
     /// Display name. A personal org should be passed as `"Personal"`.
     pub name: &'a str,
@@ -47,6 +50,8 @@ pub struct AccountOrg<'a> {
 }
 
 impl<'a> AccountOrg<'a> {
+    /// An org row with no caption and no switch in flight. `active` marks the
+    /// org the person is acting in.
     pub fn new(id: &'a str, name: &'a str, active: bool) -> Self {
         Self {
             id,
@@ -72,14 +77,26 @@ impl<'a> AccountOrg<'a> {
     }
 }
 
-/// What the account chip and menu show about a signed-in person.
+/// What the account chip and menu show about a signed-in person. Build it with
+/// [`AccountInfo::new`].
+///
+/// ```
+/// # use tokito_ui::studio::{AccountInfo, AccountOrg};
+/// let orgs = [AccountOrg::new("personal", "Personal", true)];
+/// let info = AccountInfo::new("", "ada@example.com", &orgs);
+/// assert_eq!(info.label(), "ada");
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct AccountInfo<'a> {
     /// Display name; empty when the person has not set one.
     pub name: &'a str,
+    /// The email address: shown under the name in the menu, it seeds the
+    /// avatar colour and stands in for the name when that is empty.
     pub email: &'a str,
+    /// The person's orgs in menu order. The one marked active is named on the
+    /// chip; with more than one, the menu lets the person switch.
     pub orgs: &'a [AccountOrg<'a>],
     /// The person's picture, already decoded and uploaded by the caller.
     /// `None` shows the initials.
@@ -100,6 +117,12 @@ impl<'a> AccountInfo<'a> {
 
 impl AccountInfo<'_> {
     /// The name to show: the display name, else the email's local part.
+    ///
+    /// ```
+    /// # use tokito_ui::studio::AccountInfo;
+    /// assert_eq!(AccountInfo::new("Ada", "ada@example.com", &[]).label(), "Ada");
+    /// assert_eq!(AccountInfo::new("  ", "ada@example.com", &[]).label(), "ada");
+    /// ```
     pub fn label(&self) -> String {
         let name = self.name.trim();
         if !name.is_empty() {

@@ -1,3 +1,4 @@
+//! The "Continue with ..." provider buttons of a sign-in dialog.
 use crate::Tokens;
 use egui::{pos2, vec2, Pos2, Rect, Response, Ui};
 
@@ -77,6 +78,32 @@ fn mark_texture(ctx: &egui::Context, name: &'static str, png: &[u8]) -> egui::Te
 /// centred, on the standard card fill and border with the same hover ease
 /// as a secondary [`crate::components::text_button`]. With `enabled` false it
 /// is dimmed, inert, and reported disabled to assistive tech.
+///
+/// `width` and `height` are in points; a side under the minimum target size
+/// is raised to it.
+///
+/// ```
+/// # use tokito_ui::{studio::{provider_button, ProviderMark}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if provider_button(ui, &t, ProviderMark::Google, "Continue with Google", 280.0, 40.0, true)
+///     .clicked()
+/// {
+///     // Start the Google sign-in.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The button takes Tab focus and draws the focus ring; a focused one is
+/// activated like any egui click target (Enter or Space). While `enabled` is
+/// false it takes neither.
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Button`] named by `label`, with its real
+/// enabled state.
 pub fn provider_button(
     ui: &mut Ui,
     t: &Tokens,

@@ -1,3 +1,4 @@
+//! The CAD tool rail: square toggle buttons that act as one Tab stop.
 use crate::lerp_color;
 use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
@@ -20,9 +21,12 @@ pub enum CadToolVariant {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CadToolSize {
+    /// A `sizes.control_sm` square.
     Sm,
+    /// A `sizes.control_md` square. The default.
     #[default]
     Md,
+    /// A `sizes.control_lg` square.
     Lg,
 }
 
@@ -65,14 +69,18 @@ impl<'a> CadToolButtonOptions<'a> {
         self.selected = selected;
         self
     }
+    /// The button's look at rest; see [`CadToolVariant`].
     pub fn variant(mut self, variant: CadToolVariant) -> Self {
         self.variant = variant;
         self
     }
+    /// The button's square size; see [`CadToolSize`].
     pub fn size(mut self, size: CadToolSize) -> Self {
         self.size = size;
         self
     }
+    /// A disabled button is dimmed, has no hover and no click, and is reported
+    /// disabled to assistive tech.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -100,7 +108,31 @@ fn side_of(t: &Tokens, size: CadToolSize) -> f32 {
 /// Phosphor case, use [`paint_phosphor_glyph`](crate::components::paint_phosphor_glyph) as the closure.
 ///
 /// Hover eases an underlay fill in; the ink is `primary` when selected,
-/// `foreground` otherwise (interpolated with `subtle_foreground` on hover).
+/// `subtle_foreground` at rest and eased to `foreground` on hover.
+///
+/// ```
+/// # use tokito_ui::{components::paint_phosphor_glyph, icons::ph, studio::cad_tool_button, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut wire_tool = false;
+/// if cad_tool_button(ui, &t, 34.0, wire_tool, "Wire", paint_phosphor_glyph(ph::PEN_NIB)).clicked() {
+///     wire_tool = true;
+/// }
+/// # let _ = wire_tool;
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The button takes Tab focus, draws the focus ring and shows its tooltip on
+/// keyboard focus. A focused button is pressed with Enter or Space. To group
+/// tools into one Tab stop, use [`cad_tool_rail`].
+///
+/// # Accessibility
+///
+/// A [`egui::Role::Button`] named by `tooltip` (the `tool` label of
+/// [`StudioLabels`](crate::studio::StudioLabels) when it is empty), with a
+/// toggled state that follows `selected`.
 pub fn cad_tool_button<F>(
     ui: &mut Ui,
     t: &Tokens,

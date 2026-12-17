@@ -1,3 +1,4 @@
+//! The account entry at the top of a settings sidebar.
 use super::*;
 
 use crate::{icons, Tokens};
@@ -7,6 +8,29 @@ use egui::{pos2, vec2, Align2, Rect, Response, Sense, Ui};
 /// 26 pt avatar, the name (the email's local part when there is none) over
 /// the email. `selected` takes the quiet `row_selected` fill. `None` is the
 /// signed-out form: a neutral user glyph, "Not signed in" and "Sign in to sync".
+///
+/// ```
+/// # use tokito_ui::{studio::{nav_account_item, AccountInfo}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// if nav_account_item(ui, &t, Some(&info), true).clicked() {
+///     // Show the account page.
+/// }
+/// nav_account_item(ui, &t, None, false);
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The row senses clicks: it takes Tab focus, draws the focus ring, and a
+/// focused row is activated like any egui click target (Enter or Space).
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Button`] with a selected state that follows
+/// `selected`. Its name is [`AccountInfo::label`], or the "Not signed in"
+/// label when `info` is `None`.
 pub fn nav_account_item(
     ui: &mut Ui,
     t: &Tokens,

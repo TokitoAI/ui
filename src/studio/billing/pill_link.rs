@@ -1,3 +1,4 @@
+//! The "Pro plan ›" pill that links to Plan & billing.
 use crate::brand::{paint_plan_icon, plan_icon_width, PlanIcon};
 use crate::studio::settings::badge_colors;
 use crate::theme::weighted_galley;
@@ -10,22 +11,30 @@ use egui::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PillTone {
-    /// `row_hover` fill, `border`, `text_2`.
+    /// `row_hover` fill, `border`, `subtle_foreground`.
     Neutral,
     /// The warning status tone ("Pro · ends Dec 28").
     Warning,
-    /// The danger status tone ("Pro · payment failed").
+    /// The destructive status tone ("Pro · payment failed").
     Danger,
 }
 
-/// What a [`pill_link`] shows.
+/// What a [`pill_link`] shows. Build it with [`PillLink::new`].
+///
+/// ```
+/// # use tokito_ui::studio::{PillLink, PillTone, Plan, PlanIcon};
+/// let mut link = PillLink::new("Pro plan", PillTone::Neutral);
+/// link.icon = Some(PlanIcon::Bundled(Plan::Pro));
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct PillLink<'a> {
     /// A 14 pt plan icon before the text.
     pub icon: Option<PlanIcon>,
+    /// The link text, 12 pt medium. It is the accessible name.
     pub text: &'a str,
+    /// The colour tone of the pill.
     pub tone: PillTone,
 }
 
@@ -42,8 +51,29 @@ impl<'a> PillLink<'a> {
 
 /// A clickable round pill: a 14 pt plan icon, the text (12 / 500) and a 12 pt
 /// caret. On hover the neutral pill takes `card_hover`, `border_strong` and
-/// `text`; the toned ones deepen their wash. "Pro plan ›" on the Account page,
+/// `foreground`; the toned ones deepen their wash. "Pro plan ›" on the Account page,
 /// which opens Plan & billing.
+///
+/// ```
+/// # use tokito_ui::{studio::{pill_link, PillLink, PillTone, Plan, PlanIcon}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut link = PillLink::new("Pro plan", PillTone::Neutral);
+/// link.icon = Some(PlanIcon::Bundled(Plan::Pro));
+/// if pill_link(ui, &t, link).clicked() {
+///     // Open Plan & billing.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The pill senses clicks: it takes Tab focus, draws the focus ring, and a
+/// focused pill is activated like any egui click target (Enter or Space).
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Link`] named by the text.
 pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
     let g = weighted_galley(
         ui,

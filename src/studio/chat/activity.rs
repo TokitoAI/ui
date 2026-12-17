@@ -1,3 +1,5 @@
+//! The assistant's "still working" bubble.
+
 use super::*;
 use crate::components::*;
 use crate::lerp_color;
@@ -5,15 +7,29 @@ use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Ui};
 use std::hash::Hash;
 
-/// Assistant activity bubble for slow background work.
+/// Draw an assistant bubble for slow background work.
 ///
-/// This is the "premium but quiet" loading state for chat: normal assistant
-/// bubble chrome, a compact status row, three breathing dots, and product-
-/// facing detail copy. It deliberately avoids backend/provider wording; the
-/// host supplies the `label` and `detail` copy.
+/// This is the quiet loading state for chat: an assistant-panel bubble with a
+/// badge showing `label`, three breathing dots, and `detail` in italics under
+/// them. The host supplies both strings; the widget adds no wording of its
+/// own. A blank `detail` leaves the italic line out.
 ///
-/// `id_source` scopes child ids so multiple activity bubbles can coexist
-/// without reflow making their animation state fight.
+/// `id_source` scopes child ids so several activity bubbles can coexist
+/// without their animation state fighting.
+///
+/// # Accessibility
+///
+/// The bubble is a `Role::Status` group, marked busy and polite-live, named
+/// "label: detail" (or just the label when `detail` is blank). The dots are
+/// decoration and add nothing to that name.
+///
+/// ```
+/// # use tokito_ui::{studio::chat_activity, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_activity(ui, &t, "activity", "Working", "Checking the 12 V rail against the part list.");
+/// # });
+/// ```
 pub fn chat_activity(
     ui: &mut Ui,
     t: &Tokens,

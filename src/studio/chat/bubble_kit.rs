@@ -1,3 +1,11 @@
+//! The flexible bubble: seven variants, button and link behaviour, collapsing,
+//! reactions and grouping.
+//!
+//! Reach for [`bubble`] inside a [`message`](super::message) when a
+//! conversation row needs more than the fixed
+//! [`chat_bubble`](super::chat_bubble): a link, a collapsible long reply, a
+//! row of reactions, or neighbours that join up through [`bubble_group`].
+
 use super::MessageAlign;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
@@ -35,10 +43,16 @@ pub enum BubbleVariant {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GroupPosition {
+    /// A bubble on its own: all four corners round. This is the default.
     #[default]
     Single,
+    /// The first of a run: the corners that touch the next bubble are
+    /// squared.
     First,
+    /// In the middle of a run: the corners on both sides are squared.
     Middle,
+    /// The last of a run: the corners that touch the previous bubble are
+    /// squared.
     Last,
 }
 
@@ -46,7 +60,9 @@ pub enum GroupPosition {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ReactionSide {
+    /// The top edge.
     Top,
+    /// The bottom edge. This is the default.
     #[default]
     Bottom,
 }
@@ -69,9 +85,11 @@ pub struct BubbleReactions {
 }
 
 impl BubbleReactions {
+    /// Start an empty row on the bottom edge, anchored to the end.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Set which edge of the bubble the row overlaps.
     pub fn side(mut self, side: ReactionSide) -> Self {
         self.side = side;
         self
@@ -144,6 +162,8 @@ impl Default for BubbleOptions {
 }
 
 impl BubbleOptions {
+    /// Start a plain [`BubbleVariant::Default`] bubble: not a button or link,
+    /// not collapsible, no tooltip, no reactions, and a single bubble.
     pub fn new() -> Self {
         Self {
             variant: BubbleVariant::Default,
@@ -156,6 +176,7 @@ impl BubbleOptions {
             group: GroupPosition::Single,
         }
     }
+    /// Set the look of the bubble.
     pub fn variant(mut self, variant: BubbleVariant) -> Self {
         self.variant = variant;
         self
@@ -191,14 +212,18 @@ impl BubbleOptions {
         self.expandable = Some(rows.max(1));
         self
     }
+    /// Show `text` as a hover tooltip on the bubble.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.tooltip = Some(text.into());
         self
     }
+    /// Anchor a row of reactions to the bubble's edge.
     pub fn reactions(mut self, reactions: BubbleReactions) -> Self {
         self.reactions = Some(reactions);
         self
     }
+    /// Set where the bubble sits in a run, which squares the corners that
+    /// touch a neighbour. A [`bubble_group`] sets this for you.
     pub fn group_position(mut self, position: GroupPosition) -> Self {
         self.group = position;
         self
@@ -208,6 +233,7 @@ impl BubbleOptions {
 /// What [`bubble`] returns.
 #[must_use]
 pub struct BubbleResponse<R> {
+    /// What the `body` closure returned.
     pub inner: R,
     /// The bubble's surface. A button or link bubble reports its clicks here.
     pub response: Response,
@@ -402,15 +428,28 @@ fn draw_reactions(
     clicked
 }
 
-/// A conversation surface in one of seven variants: aligned to either edge,
-/// optionally a button or a link, optionally collapsible, optionally carrying
-/// reactions. Put it inside [`message`](super::message) for the row layout
-/// (avatar, header, footer).
+/// Draw a conversation surface in one of seven variants: aligned to either
+/// edge, optionally a button or a link, optionally collapsible, optionally
+/// carrying reactions. Put it inside [`message`](super::message) for the row
+/// layout (avatar, header, footer). Under right-to-left direction the
+/// alignment mirrors.
+///
+/// # Keyboard
+///
+/// A button or link bubble is one Tab stop that Enter and Space activate
+/// (WAI-ARIA Button and Link patterns), and shows a focus ring. A link opens
+/// its URL in a new tab. A collapsed bubble's own controls are skipped by Tab
+/// until it is expanded with the "Show more" link. Button reactions are
+/// buttons too.
+///
+/// # Accessibility
 ///
 /// A plain bubble adds no accessibility node of its own: its text is the
-/// content. A button or link bubble is named by the `name` you pass and is one
-/// Tab stop that Enter and Space activate (WAI-ARIA Button and Link patterns).
-/// Under right-to-left direction the alignment mirrors.
+/// content. A button bubble is a `Role::Button` named by the `name` you pass;
+/// a link bubble is a `Role::Link` named "`name` (opens in a new tab)". The
+/// "Show more" and "Show less" link is named by its text and reports
+/// `expanded`. Passive reactions read as a named `Role::List` of
+/// `Role::ListItem`s, and button reactions as buttons.
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -709,9 +748,24 @@ impl BubbleGroup<'_> {
     }
 }
 
-/// Stacks `count` consecutive bubbles from one sender with a tight gap and
+/// Stack `count` consecutive bubbles from one sender with a tight gap and
 /// squared inner corners. Add exactly `count` bubbles through the closure's
-/// [`BubbleGroup`].
+/// [`BubbleGroup`]; it numbers them to pick each bubble's corners.
+///
+/// ```
+/// # use tokito_ui::{studio::*, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// bubble_group(ui, &t, "run", 2, |group| {
+///     group.bubble(BubbleOptions::new().variant(BubbleVariant::Secondary), |ui| {
+///         ui.label("Checked the rail.");
+///     });
+///     group.bubble(BubbleOptions::new().variant(BubbleVariant::Secondary), |ui| {
+///         ui.label("It holds 2 A.");
+///     });
+/// });
+/// # });
+/// ```
 pub fn bubble_group<R>(
     ui: &mut Ui,
     t: &Tokens,

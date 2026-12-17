@@ -1,29 +1,40 @@
+//! The usage ring: how much of a credit window is used, drawn as an arc.
 use super::*;
 use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Pos2, Response, Sense, Shape, Stroke, Ui};
 
-/// What a [`usage_ring`] shows.
+/// What a [`usage_ring`] shows. Build it with [`UsageRing::for_window`].
+///
+/// ```
+/// # use tokito_ui::studio::{UsageLevel, UsageRing};
+/// let mut ring = UsageRing::for_window(62, false, false);
+/// ring.label = Some("58 left");
+/// assert_eq!(ring.level, UsageLevel::Accent);
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct UsageRing<'a> {
-    /// The share of the window used, 0–100: the arc's length.
+    /// The share of the window used, 0–100: the arc's length. Above 100
+    /// counts as 100.
     pub used_percent: u8,
+    /// The arc's colour.
     pub level: UsageLevel,
     /// Draw a closed circle in the level colour whatever `used_percent` is:
     /// running on top-ups, or out of credits.
     pub full: bool,
-    /// 18 in the header, 12 in the composer note.
+    /// The ring's diameter in points: 18 in the header, 12 in the composer note.
     pub diameter: f32,
     /// A count 6 pt right of the ring, 12 / 500 in the level colour ("58
-    /// left", "372 top-up").
+    /// left", "372 top-up"). It also names the ring for assistive technology.
     pub label: Option<&'a str>,
 }
 
 impl UsageRing<'_> {
     /// The ring for a window: its level from [`UsageLevel::from`], and a full
-    /// circle when the window is used up (`exhausted` or `topup`).
+    /// circle when the window is used up (`exhausted` or `topup`). The diameter
+    /// is `sizes.icon_button` and there is no label.
     pub fn for_window(used_percent: u8, exhausted: bool, topup: bool) -> UsageRing<'static> {
         UsageRing {
             used_percent,
@@ -73,6 +84,23 @@ pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>
 }
 
 /// A usage ring on its own (no button): the ring, then its label if any.
+///
+/// ```
+/// # use tokito_ui::{studio::{usage_ring, UsageRing}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut ring = UsageRing::for_window(62, false, false);
+/// ring.label = Some("58 left");
+/// usage_ring(ui, &t, ring);
+/// # });
+/// ```
+///
+/// # Accessibility
+///
+/// Not interactive. Reported as an [`egui::Role::Meter`] named by the label,
+/// or by the `usage` label of [`StudioLabels`](crate::studio::StudioLabels)
+/// when there is none, with a numeric value of `used_percent` on a 0 to 100
+/// scale.
 pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
     let label_g = ring.label.map(|l| {
         weighted_galley(
@@ -135,6 +163,31 @@ pub(crate) fn usage_ring_button_width(ui: &Ui, t: &Tokens, ring: &UsageRing<'_>)
 /// The header's usage button: a 30 pt ghost button holding the ring (and its
 /// count, when it has one). `row_hover` on hover and while its popover is
 /// `open`. The caller attaches the tooltip and the popover.
+///
+/// ```
+/// # use tokito_ui::{studio::{usage_ring_button, UsageRing}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut popover_open = false;
+/// let ring = UsageRing::for_window(62, false, false);
+/// let button = usage_ring_button(ui, &t, ring, popover_open);
+/// if button.clicked() {
+///     popover_open = !popover_open;
+/// }
+/// # let _ = popover_open;
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The button senses clicks: it takes Tab focus, draws the focus ring, and a
+/// focused button is activated like any egui click target (Enter or Space).
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Button`]. Its name is the `credits_value`
+/// label filled with the ring's label, or the plain `credits` label when the
+/// ring has none (both [`StudioLabels`](crate::studio::StudioLabels)).
 pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: bool) -> Response {
     let label_g = ring.label.map(|l| {
         weighted_galley(

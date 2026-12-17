@@ -1,3 +1,4 @@
+//! The plan picker: [`PlanOption`] columns with a [`PlanButton`] each.
 use super::*;
 use crate::brand::{paint_plan_icon, plan_icon_width, PlanIcon};
 use crate::components::ButtonKind;
@@ -9,12 +10,21 @@ use egui::{
     pos2, vec2, Align2, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder,
 };
 
-/// A [`PlanOption`]'s button.
+/// A [`PlanOption`]'s button. Build it with [`PlanButton::new`].
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::PlanButton};
+/// let mut button = PlanButton::new(ButtonKind::Secondary, "Current plan");
+/// button.enabled = false;
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct PlanButton<'a> {
+    /// The button style: primary for the recommended action, secondary
+    /// otherwise.
     pub kind: ButtonKind,
+    /// The button text. It is the accessible name.
     pub label: &'a str,
     /// A disabled button ("Current plan") has no hover and no click.
     pub enabled: bool,
@@ -35,11 +45,26 @@ impl<'a> PlanButton<'a> {
     }
 }
 
-/// One column of the plan picker.
+/// One column of the plan picker. Build it with [`PlanOption::new`] and set
+/// the optional fields on the result.
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::{PlanButton, PlanOption, Plan, PlanIcon}};
+/// let mut pro = PlanOption::new(
+///     PlanIcon::Bundled(Plan::Pro),
+///     "Pro",
+///     "$25",
+///     "a month",
+///     PlanButton::new(ButtonKind::Primary, "Upgrade"),
+/// );
+/// pro.features = &["Weekly credits", "Priority queue"];
+/// pro.recommended = true;
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct PlanOption<'a> {
+    /// The plan's icon, 24 pt, before the name.
     pub icon: PlanIcon,
     /// The plan's name, 14 / 600.
     pub name: &'a str,
@@ -47,14 +72,16 @@ pub struct PlanOption<'a> {
     pub badge: Option<&'a str>,
     /// The headline price, 26 / 600 ("₹2,100", "$25", "₹0").
     pub price: &'a str,
-    /// After the price, 12.5 in `text_2` ("a month + GST", "forever").
+    /// After the price, 12.5 in `subtle_foreground` ("a month + GST", "forever").
     pub unit: &'a str,
-    /// Under the price, 12 in `text_2`. Its line is reserved even when empty,
+    /// Under the price, 12 in `subtle_foreground`. Its line is reserved even when empty,
     /// so the columns align.
     pub tax_line: Option<&'a str>,
+    /// One line per feature, each wrapped to the column and led by a check mark.
     pub features: &'a [&'a str],
+    /// The action under the features.
     pub button: PlanButton<'a>,
-    /// Under the button, centred, 11.5 in `text_2`.
+    /// Under the button, centred, 11.5 in `subtle_foreground`.
     pub hint: Option<&'a str>,
     /// Under the button, 12 in `warning`: a problem the person didn't cause
     /// ("Payments are unavailable right now. …").
@@ -91,12 +118,72 @@ impl<'a> PlanOption<'a> {
 
 /// One plan option, filling the width it is given. Returns the button's
 /// response. Lay out two side by side with [`plan_option_pair`].
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::{plan_option, PlanButton, PlanOption, Plan, PlanIcon}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut free = PlanOption::new(
+///     PlanIcon::Bundled(Plan::Free),
+///     "Free",
+///     "$0",
+///     "forever",
+///     PlanButton::new(ButtonKind::Secondary, "Current plan"),
+/// );
+/// free.features = &["Weekly credits"];
+/// if plan_option(ui, &t, free).clicked() {
+///     // Start the plan change.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The button takes Tab focus and draws the focus ring while it is enabled
+/// and not busy; then a focused button is activated like any egui click
+/// target (Enter or Space). A disabled or busy button is out of the Tab order.
+///
+/// # Accessibility
+///
+/// The plan name is a level 3 heading. The button is an
+/// [`egui::Role::Button`] named by its label, reported disabled while it is
+/// disabled or busy. The price line, tax line, each feature, the error and
+/// the hint are separate labels.
 pub fn plan_option(ui: &mut Ui, t: &Tokens, opt: PlanOption<'_>) -> Response {
     plan_option_inner(ui, t, opt, 0.0, 0.0).0
 }
 
 /// Two plan options side by side at 0.8 : 1.2 with a 12 pt gap, their buttons
 /// aligned. Returns the two buttons' responses.
+///
+/// The columns match each other's height from the next frame on, so the first
+/// frame can be a few points off. Keyboard and accessibility behave as for
+/// [`plan_option`].
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::{plan_option_pair, PlanButton, PlanOption, Plan, PlanIcon}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let free = PlanOption::new(
+///     PlanIcon::Bundled(Plan::Free),
+///     "Free",
+///     "$0",
+///     "forever",
+///     PlanButton::new(ButtonKind::Secondary, "Current plan"),
+/// );
+/// let pro = PlanOption::new(
+///     PlanIcon::Bundled(Plan::Pro),
+///     "Pro",
+///     "$25",
+///     "a month",
+///     PlanButton::new(ButtonKind::Primary, "Upgrade"),
+/// );
+/// let [_free_button, pro_button] = plan_option_pair(ui, &t, free, pro);
+/// if pro_button.clicked() {
+///     // Start the upgrade.
+/// }
+/// # });
+/// ```
 pub fn plan_option_pair(
     ui: &mut Ui,
     t: &Tokens,

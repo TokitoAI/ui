@@ -1,11 +1,24 @@
+//! The settings dialog's frame: a sidebar beside a scrolling content area.
 use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
 use std::hash::Hash;
 
-/// A group label in a settings sidebar: sentence case, 11.5 / 500 in `text_3`,
+/// A group label in a settings sidebar: sentence case, 11.5 / 500 in `muted_foreground`,
 /// 16 above and 6 below ("Organization · Personal", "App"). Pass `first` for
 /// the group at the top, which has nothing above it.
+///
+/// ```
+/// # use tokito_ui::{studio::nav_group_label, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// nav_group_label(ui, &t, "App", true);
+/// # });
+/// ```
+///
+/// # Accessibility
+///
+/// Reported as a level 3 heading named by `text`.
 pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
     if !first {
         ui.add_space(t.spacing.s4);
@@ -28,11 +41,31 @@ pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
     ui.add_space(t.spacing.s1_5);
 }
 
-/// The body of a settings dialog: a `sidebar_w` wide sidebar (12 / 10 pt
-/// padding, a `border_soft` hairline on its right edge, 2 pt between rows)
+/// The body of a settings dialog: a `sidebar_w` wide sidebar (10 pt padding at
+/// the sides and 12 above and below, a `border` hairline on its right edge, 2 pt
+/// between rows)
 /// beside a scrolling content area (24 pt above, 28 at the sides, 28 below),
 /// `body_h` tall in all. `content_id` keys the scroll position, so a new page
 /// starts at the top.
+///
+/// Sizes are in points. The sidebar is reported as a navigation landmark and
+/// the content as the main landmark, both named by the `settings` label.
+///
+/// ```
+/// # use tokito_ui::{studio::{nav_group_label, settings_page, settings_shell}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_shell(
+///     ui,
+///     &t,
+///     200.0,
+///     420.0,
+///     "settings_content",
+///     |ui| nav_group_label(ui, &t, "App", true),
+///     |ui| settings_page(ui, &t, "General", |_ui| {}),
+/// );
+/// # });
+/// ```
 pub fn settings_shell(
     ui: &mut Ui,
     t: &Tokens,

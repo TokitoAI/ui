@@ -1,4 +1,4 @@
-//! Licence notices for the third-party work `tokito_ui` bundles.
+//! Licence notices for the third-party work TokitoUI bundles.
 //!
 //! Each licence text is an upstream file, vendored unmodified under
 //! `licenses/` and pulled in with `include_str!`, so no text is copied by hand.
@@ -30,6 +30,9 @@ pub struct Notice<'a> {
 }
 
 impl<'a> Notice<'a> {
+    /// A notice for the component `name`, with its one-line `summary` and the
+    /// full licence `text`. It is `const`, so a host can build its own list of
+    /// notices as a `static`.
     pub const fn new(name: &'a str, summary: &'a str, text: &'a str) -> Self {
         Self {
             name,
@@ -39,7 +42,7 @@ impl<'a> Notice<'a> {
     }
 }
 
-/// The notices for what `tokito_ui` bundles: the Phosphor icon font and its
+/// The notices for what TokitoUI bundles: the Phosphor icon font and its
 /// crate, the GitHub mark, and a note on the two brand marks.
 pub const THIRD_PARTY_NOTICES: &[Notice<'static>] = &[
     Notice {

@@ -1,3 +1,5 @@
+//! The card that holds a settings page's rows, and the row counting that lets
+//! rows of different kinds share one card.
 use crate::Tokens;
 use egui::{Stroke, Ui};
 
@@ -5,6 +7,8 @@ pub(super) fn card_count_id(card: egui::Id) -> egui::Id {
     card.with("settings_row_count")
 }
 
+/// The key under which a card stores how many rows it had last frame. A row
+/// reads it to know whether it is the card's last one.
 pub fn card_total_id(card: egui::Id) -> egui::Id {
     card.with("settings_row_total")
 }
@@ -30,6 +34,23 @@ pub(crate) fn next_card_row(ui: &Ui) -> (egui::Id, usize, bool) {
 /// A card for rows: `card` fill, 1 px `border`, `radius_md`, no padding (each
 /// [`settings_row`](crate::studio::settings_row) pads itself and draws the hairline above it). Rows must
 /// be direct children of `add_contents`' ui.
+///
+/// Two cards on one page keep separate row state. Returns what `add_contents`
+/// returns.
+///
+/// ```
+/// # use tokito_ui::{studio::{settings_card, settings_row, settings_value, SettingsRow}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_card(ui, &t, |ui| {
+///     let mut row = SettingsRow::default();
+///     row.label = "Language";
+///     settings_row(ui, &t, row, |ui| {
+///         settings_value(ui, &t, "English");
+///     });
+/// });
+/// # });
+/// ```
 pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
     // Each card keys its row state by its own id: two cards on a page must
     // not share it (sibling frames' ui ids are not unique).

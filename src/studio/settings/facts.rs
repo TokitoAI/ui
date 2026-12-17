@@ -1,20 +1,31 @@
+//! Read-only key/value lines for a settings card.
 use super::card::card_count_id;
 use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
 
-/// One line of [`settings_facts`].
+/// One line of [`settings_facts`]. Build it with [`Fact::new`] or [`Fact::mono`].
+///
+/// ```
+/// # use tokito_ui::studio::Fact;
+/// let plan = Fact::new("Plan", "Pro");
+/// let id = Fact::mono("Organization ID", "org_01HZX3");
+/// assert!(!plan.mono && id.mono);
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct Fact<'a> {
+    /// The fact's name, on the left.
     pub label: &'a str,
+    /// The fact's value, right-aligned.
     pub value: &'a str,
     /// The value is an identifier (a hash, a UUID): set in the monospace face.
     pub mono: bool,
 }
 
 impl<'a> Fact<'a> {
+    /// A fact whose value is plain text.
     pub fn new(label: &'a str, value: &'a str) -> Self {
         Self {
             label,
@@ -33,10 +44,31 @@ impl<'a> Fact<'a> {
 }
 
 /// Compact key/value lines inside a [`settings_card`](crate::studio::settings_card): the label 13 in
-/// `text_2` on the left, the value 13 in `text` right-aligned (wrapping when
+/// `subtle_foreground` on the left, the value 13 in `foreground` right-aligned (wrapping when
 /// long), at least 34 tall, 16 side padding and no hairline between facts. A
 /// hairline separates the block from any row above it. For data that is read,
 /// not edited; use [`settings_row`](crate::studio::settings_row) for anything with a control.
+///
+/// When the room beside the label is under about 120 pt the value moves
+/// under its label at full width. The whole block counts as one row of the card.
+///
+/// ```
+/// # use tokito_ui::{studio::{settings_card, settings_facts, Fact}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_card(ui, &t, |ui| {
+///     settings_facts(ui, &t, &[
+///         Fact::new("Plan", "Pro"),
+///         Fact::mono("Organization ID", "org_01HZX3"),
+///     ]);
+/// });
+/// # });
+/// ```
+///
+/// # Accessibility
+///
+/// Each label is reported as a term and a plain value as its definition. A
+/// `mono` value is selectable text, so it can be copied.
 pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
     let card = ui.scope_id();
     // The block counts as one row, so a row after it keeps its hairline.

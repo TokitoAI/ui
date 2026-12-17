@@ -1,13 +1,32 @@
+//! One-line transcript notes: finished tool steps and system events, and the
+//! live version with a spinner.
+//!
+//! Reach for these between chat bubbles when something happened that is not a
+//! message, such as "Searched the parts catalog".
+
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{RichText, Sense, Ui, Vec2};
 
-/// Quiet, readable transcript metadata for tool activity and system events.
-/// Unlike a chat bubble this is deliberately low-chrome, but it keeps the
-/// same avatar gutter so the transcript reads as one aligned conversation.
-/// Named for accessibility / kittest so screen readers hear the real brief
-/// (including collapsed “{brief} · N steps” and empty-end system notes).
+/// Draw a quiet, readable transcript note for tool activity and system
+/// events: an icon `glyph` and one wrapped line of `text`. Unlike a chat
+/// bubble this is low-chrome, but it keeps the same avatar gutter so the
+/// transcript reads as one aligned conversation.
+///
+/// # Accessibility
+///
+/// The line is a `Role::Label` whose accessible name is `text` with any
+/// icon-font glyphs removed, so a screen reader hears the words and not the
+/// icon.
+///
+/// ```
+/// # use tokito_ui::{icons, studio::chat_event, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_event(ui, &t, icons::ph::MAGNIFYING_GLASS, "Searched the parts catalog");
+/// # });
+/// ```
 pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(t.spacing.s7);
@@ -33,13 +52,27 @@ pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
     });
 }
 
-/// In-flight tool progress — same gutter as [`chat_event`], but an accent
-/// spinner replaces the static glyph so a long catalog search cannot look
-/// identical to finished history. `elapsed` (`47s`, `1m 12s`) trails in the
-/// quieter `text_3` ink: the label says what, the clock proves it is alive.
+/// Draw in-flight tool progress. It uses the same gutter as [`chat_event`],
+/// but an accent spinner replaces the static glyph so a long catalog search
+/// cannot look identical to finished history. `elapsed` (`"47s"`,
+/// `"1m 12s"`) trails the text in the muted foreground colour; pass `None` or
+/// a blank string to leave it out.
 ///
-/// Requests a short repaint so the spinner and the clock keep moving even
-/// when the host receives no new events.
+/// The spinner schedules its own repaints, so the host needs no new events to
+/// keep it moving; under reduced motion it holds still.
+///
+/// # Accessibility
+///
+/// The line is a `Role::Status` marked busy. Its name is the text plus the
+/// elapsed time, for example "Searching parts · 47s".
+///
+/// ```
+/// # use tokito_ui::{studio::chat_live_event, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_live_event(ui, &t, "Searching parts", Some("47s"));
+/// # });
+/// ```
 pub fn chat_live_event(ui: &mut Ui, t: &Tokens, text: &str, elapsed: Option<&str>) {
     ui.horizontal(|ui| {
         ui.add_space(t.spacing.s7);

@@ -1,24 +1,43 @@
+//! The body of the header usage ring's popover.
 use super::*;
 use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{pos2, vec2, Rect, Sense, Ui, UiBuilder};
 
-/// What a [`usage_summary`] shows: the body of the header ring's popover.
+/// What a [`usage_summary`] shows: the body of the header ring's popover. Build
+/// it with [`UsageSummary::new`] and set the other fields on the result.
+///
+/// ```
+/// # use tokito_ui::studio::UsageSummary;
+/// let mut s = UsageSummary::new("Pro · credits this week", "412", " of 635 left", 35);
+/// s.reset_text = "Resets Mon 5:30 AM";
+/// s.right_text = "35% used";
+/// assert!(s.bar);
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct UsageSummary<'a> {
-    /// "Pro · credits this week", 11.5 / 500 in `text_3`.
+    /// "Pro · credits this week", 11.5 / 500 in `muted_foreground`.
     pub title: &'a str,
     /// "412", 20 / 600.
     pub left: &'a str,
-    /// " of 635 left", 12.5 in `text_2`.
+    /// " of 635 left", 12.5 in `subtle_foreground`.
     pub of_total: &'a str,
+    /// The share of the window used, 0–100: the bar's fill. Above 100 counts
+    /// as 100.
     pub used_percent: u8,
+    /// The colour of the count and the bar. [`UsageSummary::new`] derives it
+    /// from `used_percent`.
     pub level: UsageLevel,
+    /// The footer's left text ("Resets Mon 5:30 AM"). Empty with no bar draws
+    /// no footer.
     pub reset_text: &'a str,
+    /// The footer's right text ("35% used").
     pub right_text: &'a str,
+    /// The last known value while the server can't be reached: the count in
+    /// `subtle_foreground`, the bar in `muted_foreground`.
     pub stale: bool,
     /// Draw the bar and the footer line. Off for an org with no weekly
     /// window, where there is nothing to fill.
@@ -46,6 +65,22 @@ impl<'a> UsageSummary<'a> {
 /// and the reset / used line. Sits in a 256 wide [`popover`](crate::components::popover)
 /// above a [`menu_separator`](crate::menu::menu_separator) and the "Plan &
 /// billing" [`menu_row`](crate::menu::menu_row).
+///
+/// ```
+/// # use tokito_ui::{studio::{usage_summary, UsageSummary}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = UsageSummary::new("Pro · credits this week", "412", " of 635 left", 35);
+/// s.reset_text = "Resets Mon 5:30 AM";
+/// s.right_text = "35% used";
+/// usage_summary(ui, &t, s);
+/// # });
+/// ```
+///
+/// # Accessibility
+///
+/// Not interactive. The title, the count line and the two footer texts are
+/// each reported as a separate label.
 pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
     let id = ui.scope_id().with(("usage_summary", s.title));
     let pad = t.spacing.s2;

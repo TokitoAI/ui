@@ -1,3 +1,4 @@
+//! The small status pill beside a settings row's label.
 use super::*;
 use crate::theme::weighted_galley;
 use crate::Tokens;
@@ -76,6 +77,16 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
 
 /// A status pill on its own (20 tall, 11.5 / 500, no glyph): the same pill a
 /// [`SettingsRow::badge`] draws, for a header ("Current plan") or a value.
+/// The pill is not interactive; assistive technology reads it as a label with
+/// its text.
+///
+/// ```
+/// # use tokito_ui::{components::BannerKind, studio::{row_badge, RowBadge}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// row_badge(ui, &t, RowBadge::new(BannerKind::Info, "Current plan"));
+/// # });
+/// ```
 pub fn row_badge(ui: &mut Ui, t: &Tokens, badge: RowBadge<'_>) -> Response {
     let w = row_badge_width(ui, t, badge);
     let (rect, response) =

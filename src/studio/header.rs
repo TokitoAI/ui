@@ -1,3 +1,10 @@
+//! The studio header bar: back button, brand mark, project name, save status
+//! and account slot.
+//!
+//! Reach for [`studio_header`] at the top of an editor window. It budgets its
+//! row so a narrow window drops the least important part first, and it
+//! reports what happened as an [`AppHeaderActions`] value. Use
+//! [`studio_header_with`] when the account slot also shows billing extras.
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -141,6 +148,43 @@ fn header_budget(
 ///
 /// The brand block paints the Tokito mark (via [`crate::brand_mark`]); the
 /// mark itself carries the wordmark, so no system-font label is rendered.
+///
+/// # Keyboard
+///
+/// Tab visits the back button, the project name, the save status and the
+/// account controls in that order. Space or Enter on the project name starts
+/// editing, as a click does; in the field Enter commits a non-empty name
+/// (not while an input method is composing) and Escape leaves the field, so
+/// `renamed` stays `false`. The other controls take Space or Enter as any
+/// egui button does.
+///
+/// # Accessibility
+///
+/// The bar is a `Role::Banner` named "Project controls" (a
+/// [`StudioLabels`] entry). The back button is a
+/// `Role::Button` named "Back". The project name is a `Role::Button` named by
+/// the project name; while editing it is a text field labelled "Project name".
+/// The save status is described on [`save_status()`].
+///
+/// ```
+/// use tokito_ui::{icons, studio::{studio_header, AccountSlot, SaveStatusView, SaveTone}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// // Keep these between frames.
+/// let mut name = String::from("Bench supply");
+/// let mut editing = false;
+/// let status = SaveStatusView::new(icons::ph::CLOUD_CHECK, Some("Saved"), SaveTone::Neutral, false);
+/// let actions = studio_header(
+///     ui, &t, &mut name, &mut editing, Some(&status), "header", &AccountSlot::SignedOut,
+/// );
+/// if actions.back {
+///     // leave the project
+/// }
+/// if actions.renamed {
+///     // persist `name`
+/// }
+/// # });
+/// ```
 pub fn studio_header(
     ui: &mut Ui,
     t: &Tokens,
@@ -164,6 +208,27 @@ pub fn studio_header(
 
 /// [`studio_header`] whose account slot carries the billing extras: the usage
 /// ring left of the chip, the plan line in the menu, the attention dot.
+///
+/// The keys and the accessibility tree are those of [`studio_header`].
+///
+/// ```
+/// use tokito_ui::studio::{
+///     studio_header_with, AccountExtras, AccountSlot, UsageRing,
+/// };
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let mut name = String::from("Bench supply");
+/// let mut editing = false;
+/// let mut extras = AccountExtras::default();
+/// extras.usage = Some(UsageRing::for_window(58, false, false));
+/// let actions = studio_header_with(
+///     ui, &t, &mut name, &mut editing, None, "header", &AccountSlot::Gear, &extras,
+/// );
+/// if let Some(ring) = &actions.usage_response {
+///     let _usage_clicked = ring.clicked();
+/// }
+/// # });
+/// ```
 pub fn studio_header_with(
     ui: &mut Ui,
     t: &Tokens,

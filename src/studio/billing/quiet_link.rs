@@ -1,11 +1,31 @@
+//! The understated text link that sits beside a button.
 use crate::theme::weighted_galley;
 use crate::{lerp_color, Tokens};
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 
-/// A quiet text link: 12.5 in `text_2` with a `border_strong` underline 3 pt
-/// below the baseline; `text` on hover. Beside a button in a row or a gate
+/// A quiet text link: 12.5 in `subtle_foreground` with a `border_strong` underline 3 pt
+/// below the baseline; `foreground` on hover. Beside a button in a row or a gate
 /// ("Reopen checkout", "See usage"), where an accent [`link`](crate::components::link)
 /// would compete with the button.
+///
+/// ```
+/// # use tokito_ui::{studio::quiet_link, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if quiet_link(ui, &t, "See usage").clicked() {
+///     // Show the usage page.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The link senses clicks: it takes Tab focus, draws the focus ring, and a
+/// focused link is activated like any egui click target (Enter or Space).
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Link`] named by `label`.
 pub fn quiet_link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
     let g = weighted_galley(
         ui,

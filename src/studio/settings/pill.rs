@@ -1,10 +1,19 @@
+//! A neutral round pill for a plan or status.
 use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{vec2, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui};
 
 /// A neutral, round pill (22 tall): `row_hover` fill, 1 px `border`, 12 / 500
-/// in `text_2`. For a plan or a status ("Free plan"); [`badge`](crate::components::badge)
-/// stays for counts.
+/// in `subtle_foreground`. For a plan or a status ("Free plan"); [`badge`](crate::components::badge)
+/// stays for counts. Not interactive; read as a label with its text.
+///
+/// ```
+/// # use tokito_ui::{studio::pill, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// pill(ui, &t, "Free plan");
+/// # });
+/// ```
 pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     let g = weighted_galley(
         ui,

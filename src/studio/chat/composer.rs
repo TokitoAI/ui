@@ -1,3 +1,8 @@
+//! The chat composer: a growing text box with attach, Send and Stop.
+//!
+//! Reach for [`chat_composer`] at the foot of a conversation. The host owns a
+//! [`ChatComposerState`] and handles the [`ComposerAction`] it returns.
+
 use super::attachment::attachment_group_over;
 use super::{attachment, AttachmentGroupMode, AttachmentOptions, AttachmentState};
 use crate::studio::labels::{fill, StudioLabels};
@@ -34,14 +39,20 @@ pub struct ChatComposerState {
 pub struct ComposerAttachment {
     /// The host's id for it, reported back in the actions.
     pub id: u64,
+    /// The file name shown on the card.
     pub title: String,
     /// File type and size, or the reason an upload failed.
     pub description: String,
+    /// Where the upload stands. See [`AttachmentState`].
     pub state: AttachmentState,
+    /// Upload progress, `0.0..=1.0`, drawn while the state is
+    /// [`AttachmentState::Uploading`]. `None` draws no bar.
     pub progress: Option<f32>,
 }
 
 impl ComposerAttachment {
+    /// Describe an attachment by its `id` and file name: a finished upload
+    /// with no description and no progress.
     pub fn new(id: u64, title: impl Into<String>) -> Self {
         Self {
             id,
@@ -51,14 +62,17 @@ impl ComposerAttachment {
             progress: None,
         }
     }
+    /// Set the file type and size, or the reason an upload failed.
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = description.into();
         self
     }
+    /// Set the upload state.
     pub fn state(mut self, state: AttachmentState) -> Self {
         self.state = state;
         self
     }
+    /// Set the upload progress, `0.0..=1.0`. `None` draws no bar.
     pub fn progress(mut self, progress: Option<f32>) -> Self {
         self.progress = progress;
         self
@@ -86,14 +100,27 @@ fn composer_inset(t: &Tokens) -> i8 {
         .round() as i8
 }
 
-/// Outer card height for a given editor height (stroke + vertical margins).
+/// Return the outer card height for a given editor height: the editor plus
+/// the card's stroke and vertical margins. Add the height of any attachment
+/// row yourself.
 pub fn chat_composer_card_height(t: &Tokens, editor_h: f32) -> f32 {
     2.0 * (composer_inset(t) as f32 + t.sizes.stroke) + editor_h
 }
 
 /// Measure how tall the editor should be for `text` at `wrap_width`, clamped
-/// to the grow-then-scroll band. Hosts that reserve a bottom panel call this
-/// before painting the composer.
+/// to the grow-then-scroll band between `t.studio.chat_composer_editor_min_height`
+/// and `t.studio.chat_composer_editor_max_height`. Hosts that reserve a bottom
+/// panel call this before painting the composer.
+///
+/// ```
+/// # use tokito_ui::{studio::chat_composer_editor_height, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let empty = chat_composer_editor_height(ui, &t, "", 400.0);
+/// let long = chat_composer_editor_height(ui, &t, &"line\n".repeat(40), 400.0);
+/// assert!(long >= empty);
+/// # });
+/// ```
 pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, wrap_width: f32) -> f32 {
     let font = TextStyle::Body.resolve(ui.style());
     let line = ui.fonts_mut(|f| f.row_height(&font)).max(1.0);
@@ -114,16 +141,46 @@ pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, wrap_width: 
     )
 }
 
-/// Multi-line chat composer with a Send / Stop affordance.
+/// Draw a multi-line chat composer with a Send / Stop button. `hint` is the
+/// placeholder shown while the draft is empty. It returns the
+/// [`ComposerAction`] that happened this frame, if any.
 ///
-/// Enter submits; Shift+Enter inserts a newline. Submitting clears the text
-/// buffer and returns the submitted string in `ComposerAction::Submit`. While
+/// Submitting clears the text buffer and returns the trimmed draft in
+/// [`ComposerAction::Submit`]; a blank draft is never submitted. While
 /// `state.streaming` is `true`, the trailing button paints as a Stop glyph
-/// and Enter no longer submits — clicking emits `ComposerAction::Stop`.
+/// and Enter no longer submits; clicking it returns [`ComposerAction::Stop`].
+/// While `state.held` is `true` the draft stays editable but nothing is sent.
 ///
-/// Height **grows with the draft** from ~2 lines to ~8, then **scrolls
-/// inside** the field. The widget allocates exactly that height so a parent
-/// bottom panel can reserve matching room.
+/// Height grows with the draft from the editor's minimum to its maximum
+/// (`chat_composer_editor_min_height` and `chat_composer_editor_max_height`
+/// in `t.studio`), then scrolls inside the field. The widget allocates
+/// exactly that height so a parent bottom panel can reserve matching room.
+///
+/// # Keyboard
+///
+/// Enter sends the draft; Shift+Enter inserts a newline. Enter does nothing
+/// while the IME is composing text. The attach, remove and Send buttons take
+/// Tab focus, and Enter or Space presses them.
+///
+/// # Accessibility
+///
+/// The text field's accessible name is `hint`, or "Message" when `hint` is
+/// empty. The Send button is a `Role::Button` named "Send" (disabled while
+/// the draft is blank or held) and becomes "Stop" while streaming. The attach
+/// button is named "Attach file".
+///
+/// ```
+/// # use tokito_ui::{studio::{chat_composer, ChatComposerState, ComposerAction}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut state = ChatComposerState::default();
+/// match chat_composer(ui, &t, &mut state, "Ask about the board") {
+///     Some(ComposerAction::Submit(text)) => println!("send {text}"),
+///     Some(ComposerAction::Stop) => println!("stop the reply"),
+///     _ => {}
+/// }
+/// # });
+/// ```
 pub fn chat_composer(
     ui: &mut Ui,
     t: &Tokens,

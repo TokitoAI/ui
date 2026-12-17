@@ -1,3 +1,14 @@
+//! The settings dialog's building blocks: the sidebar-and-content shell, pages
+//! and sections, cards of rows, and the small values, pills and fields that
+//! sit in a row.
+//!
+//! A settings dialog is [`settings_shell`] around a sidebar (use
+//! [`nav_group_label`] and [`nav_account_item`](crate::studio::nav_account_item))
+//! and a content area holding a [`settings_page`]. A page is made of
+//! [`settings_section`]s, each over a [`settings_card`] of [`settings_row`]s
+//! and [`settings_facts`]. Fill a row's control slot with a
+//! [`settings_value`], [`pill`], [`row_badge`] or [`inline_text_field`], and
+//! show third-party licences with [`notices_view`].
 mod page;
 pub use page::*;
 pub(crate) mod card;

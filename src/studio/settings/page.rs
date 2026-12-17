@@ -1,3 +1,4 @@
+//! A settings page: its title, sections and footnotes.
 use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
@@ -29,6 +30,17 @@ pub(super) fn fit_galley(
 
 /// A settings page: the title ("Account", 18 / 600, 20 below) and `add_contents`
 /// with vertical item spacing zeroed, so the primitives below set every gap.
+/// Returns what `add_contents` returns. The title is a level 1 heading.
+///
+/// ```
+/// # use tokito_ui::{studio::{settings_page, settings_section_first}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_page(ui, &t, "Account", |ui| {
+///     settings_section_first(ui, &t, "Profile");
+/// });
+/// # });
+/// ```
 pub fn settings_page<R>(
     ui: &mut Ui,
     t: &Tokens,
@@ -55,13 +67,30 @@ pub fn settings_page<R>(
 }
 
 /// A section label, 13 / 600, with 8 below and **24 above**. Use
-/// [`settings_section_first`] for the first section under the page title.
+/// [`settings_section_first`] for the first section under the page title. The
+/// label is a level 2 heading.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section(ui, &t, "Billing");
+/// # });
+/// ```
 pub fn settings_section(ui: &mut Ui, t: &Tokens, title: &str) {
     ui.add_space(t.spacing.s5);
     settings_section_first(ui, t, title);
 }
 
 /// [`settings_section`] with nothing above it.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section_first, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section_first(ui, &t, "Profile");
+/// # });
+/// ```
 pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
     let g = weighted_galley(
         ui,
@@ -78,7 +107,16 @@ pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
 }
 
 /// [`settings_section`] with a quiet note on the right of the label row, 12
-/// in `text_2` ("Charged monthly in INR").
+/// in `subtle_foreground` ("Charged monthly in INR"). The label is a level 2
+/// heading and the note a separate label.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section_note, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section_note(ui, &t, "Billing", "Charged monthly in INR");
+/// # });
+/// ```
 pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
     ui.add_space(t.spacing.s5);
     let g = weighted_galley(
@@ -116,7 +154,16 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
     ui.add_space(t.spacing.s2);
 }
 
-/// A small note under a card: 12 in `text_2`, wrapping, 8 above.
+/// A small note under a card: 12 in `subtle_foreground`, wrapping, 8 above. It
+/// is read as a label, not a heading.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_footnote, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_footnote(ui, &t, "Credits reset every Monday.");
+/// # });
+/// ```
 pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add_space(t.spacing.s2);
     let g = fit_galley(

@@ -1,3 +1,10 @@
+//! Conversation rows for the sidebar: one row, and a list that is a single
+//! Tab stop.
+//!
+//! Reach for [`thread_list`] with [`ThreadRowOptions`] inside a
+//! [`conversation_sidebar`](crate::studio::conversation_sidebar). Use
+//! [`thread_row`] for a quick row with no list around it.
+
 use crate::studio::labels::StudioLabels;
 use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
@@ -6,7 +13,8 @@ use egui::{pos2, vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
 
 type Actions<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
-/// Options for [`thread_row_with`].
+/// Options for [`thread_row_with`] and [`ThreadList::row`]. Start with
+/// [`ThreadRowOptions::new`] and chain the setters.
 #[must_use]
 #[non_exhaustive]
 pub struct ThreadRowOptions<'a> {
@@ -24,6 +32,8 @@ pub struct ThreadRowOptions<'a> {
 }
 
 impl<'a> ThreadRowOptions<'a> {
+    /// Start a row with its `title` and nothing else: no preview, no time,
+    /// not selected, not disabled.
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -38,10 +48,14 @@ impl<'a> ThreadRowOptions<'a> {
             tab_stop: true,
         }
     }
+    /// Set the muted one-line snippet under the title. Whitespace runs
+    /// collapse to one space and a long snippet is cut with an ellipsis.
     pub fn preview(mut self, preview: &'a str) -> Self {
         self.preview = preview;
         self
     }
+    /// Set the relative time ("2h") at the end of the title line. A busy row
+    /// shows a spinner instead.
     pub fn time(mut self, time: &'a str) -> Self {
         self.time = time;
         self
@@ -57,6 +71,9 @@ impl<'a> ThreadRowOptions<'a> {
         self.workshop = workshop;
         self
     }
+    /// Mark the conversation as having unread replies: an accent dot after
+    /// the title, and the preview and time read as "unread" to assistive
+    /// technology.
     pub fn unread(mut self, unread: bool) -> Self {
         self.unread = unread;
         self
@@ -66,6 +83,8 @@ impl<'a> ThreadRowOptions<'a> {
         self.busy = busy;
         self
     }
+    /// Make the row inert: it does not click, takes no focus, and is drawn
+    /// dimmed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -85,11 +104,23 @@ pub struct ThreadRowResponse {
     pub response: Response,
 }
 
-/// One row in the [`conversation_sidebar`](crate::studio::conversation_sidebar) list.
+/// Draw one row in the [`conversation_sidebar`](crate::studio::conversation_sidebar) list.
 ///
 /// Two-line layout: title (bold when `selected`) + relative time on top,
 /// muted preview snippet underneath. Set `workshop = true` to paint a globe
-/// glyph beside the title for the cross-design Workshop thread.
+/// glyph beside the title for the cross-design Workshop thread. `clicked()`
+/// on the returned [`Response`] opens the conversation. This is the short
+/// form of [`thread_row_with`], which also covers unread, busy, disabled and
+/// an actions slot; see it for keyboard and accessibility.
+///
+/// ```
+/// # use tokito_ui::{studio::thread_row, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let row = thread_row(ui, &t, "Power budget", "12 V rail looks tight", "2h", true, false);
+/// assert!(!row.clicked());
+/// # });
+/// ```
 pub fn thread_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -341,7 +372,8 @@ pub fn thread_row_with(
     ThreadRowResponse { response }
 }
 
-/// The rows of a [`thread_list`].
+/// The rows of a [`thread_list`], handed to its closure so each row can join
+/// the list's keyboard group.
 pub struct ThreadList<'u> {
     ui: &'u mut Ui,
     t: &'u Tokens,
@@ -350,7 +382,8 @@ pub struct ThreadList<'u> {
 }
 
 impl ThreadList<'_> {
-    /// Add the next row.
+    /// Add the next row. Rows are numbered in the order added, which is the
+    /// order Up and Down move through.
     pub fn row(&mut self, opts: ThreadRowOptions<'_>) -> ThreadRowResponse {
         let id = self.id.with(self.rows.len());
         let (title, selected, disabled) = (opts.title.to_owned(), opts.selected, opts.disabled);

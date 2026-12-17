@@ -1,3 +1,13 @@
+//! Credits and plan: usage rings, meters and summaries, the plan picker and
+//! the small links and pills around them.
+//!
+//! Reach for [`usage_ring_button`] in a header to show how much of the credit
+//! window is used, [`usage_summary`] for the popover under it, and
+//! [`usage_meter`] for the credits row of a settings card. [`usage_note`] is
+//! the low-credits line above the composer. [`plan_option_pair`] draws the
+//! plan picker, [`pill_link`] the "Pro plan" link on the Account page, and
+//! [`price_value`], [`quiet_link`] and [`quiet_line`] fill a settings row.
+//! [`UsageLevel`] decides the colour all of them use.
 mod level;
 pub use level::*;
 mod ring;

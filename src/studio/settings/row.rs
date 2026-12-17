@@ -1,3 +1,4 @@
+//! The settings row: a leading visual, a label and description, and a control.
 use super::*;
 use crate::components::actions::avatar::paint_avatar;
 use crate::studio::account::{paint_provider_mark, ProviderMark};
@@ -9,6 +10,13 @@ use egui::{
 };
 
 /// The leading visual of a [`SettingsRow`].
+///
+/// ```
+/// # use tokito_ui::{icons, studio::{Leading, SettingsRow}};
+/// let mut row = SettingsRow::default();
+/// row.label = "Language";
+/// row.leading = Some(Leading::Glyph(icons::ph::GEAR_SIX));
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum Leading<'a> {
@@ -17,13 +25,18 @@ pub enum Leading<'a> {
     /// the email when there is none). `picture`, when the caller has loaded
     /// one, replaces the initials.
     Avatar {
+        /// What the avatar's colour comes from (the email).
         seed: &'a str,
+        /// What the initials come from (the display name, or the email when
+        /// there is none).
         name: &'a str,
+        /// The avatar's diameter in points.
         diameter: f32,
+        /// The person's decoded picture, shown in place of the initials.
         picture: Option<crate::components::actions::avatar::AvatarPicture>,
     },
-    /// A 32 pt tile (radius 8, `bg` fill, 1 px `border`) holding a 16 pt
-    /// Phosphor glyph in `text_2`.
+    /// A 32 pt tile (radius 8, `background` fill, 1 px `border`) holding a 16 pt
+    /// Phosphor glyph in `subtle_foreground`.
     Glyph(&'a str),
     /// A 32 pt tile holding a sign-in provider's mark.
     Provider(ProviderMark),
@@ -32,7 +45,9 @@ pub enum Leading<'a> {
     /// A [`plan_icon`](crate::brand::plan_icon) `size` pt tall, no tile: 28 in
     /// a plan row, 24 in the Team row.
     Plan {
+        /// Which plan icon to draw.
         icon: crate::brand::PlanIcon,
+        /// The icon's height in points.
         size: f32,
     },
 }
@@ -57,12 +72,21 @@ impl Leading<'_> {
     }
 }
 
-/// A status pill beside a [`SettingsRow`]'s label (see [`row_badge`]).
+/// A status pill beside a [`SettingsRow`]'s label (see [`row_badge`]). Build it
+/// with [`RowBadge::new`].
+///
+/// ```
+/// # use tokito_ui::{components::BannerKind, studio::RowBadge};
+/// let mut badge = RowBadge::new(BannerKind::Warning, "Activating");
+/// badge.spinner = true;
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct RowBadge<'a> {
+    /// The pill's tone: info, accent, warning, danger or success.
     pub kind: crate::components::BannerKind,
+    /// The pill's text, 11.5 pt medium. It is the accessible name.
     pub text: &'a str,
     /// A 10 pt spinner inside the pill, before the text: the one animated
     /// thing on a row that is waiting for something ("Activating").
@@ -80,20 +104,31 @@ impl<'a> RowBadge<'a> {
     }
 }
 
-/// What a [`settings_row`] shows on its left.
+/// What a [`settings_row`] shows on its left. It is `#[non_exhaustive]` with a
+/// `Default`: start from `SettingsRow::default()` and set the fields you need.
+///
+/// ```
+/// # use tokito_ui::studio::SettingsRow;
+/// let mut row = SettingsRow::default();
+/// row.label = "Display name";
+/// row.description = Some("Shown to your teammates.");
+/// ```
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 #[must_use]
 pub struct SettingsRow<'a> {
+    /// The row's name, one line. It is the accessible name.
     pub label: &'a str,
-    /// A wrapping description under the label, 12 in `text_2`.
+    /// A wrapping description under the label, 12 in `subtle_foreground`.
     pub description: Option<&'a str>,
     /// The whole row is a button: `row_hover` on hover and a trailing caret.
     pub clickable: bool,
+    /// A visual before the label: an avatar, a glyph tile, a provider mark, the
+    /// brand tile or a plan icon.
     pub leading: Option<Leading<'a>>,
     /// An identity row: taller (68), the label at 14 / 600.
     pub prominent: bool,
-    /// A problem with the row's value, in `danger` under the description,
+    /// A problem with the row's value, in `destructive` under the description,
     /// left-aligned with the label (see [`FieldStatus::message`]).
     pub error: Option<&'a str>,
     /// A problem that is not the person's doing (a failed save), in `warning`,
@@ -105,7 +140,7 @@ pub struct SettingsRow<'a> {
     /// A status pill after the label, 8 pt to its right.
     pub badge: Option<RowBadge<'a>>,
     /// The start of the description in `warning`, the rest following in
-    /// `text_2` on the same line ("12 expire on Wed, Dec 16. The other …").
+    /// `subtle_foreground` on the same line ("12 expire on Wed, Dec 16. The other …").
     /// For a time-bound fact the person should act on; a problem with the
     /// value goes in `error` or `warning`.
     pub description_lead: Option<&'a str>,
@@ -124,6 +159,37 @@ pub struct SettingsRow<'a> {
 /// The row's height follows its content from the previous frame (immediate
 /// mode lays the control out after the row is sized), so a row that grows
 /// settles in one extra frame.
+///
+/// Call it as a direct child of [`settings_card`](crate::studio::settings_card).
+///
+/// ```
+/// # use tokito_ui::{components::switch, studio::{settings_card, settings_row, SettingsRow}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut notify = true;
+/// settings_card(ui, &t, |ui| {
+///     let mut row = SettingsRow::default();
+///     row.label = "Notifications";
+///     row.description = Some("Tell me when a run finishes.");
+///     settings_row(ui, &t, row, |ui| {
+///         switch(ui, &t, &mut notify, "Notifications");
+///     });
+/// });
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// A `clickable` row senses clicks: it takes Tab focus, draws the focus ring,
+/// and a focused row is activated like any egui click target (Enter or
+/// Space). A row that is not clickable is not a Tab stop; the controls in its
+/// slot are.
+///
+/// # Accessibility
+///
+/// A clickable row is an [`egui::Role::Button`], any other row an
+/// [`egui::Role::Label`], both named by `label`. The badge, the description
+/// (with its lead) and the error or warning are separate labels.
 pub fn settings_row(
     ui: &mut Ui,
     t: &Tokens,

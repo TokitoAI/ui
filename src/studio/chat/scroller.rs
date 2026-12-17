@@ -1,3 +1,10 @@
+//! The message scroller: the scroll viewport of a chat transcript.
+//!
+//! Reach for [`MessageScroller`] around the rows of a conversation when new
+//! messages should keep the end in view, a new turn should anchor near the
+//! top, and a long history must stay cheap to draw. Use
+//! [`MessageScroller::handle`] to scroll it from elsewhere in the app.
+
 use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
@@ -9,6 +16,7 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ScrollPosition {
+    /// The oldest message.
     Start,
     /// The newest message.
     #[default]
@@ -22,9 +30,12 @@ pub enum ScrollPosition {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ScrollAlign {
+    /// The row's top edge at the top of the viewport. This is the default.
     #[default]
     Start,
+    /// The row centred in the viewport.
     Center,
+    /// The row's bottom edge at the bottom of the viewport.
     End,
     /// The least movement that shows the row.
     Nearest,
@@ -34,19 +45,23 @@ pub enum ScrollAlign {
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 pub struct ScrollToOptions {
+    /// How the target row aligns in the viewport.
     pub align: ScrollAlign,
     /// Extra margin at the aligned edge. Defaults to the scroller's margin.
     pub margin: Option<f32>,
 }
 
 impl ScrollToOptions {
+    /// Start with [`ScrollAlign::Start`] and the scroller's own margin.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Set how the target row aligns in the viewport.
     pub fn align(mut self, align: ScrollAlign) -> Self {
         self.align = align;
         self
     }
+    /// Set the extra margin, in points, at the aligned edge.
     pub fn margin(mut self, margin: f32) -> Self {
         self.margin = Some(margin);
         self
@@ -151,7 +166,9 @@ impl MessageScrollerHandle {
 }
 
 /// A chat transcript's scroll viewport, after shadcn's Message Scroller. It
-/// owns scrolling only: you own the messages.
+/// owns scrolling only: you own the messages. Build it with
+/// [`MessageScroller::new`], set options, and call [`MessageScroller::show`]
+/// with a closure that adds one [`Transcript::item`] per row.
 ///
 /// - **Anchoring.** A row marked `scroll_anchor` that is appended at the end
 ///   moves near the top, leaving a peek of the previous row above it, and the
@@ -166,12 +183,22 @@ impl MessageScrollerHandle {
 /// - **Long threads.** Rows far outside the viewport are replaced by their
 ///   cached height and [`Transcript::item`] returns `None` for them.
 ///
-/// Accessibility: the viewport is a focusable `Role::Region` named by the
-/// label ("Messages"); the content is a `Role::Log` live region (polite, busy
-/// while [`busy`](Self::busy)); each row reports its position in the set. With
-/// the viewport focused: Up and Down scroll a line, PageUp and PageDown a page,
-/// Home and End jump to either end. The *Jump to latest* button is drawn only
-/// when there is something below, so it never adds an idle Tab stop.
+/// # Keyboard
+///
+/// The viewport takes Tab focus and shows a focus ring. With it focused, Up
+/// and Down scroll by `t.studio.kit.scroller_line_scroll` points, PageUp and
+/// PageDown by a page (the view height less the peek), and Home and End jump
+/// to either end. Any of these releases following. The *Jump to latest*
+/// button is drawn only when there is something below, so it never adds an
+/// idle Tab stop; Enter or Space presses it.
+///
+/// # Accessibility
+///
+/// The viewport is a focusable `Role::Region` named by the label ("Messages"
+/// unless [`label`](Self::label) says otherwise); the content is a `Role::Log`
+/// live region (polite, busy while [`busy`](Self::busy)); each row reports its
+/// position in the set, counting culled rows. The jump button is a
+/// `Role::Button` named by its text.
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -201,6 +228,9 @@ pub struct MessageScroller<'a> {
 }
 
 impl<'a> MessageScroller<'a> {
+    /// Start a scroller with the id that keeps its scroll state. It opens at
+    /// the end, does not follow new content, culls far rows, preserves the
+    /// reader's place on prepend and draws the jump button.
     pub fn new(id_salt: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id_salt: Id::NULL.with(id_salt),
@@ -227,26 +257,38 @@ impl<'a> MessageScroller<'a> {
             id: Id::NULL.with(id_salt).with("message_scroller"),
         }
     }
+    /// Keep the end in view as the content grows while the reader is at the
+    /// live edge. Off by default.
     pub fn auto_scroll(mut self, on: bool) -> Self {
         self.auto_scroll = on;
         self
     }
+    /// Set where the scroller opens on its first non-empty frame. The default
+    /// is [`ScrollPosition::End`].
     pub fn default_scroll_position(mut self, position: ScrollPosition) -> Self {
         self.position = position;
         self
     }
+    /// Set how close to either end, in points, still counts as being on it.
+    /// The default is `t.studio.kit.scroller_edge_threshold`.
     pub fn scroll_edge_threshold(mut self, px: f32) -> Self {
         self.edge_threshold = Some(px);
         self
     }
+    /// Set the extra margin, in points, at the aligned edge of a row the
+    /// scroller moves to. The default is `0.0`.
     pub fn scroll_margin(mut self, px: f32) -> Self {
         self.margin = px;
         self
     }
+    /// Set how much of the previous row, in points, stays visible above a new
+    /// anchor row. The default is `t.studio.kit.scroller_peek`.
     pub fn scroll_previous_item_peek(mut self, px: f32) -> Self {
         self.peek = Some(px);
         self
     }
+    /// Keep the reader's row where it was when history is added above it or a
+    /// row above the reading line changes height. On by default.
     pub fn preserve_scroll_on_prepend(mut self, on: bool) -> Self {
         self.preserve_on_prepend = on;
         self
@@ -257,6 +299,8 @@ impl<'a> MessageScroller<'a> {
         self.busy = busy;
         self
     }
+    /// Replace rows far outside the viewport with their cached height, so
+    /// [`Transcript::item`] returns `None` for them. On by default.
     pub fn cull_offscreen(mut self, on: bool) -> Self {
         self.cull = on;
         self
@@ -266,6 +310,8 @@ impl<'a> MessageScroller<'a> {
         self.label = Some(label);
         self
     }
+    /// Draw the *Jump to latest* button when there is content below the view.
+    /// On by default.
     pub fn jump_button(mut self, on: bool) -> Self {
         self.jump_button = on;
         self
@@ -352,6 +398,7 @@ impl Transcript<'_> {
 /// What [`MessageScroller::show`] returns.
 #[must_use]
 pub struct MessageScrollerOutput<R> {
+    /// What the `add_rows` closure returned.
     pub inner: R,
     /// The focusable viewport.
     pub response: Response,
@@ -389,6 +436,9 @@ fn align_offset(row: &Row, view_h: f32, offset: f32, align: ScrollAlign, margin:
 }
 
 impl MessageScroller<'_> {
+    /// Draw the viewport and its rows. `add_rows` receives a [`Transcript`]
+    /// and wraps each message in [`Transcript::item`]. The output says what is
+    /// in view and whether the reader can scroll further.
     pub fn show<R>(
         self,
         ui: &mut Ui,

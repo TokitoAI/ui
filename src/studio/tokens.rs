@@ -1,5 +1,23 @@
-//! Product palettes and timing preferences.
+//! Design tokens for the `studio` widgets, in one [`StudioTokens`] value.
+//!
+//! The base [`Tokens`](crate::Tokens) hold the colours, spacing and type scale
+//! shared by every component. The product widgets need a few values of their
+//! own (header and chip sizes, chat kit metrics, the "Saved" confirmation
+//! time). They live here and are reached as `t.studio`. Change a field on a
+//! copy of the tokens to restyle one surface; every field has a default.
+//!
+//! ```
+//! use tokito_ui::Tokens;
+//!
+//! let mut t = Tokens::dark();
+//! t.studio.chip_height = 34.0;
+//! t.studio.saved_duration = std::time::Duration::from_secs(3);
+//! ```
 use egui::Color32;
+/// A palette for a schematic editor canvas: grid, symbols, wires, labels and
+/// pins. No widget in this crate reads it; a host that draws its own canvas
+/// takes the colours from `t.studio.schematic`. [`Default`] is the dark
+/// palette and [`Schematic::light`] the light one.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -8,24 +26,43 @@ use egui::Color32;
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Schematic {
+    /// The canvas background.
     pub canvas_bg: Color32,
+    /// The colour of the fine grid lines.
     pub canvas_grid_minor: Color32,
+    /// The colour of the coarser grid lines.
     pub canvas_grid_major: Color32,
+    /// The colour of the frame around the canvas.
     pub canvas_frame: Color32,
+    /// The ink of a symbol's strokes at rest.
     pub sym_ink: Color32,
+    /// The fill of a symbol body.
     pub sym_body_fill: Color32,
+    /// The symbol ink while the pointer is over it.
     pub sym_ink_hover: Color32,
+    /// The symbol ink while it is selected.
     pub sym_ink_selected: Color32,
+    /// The outline colour of a symbol.
     pub sym_outline: Color32,
+    /// The selection ring colour of a symbol.
     pub sym_sel_ring: Color32,
+    /// A wire at rest.
     pub wire: Color32,
+    /// The colour of a highlighted wire.
     pub wire_highlight: Color32,
+    /// A selected wire.
     pub wire_selected: Color32,
+    /// Net and free text labels.
     pub label_ink: Color32,
+    /// Reference designators such as `R1` and `U3`.
     pub refdes_ink: Color32,
+    /// A pin and its name at rest.
     pub pin_ink: Color32,
+    /// The ink of an active (hot) pin.
     pub pin_hot: Color32,
+    /// The translucent fill of a selection box.
     pub selection: Color32,
+    /// The background of a symbol preview.
     pub preview_bg: Color32,
 }
 impl Default for Schematic {
@@ -54,6 +91,7 @@ impl Default for Schematic {
     }
 }
 impl Schematic {
+    /// The palette for a light canvas.
     pub fn light() -> Self {
         Self {
             canvas_bg: Color32::from_rgb(0xf4, 0xf7, 0xfa),
@@ -78,6 +116,8 @@ impl Schematic {
         }
     }
 }
+/// Fills for the chat bubbles and avatar discs. [`Default`] is the dark
+/// palette and [`ChatColors::light`] the light one.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -86,9 +126,13 @@ impl Schematic {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ChatColors {
+    /// The fill of an assistant message panel ([`BubbleKind::AssistantPanel`](crate::studio::BubbleKind::AssistantPanel)) and of the outline bubble variant.
     pub bubble_bg: Color32,
+    /// The fill of a user message bubble.
     pub bubble_bg_user: Color32,
+    /// The fill of the assistant avatar disc.
     pub avatar_bg: Color32,
+    /// The fill of the user avatar disc.
     pub avatar_bg_user: Color32,
 }
 impl Default for ChatColors {
@@ -102,6 +146,7 @@ impl Default for ChatColors {
     }
 }
 impl ChatColors {
+    /// The bubble and avatar fills for a light theme.
     pub fn light() -> Self {
         Self {
             bubble_bg: Color32::from_rgb(0xff, 0xff, 0xff),
@@ -111,7 +156,8 @@ impl ChatColors {
         }
     }
 }
-/// Product-specific blend strengths. Hover gains add to full intensity.
+/// Product-specific blend strengths, each 0..=1 unless the field says it is a
+/// gain. A hover gain is added to full intensity.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -120,12 +166,19 @@ impl ChatColors {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct StudioOpacity {
+    /// The opacity multiplier applied to each of the three dots of the activity indicator, 0..=1.
     pub activity_dot: f32,
+    /// How far an activity dot at the low point of its wave is blended from the muted text colour towards the primary colour, 0..=1.
     pub activity_rest: f32,
+    /// How far an activity dot at the top of its wave is blended from the muted text colour towards the primary colour, 0..=1.
     pub activity_peak: f32,
+    /// The opacity of the primary-coloured border on the recommended plan option, 0..=1.
     pub plan_border: f32,
+    /// The opacity of the faint inner ring under the border of the recommended plan option, 0..=1.
     pub plan_inner_border: f32,
+    /// The extra opacity a warning or danger pill link fill gains at full hover: the fill is multiplied by `1 + gain`.
     pub pill_hover_gain: f32,
+    /// The extra opacity the composer Send button fill gains at full hover: the fill is multiplied by `1 + gain`.
     pub send_hover_gain: f32,
 }
 
@@ -154,7 +207,9 @@ impl Default for StudioOpacity {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KitMetrics {
+    /// The small avatar diameter, in points. No widget in this crate reads it yet.
     pub avatar_sm: f32,
+    /// The large avatar diameter, in points. No widget in this crate reads it yet.
     pub avatar_lg: f32,
     /// Share of the row a bubble may take (shadcn: 80%).
     pub bubble_max_fraction: f32,
@@ -162,30 +217,55 @@ pub struct KitMetrics {
     pub user_bubble_max_fraction: f32,
     /// How far reactions overlap the bubble edge.
     pub reaction_overlap: f32,
+    /// The height of a reaction chip under or over a bubble, in points; also its minimum width.
     pub reaction_height: f32,
+    /// The minimum height of a horizontal attachment card, in points, for the default, small and extra-small [`AttachmentSize`](crate::studio::AttachmentSize).
     pub attachment_height: [f32; 3],
+    /// The side of the square media thumbnail in a horizontal attachment card, in points, per size (default, small, extra small).
     pub attachment_media: [f32; 3],
+    /// The width of a horizontal attachment card, in points, per size (default, small, extra small). A card is never wider than the room left, but never narrower than the extra-small width.
     pub attachment_width: [f32; 3],
+    /// The width of a vertical attachment card, in points, per size (default, small, extra small).
     pub attachment_vertical_width: [f32; 3],
+    /// The side of the square media thumbnail in a vertical attachment card, in points, per size (default, small, extra small).
     pub attachment_vertical_media: [f32; 3],
+    /// The height of the upload progress bar at the foot of an attachment card, in points.
     pub attachment_progress_height: f32,
+    /// The width of the fade drawn over a clipped edge of the horizontal attachment strip, in points.
     pub fade_width: f32,
+    /// The minimum height of one line of a trace, in points.
     pub trace_line_height: f32,
+    /// The minimum height of a marker row, in points.
     pub marker_height: f32,
+    /// The gap between the text of a separator marker and the rules on either side of it, in points.
     pub marker_rule_inset: f32,
+    /// How long the loading shimmer takes to sweep across a text line once, in seconds (never less than 0.1). Not drawn under reduced motion.
     pub shimmer_period: f32,
+    /// The width of the shimmer highlight as a share of the text width, 0..=1.
     pub shimmer_band: f32,
+    /// How close to either end, in points, the message scroller still counts as being at that end. A host can override it per scroller with `scroll_edge_threshold`.
     pub scroller_edge_threshold: f32,
+    /// How much of the previous row, in points, stays visible above a row the scroller moves to. A host can override it per scroller with `scroll_previous_item_peek`. A page key moves by the view height less this.
     pub scroller_peek: f32,
+    /// How far, in points, above and below the viewport the scroller keeps laying out rows when culling is on.
     pub scroller_cull_overscan: f32,
+    /// A row height estimate, in points. No widget in this crate reads it yet.
     pub scroller_row_estimate: f32,
+    /// How far, in points, one Arrow Up or Arrow Down press scrolls the message scroller. It is also the smallest distance a page key moves.
     pub scroller_line_scroll: f32,
+    /// The minimum height of one choice row in a questionnaire, in points.
     pub questionnaire_choice_height: f32,
+    /// The side of the check box or radio circle beside a questionnaire choice, in points.
     pub questionnaire_indicator: f32,
+    /// The widest a questionnaire grows, in points.
     pub questionnaire_max_width: f32,
+    /// The width of the collapsed thread rail, in points. No widget in this crate reads it yet.
     pub rail_collapsed_width: f32,
+    /// The width of the expanded thread rail, in points. No widget in this crate reads it yet.
     pub rail_expanded_width: f32,
+    /// The gap, in points, between the help button and the corner of the screen it is anchored to, and between the message scroller's jump-to-latest button and the bottom of the scroller.
     pub help_offset: f32,
+    /// The opacity of an item while it is being dragged, 0..=1. No widget in this crate reads it yet.
     pub drag_grab_alpha: f32,
     /// Share of a choice indicator its check glyph fills.
     pub choice_glyph_ratio: f32,
@@ -231,6 +311,10 @@ impl Default for KitMetrics {
     }
 }
 
+/// The values the `studio` widgets read, held in `t.studio` on
+/// [`Tokens`](crate::Tokens). Lengths are in points unless a field says
+/// otherwise. [`Default`] is the dark set and [`StudioTokens::light`] swaps in
+/// the light colours.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -239,50 +323,91 @@ impl Default for KitMetrics {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct StudioTokens {
+    /// The product blend strengths.
     pub opacity: StudioOpacity,
+    /// The width, in points, the project name in [`studio_header`](crate::studio::studio_header) keeps while the account chip and the status label shrink first. Only when that is not enough does the name shrink below it.
     pub project_name_min_width: f32,
+    /// Below this width, in points, the header drops the project name box altogether.
     pub project_name_hide_width: f32,
+    /// The height of one collapsed licence notice row, in points.
     pub notice_row_height: f32,
+    /// The height, in points, assumed for an expanded notice body that has not been laid out yet.
     pub notice_body_estimate: f32,
+    /// How far, in points, above and below the viewport a notice row is still laid out; rows further away are replaced by a gap of the same height.
     pub notice_viewport_margin: f32,
+    /// The height of a badge in a settings row, in points. The badge is a pill, so its corner radius is half of this.
     pub row_badge_height: f32,
+    /// The minimum height of a row in [`settings_facts`](crate::studio::settings_facts), in points.
     pub fact_min_height: f32,
+    /// The width, in points, below which a fact value drops under its label instead of sitting beside it.
     pub fact_stack_width: f32,
+    /// The height of the account chip, in points.
     pub chip_height: f32,
+    /// The diameter of the avatar in the account chip, in points.
     pub chip_avatar_size: f32,
+    /// The widest the account chip grows, in points.
     pub chip_max_width: f32,
+    /// The narrowest the name in the account chip is cut to, in points; below it the chip drops the org, then the name.
     pub chip_min_name_width: f32,
+    /// The space before the avatar in the account chip, in points. An avatar-only chip also has this space after the avatar.
     pub chip_padding_left: f32,
+    /// The space after the text in the account chip, in points.
     pub chip_padding_right: f32,
+    /// The gap between the avatar and the name in the account chip, in points.
     pub chip_gap: f32,
+    /// The gap between the name and the org name in the account chip, in points.
     pub chip_org_gap: f32,
+    /// The side of the square sign-in and settings buttons in the account slot, in points.
     pub slot_button_height: f32,
+    /// The gap between the usage ring and the account chip in the account slot, in points.
     pub usage_ring_gap: f32,
+    /// The least height of the chat composer text editor, in points. An empty editor has this height.
     pub chat_composer_editor_min_height: f32,
+    /// The greatest height of the chat composer text editor, in points. Past it the editor scrolls instead of growing.
     pub chat_composer_editor_max_height: f32,
+    /// The vertical chrome of the chat composer card, in points. Half of it, less the border stroke and rounded to whole points, is the inner margin of the card.
     pub chat_composer_chrome_height: f32,
+    /// The radius of the attention dot on the account chip avatar, in points.
     pub chip_dot_radius: f32,
+    /// How far, in points, the centre of the attention dot sits in from the top right corner of the avatar.
     pub chip_dot_inset: f32,
+    /// How many points the radius of an activity dot grows at the top of its wave.
     pub chat_wave_growth: f32,
+    /// The stroke width of a usage ring, in points. A ring no larger than the small icon size uses the heavy stroke instead.
     pub usage_stroke: f32,
+    /// How fast the busy glyph in [`save_status`](crate::studio::save_status()) turns, in revolutions per second. Not applied under reduced motion.
     pub status_spin_rate: f32,
+    /// The phase offset between neighbouring activity dots, in radians.
     pub chat_wave_phase: f32,
+    /// How fast the activity dots wave, in radians per second.
     pub chat_wave_rate: f32,
+    /// Below this available width, in points, the activity indicator fills the width; above it, it is capped at the panel width.
     pub chat_compact_width: f32,
+    /// The widest the filter field above the licence notices grows, in points.
     pub notice_search_width: f32,
+    /// The minimum height of a prominent settings row, in points. A normal row uses `sizes.row_height_lg`.
     pub prominent_row_height: f32,
+    /// The height of the account entry in a settings sidebar, in points.
     pub account_row_height: f32,
+    /// The widest the project name box in the header grows, in points.
     pub project_name_max_width: f32,
+    /// The left and right padding of the settings page content, in points.
     pub settings_pad_x: f32,
+    /// The top padding of the settings page content, in points.
     pub settings_pad_top: f32,
+    /// The bottom padding of the settings page content, in points.
     pub settings_pad_bottom: f32,
     /// Points of a full usage ring's arc drawn per turn.
     pub usage_arc_segments: f32,
     /// Share of a plan row the left-hand card takes.
     pub plan_label_share: f32,
+    /// How long the "Saved" confirmation next to a settings field stays on screen.
     pub saved_duration: std::time::Duration,
+    /// The schematic canvas palette. No widget in this crate reads it.
     pub schematic: Schematic,
+    /// The chat bubble and avatar colours, read by the chat kit.
     pub chat: ChatColors,
+    /// The sizes and timings of the chat kit.
     pub kit: KitMetrics,
 }
 impl Default for StudioTokens {
@@ -335,6 +460,7 @@ impl Default for StudioTokens {
     }
 }
 impl StudioTokens {
+    /// The defaults with the light schematic and chat colours.
     pub fn light() -> Self {
         Self {
             schematic: Schematic::light(),

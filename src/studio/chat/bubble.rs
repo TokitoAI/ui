@@ -1,20 +1,46 @@
+//! The chat bubble and its avatar disc.
+//!
+//! Reach for [`chat_bubble`] to put one message of a conversation on screen:
+//! it adds the avatar, the bubble surface and the width limit, and leaves the
+//! content to you. [`chat_avatar`] is the disc on its own.
+
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{Align, Color32, Layout, Response, Sense, Stroke, Ui, Vec2};
 
-/// The party a [`chat_bubble`] or [`chat_avatar`] belongs to.
+/// The party a [`chat_bubble`] or [`chat_avatar`] belongs to. It picks the
+/// side of the row, the surface and the avatar glyph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BubbleKind {
+    /// The assistant speaking in running text: avatar on the start side, no
+    /// fill and no border.
     Assistant,
     /// Structured assistant content that needs a contained surface, such as
-    /// an engineering plan or an approval gate.
+    /// an engineering plan or an approval gate. It has a card fill and a
+    /// border.
     AssistantPanel,
+    /// The person typing: avatar on the end side, a filled rounded bubble
+    /// that is at most `t.studio.kit.user_bubble_max_fraction` of the
+    /// available width and never wider than `t.sizes.content_width`.
     User,
 }
 
-/// Avatar disc shown next to a [`chat_bubble`]. The assistant variant paints
-/// a sparkle glyph; the user variant paints a person glyph.
+/// Draw the avatar disc shown next to a [`chat_bubble`]. The assistant
+/// variants paint a sparkle glyph; the user variant paints a person glyph.
+///
+/// # Accessibility
+///
+/// The disc is an image (`Role::Image`) named "Assistant" or "You" from
+/// [`StudioLabels`](crate::studio::StudioLabels).
+///
+/// ```
+/// # use tokito_ui::{studio::{chat_avatar, BubbleKind}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_avatar(ui, &t, BubbleKind::Assistant);
+/// # });
+/// ```
 pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
     let response = paint_avatar(ui, t, kind);
     let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
@@ -60,13 +86,24 @@ pub(super) fn paint_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Respons
     response
 }
 
-/// A single chat message bubble.
+/// Draw a single chat message bubble with its avatar.
 ///
-/// The bubble is left-aligned with the assistant avatar for `Assistant`, and
-/// right-aligned (avatar on the right) for `User`. `body` runs inside the
-/// bubble's content rect — it can render plain text, markdown later, or
-/// stacked widgets (tool-call cards, mutation cards). The bubble grows to
-/// fit; the caller controls the column width via the surrounding `Ui`.
+/// The bubble is left-aligned with the assistant avatar for the assistant
+/// kinds, and right-aligned (avatar on the right) for `User`. `body` runs
+/// inside the bubble's content rect, top-down and left-aligned. It can render
+/// plain text or stacked widgets (tool-call cards, mutation cards). The
+/// bubble grows to fit; the caller controls the column width via the
+/// surrounding `Ui`.
+///
+/// ```
+/// # use tokito_ui::{studio::{chat_bubble, BubbleKind}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// chat_bubble(ui, &t, BubbleKind::User, |ui| {
+///     ui.label("Add a 12 V rail to the board.");
+/// });
+/// # });
+/// ```
 pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(&mut Ui)) {
     let layout = match kind {
         BubbleKind::Assistant | BubbleKind::AssistantPanel => Layout::left_to_right(Align::Min),

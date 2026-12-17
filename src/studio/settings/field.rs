@@ -1,3 +1,4 @@
+//! The settings field that saves itself, and the status it reports.
 use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
 use egui::{
@@ -7,20 +8,28 @@ use std::hash::Hash;
 use std::time::Instant;
 
 /// What an [`inline_text_field`] says about its value.
+///
+/// ```
+/// # use tokito_ui::studio::FieldStatus;
+/// let status = FieldStatus::Invalid("Use at most 40 characters.");
+/// assert_eq!(status.message(), Some("Use at most 40 characters."));
+/// assert_eq!(FieldStatus::Idle.message(), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FieldStatus<'a> {
+    /// Nothing to report: the plain field.
     Idle,
     /// A trailing spinner and "Saving".
     Saving,
     /// A trailing check and "Saved", fading out two seconds after `Instant`.
     Saved(Instant),
-    /// A `danger` border and ring, and the message under the row. The value
-    /// was not sent.
+    /// A `destructive` border and ring, and the message under the row. The
+    /// value was not sent.
     Invalid(&'a str),
     /// The save did not go through (the network or the server, not the
     /// person's doing): a normal border and a `warning` glyph in the field; the
-    /// message goes under the row in `warning` ([`SettingsRow::warning`](crate::studio::SettingsRow::warning)(crate::studio::SettingsRow::warning)). The
+    /// message goes under the row in `warning` ([`SettingsRow::warning`](crate::studio::SettingsRow::warning)). The
     /// typed value is kept.
     Failed(&'a str),
 }
@@ -36,15 +45,43 @@ impl<'a> FieldStatus<'a> {
 }
 
 /// A single-line field that saves itself (no Save button): 32 tall,
-/// `radius_sm`, `bg` fill. Hover → `border_strong`; focus → `primary` border
-/// plus a 3 pt `primary_soft` ring; `Invalid` → a `danger` border and ring;
+/// `radius_sm`, `background` fill. Hover → `border_strong`; focus → `primary` border
+/// plus a 3 pt `primary_soft` ring; `Invalid` → a `destructive` border and ring;
 /// `Failed` → a `warning` glyph in the field and no danger styling. `status`
 /// draws the trailing state inside the field; a message goes in the row
-/// ([`SettingsRow::error`](crate::studio::SettingsRow::error) for `Invalid`, [`SettingsRow::warning`](crate::studio::SettingsRow::warning)(crate::studio::SettingsRow::warning) for
+/// ([`SettingsRow::error`](crate::studio::SettingsRow::error) for `Invalid`, [`SettingsRow::warning`](crate::studio::SettingsRow::warning) for
 /// `Failed`), not under the field. The *caller* decides when to
 /// commit (Enter, or focus lost) and handles Escape: while the field has focus
 /// an enclosing modal does not close on Escape, so the caller reverts the text
 /// and calls `response.surrender_focus()`. Returns the text edit's response.
+///
+/// `width` is the field's width in points. `hint` is the placeholder text.
+/// `id_source` keys the text edit and must be stable.
+///
+/// ```
+/// # use tokito_ui::{studio::{inline_text_field, FieldStatus}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut name = String::from("Ada");
+/// let r = inline_text_field(ui, &t, "display_name", &mut name, "Display name", 240.0, FieldStatus::Idle);
+/// if r.lost_focus() {
+///     // Save `name`, then show FieldStatus::Saving and FieldStatus::Saved.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// It is a normal text edit. While it has focus it claims Escape (see
+/// [`claim_escape`](crate::keyboard::claim_escape)), so an enclosing modal
+/// does not close; the caller decides what Escape and Enter mean. While an
+/// input method is composing, Enter is left to it.
+///
+/// # Accessibility
+///
+/// The text edit is named by `hint`, or by the `value` label when `hint` is
+/// empty. It is marked invalid while the status is `Invalid` and busy while
+/// it is `Saving`.
 pub fn inline_text_field(
     ui: &mut Ui,
     t: &Tokens,

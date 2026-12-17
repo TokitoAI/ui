@@ -1,3 +1,9 @@
+//! The signed-in trigger in a header: an avatar, a name and the active org.
+//!
+//! Reach for [`account_chip`] when the person is signed in and you want the
+//! button that opens [`account_menu`](super::account_menu). [`account_slot`](super::account_slot)
+//! wraps both, so most headers call that instead. [`chip_layout`] is the pure
+//! rule for what fits, kept public so a header can budget the chip's width.
 use super::*;
 use crate::components::actions::avatar::*;
 use crate::theme::{text_format, weighted_galley};
@@ -7,16 +13,32 @@ use egui::{pos2, vec2, Color32, Rect, Response, Sense, Ui};
 /// What an [`account_chip`] shows at a given width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChipLayout {
+    /// Whether the person's name is drawn beside the avatar.
     pub show_name: bool,
+    /// Whether the "· org" text is drawn. Never true while `show_name` is false.
     pub show_org: bool,
-    /// Width given to the name (elided with "…" when narrower than the text).
+    /// Width given to the name, in points (elided with "…" when narrower than
+    /// the text). Zero when the name is hidden.
     pub name_w: f32,
-    /// Total chip width.
+    /// Total chip width, in points.
     pub width: f32,
 }
 
 /// Pick what fits in `max_w`: the whole chip, then the name shortened, then
 /// the name without "· org", then the avatar alone. Pure, so it is testable.
+///
+/// `max_w` is capped at `studio.chip_max_width`. `avatar` is the avatar's
+/// diameter, `name_w` and `org_w` the natural text widths, all in points.
+///
+/// ```
+/// # use tokito_ui::{studio::chip_layout, Tokens};
+/// let t = Tokens::dark();
+/// let wide = chip_layout(&t, 10_000.0, 22.0, 80.0, 60.0);
+/// assert!(wide.show_name && wide.show_org);
+///
+/// let avatar_only = chip_layout(&t, 0.0, 22.0, 80.0, 60.0);
+/// assert!(!avatar_only.show_name && !avatar_only.show_org);
+/// ```
 pub fn chip_layout(t: &Tokens, max_w: f32, avatar: f32, name_w: f32, org_w: f32) -> ChipLayout {
     let base = t.studio.chip_padding_left + t.studio.chip_padding_right + avatar;
     let max_w = max_w.min(t.studio.chip_max_width);
@@ -92,11 +114,46 @@ pub(super) fn elided_weighted(
 /// org name, at most `studio.chip_max_width` wide. As room shrinks it first cuts the
 /// name with "…", then drops the org, then the name, down to the avatar alone
 /// (see [`chip_layout`]).
+///
+/// Pair it with [`account_menu`](super::account_menu), which opens under the
+/// chip it is given.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip, account_menu, AccountInfo, AccountOrg}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let orgs = [AccountOrg::new("personal", "Personal", true)];
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &orgs);
+/// let chip = account_chip(ui, &t, &info);
+/// let _choice = account_menu(&chip, &t, "account_menu", &info);
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The chip senses clicks, so it takes Tab focus, draws the shared focus
+/// ring, and a focused chip is activated like any egui click target
+/// (Enter or Space).
+///
+/// # Accessibility
+///
+/// Reported as an [`egui::Role::Button`] named by [`AccountInfo::label`]. It
+/// is a plain button on its own; [`account_menu`](super::account_menu) adds
+/// the "has menu" and expanded states to it.
 pub fn account_chip(ui: &mut Ui, t: &Tokens, info: &AccountInfo<'_>) -> Response {
     account_chip_open(ui, t, info, f32::INFINITY, false)
 }
 
-/// [`account_chip`] no wider than `max_w`.
+/// [`account_chip`] no wider than `max_w` points, however much room is left.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip_limited, AccountInfo}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// account_chip_limited(ui, &t, &info, 120.0);
+/// # });
+/// ```
 pub fn account_chip_limited(
     ui: &mut Ui,
     t: &Tokens,
@@ -109,6 +166,16 @@ pub fn account_chip_limited(
 /// [`account_chip_limited`] that keeps its hover fill while `open` (its menu
 /// is showing). The chip is a ghost button: no border, a `row_hover` fill on
 /// hover and while open.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip_open, AccountInfo}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let menu_is_showing = true;
+/// account_chip_open(ui, &t, &info, f32::INFINITY, menu_is_showing);
+/// # });
+/// ```
 pub fn account_chip_open(
     ui: &mut Ui,
     t: &Tokens,
@@ -119,9 +186,19 @@ pub fn account_chip_open(
     account_chip_attention(ui, t, info, max_w, open, false)
 }
 
-/// [`account_chip_open`] with a 7 pt `danger` dot on the avatar's top right,
-/// ringed 2 pt in `bg_chrome`, while `attention` (a failed payment). The dot
+/// [`account_chip_open`] with a 7 pt `destructive` dot on the avatar's top right,
+/// ringed 2 pt in the `popover` colour, while `attention` (a failed payment). The dot
 /// only points at the account; the plan row says what is wrong.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip_attention, AccountInfo}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let payment_failed = true;
+/// account_chip_attention(ui, &t, &info, f32::INFINITY, false, payment_failed);
+/// # });
+/// ```
 pub fn account_chip_attention(
     ui: &mut Ui,
     t: &Tokens,

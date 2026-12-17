@@ -1,3 +1,10 @@
+//! Trace lines: the steps an agent took, as one-row lines that can expand,
+//! link out or open a dialog.
+//!
+//! Reach for [`trace`] to show tool calls, sources and reasoning under an
+//! assistant reply. For a single quiet note between messages, use
+//! [`marker`](super::marker) or [`chat_event`](super::chat_event) instead.
+
 use super::shimmer::{one_line, paint_text};
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
@@ -28,6 +35,7 @@ pub enum TraceStatus {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TraceTrailing {
+    /// No indicator. This is the default.
     #[default]
     None,
     /// A caret that opens a dialog, sheet or drawer.
@@ -84,10 +92,15 @@ impl<'a> TraceLine<'a> {
         self.description = Some(description);
         self
     }
+    /// Set the state of the work. It sets the ink and the shimmer, and sets
+    /// the busy, invalid or pending state that assistive technology reads.
     pub fn status(mut self, status: TraceStatus) -> Self {
         self.status = status;
         self
     }
+    /// Set the indicator at the end of the line. A collapsible line always
+    /// shows its caret, and a link shows an up-right arrow unless this says
+    /// otherwise.
     pub fn trailing(mut self, trailing: TraceTrailing) -> Self {
         self.trailing = trailing;
         self
@@ -115,14 +128,29 @@ pub struct TraceCollapsibleResponse<R> {
     pub inner: Option<R>,
 }
 
-/// Lines for the steps an agent takes: tool calls, sources, plans, reasoning.
-/// Every line has the same shape, so they look and behave alike. A line can
-/// stay plain text, expand to show detail ([`TraceUi::collapsible`]), open a
-/// link ([`TraceUi::link`]) or trigger a dialog the host owns
-/// ([`TraceUi::action`]).
+/// Draw lines for the steps an agent takes: tool calls, sources, plans,
+/// reasoning. Every line has the same shape, so they look and behave alike. A
+/// line can stay plain text ([`TraceUi::line`]), expand to show detail
+/// ([`TraceUi::collapsible`]), open a link ([`TraceUi::link`]) or trigger a
+/// dialog the host owns ([`TraceUi::action`]). Add them in `add`.
 ///
 /// The trace takes only product-facing text. It has no field for a model,
 /// provider or prompt, and the host decides what a step is called.
+///
+/// # Keyboard
+///
+/// A plain line is not a Tab stop. A collapsible, link or action line is one
+/// Tab stop with a focus ring, and Enter or Space activates it (WAI-ARIA
+/// Disclosure, Link and Button patterns).
+///
+/// # Accessibility
+///
+/// A plain line is a `Role::Label` named by its title and description. A
+/// collapsible line is a `Role::Button` that reports `expanded` and controls
+/// its detail, which is a named `Role::Group`. A link line is a `Role::Link`
+/// named "name (opens in a new tab)"; an action line is a `Role::Button`. A
+/// running line is marked busy, a failed line invalid, and a pending line is
+/// described as pending.
 ///
 /// ```
 /// # use tokito_ui::{icons::ph, studio::*};

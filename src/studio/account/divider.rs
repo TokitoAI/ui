@@ -1,7 +1,19 @@
+//! The "or" rule between sign-in options.
 use crate::Tokens;
 use egui::{vec2, Align2, Sense, Stroke, Ui};
 
-/// A thin rule with `label` ("or") centred in a fixed gap, `width` wide.
+/// A thin rule with `label` ("or") centred in a fixed gap, `width` points wide.
+///
+/// The gap is `sizes.control_md` and the rule is `border` coloured. The row
+/// is decorative: it has no sense and reports no accessible node.
+///
+/// ```
+/// # use tokito_ui::{studio::or_divider, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// or_divider(ui, &t, "or", 280.0);
+/// # });
+/// ```
 pub fn or_divider(ui: &mut Ui, t: &Tokens, label: &str, width: f32) {
     let gap = t.sizes.control_md;
     let (rect, _) = ui.allocate_exact_size(vec2(width, t.typography.lead), Sense::hover());

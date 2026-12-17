@@ -1,3 +1,8 @@
+//! The one-time sign-in code field and the rules that clean up what is typed.
+//!
+//! [`code_input`] is the field. [`normalize_code`] and [`has_non_ascii_digits`]
+//! are the pure rules behind it, public so a host can apply them to a code that
+//! arrives some other way (a deep link, say).
 use crate::components::text_input;
 use crate::Tokens;
 use egui::{Response, Ui};
@@ -8,6 +13,12 @@ pub const CODE_LEN: usize = 8;
 
 /// Reduce whatever was typed or pasted to a sign-in code: ASCII digits only
 /// (spaces, hyphens and any other separators dropped), at most [`CODE_LEN`].
+///
+/// ```
+/// # use tokito_ui::studio::normalize_code;
+/// assert_eq!(normalize_code("1234 5678"), "12345678");
+/// assert_eq!(normalize_code("12-34-56-78-90"), "12345678");
+/// ```
 pub fn normalize_code(raw: &str) -> String {
     raw.chars()
         .filter(char::is_ascii_digit)
@@ -16,6 +27,12 @@ pub fn normalize_code(raw: &str) -> String {
 }
 
 /// Whether `raw` has digits that are not `0`-`9` (Arabic-Indic, full-width…).
+///
+/// ```
+/// # use tokito_ui::studio::has_non_ascii_digits;
+/// assert!(has_non_ascii_digits("٤٨٢١"));
+/// assert!(!has_non_ascii_digits("4821"));
+/// ```
 pub fn has_non_ascii_digits(raw: &str) -> bool {
     raw.chars().any(|c| c.is_numeric() && !c.is_ascii_digit())
 }
@@ -23,6 +40,7 @@ pub fn has_non_ascii_digits(raw: &str) -> bool {
 /// What [`code_input`] saw this frame.
 #[must_use]
 pub struct CodeInputResponse {
+    /// The text field's own [`Response`], for focus, layout and tooltips.
     pub response: Response,
     /// The text changed (typed or pasted) this frame.
     pub changed: bool,
@@ -38,6 +56,33 @@ pub struct CodeInputResponse {
 /// One field for a one-time code. A pasted code with spaces or hyphens is
 /// normalised in place (see [`normalize_code`]); the caller decides what to
 /// do when it becomes `complete` (the dialog verifies it at once).
+///
+/// `width` is the field's width in points. `id_source` keys its text state and
+/// must be stable.
+///
+/// ```
+/// # use tokito_ui::{studio::{code_input, CODE_LEN}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut code = String::new();
+/// let out = code_input(ui, &t, "sign_in_code", &mut code, 240.0);
+/// if out.complete || out.submitted {
+///     assert_eq!(code.len(), CODE_LEN);
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// Typing and pasting go through the text field. Enter reports
+/// [`CodeInputResponse::submitted`] when the field loses focus on that key,
+/// and not while an input method is composing.
+///
+/// # Accessibility
+///
+/// The field is named by the `verification_code` label and described by the
+/// `code_length` label (both [`StudioLabels`](crate::studio::StudioLabels)).
+/// It is marked invalid while the text holds non-ASCII digits.
 pub fn code_input(
     ui: &mut Ui,
     t: &Tokens,

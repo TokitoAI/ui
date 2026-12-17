@@ -1,12 +1,37 @@
+//! The floating help button.
+
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Stroke, Ui, Vec2};
 
-/// The bottom-right circular `?` affordance that opens a help overlay. It is
-/// a button named "Help".
+/// Draw the circular `?` button that opens a help overlay, and return its
+/// [`Response`]. Test `clicked()` on it to open your overlay.
 ///
-/// Render this in an [`egui::Area`] anchored to the bottom-right of the
-/// surface — the primitive itself just paints the button.
+/// Render this in an [`egui::Area`] anchored to a corner of the surface, or
+/// use [`floating_help_button_anchored`] to do that for you; the function
+/// itself only paints the button.
+///
+/// # Keyboard
+///
+/// The button takes Tab focus, shows a focus ring, and Enter or Space clicks
+/// it.
+///
+/// # Accessibility
+///
+/// A `Role::Button` named by [`StudioLabels::help`](crate::studio::StudioLabels)
+/// ("Help"); the same text is its hover tooltip.
+///
+/// ```
+/// # use tokito_ui::{studio::floating_help_button, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut open = false;
+/// if floating_help_button(ui, &t).clicked() {
+///     open = true;
+/// }
+/// assert!(!open);
+/// # });
+/// ```
 pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
     let side = t.spacing.s6;
     let (rect, response) =
@@ -35,7 +60,7 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
     response.on_hover_text(&help)
 }
 
-/// The help button anchored to the bottom end corner of the screen (the
+/// Show the help button anchored to the bottom end corner of the screen (the
 /// bottom right, mirrored under right-to-left), in its own foreground layer.
 /// It is page chrome, so it stays below modals and a dialog leaves it inert.
 ///
