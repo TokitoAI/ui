@@ -509,7 +509,12 @@ fn toolbar_actions(slot: &mut c::ToolbarSlot<'_>, t: &Tokens) {
 
 fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
     c::section_header(ui, t, "Classic headers", None);
-    c::page_header(ui, t, "Classic page header", "Title and subtitle in one call");
+    c::page_header(
+        ui,
+        t,
+        "Classic page header",
+        "Title and subtitle in one call",
+    );
     let _ = c::app_header(
         ui,
         t,
