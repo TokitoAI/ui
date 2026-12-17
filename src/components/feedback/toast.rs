@@ -968,8 +968,8 @@ fn card(
                         t.colors.foreground,
                         inline_text_width,
                     );
-                    ui.add(egui::Label::new(message).selectable(false))
-                        .on_hover_text(&toast.message);
+                    let label = ui.add(egui::Label::new(message).selectable(false));
+                    let _ = Tooltip::new(toast.message.as_str()).show(&label, t);
                     if let Some(action) = &toast.action {
                         button(ui, t, toast, action, controls, &mut out.actions);
                     }
@@ -1013,7 +1013,7 @@ fn card(
                         .show(ui, t);
                     a11y::button(&r, "Dismiss notification");
                     controls.push((r.id, toast.id));
-                    if r.on_hover_text("Dismiss notification").clicked() {
+                    if Tooltip::new("Dismiss notification").show(&r, t).clicked() {
                         out.dismissed.push(toast.id);
                     }
                 }
@@ -1035,6 +1035,7 @@ fn card(
         }
     });
     let r = shown.response;
+    crate::components::overlays::engine::notice_card(ui.ctx(), ui.layer_id(), r.rect);
     a11y::describe(&r, Role::Group, &toast.message);
     if loading {
         a11y::busy(&r);

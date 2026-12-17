@@ -255,8 +255,8 @@ pub(crate) fn take_escape(ctx: &Context, id: Id) -> bool {
 /// Only the topmost layer acts on a press. An overlay opened above `id`
 /// that is not one of its children owns the press, and so does a modal
 /// child, whose backdrop covers `id`. A press outside a chain of non-modal
-/// children closes the whole chain. A press on a layer of a higher order
-/// that is not an overlay, such as a toast, belongs to that layer.
+/// children closes the whole chain. A press on a notice card, a toast or
+/// the floating status card, belongs to the card.
 pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     let Some(pos) = ctx.input(|i| {
         i.pointer
@@ -273,14 +273,45 @@ pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     let fam = family(&entries, id);
     let in_family = |e: &Entry| fam.iter().any(|f| f.id == e.id);
     let covered = entries[at + 1..].iter().any(|e| e.modal || !in_family(e));
-    let on_notice = ctx.layer_id_at(pos).is_some_and(|hit| {
-        hit.order > entries[at].layer.order && !entries.iter().any(|e| e.layer == hit)
-    });
     !covered
-        && !on_notice
+        && !on_notice(ctx, pos)
         && !fam
             .iter()
             .any(|e| e.rect.contains(pos) || e.anchor.contains(pos))
+}
+
+/// Notice cards drawn in this pass or the last one: the layer each was
+/// drawn in, its rect and the pass.
+#[derive(Clone, Default)]
+struct NoticeCards(Vec<(LayerId, Rect, u64)>);
+
+fn notice_cards_key() -> Id {
+    Id::unique("tokito_ui.notice_cards")
+}
+
+/// Record a notice card, a toast or the floating status card, drawn at
+/// `rect` in `layer` this pass. Cards an earlier pass drew in `layer` are
+/// dropped.
+pub(crate) fn notice_card(ctx: &Context, layer: LayerId, rect: Rect) {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        let cards = d.get_temp_mut_or_default::<NoticeCards>(notice_cards_key());
+        cards.0.retain(|(l, _, seen)| *l != layer || *seen == now);
+        cards.0.push((layer, rect, now));
+    });
+}
+
+/// Whether `pos` is on a notice card drawn in this pass or the last one. An
+/// overlay drawn before the notices this pass sees the last pass's cards.
+fn on_notice(ctx: &Context, pos: egui::Pos2) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        let cards = d.get_temp_mut_or_default::<NoticeCards>(notice_cards_key());
+        cards
+            .0
+            .retain(|(_, _, seen)| now.saturating_sub(*seen) <= 1);
+        cards.0.iter().any(|(_, rect, _)| rect.contains(pos))
+    })
 }
 
 /// Whether keyboard focus sits on a widget drawn by `id` or its children.
