@@ -1,3 +1,7 @@
+//! Upper-case, letter-spaced caption text.
+//!
+//! Use [`caption_label`] for a card's section label. The table headers use the same
+//! style, so a caption and a column header line up visually.
 use crate::tokens::Tokens;
 use egui::{Color32, Response, Ui};
 

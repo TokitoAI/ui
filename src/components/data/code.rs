@@ -1,3 +1,8 @@
+//! Source code display with syntax colours, line numbers and a copy button.
+//!
+//! Use [`code_block`] to show a snippet or a file's contents. Colours come from
+//! the active theme tokens, so a theme switch recolours the block without
+//! parsing the source again.
 use super::DataDensity;
 use crate::{
     a11y,
@@ -124,6 +129,8 @@ impl egui::cache::ComputerMut<(&str, &str), Spans> for CodeParser {
 }
 type CodeCache = egui::cache::FrameCache<Spans, CodeParser>;
 
+/// The options of one code block: its source text and how it is presented. Pass
+/// it to [`code_block`].
 #[must_use]
 #[non_exhaustive]
 pub struct CodeBlock<'a> {
@@ -139,6 +146,9 @@ pub struct CodeBlock<'a> {
     density: DataDensity,
 }
 impl<'a> CodeBlock<'a> {
+    /// Create a block that shows `source`. `name` is its accessible name.
+    /// Defaults: no syntax colours, no header text, no line numbers, long lines
+    /// scroll sideways, a Copy button, no height limit and default density.
     pub fn new(name: &'a str, source: &'a str) -> Self {
         Self {
             name,
@@ -154,30 +164,71 @@ impl<'a> CodeBlock<'a> {
         }
     }
     setters!(
+        /// Set the language to colour the source as, by name or file extension (`"Rust"`, `"rs"`).
+        /// An unknown or empty language shows plain text. It is also shown in the header.
         language: &'a str,
+        /// Set a file name shown in the header beside the language. Empty shows none.
         filename: &'a str,
+        /// Set whether long lines wrap instead of scrolling sideways. Default: `false`.
         wrap: bool,
+        /// Set whether a gutter of line numbers, starting at 1, is shown. Default: `false`.
         line_numbers: bool,
+        /// Set the line ranges to highlight with an accent background. Lines count from 1 and a range includes both ends.
         highlight_lines: &'a [RangeInclusive<usize>],
+        /// Set whether the header has a Copy button that copies the whole source to the clipboard. Default: `true`.
         copyable: bool,
+        /// Set the largest height of the code area in points; taller source scrolls. Default: no limit.
         max_height: f32,
+        /// Set the padding around the code. Default: [`DataDensity::Default`].
         density: DataDensity,
     );
 }
+/// What happened in a [`code_block`] this frame.
 #[must_use]
 pub struct CodeResponse {
+    /// The response of the whole block.
     pub response: Response,
+    /// Whether the Copy button was pressed this frame.
     pub copy_requested: bool,
 }
 
-/// Highlight the complete source first, so multiline comments and strings
-/// retain their context. Marked lines are one-based, like the gutter.
+/// Draw source code with syntax colours and return whether the user copied it.
+///
+/// The whole source is highlighted in one pass, so multiline comments and
+/// strings keep their context. Marked lines are one-based, like the gutter.
+///
+/// # Keyboard
+///
+/// Tab reaches the Copy button and then the code area. In the code area Up and
+/// Down scroll by one control height, Left and Right scroll sideways, PageUp and
+/// PageDown scroll by a page, and Home and End jump to the top and the bottom.
+///
+/// # Accessibility
+///
+/// The block has the `Code` role with the block's name; its value is the full
+/// source and its description is the file name and language. The code area is a
+/// focusable `ScrollView` with the same name. The Copy button is named "Copy
+/// code", and a polite live region announces "Copy requested" after a press. The
+/// line-number gutter is hidden from assistive technology.
 ///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::components::*;
-/// let t = tokito_ui::theme::tokens(ui.ctx());
-/// let _ = code_block(ui,&t,"sample",CodeBlock::new("Example","fn main() {}").language("rs"));
+/// let t = Tokens::dark();
+/// let source = "fn main() {\n    println!(\"hi\");\n}";
+/// let out = code_block(
+///     ui,
+///     &t,
+///     "sample",
+///     CodeBlock::new("Example", source)
+///         .language("rs")
+///         .filename("main.rs")
+///         .line_numbers(true)
+///         .highlight_lines(&[2..=2]),
+/// );
+/// if out.copy_requested {
+///     // Show a "copied" toast.
+/// }
 /// # });
 /// ```
 pub fn code_block(

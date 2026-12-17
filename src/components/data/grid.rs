@@ -1,3 +1,9 @@
+//! An interactive data grid: sorting, filtering, paging, column visibility and selection on top of [`data_table`].
+//!
+//! Reach for [`data_grid`] when users work with many rows of data and need a
+//! keyboard cursor across cells. It owns the view (order, page, hidden columns,
+//! selection) in a [`GridState`] and asks you only for the data: row keys, a
+//! comparison, a search test and a closure that draws one cell.
 use super::*;
 use crate::components::{Select, SelectPosition};
 use crate::{
@@ -8,15 +14,23 @@ use crate::{
 use egui::{Id, Key, Response, Ui};
 use std::{cmp::Ordering, collections::HashSet, num::NonZeroUsize, ops::Range};
 
+/// The part of a grid that outlives one frame. Keep one per [`data_grid`].
 #[derive(Default, Clone)]
 #[non_exhaustive]
 pub struct GridState {
+    /// The sort key and direction. The column is an index into the `columns` slice.
     pub sort: SortState,
+    /// The text in the filter box. Rows that [`GridOptions::search`] rejects are hidden; empty shows all.
     pub filter: String,
+    /// The ids of the columns hidden through the Columns menu.
     pub hidden: HashSet<Id>,
+    /// The keys of the selected rows. Keys no longer in [`GridOptions::new`]'s `keys` are dropped when the view is rebuilt.
     pub selected: HashSet<Id>,
+    /// The zero-based page shown.
     pub page: usize,
+    /// Rows per page, or `None` for all rows on one page.
     pub page_size: Option<NonZeroUsize>,
+    /// The cell that holds the keyboard cursor, as a row key and a column id.
     pub active: Option<(Id, Id)>,
     anchor: Option<Id>,
     cache: Option<(u64, usize, String, usize, SortDir)>,
@@ -24,14 +38,18 @@ pub struct GridState {
     editing: bool,
     header: bool,
 }
+/// A column of a [`data_grid`]: a [`DataColumn`] plus a stable id.
 #[must_use]
 #[non_exhaustive]
 pub struct GridColumn<'a> {
+    /// A stable id for the column; [`GridState`] names hidden and active columns by it.
     pub id: Id,
+    /// The header label, width and alignment of the column.
     pub column: DataColumn<'a>,
     hideable: bool,
 }
 impl<'a> GridColumn<'a> {
+    /// Create a column that the user can hide.
     pub fn new(id: Id, column: DataColumn<'a>) -> Self {
         Self {
             id,
@@ -39,12 +57,17 @@ impl<'a> GridColumn<'a> {
             hideable: true,
         }
     }
-    setters!(hideable: bool);
+    setters!(
+        /// Set whether the Columns menu lets the user hide this column. Default: `true`.
+        hideable: bool
+    );
 }
 type Predicate<'a> = &'a dyn Fn(usize) -> bool;
 type Search<'a> = &'a dyn Fn(usize, &str) -> bool;
 type Compare<'a> = &'a dyn Fn(usize, usize, usize) -> Ordering;
 type Footer<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
+/// The data and behaviour of one [`data_grid`]. Start with [`GridOptions::new`].
+///
 /// Bump `revision` whenever data, key order, or search/sort logic changes.
 #[non_exhaustive]
 #[must_use]
@@ -68,6 +91,14 @@ pub struct GridOptions<'a> {
     focus_target: Option<&'a dyn Fn(usize, usize) -> Option<Id>>,
 }
 impl<'a> GridOptions<'a> {
+    /// Create options for a grid named `name` (its accessible name).
+    ///
+    /// `keys` holds one stable id per source row, in source order. `revision`
+    /// tells the grid when to rebuild its sorted and filtered view: change it
+    /// whenever the data, the key order or the search and compare logic changes.
+    /// Defaults: single selection, default density, ready, a filter box (once
+    /// [`GridOptions::search`] is set), a Columns menu, no paging menu, not
+    /// striped, framed, no disabled rows, normal tones, no sorting and no footer.
     pub fn new(name: &'a str, keys: &'a [Id], revision: u64) -> Self {
         Self {
             name,
@@ -90,21 +121,36 @@ impl<'a> GridOptions<'a> {
         }
     }
     setters!(
+        /// Set the row height and cell padding. Default: [`DataDensity::Default`].
         density: DataDensity,
+        /// Set how many rows can be selected. Default: [`DataSelection::Single`].
         selection: DataSelection,
+        /// Set the loading, empty or error state. Anything but `Ready` disables the toolbar and shows a message in place of the rows. Default: [`DataStatus::Ready`].
         status: DataStatus<'a>,
+        /// Set whether a filter box is shown above the grid. It appears only when [`GridOptions::search`] is also set. Default: `true`.
         filterable: bool,
+        /// Set whether a Columns menu lets the user hide columns. Default: `true`.
         columns_menu: bool,
+        /// Set the rows-per-page choices offered in a menu, followed by "All rows". Empty shows no menu. Default: empty.
         page_sizes: &'a [NonZeroUsize],
+        /// Set whether every second row gets a card-coloured band. Default: `false`.
         striped: bool,
+        /// Set whether the grid is a rounded, bordered card with a tinted header. Default: `true`.
         framed: bool,
+        /// Set a test that takes a source row index and returns `true` for a row that cannot be selected, activated or reached with the keyboard. Default: no row is disabled.
         disabled: Predicate<'a>,
+        /// Set a function from a source row index to its [`RowTone`]. Default: [`RowTone::Normal`] for every row.
         tone: &'a dyn Fn(usize) -> RowTone,
     );
+    /// Set the test that decides which rows match the filter text: it gets a
+    /// source row index and the trimmed text and returns `true` to keep the row.
+    /// Without it the grid has no filter box.
     pub fn search(mut self, f: Search<'a>) -> Self {
         self.search = Some(f);
         self
     }
+    /// Set the comparison that sorts rows: it gets a source column index and two
+    /// source row indices and returns their order. Without it no header sorts.
     pub fn compare(mut self, f: Compare<'a>) -> Self {
         self.compare = Some(f);
         self
@@ -115,17 +161,24 @@ impl<'a> GridOptions<'a> {
         self.focus_target = Some(target);
         self
     }
+    /// Pin a strip `height` points tall under the rows, drawn by `f`, for totals or counts.
     pub fn footer(mut self, height: f32, f: impl FnOnce(&mut Ui) + 'a) -> Self {
         self.footer = Some((height, Box::new(f)));
         self
     }
 }
+/// What happened in a [`data_grid`] this frame.
 #[must_use]
 pub struct GridResponse {
+    /// The response of the whole grid.
     pub response: Response,
+    /// The key of the row that was activated with Enter this frame.
     pub activated: Option<Id>,
+    /// Whether [`GridState::selected`] changed this frame.
     pub selection_changed: bool,
+    /// Whether the page, page size, hidden columns, sort or the rebuilt view changed this frame.
     pub view_changed: bool,
+    /// How many rows match the filter, across all pages. Zero while the status is not ready.
     pub matching: usize,
     /// Absolute range in the filtered, sorted view on the current page.
     pub visible: Range<usize>,
@@ -236,17 +289,78 @@ fn pager(ui: &mut Ui, t: &Tokens, state: &mut GridState, sizes: &[NonZeroUsize])
         }
     });
 }
-/// A managed grid. Callbacks receive original source indices. Store state
-/// between frames. Arrow keys move focus, Space selects, Enter activates.
-/// Use F2 to interact with controls in a cell and Escape to return.
+/// Draw a managed grid and return what the user did to it.
+///
+/// Callbacks receive original source indices, never positions in the sorted
+/// view. `cell` draws the cell for a source row and a source column. Store
+/// [`GridState`] between frames.
+///
+/// # Keyboard
+///
+/// Tab focuses the grid. Then:
+///
+/// - Arrow keys move the cell cursor; Up from the first row moves to the header
+///   row. PageUp and PageDown move by a screenful of rows.
+/// - Home and End move to the first and last column; with Ctrl or Cmd they also
+///   move to the first and last row.
+/// - Space selects the row. With [`DataSelection::Multiple`], Shift with a
+///   movement key extends the selection.
+/// - Enter activates the row, or on the header row sorts by the column when
+///   [`GridOptions::compare`] is set.
+/// - F2 moves focus into the controls of the current cell, and Escape returns it
+///   to the grid.
+///
+/// # Accessibility
+///
+/// The grid has the `Grid` role and the name from [`GridOptions::new`]. Its row
+/// count includes the header row, and it is multiselectable under
+/// [`DataSelection::Multiple`]. Headers are `ColumnHeader`s that report the sort
+/// direction, rows are `Row`s with a selected state and cells are `GridCell`s with
+/// their column index. The grid points at the cell under the cursor as its active
+/// descendant. A loading status marks the grid busy and an error status marks it
+/// invalid.
 ///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::components::*;
-/// let t=tokito_ui::theme::tokens(ui.ctx());
-/// let keys=[egui::Id::unique("r1")];
-/// let cols=[GridColumn::new(egui::Id::unique("name"),DataColumn::new("Name",ColumnWidth::Flex(t.sizes.control_sm)))];
-/// let _=data_grid(ui,&t,"parts",&cols,&mut GridState::default(),GridOptions::new("Parts",&keys,1),|ui,_,_|{ui.label("R1");});
+/// let t = Tokens::dark();
+/// let parts = [("Resistor", 12), ("Capacitor", 31)];
+/// let keys = [egui::Id::new("resistor"), egui::Id::new("capacitor")];
+/// let columns = [
+///     GridColumn::new(
+///         egui::Id::new("name"),
+///         DataColumn::new("Name", ColumnWidth::Flex(t.sizes.control_lg)),
+///     ),
+///     GridColumn::new(
+///         egui::Id::new("stock"),
+///         DataColumn::numeric("Stock", ColumnWidth::Fixed(96.)),
+///     ),
+/// ];
+/// // Keep the state between frames, for example in your app struct.
+/// let mut state = GridState::default();
+/// let out = data_grid(
+///     ui,
+///     &t,
+///     "parts",
+///     &columns,
+///     &mut state,
+///     GridOptions::new("Parts", &keys, 1)
+///         .selection(DataSelection::Multiple)
+///         .search(&|row, text| parts[row].0.to_lowercase().contains(&text.to_lowercase()))
+///         .compare(&|col, a, b| match col {
+///             0 => parts[a].0.cmp(parts[b].0),
+///             _ => parts[a].1.cmp(&parts[b].1),
+///         }),
+///     |ui, row, col| {
+///         ui.label(match col {
+///             0 => parts[row].0.to_owned(),
+///             _ => parts[row].1.to_string(),
+///         });
+///     },
+/// );
+/// if out.selection_changed {
+///     // `state.selected` holds the keys of the chosen rows.
+/// }
 /// # });
 /// ```
 pub fn data_grid(

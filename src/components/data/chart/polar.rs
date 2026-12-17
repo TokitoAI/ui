@@ -1,3 +1,8 @@
+//! The polar renderer for pie, donut, radial and radar charts.
+//!
+//! Pie, donut and radial charts are built from ring sectors that double as hit
+//! areas; radar charts draw a polygon per series over a spoked grid. Each
+//! sample is reported back to the explorer in the parent module.
 use super::*;
 use std::f32::consts::{FRAC_PI_2, TAU};
 

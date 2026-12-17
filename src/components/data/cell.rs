@@ -1,3 +1,8 @@
+//! Stacked text for table cells.
+//!
+//! Use [`cell_text`] inside a [`data_table`](super::data_table) or
+//! [`data_grid`](super::data_grid) cell when it needs more than one line, such as
+//! a part number over a manufacturer, or a pill after the text.
 use super::*;
 use crate::components::*;
 use crate::tokens::Tokens;

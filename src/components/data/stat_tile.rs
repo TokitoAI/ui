@@ -1,15 +1,23 @@
+//! A small metric tile: a caption over one value, optionally with a supporting line.
+//!
+//! Use [`stat_tile`] for a quick figure in a strip, or [`stat_tile_with`] and
+//! [`StatTile`] when the tile needs a description, a density or a stable id.
 use super::*;
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Response, Sense, Stroke, Ui};
 
-/// A metric with an optional supporting line and action.
+/// The options of one metric tile: a caption, a value and an optional supporting
+/// line and action. Pass it to [`stat_tile_with`].
 ///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::components::*;
-/// let t = tokito_ui::theme::tokens(ui.ctx());
-/// stat_tile_with(ui, &t, "stock", StatTile::new("Stock", "82").description("Available"));
+/// let t = Tokens::dark();
+/// let tile = StatTile::new("Stock", "82")
+///     .description("Available")
+///     .highlighted(true);
+/// stat_tile_with(ui, &t, "stock", tile);
 /// # });
 /// ```
 #[must_use]
@@ -24,6 +32,9 @@ pub struct StatTile<'a> {
     description: &'a str,
 }
 impl<'a> StatTile<'a> {
+    /// Create a tile with a muted `caption` above a `value`. Defaults: not
+    /// highlighted, not clickable, as wide as the space available, default
+    /// density and no description.
     pub fn new(caption: &'a str, value: &'a str) -> Self {
         Self {
             caption,
@@ -36,10 +47,15 @@ impl<'a> StatTile<'a> {
         }
     }
     setters!(
+        /// Set whether the tile is marked as the one in use, with an accent wash and border. Default: `false`.
         highlighted: bool,
+        /// Set whether the tile is a button: it senses clicks, shows a hover wash and a pointing-hand cursor and darkens while pressed. Default: `false`.
         clickable: bool,
+        /// Set the tile width in points. It is capped at the space available and never goes below the minimum target size. Default: all the space available.
         width: f32,
+        /// Set the padding inside the tile. Default: [`DataDensity::Default`].
         density: DataDensity,
+        /// Set a supporting line under the value, also exposed as the accessible description. Empty shows none. Default: empty.
         description: &'a str,
     );
 }
@@ -54,11 +70,18 @@ impl<'a> StatTile<'a> {
 /// while pressed and shows a pointing-hand cursor. A plain figure passes
 /// `false` and stays inert — no hover state that promises an action.
 ///
+/// # Accessibility
+///
+/// A plain tile has the `Label` role and a clickable one the `Button` role, which
+/// Tab can reach and Enter or Space can press. The accessible name is the caption
+/// and the value joined by a space.
+///
 /// ```
+/// # use tokito_ui::{components::*, Tokens};
 /// # egui::__run_test_ui(|ui| {
-/// # use tokito_ui::{components::*, icons::ph};
-/// let t = tokito_ui::theme::tokens(ui.ctx());
-/// stat_tile(ui,&t,"Orders","42",true,t.sizes.panel_width,false);
+/// let t = Tokens::dark();
+/// let r = stat_tile(ui, &t, "Orders", "42", true, t.sizes.panel_width, false);
+/// assert!(!r.clicked());
 /// # });
 /// ```
 pub fn stat_tile(
@@ -80,7 +103,27 @@ pub fn stat_tile(
             .clickable(clickable),
     )
 }
-/// Render a keyed metric. See [`StatTile`] for an example.
+/// Draw a metric tile from [`StatTile`] options and return its response.
+///
+/// `id` keys the tile's hover animation and click state; use a stable value when
+/// several tiles share a row. A tile whose text does not fit is elided and shows
+/// the full caption, value and description as a hover tooltip.
+///
+/// ```
+/// # use tokito_ui::{components::*, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let r = stat_tile_with(
+///     ui,
+///     &t,
+///     "revenue",
+///     StatTile::new("Revenue", "$1.2M").clickable(true).description("Last 30 days"),
+/// );
+/// if r.clicked() {
+///     // Open the revenue report.
+/// }
+/// # });
+/// ```
 pub fn stat_tile_with(
     ui: &mut Ui,
     t: &Tokens,
