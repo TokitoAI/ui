@@ -4,14 +4,14 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md). To report a security pr
 
 ## Before you start
 
-For a bug fix or a small change, open a pull request straight away. For a new component or a change to a public API, open an issue first and describe what you want to build. Most components follow a [shadcn/ui](https://ui.shadcn.com) counterpart and use its name, so say which one.
+For a bug fix or a small change, open a pull request straight away. For a new component or a change to a public API, open an issue first and describe what you want to build. Most components follow a [shadcn/ui](https://ui.shadcn.com) counterpart and use its name, so name the counterpart in your issue.
 
 ## Setup
 
 You need:
 
 - Rust, installed with [rustup](https://rustup.rs). `rust-toolchain.toml` pins Rust 1.96.0. Rustup installs it the first time you build.
-- [just](https://github.com/casey/just), which runs the project's commands: `cargo install just`.
+- [just](https://github.com/casey/just), which runs the project's commands. Install it with `cargo install just`.
 - Python 3, for the gallery and Markdown checks. They use only the standard library.
 - On Linux, the libraries egui needs to open a window. On Debian or Ubuntu: `sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config`.
 
@@ -27,9 +27,9 @@ cargo run --example gallery
 
 | Command | What it does |
 |---|---|
-| `just ci` | Everything CI runs. Run it before you push. |
-| `just pre-push` | Formatting, Clippy and the tests: the quick loop. |
-| `just test` | The tests, screenshot tests included. |
+| `just ci` | Runs all the checks CI runs. Run it before you push. |
+| `just pre-push` | Runs formatting, Clippy and the tests: the quick loop. |
+| `just test` | Runs the tests, screenshot tests included. |
 | `just snapshots` | Rewrites the screenshot baselines that changed, and the images in `docs/images/`. |
 | `just screenshots` | Rewrites only the images in `docs/images/`. |
 | `just fmt` | Formats the code. |
@@ -41,12 +41,12 @@ cargo run --example gallery
 
 ## Screenshot tests
 
-Most tests render a component with egui_kittest. They check its accessibility tree and its behaviour. They compare the picture with a PNG under `tests/snapshots/`. Each test runs in the dark and the light theme. The comparison is exact: one different pixel fails it.
+Most tests render a component with egui_kittest. They check its accessibility tree and its behaviour, and compare the rendered picture with a PNG under `tests/snapshots/`. Each of these tests runs in the dark and the light theme. The comparison is exact: one different pixel fails it.
 
 Exact comparison only works when everyone renders the same way. CI renders on the CPU with lavapipe, the software Vulkan driver in Mesa 25.0.7, and that is the reference.
 
 - Debian 13 ships Mesa 25.0.7. Debian 12 has it in `bookworm-backports`. Install `mesa-vulkan-drivers` and `libvulkan1`, then `export WGPU_BACKEND=vulkan`.
-- Without root, download those two packages and unpack them with `dpkg -x` into `~/.local/lavapipe`. Write `~/.local/lavapipe/env.sh` like this. `just test`, `just snapshots` and `just screenshots` load that file when it exists.
+- Without root, download those two packages and unpack them with `dpkg -x` into `~/.local/lavapipe`. `just test`, `just snapshots` and `just screenshots` load `~/.local/lavapipe/env.sh` when it exists. Write that file with the lines below.
 
 ```sh
 export VK_DRIVER_FILES=$HOME/.local/lavapipe/usr/share/vulkan/icd.d/lvp_icd.json
@@ -57,11 +57,10 @@ export LD_LIBRARY_PATH=$HOME/.local/lavapipe/usr/lib/x86_64-linux-gnu${LD_LIBRAR
 
 When your change is meant to alter how something looks:
 
-1. Run `just snapshots`. It rewrites only the baselines that changed.
+1. Run `just snapshots`. It renders the components and rewrites the baselines that changed and the images in `docs/images/`. If an image in `docs/images/` is out of date, a test fails.
 2. Look at every changed PNG, in both themes, before you commit it. `git status` lists them.
-3. If the change shows in the README or in `docs/`, look at the changed images under `docs/images/` as well. The same test run renders them from the real components. A test fails when one is out of date.
 
-On macOS, on Windows, or with another Mesa version, a few pixels can differ from CI. Don't commit baselines your change didn't mean to touch. Note the difference in the pull request. We will regenerate those baselines on the reference renderer.
+On macOS, on Windows, or with another Mesa version, a few pixels can differ from CI. Don't commit baselines your change didn't mean to touch. Say in the pull request which platform you rendered on. We will regenerate the affected baselines on the reference renderer.
 
 ## Writing a component
 
@@ -80,7 +79,6 @@ On macOS, on Windows, or with another Mesa version, a few pixels can differ from
 - Keep each pull request to one topic.
 - Add a line to `CHANGELOG.md` under `Unreleased` for anything a user of the crate would notice.
 - For a visual change, put before and after screenshots, dark and light, in the description.
-- Run `just ci` before you push.
 - We review every pull request. On a pull request from a fork, we start CI after a first read.
 - We merge with a rebase, so make each commit message say what that commit changes.
 
@@ -93,9 +91,9 @@ On macOS, on Windows, or with another Mesa version, a few pixels can differ from
 | `src/tokens.rs`, `src/tokens/`, `src/theme.rs` | The theme |
 | `src/a11y.rs`, `src/focus.rs`, `src/keyboard.rs`, `src/motion.rs` | Shared accessibility, focus, keyboard and animation code |
 | `src/testing.rs` | The screenshot harness, behind the `testing` feature |
-| `examples/gallery/` | The gallery |
-| `examples/blocks/` | The blocks |
-| `tests/visual/` | The tests |
+| `examples/gallery/` | The gallery app, one page per family |
+| `examples/blocks/` | Whole example screens built from components |
+| `tests/visual/` | The screenshot and behaviour tests, one folder per family |
 | `tests/snapshots/` | The tests' baseline images |
 | `docs/` | The blocks page and the images for the documentation |
 | `scripts/` | The gallery and Markdown checks, with their own tests |

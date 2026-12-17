@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: Report a security problem
     url: https://github.com/TokitoAI/ui/security/policy
-    about: Please email us instead of opening a public issue.
+    about: Email the address in our security policy instead of opening a public issue.

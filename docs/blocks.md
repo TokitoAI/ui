@@ -1,12 +1,12 @@
 # Blocks
 
-Blocks are whole screens built from TokitoUI components. Each is one file that you can copy into your app and change. Each block's `show` returns `Option<Action>`: `Some` when the user presses one of its buttons, and your app decides what happens. Run one with `cargo run --example blocks -- <name>`, or leave out the name to pick from a list.
+Blocks are whole screens built from TokitoUI components. Each is one file that you can copy into your app and change. Each block's `show` returns `Option<Action>`. It returns `Some` when the user presses one of its buttons, and your app decides what happens. Run one with `cargo run --example blocks -- <name>`, or leave out the name to pick from a list.
 
 ## App shell
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/app-shell-dark.png">
-  <img alt="A sidebar and a header above a list of recent designs" src="images/blocks/app-shell-light.png">
+  <img alt="App shell: a sidebar, a header with a breadcrumb and a list of recent designs" src="images/blocks/app-shell-light.png">
 </picture>
 
 A sidebar that collapses to an icon rail, a header with a breadcrumb and a page of items.
@@ -19,7 +19,7 @@ Actions: `Navigate(Route)`, `Command(Command)`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/dashboard-dark.png">
-  <img alt="The dashboard block: four stat tiles, an alert about end-of-life parts and a table of recent builds with status badges" src="images/blocks/dashboard-light.png">
+  <img alt="Dashboard: four stat tiles, an alert about end-of-life parts and a table of recent builds with status badges" src="images/blocks/dashboard-light.png">
 </picture>
 
 Key figures, an alert to act on and a sortable table of recent builds.
@@ -45,7 +45,7 @@ Actions: `Theme(Theme)`, `Save`, `Reset`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/command-palette-dark.png">
-  <img alt="Command palette: the query "export" narrows the list to two actions, over a dimmed page" src="images/blocks/command-palette-light.png">
+  <img alt="Command palette: with 'export' typed in the search field, the list shows two actions over a dimmed page" src="images/blocks/command-palette-light.png">
 </picture>
 
 Ctrl+K or a button opens a searchable list of actions.
@@ -110,10 +110,10 @@ Actions: `Open { file }`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/charts-dashboard-dark.png">
-  <img alt="Charts dashboard: four charts, an area, a bar, a line and a donut chart, each in a card" src="images/blocks/charts-dashboard-light.png">
+  <img alt="Charts dashboard: four cards, each with one chart (area, bar, line and donut)" src="images/blocks/charts-dashboard-light.png">
 </picture>
 
-Four charts, each explorable with the keyboard, with legends that hide a series.
+Four charts that you can explore with the keyboard. Click a legend entry to hide or show its series.
 
 Actions: `Activate { chart, point }`.
 
@@ -126,7 +126,7 @@ Actions: `Activate { chart, point }`.
   <img alt="Date range filter: a range calendar open over a table of orders, with a preset menu and the chosen days highlighted" src="images/blocks/date-range-filter-light.png">
 </picture>
 
-Presets and a two-month calendar above a table, with a result count.
+A table of orders with a result count. A preset menu and a two-month calendar open over it.
 
 Actions: `Range(Option<DateRange>)`.
 
@@ -139,7 +139,7 @@ Actions: `Range(Option<DateRange>)`.
   <img alt="Sign-in dialog: a dialog with email and password fields, each with an error message under it" src="images/blocks/sign-in-dialog-light.png">
 </picture>
 
-A sign-in dialog with inline validation. It stops at the busy state, where your app starts its request.
+A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`, and your app sends the request.
 
 Actions: `SignIn { email, password, remember }`, `ContinueWithGitHub`, `ForgotPassword`.
 
@@ -152,7 +152,7 @@ Actions: `SignIn { email, password, remember }`, `ContinueWithGitHub`, `ForgotPa
   <img alt="Empty states: a welcome checklist with a progress bar, under tabs for the no-projects, no-results and offline screens" src="images/blocks/empty-states-light.png">
 </picture>
 
-A setup checklist, and screens for no projects, no search results and being offline.
+A setup checklist, and screens for no projects, no search results and no connection.
 
 Actions: `NewProject`, `ImportProject`, `ClearSearch`, `TryAgain`.
 

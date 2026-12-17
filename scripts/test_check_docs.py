@@ -82,6 +82,25 @@ class Links(unittest.TestCase):
         template = "contact_links:\n  - url: https://github.com/TokitoAI/ui/security/policy\n"
         self.assertEqual(run({".github/ISSUE_TEMPLATE/config.yml": template}), [])
 
+    def test_a_comma_in_an_unquoted_flow_value_is_reported(self):
+        path = ".github/ISSUE_TEMPLATE/feature.yml"
+        bad = "body:\n  - attributes: { label: What, description: The screen, and what it does. }\n"
+        found = run({path: bad})
+        self.assertEqual(len(found), 1)
+        apostrophe = "body:\n  - attributes: { label: Tried, description: What you've tried, and why it doesn't fit. }\n"
+        self.assertEqual(len(run({path: apostrophe})), 1)
+        self.assertIn("quote the text", found[0])
+        self.assertIn(":2:", found[0])
+        good = [
+            'body:\n  - attributes: { label: What, description: "The screen, and what it does." }\n',
+            "body:\n  - attributes: { label: What, description: 'The screen, and what it does.' }\n",
+            "body:\n  - validations: { required: true }\n",
+            "labels: [bug, feature]\n",
+            "body:\n  - attributes: { label: What you've tried, description: They don't fit. }\n",
+        ]
+        for text in good:
+            self.assertEqual(run({path: text}), [], text)
+
     def test_mailto_is_allowed_for_one_address(self):
         self.assertEqual(run({"README.md": doc("[a](mailto:hello@tokito.dev)")}), [])
         self.assertEqual(len(run({"README.md": doc("[a](mailto:someone@example.com)")})), 1)

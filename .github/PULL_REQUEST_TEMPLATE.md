@@ -10,6 +10,6 @@
 
 - [ ] `just ci` passes locally
 - [ ] Changed snapshots reviewed in both themes
-- [ ] New public items documented with an example
+- [ ] New public items documented
 - [ ] Gallery updated for new or changed components
 - [ ] CHANGELOG entry under Unreleased

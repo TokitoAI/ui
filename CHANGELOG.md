@@ -6,20 +6,20 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## [1.0.0] - 2026-12-17
 
-The first public release. It has buttons, forms, overlays, layout, data views and feedback components in one theme, with keyboard and screen reader support. From here on, the public API changes only in a major version.
+The first public release. It has buttons, forms, overlays, layout, data views and feedback components. They share one theme and work with the keyboard and screen readers. From here on, the public API outside the `studio` feature changes only in a major version.
 
 ### Added
 
 - By pull request:
-  - Foundation ([#89](https://github.com/TokitoAI/ui/pull/89)): egui, eframe and egui_kittest 0.38 with egui-phosphor 0.15. The `Tokens` theme with four presets (`dark`, `light`, `high_contrast_dark` and `high_contrast_light`), `theme::apply`, `theme::follow_system` and `theme::set_direction`. The shared focus ring, keyboard and accessibility helpers, the `testing` harness and the `studio` feature.
+  - Foundation ([#89](https://github.com/TokitoAI/ui/pull/89)): egui 0.38 and egui-phosphor 0.15, with egui_kittest 0.38 for tests. It adds the `Tokens` theme with four presets (`dark`, `light`, `high_contrast_dark` and `high_contrast_light`), `theme::apply`, `theme::follow_system` and `theme::set_direction`. It also adds the shared focus ring, the keyboard and accessibility helpers, the `testing` harness and the `studio` feature.
   - Actions ([#90](https://github.com/TokitoAI/ui/pull/90)): builders for `Button` with its variants and sizes, `ButtonGroup`, `ToggleButton`, `ToggleGroup`, `Kbd`, `Badge`, `Separator`, `TypeText`, `Progress`, `LoadingSpinner`, `SkeletonView` and `AspectRatio`. The existing free functions stay.
   - Forms ([#91](https://github.com/TokitoAI/ui/pull/91)): `form`, `field` with validation messages that screen readers announce, `input`, `textarea`, `input_group`, `input_otp`, `checkbox` with a mixed state, `switch`, `radio_group`, `number_field`, `slider_field`, `range_slider` and `native_select`.
   - Layout and navigation ([#94](https://github.com/TokitoAI/ui/pull/94)): `Sidebar`, `AppHeader`, `Breadcrumb`, `Tabs`, `Card`, `Accordion`, `Carousel`, `Pagination`, `ResizableGroup`, `Toolbar` and `Empty`.
   - Data and feedback ([#95](https://github.com/TokitoAI/ui/pull/95)): `data_grid`, `tree_view`, `chart` in seven kinds (area, bar, line, pie, donut, radar and radial), `StatTile`, `toaster` with `ToastStack`, `Alert` and `banner`.
-  - Studio kit ([#96](https://github.com/TokitoAI/ui/pull/96)): the chat parts `message`, `bubble`, `attachment`, `MessageScroller`, `Questionnaire`, `trace` and `marker`. A keyboard path for dragging files uses `drag_source_named` and `drop_zone`. `StudioLabels` replaces the words the parts write themselves.
-  - Overlays on one engine ([#98](https://github.com/TokitoAI/ui/pull/98)): popovers, menus, selects, comboboxes, the command palette, date pickers, dialogs, sheets and drawers share one stack. See Changed below.
-  - Blocks and full gallery coverage ([#100](https://github.com/TokitoAI/ui/pull/100)): twelve example screens (`cargo run --example blocks [name]`) and a gallery page for every public component. `just ci` runs `scripts/check-gallery-coverage.py`, which fails when one is missing. Every component and every studio control follows a right-to-left layout.
-  - API docs ([#101](https://github.com/TokitoAI/ui/pull/101)): every public item is documented and the crate denies `missing_docs`. `just ci` also builds the library on the oldest supported Rust, builds it for `wasm32-unknown-unknown`, and checks the crates.io package.
+  - Studio kit ([#96](https://github.com/TokitoAI/ui/pull/96)): the chat parts `message`, `bubble`, `attachment`, `MessageScroller`, `Questionnaire`, `trace` and `marker`. `drag_source_named` and `drop_zone` let you drag files with the keyboard. `StudioLabels` sets the text that the parts draw on their own.
+  - Overlays ([#98](https://github.com/TokitoAI/ui/pull/98)): one engine for every overlay. See Changed below.
+  - Blocks and full gallery coverage ([#100](https://github.com/TokitoAI/ui/pull/100)): twelve example screens (`cargo run --example blocks -- <name>`) and every public component in the gallery. `just ci` runs `scripts/check-gallery-coverage.py`, which fails when a public component is missing from the gallery.
+  - API docs ([#101](https://github.com/TokitoAI/ui/pull/101)): documentation for every public item, with `missing_docs` denied crate-wide. `just ci` also builds the library on the oldest supported Rust, builds it for `wasm32-unknown-unknown`, and checks that `cargo package` succeeds.
   - The README and its images ([#102](https://github.com/TokitoAI/ui/pull/102)): a rewritten README, `docs/blocks.md` and generated screenshots in `docs/images/`. The same change adds the licence, a contributor guide, the code of conduct, a security policy, and issue and pull request templates. `just docs-check` checks links, naming and style in every Markdown file.
 - The studio account menu switches organisations.
   - Each `AccountOrg` row shows a caption under its name (`.caption()`).
@@ -32,10 +32,10 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - `SettingsRow::new(label)` starts a settings row from its label.
 - `ChartOptions::paint_label` paints each label of a chart set to `LabelMode::Custom`. Without a painter, `Custom` prints like `Value`, using `label_format`.
 - `PaginationLabels` holds every word of a `Pagination`, including the accessible names of its buttons and the "Page n of m" summary. The defaults are the previous English text.
-- `status_card_with_id` shows two docked status cards that share a title in one parent. `status_card` keeps using the title as the id.
-- Each block returns a typed `Action` when a button is pressed, and the blocks example shows each one as a toast. Ctrl+K in the app shell opens the command palette, and the settings theme switch changes the theme at once.
+- `status_card_with_id` takes an explicit id, so two docked status cards in one parent can share a title. `status_card` keeps using the title as the id.
+- Each block's `show` returns `Some(Action)` when a button is pressed, and the blocks example shows each one as a toast. Ctrl+K in the app shell opens the command palette, and the settings theme switch changes the theme at once.
 - `Separator::label` draws its text in the middle of the line. The line is decorative only when it has no label.
-- `theme::vertical`, a column layout that starts at the start edge, and `testing::text_span`, the horizontal extent of a painted text.
+- `theme::vertical`, a column layout that follows the text direction, and `testing::text_span`, which measures the width of painted text.
 - `Sizes::column_narrow`, `column_medium` and `column_wide` for table column widths.
 
 ### Changed
@@ -47,7 +47,7 @@ The first public release. It has buttons, forms, overlays, layout, data views an
   - A dialog belongs to the overlay whose control opened it, by a click or from keyboard focus. A dialog opened from code belongs to no overlay, wherever the pointer rests.
 - The breadcrumb ellipsis menu, the native select list, the data grid page-size picker and the mobile sidebar sheet now use the overlay engine. They draw above a dialog that contains them. Escape closes only them.
 - The mobile sidebar sheet shows its `accessible_label` as a title and focuses its first item on open. `Sidebar::sheet_labels` replaces the text of its controls. The close button is still named "Close sidebar".
-- `modal`, `modal_with` and `modal_closable` still move no focus on open, as before. A `Dialog` focuses its first control on open.
+- `modal`, `modal_with` and `modal_closable` still move no focus on open. A `Dialog` focuses its first control on open.
 - Info banners, action banners and info status cards use the `info` colour instead of grey. Status chips, pills and dots stay grey.
 - The default `StudioLabels::status_stale` text is "Stale: schematic changed" (it was the same words with a dash instead of a colon).
 - The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the arrow keys on both axes move the selection.
@@ -57,7 +57,7 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 
 - Studio widgets are behind the `studio` feature and live in `tokito_ui::studio`.
 - Public enums and option structs are `#[non_exhaustive]`. Build options with a constructor or `Default`, then set their public fields. Add a fallback arm to a `match` on an enum.
-- `colors.accent` and `colors.accent_soft` are now `colors.primary` and `colors.primary_soft`. The purple is `colors.violet`.
+- `colors.accent` and `colors.accent_soft` are now `colors.primary` and `colors.primary_soft`. For purple, use `colors.violet` and `colors.violet_soft`.
 - Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`, `egui::Popup::is_id_open` and `egui::Popup::open_id` no longer see them. Use `tokito_ui::components::overlays::any_open`, `is_open` and `set_open` instead. `close_all` closes every uncontrolled overlay. A controlled overlay closes through its caller's flag.
 - An open popover's accessible name now comes from its trigger, so look it up by the trigger's label.
 - Overlay text that TokitoUI writes on its own can now be replaced. `DialogLabels` covers dialogs, sheets and drawers. `PickerLabels` covers comboboxes and the command palette. `MenuLabels` covers menus. Each has a `.labels(...)` setter. The defaults are the previous English strings.
@@ -69,15 +69,15 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - `AttachmentState::Idle` is removed. It drew exactly like `Done`. Use `Done`.
 - Removed token fields that nothing read: `colors.success_foreground`, `colors.warning_foreground`, `colors.info_foreground`, `Radius::xl`, `Layers::BASE`, `Layers::SURFACE`, `KitMetrics::avatar_lg` and `KitMetrics::scroller_row_estimate`. Saved themes that name the colour fields still load. Use `egui::Order::Background` or `egui::Order::Middle` in place of the two layers.
 - `KitMetrics::avatar_sm` defaults to 28 (was an unread 24). The chat avatar now reads it.
-- `ToggleGroupItem` gains a public `icon_only` field. It is `#[non_exhaustive]`, so only code that builds it with a literal is affected.
+- `ToggleGroupItem` gains a public `icon_only` field. Build the item with `ToggleGroupItem::new` and set the field, as the struct is `#[non_exhaustive]`.
 - `column_widths` and `header_min_widths` are no longer public. They stay reachable through `testing::inspect`.
 
 ### Fixed
 
-- After the toaster's hotkey takes focus to a notification, a click elsewhere on the page forgets where focus came from. A later Tab past the end of a notification that was entered the ordinary way moves on in the page's Tab order instead of jumping back to that place.
+- After the toaster's hotkey moves focus to a notification, a click elsewhere on the page clears the saved focus position. If you then tab into a notification and press Tab on its last button, focus moves to the next control on the page. It no longer jumps back to where focus was before the hotkey.
 - Every component, studio controls included, follows `theme::set_direction`.
   - In a right-to-left layout, text, labels, descriptions and error messages start at the right edge. They stuck to the left before.
-  - The studio settings screen mirrors from end to end, and the chat puts the assistant at the start edge and the person at the end edge.
+  - The studio settings screen mirrors from end to end. The chat puts the assistant at the start edge and the user at the end edge.
 - A category axis on a bar or line chart labels every category that fits. It showed only the first label, or dropped the labels of a bar chart.
 - A resize handle keeps focus across arrow presses. egui moved focus away after the first press, so a keyboard resize took one step.
 - A `Dialog` body taller than egui's default area size grows to the room the dialog has. It was cut off at that size.
@@ -85,7 +85,7 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - Sheet and drawer bodies show under their header. They had no room, so their content was clipped away.
 - Toasts and the floating status card draw above an open dialog, and their buttons stay clickable.
   - A press on a card no longer counts as a press outside the dialog or a popover. A press between two cards still does.
-  - Tab stays inside the dialog. The toaster's hotkey (Alt+T by default) is the key for going to notifications, with or without a dialog open: the toasts first, then the floating status card. Pressed again it moves to the next one and wraps after the last. Inside one, Tab and Shift+Tab move between its buttons. Past the last or first button, on Escape, or when it closes, focus goes back to where it was before the hotkey.
+  - Tab stays inside the dialog. The toaster's hotkey (Alt+T by default) moves focus to the notifications, with or without a dialog open. It goes to the toasts first, then the floating status card. Each further press of the hotkey moves focus to the next one and wraps after the last. Inside a notification, Tab and Shift+Tab move between its buttons. If you reached a notification with the hotkey, three things return focus to where it was before: tabbing past its first or last button, pressing Escape, or closing it.
   - Their buttons' tooltips are overlay tooltips that draw above the card. Like every overlay tooltip, they also open on keyboard focus.
 - A tooltip is as tall as its text. It used to fill the room between its trigger and the window edge.
 - A focus ring on a control at the edge of a dialog, sheet or drawer body is drawn whole. The body's scroll area clipped it, along with the bottom row of the controls' borders.
