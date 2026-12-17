@@ -57,9 +57,11 @@ All notable changes to TokitoUI are listed here. The format follows
   notification that was entered the ordinary way moves on in the page's Tab
   order instead of jumping back to that place.
 - In a right-to-left layout `Card`, `field`, `field_set`, `field_separator`,
-  `radio_group`, `search_field`, `text_input`, `status_badge`, the notices
-  list of the studio settings, and a chart's title, side legend and label
-  list start at the right edge. Their columns were left aligned and
+  `radio_group`, `search_field`, `text_input`, `status_badge`, `TabHeader`,
+  `PageHeader::show_with_actions`, `action_banner`, a vertical `ButtonGroup`
+  and `Toolbar`, the notices list, `settings_facts`, `action_row`, the chat
+  composer and the chat activity line of the studio, and a chart's title,
+  side legend and label list start at the right edge. Their columns were left aligned and
   their text, labels, descriptions and error messages stuck to the left. The
   search icon of `search_field` is on the right, and typing starts beside it.
   `theme::vertical(ctx)` is the layout of a column that starts at the start
