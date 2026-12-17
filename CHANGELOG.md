@@ -1,26 +1,26 @@
 # Changelog
 
-All notable changes to TokitoUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable changes to TokitoUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ## [1.0.0] - 2026-12-17
 
-The first public release. It has the controls most egui desktop apps need, in one theme, with keyboard and screen reader support. From here on, the public API changes only in a major version.
+The first public release. It has buttons, forms, overlays, layout, data views and feedback components in one theme, with keyboard and screen reader support. From here on, the public API changes only in a major version.
 
 ### Added
 
-- The first public release of TokitoUI, built in these parts:
+- The parts of the first release:
   - Foundation ([#89](https://github.com/TokitoAI/ui/pull/89)): egui, eframe and egui_kittest 0.38 with egui-phosphor 0.15. The `Tokens` theme with four presets (`dark`, `light`, `high_contrast_dark` and `high_contrast_light`), `theme::apply`, `theme::follow_system` and `theme::set_direction`. The shared focus ring, keyboard and accessibility helpers, the `testing` harness and the `studio` feature.
   - Actions ([#90](https://github.com/TokitoAI/ui/pull/90)): builders for `Button` with its variants and sizes, `ButtonGroup`, `ToggleButton`, `ToggleGroup`, `Kbd`, `Badge`, `Separator`, `TypeText`, `Progress`, `LoadingSpinner`, `SkeletonView` and `AspectRatio`. The existing free functions stay.
   - Forms ([#91](https://github.com/TokitoAI/ui/pull/91)): `form`, `field` with validation messages that screen readers announce, `input`, `textarea`, `input_group`, `input_otp`, `checkbox` with a mixed state, `switch`, `radio_group`, `number_field`, `slider_field`, `range_slider` and `native_select`.
   - Layout and navigation ([#94](https://github.com/TokitoAI/ui/pull/94)): `Sidebar`, `AppHeader`, `Breadcrumb`, `Tabs`, `Card`, `Accordion`, `Carousel`, `Pagination`, `ResizableGroup`, `Toolbar` and `Empty`.
   - Data and feedback ([#95](https://github.com/TokitoAI/ui/pull/95)): `data_grid`, `tree_view`, `chart` in seven kinds (area, bar, line, pie, donut, radar and radial), `StatTile`, `toaster` with `ToastStack`, `Alert` and `banner`.
-  - Studio kit ([#96](https://github.com/TokitoAI/ui/pull/96)): the chat parts `message`, `bubble`, `attachment`, `MessageScroller`, `Questionnaire`, `trace` and `marker`, a keyboard path for dragging files with `drag_source_named` and `drop_zone`, and `StudioLabels` for the words the parts write themselves.
+  - Studio kit ([#96](https://github.com/TokitoAI/ui/pull/96)): the chat parts `message`, `bubble`, `attachment`, `MessageScroller`, `Questionnaire`, `trace` and `marker`. A keyboard path for dragging files uses `drag_source_named` and `drop_zone`. `StudioLabels` replaces the words the parts write themselves.
   - Overlays on one engine ([#98](https://github.com/TokitoAI/ui/pull/98)): popovers, menus, selects, comboboxes, the command palette, date pickers, dialogs, sheets and drawers share one stack. See Changed below.
-  - Blocks and full gallery coverage ([#100](https://github.com/TokitoAI/ui/pull/100)): twelve example screens, a gallery page for every public component, and a right-to-left layout that every component and every studio control follows.
-  - Complete API docs ([#101](https://github.com/TokitoAI/ui/pull/101)): every public item is documented and the crate denies `missing_docs`. `just ci` also builds the library on the oldest supported Rust, builds it for `wasm32-unknown-unknown`, and checks the crates.io package.
-  - The README, contributor guide and images for the documentation ([#102](https://github.com/TokitoAI/ui/pull/102)): a rewritten README, `docs/blocks.md`, generated screenshots in `docs/images/`, the licence, the code of conduct, a security policy, issue and pull request templates, and `just docs-check`, which checks links, naming and style in every Markdown file.
+  - Blocks and full gallery coverage ([#100](https://github.com/TokitoAI/ui/pull/100)): twelve example screens and a gallery page for every public component. Every component and every studio control follows a right-to-left layout.
+  - API docs ([#101](https://github.com/TokitoAI/ui/pull/101)): every public item is documented and the crate denies `missing_docs`. `just ci` also builds the library on the oldest supported Rust, builds it for `wasm32-unknown-unknown`, and checks the crates.io package.
+  - The README and its images ([#102](https://github.com/TokitoAI/ui/pull/102)): a rewritten README, `docs/blocks.md` and generated screenshots in `docs/images/`. The same change adds the licence, a contributor guide, the code of conduct, a security policy, and issue and pull request templates. `just docs-check` checks links, naming and style in every Markdown file.
 - The studio account menu switches organisations.
   - Each `AccountOrg` row shows a caption under its name (`.caption()`).
   - A click on another row, or Control+1 to Control+9 while the menu is
@@ -77,23 +77,23 @@ The first public release. It has the controls most egui desktop apps need, in on
     wherever the pointer rests.
 - The breadcrumb ellipsis menu, the native select list, the data grid
   page-size picker and the mobile sidebar sheet now use the overlay engine.
-  They draw above a dialog that contains them, and Escape closes only them.
+  They draw above a dialog that contains them. Escape closes only them.
 - The mobile sidebar sheet shows its `accessible_label` as a title and
   focuses its first item on open. `Sidebar::sheet_labels` replaces the text of
-  its controls; the close button is still named "Close sidebar".
+  its controls. The close button is still named "Close sidebar".
 - `modal`, `modal_with` and `modal_closable` still move no focus on open, as
   before. A `Dialog` focuses its first control on open.
 
 - Info banners, action banners and info status cards use the `info` colour
   instead of grey. Status chips, pills and dots stay grey.
 - The default `StudioLabels::status_stale` text is "Stale: schematic changed"
-  (it was `Stale — schematic changed`).
+  (it was the same words with a dash instead of a colon).
 - The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the
   arrow keys on both axes move the selection.
 - The `stat_tile` docs name the real colours of its caption and value.
 - **Upgrading from a pre-1.0 revision:**
   - Studio widgets are behind the `studio` feature and live in `tokito_ui::studio`.
-  - Public enums and option structs are `#[non_exhaustive]`. Build options with a constructor or `Default`, then set their public fields, and add a fallback arm to a `match` on an enum.
+  - Public enums and option structs are `#[non_exhaustive]`. Build options with a constructor or `Default`, then set their public fields. Add a fallback arm to a `match` on an enum.
   - `colors.accent` and `colors.accent_soft` are now `colors.primary` and `colors.primary_soft`. The purple is `colors.violet`.
   - Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`,
     `egui::Popup::is_id_open` and `egui::Popup::open_id` no longer see them. Use
@@ -102,9 +102,9 @@ The first public release. It has the controls most egui desktop apps need, in on
     closes through its caller's flag.
   - An open popover's accessible name now comes from its trigger, so look it up
     by the trigger's label.
-  - Overlay text that TokitoUI writes on its own can now be replaced:
-    `DialogLabels` for dialogs, sheets and drawers, `PickerLabels` for
-    comboboxes and the command palette, and `MenuLabels` for menus. Each has a
+  - Overlay text that TokitoUI writes on its own can now be replaced.
+    `DialogLabels` covers dialogs, sheets and drawers. `PickerLabels` covers
+    comboboxes and the command palette. `MenuLabels` covers menus. Each has a
     `.labels(...)` setter. The defaults are the previous English strings.
   - `AccountAction` and `AccountOrg` are no longer `Copy`, because
     `AccountAction::SelectOrg` carries the organisation id. Clone them where you
@@ -126,7 +126,7 @@ The first public release. It has the controls most egui desktop apps need, in on
     `KitMetrics::scroller_row_estimate`. Saved themes that name the colour
     fields still load. Use `egui::Order::Background` or `egui::Order::Middle`
     in place of the two layers.
-  - `KitMetrics::avatar_sm` defaults to 28 (was an unread 24), and the chat
+  - `KitMetrics::avatar_sm` defaults to 28 (was an unread 24). The chat
     avatar now reads it.
   - `ToggleGroupItem` gains a public `icon_only` field. It is
     `#[non_exhaustive]`, so only code that builds it with a literal is affected.
@@ -150,7 +150,7 @@ The first public release. It has the controls most egui desktop apps need, in on
   The studio settings screen mirrors from end to end: `settings_shell` puts
   the section list at the right and its hairline on the left of it, rows put
   the label at the right and the control at the left, and the page title,
-  notes, `SettingsField` state, badges, the licence notices and their filter
+  notes, the `FieldStatus` marks of `inline_text_field`, badges, the licence notices and their filter
   follow. The account identity, chip and navigation, the billing meter, ring,
   pill link, note and plan option, `save_status`, the chat bubbles
   (`chat_bubble`, `chat_user_message`, `message`, `bubble`; the assistant at

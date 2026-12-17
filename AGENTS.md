@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repository. People should read [CONTRIBUTING.md](CONTRIBUTING.md). This file follows it, and where they disagree, CONTRIBUTING.md is right.
+Instructions for coding agents working in this repository. People should read [CONTRIBUTING.md](CONTRIBUTING.md). If this file and CONTRIBUTING.md disagree, CONTRIBUTING.md wins.
 
 ## What this is
 
