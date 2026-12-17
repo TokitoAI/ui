@@ -45,7 +45,7 @@ fn harness_with_stack(palette: Tokens, stack: ToastStack) -> Harness<'static, To
         })
 }
 
-/// TokitoAI/tokito BOM check: the action row used a bare
+/// The action row used a bare
 /// `right_to_left(Align::Center)` layout in the toast's vertical body,
 /// which claimed the whole available height and centred the button in
 /// it — a window-tall panel, its message clipped off the top, and an
@@ -113,7 +113,7 @@ fn action_button_click_reports_its_tag_and_dismisses() {
     });
 }
 
-/// Joel's live check: an "Undo" toast was a 120 px card (title row,
+/// An "Undo" toast was a 120 px card (title row,
 /// two-line message, its own button row) and a second change stacked
 /// another. A line toast is one short row — message and button side by
 /// side — that holds still, and replacing it keeps it one toast.

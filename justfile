@@ -4,8 +4,7 @@
 # pipeline definition a thin caller, makes a CI migration mechanical rather than
 # interpretive, and means `just ci` locally runs exactly what CI runs.
 #
-# Linux only — this is a library the desktop app consumes, and Windows coverage
-# comes from building the app itself at release time.
+# CI runs on Linux only.
 
 export CARGO_TERM_COLOR := "always"
 export RUST_BACKTRACE := "1"
