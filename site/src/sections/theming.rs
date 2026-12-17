@@ -73,7 +73,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                 cx,
                 "theming-code",
                 "Theming example",
-                "Theming",
+                "theme.rs",
                 "rust",
                 crate::content::THEMING,
             );

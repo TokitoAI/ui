@@ -4,7 +4,7 @@ use tokito_ui::components as c;
 
 use crate::layout::Cx;
 
-/// Draws `source` as `language`, with `filename` in the header, wrapped, at most 340 points tall (260 on a phone). Copy goes to the clipboard.
+/// Draws `source` as `language`, with `filename` in the header, wrapped, at most `code_height` tall. Copy goes to the clipboard.
 pub fn code_panel(
     ui: &mut Ui,
     cx: &Cx,
@@ -14,7 +14,7 @@ pub fn code_panel(
     language: &str,
     source: &str,
 ) {
-    let height = cx.l.pick(260.0, 340.0, 340.0);
+    let height = cx.m.code_height;
     let out = c::code_block(
         ui,
         cx.t,

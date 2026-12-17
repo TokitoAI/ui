@@ -136,6 +136,8 @@ pub struct Measures {
     /// The least height of the components tab area, so switching tabs does not move the page:
     /// 4 steps on a phone, 6 on a tablet, 11.5 on a desktop.
     pub tabs_min: f32,
+    /// The tallest a code panel gets before it scrolls: 8 steps on a phone, 10.5 elsewhere.
+    pub code_height: f32,
 }
 
 impl Measures {
@@ -153,6 +155,7 @@ impl Measures {
             step_label: step * 3.0,
             select: layout.pick(step * 5.0, step * 6.0, step * 6.0),
             tabs_min: layout.pick(step * 4.0, step * 6.0, step * 11.5),
+            code_height: layout.pick(step * 8.0, step * 10.5, step * 10.5),
         }
     }
 }

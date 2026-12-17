@@ -326,12 +326,17 @@ fn tab_reaches_a_toast_before_it_leaves_the_page() {
         .toasts
         .push_info("Saved");
     h.run_steps(2);
-    assert!(h.query_by_label("Dismiss notification").is_some());
+    // The pointer over a toast holds it open while the keys run.
+    h.get_all_by_label("Dismiss notification")
+        .next()
+        .expect("the toast")
+        .hover();
+    h.run_steps(2);
     for _ in 0..40 {
         h.key_press(egui::Key::Tab);
         h.run_steps(2);
-        if h.query_by_label("Dismiss notification")
-            .is_some_and(|n| n.accesskit_node().is_focused())
+        if h.query_all_by_label("Dismiss notification")
+            .any(|n| n.accesskit_node().is_focused())
         {
             return;
         }

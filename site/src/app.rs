@@ -221,10 +221,11 @@ impl SiteApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(t.colors.background))
             .show(ui, |ui| {
+                // The scroll area keeps this much clear above a section it scrolls to, so the page has none.
+                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
                         sections::hero::show(ui, &cx, &mut self.page);
                         sections::stats::show(ui, &cx, &self.page);
                         sections::why::show(ui, &cx, &self.page);

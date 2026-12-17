@@ -144,6 +144,6 @@ fn step_label(language: &str) -> &'static str {
     match language {
         "toml" => "Cargo.toml",
         "sh" => "Terminal",
-        _ => "Quick start",
+        _ => "main.rs",
     }
 }

@@ -99,12 +99,16 @@ fn panel(ui: &mut Ui, cx: &Cx, page: &mut Page) {
             ui,
             cx,
             "family-code",
-            &format!("{} demo code", family.name),
-            if cx.l.desktop() {
-                "The code for the demo beside it"
-            } else {
-                "The code for the demo above"
-            },
+            &format!(
+                "{} demo code, {}",
+                family.name,
+                if cx.l.desktop() {
+                    "beside the demo"
+                } else {
+                    "below the demo"
+                }
+            ),
+            "demo.rs",
             "rust",
             &snippet,
         );

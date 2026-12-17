@@ -262,7 +262,7 @@ fn stacked(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                     cx,
                     "quick-start-code-block",
                     "Quick start code",
-                    "Quick start",
+                    "main.rs",
                     "rust",
                     &snippet,
                 );
