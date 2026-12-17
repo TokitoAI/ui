@@ -76,6 +76,10 @@ too_many_arguments = "allow"
 name = "gallery"
 path = "examples/gallery/main.rs"
 
+[[example]]
+name = "blocks"
+path = "examples/blocks/main.rs"
+
 [[test]]
 name = "actions"
 path = "tests/visual/actions.rs"
@@ -114,4 +118,9 @@ required-features = ["testing", "studio"]
 [[test]]
 name = "foundation"
 path = "tests/visual/foundation.rs"
+required-features = ["testing"]
+
+[[test]]
+name = "blocks"
+path = "tests/visual/blocks.rs"
 required-features = ["testing"]

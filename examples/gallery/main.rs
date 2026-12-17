@@ -1,32 +1,27 @@
-//! `tokito_ui` component gallery.
+//! TokitoUI component gallery.
 //!
-//! `cargo run --example gallery` — browse every component in a window.
-//!
-//! With `TOKITO_UI_SHOT=<path>` set, the example renders a few frames, saves
-//! a PNG screenshot to that path, and exits — this is how the screenshots in
-//! the README are produced.
+//! `cargo run --example gallery` browses every component in a window.
 
 use eframe::egui;
 use tokito_ui::components as c;
 use tokito_ui::{icons, Tokens};
 
 fn main() -> eframe::Result<()> {
-    let shot_path = std::env::var("TOKITO_UI_SHOT").ok();
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
-            .with_title("tokito_ui — gallery")
+            .with_title("TokitoUI gallery")
             .with_inner_size([960.0, 760.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "tokito_ui gallery",
+        "TokitoUI gallery",
         options,
         Box::new(move |cc| {
             let mut fonts = egui::FontDefinitions::default();
             tokito_ui::theme::add_phosphor(&mut fonts);
             cc.egui_ctx.set_fonts(fonts);
-            Ok(Box::new(Gallery::new(shot_path)))
+            Ok(Box::new(Gallery::new()))
         }),
     )
 }
@@ -64,18 +59,15 @@ struct Gallery {
     rail_composer: tokito_ui::studio::ChatComposerState,
     #[cfg(feature = "studio")]
     rail_state: tokito_ui::studio::AiHelperRailState,
-    /// When set, screenshot to this path and quit.
-    shot_path: Option<String>,
     /// The theme's type scale is in place (it applies a frame late).
     styled: bool,
-    frame: u32,
 }
 
 impl Gallery {
-    fn new(shot_path: Option<String>) -> Self {
+    fn new() -> Self {
         Self {
             page: 0,
-            preset: usize::from(std::env::var("TOKITO_UI_THEME").as_deref() == Ok("light")),
+            preset: 0,
             format: 0,
             dialog: false,
             search: String::new(),
@@ -95,9 +87,7 @@ impl Gallery {
             rail_composer: tokito_ui::studio::ChatComposerState::default(),
             #[cfg(feature = "studio")]
             rail_state: tokito_ui::studio::AiHelperRailState::Expanded,
-            shot_path,
             styled: false,
-            frame: 0,
         }
     }
 }
@@ -146,7 +136,7 @@ impl eframe::App for Gallery {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.heading("tokito_ui");
+                            ui.heading("TokitoUI");
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
@@ -190,33 +180,5 @@ impl eframe::App for Gallery {
                         });
                     });
             });
-
-        // Screenshot mode: render a few frames so fonts/layout settle, grab
-        // the framebuffer, write the PNG, and quit.
-        if let Some(path) = self.shot_path.clone() {
-            self.frame += 1;
-            ctx.request_repaint();
-            if self.frame == 4 {
-                let close = ctx.clone();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
-                    egui::ScreenshotCallback::new(move |image| {
-                        let pixels: Vec<u8> =
-                            image.pixels().iter().flat_map(|p| p.to_array()).collect();
-                        if let Err(e) = image::save_buffer(
-                            &path,
-                            &pixels,
-                            image.width() as u32,
-                            image.height() as u32,
-                            image::ColorType::Rgba8,
-                        ) {
-                            eprintln!("screenshot save failed: {e}");
-                        } else {
-                            eprintln!("wrote {path}");
-                        }
-                        close.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }),
-                ));
-            }
-        }
     }
 }

@@ -526,7 +526,7 @@ fn the_chat_kit_mirrors_under_right_to_left() {
                 ui.add_space(t.spacing.s2);
             }
         });
-        case.render("studio/rtl-attachment", [460.0, 220.0], |ui, t| {
+        case.render("studio/rtl-attachment", [460.0, 300.0], |ui, t| {
             rtl(ui);
             for orientation in [
                 AttachmentOrientation::Horizontal,

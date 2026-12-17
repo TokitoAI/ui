@@ -626,6 +626,10 @@ pub(crate) fn body_and_footer<R>(
             bottom: -ring,
         })
         .show(ui, |ui| {
+            // The area's own rectangle is the last frame's content size and
+            // starts at egui's default area size, so the body would never
+            // outgrow it. Lift that bound to the room the dialog really has.
+            ui.set_max_height(room + 2.0 * f32::from(ring));
             egui::ScrollArea::vertical()
                 .id_salt(spec.id.with("tokito_ui.dialog_body"))
                 .content_margin(Margin::same(ring))
