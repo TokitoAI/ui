@@ -123,8 +123,11 @@ pub fn action_row(
     action: &str,
 ) -> Response {
     let mut button = None;
-    ui.horizontal(|ui| {
-        ui.set_min_height(t.sizes.control_tall);
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let row_height = t.sizes.control_tall.max(ui.spacing().interact_size.y);
+    let row_size = vec2(ui.available_width(), row_height);
+    let layout = crate::theme::horizontal(ui.ctx(), egui::Align::Center);
+    ui.allocate_ui_with_layout(row_size, layout, |ui| {
         let (chip, _) = ui.allocate_exact_size(vec2(t.spacing.s6, t.spacing.s6), Sense::hover());
         let painter = ui.painter();
         painter.rect_filled(chip, t.radius.rounding_sm(), t.colors.background);
@@ -142,7 +145,12 @@ pub fn action_row(
             t.colors.subtle_foreground,
         );
         ui.add_space(t.spacing.s3);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let opposite = if rtl {
+            egui::Layout::left_to_right(egui::Align::Center)
+        } else {
+            egui::Layout::right_to_left(egui::Align::Center)
+        };
+        ui.with_layout(opposite, |ui| {
             button = Some(crate::components::text_button(
                 ui,
                 t,
@@ -151,7 +159,7 @@ pub fn action_row(
                 t.sizes.control_sm,
             ));
             ui.add_space(t.spacing.s3);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                 ui.add_space(t.spacing.s1);
                 let room = ui.available_width();
                 let font = TextStyle::Body.resolve(ui.style());

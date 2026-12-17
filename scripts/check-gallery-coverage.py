@@ -74,17 +74,73 @@ def skip_item(text, start):
     return len(text)
 
 
-DISABLED = re.compile(r"#\[\s*cfg\s*\(\s*any\s*\(\s*\)\s*\)\s*\]|\bmacro_rules\s*!\s*\w+")
+MACRO_RULES = re.compile(r"\bmacro_rules\s*!\s*\w+")
+CFG_ATTRIBUTE = re.compile(r"#\[\s*cfg\s*\(")
+
+
+def balanced(text, open_paren):
+    """Index just past the `)` that closes the `(` at `open_paren`."""
+    depth = 0
+    for i in range(open_paren, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
+def truth(predicate):
+    """A `cfg` predicate as True, False or None (it depends on the build).
+
+    Only `any()`, `all()`, `true`, `false` and `not`, `all` and `any` of those
+    are known; a feature or a target is None.
+    """
+    predicate = predicate.strip()
+    call = re.fullmatch(r"(any|all|not)\s*\((.*)\)", predicate, re.S)
+    if not call:
+        return {"true": True, "false": False}.get(predicate)
+    name, inner = call.groups()
+    args, depth, start = [], 0, 0
+    for i, ch in enumerate(inner):
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch == "," and depth == 0:
+            args.append(inner[start:i])
+            start = i + 1
+    if inner[start:].strip():
+        args.append(inner[start:])
+    values = [truth(a) for a in args]
+    if name == "not":
+        return None if len(values) != 1 or values[0] is None else not values[0]
+    if name == "any":
+        if True in values:
+            return True
+        return False if all(v is False for v in values) else None
+    if False in values:
+        return False
+    return True if all(v is True for v in values) else None
 
 
 def active_code(text):
-    """`code_only` without `macro_rules!` bodies and items behind `#[cfg(any())]`."""
+    """`code_only` without `macro_rules!` bodies and items behind a `cfg` that is always off."""
     text = code_only(text)
     while True:
-        m = DISABLED.search(text)
-        if not m:
+        found = []
+        macro = MACRO_RULES.search(text)
+        if macro:
+            found.append((macro.start(), skip_item(text, macro.end())))
+        for m in CFG_ATTRIBUTE.finditer(text):
+            close = balanced(text, m.end() - 1)
+            tail = re.match(r"\s*\]", text[close:])
+            if tail and truth(text[m.end() : close - 1]) is False:
+                found.append((m.start(), skip_item(text, close + tail.end())))
+                break
+        if not found:
             return text
-        text = text[: m.start()] + text[skip_item(text, m.end()) :]
+        start, end = min(found)
+        text = text[:start] + text[end:]
 
 
 def structure_only(text):
@@ -185,7 +241,7 @@ class Imports:
         self.aliases = {"tokito_ui"}
         self.items = {}  # local name -> imported name
         self.glob = False
-        self.local = set()  # functions the file defines itself
+        self.local = set()  # functions, structs and enums the file defines itself
 
     def inherit(self, other):
         self.aliases |= other.aliases
@@ -196,7 +252,7 @@ class Imports:
 def file_imports(code, parent):
     """Imports of one file. `use super::...` or `use crate::...` brings in the parent's."""
     imports = Imports()
-    imports.local = set(re.findall(r"\bfn\s+(\w+)", code))
+    imports.local = set(re.findall(r"\b(?:fn|struct|enum)\s+(\w+)", code))
     statements = []
     for m in re.finditer(r"\buse\s+([^;]+);", code):
         for segments, alias in expand_use(re.sub(r"\s+", " ", m.group(1))):

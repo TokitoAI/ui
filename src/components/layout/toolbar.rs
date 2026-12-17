@@ -388,7 +388,7 @@ impl<'a> Toolbar<'a> {
                         }
                     }
                     ToolbarOrientation::Vertical => {
-                        ui.vertical(|ui| {
+                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                             ui.spacing_mut().item_spacing.y = t.spacing.s2;
                             {
                                 let mut slot = ToolbarSlot {

@@ -4,7 +4,7 @@ use super::*;
 use crate::components::*;
 use crate::lerp_color;
 use crate::tokens::Tokens;
-use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Ui};
+use egui::{pos2, vec2, Align, Response, RichText, Sense, Ui};
 use std::hash::Hash;
 
 /// Draw an assistant bubble for slow background work.
@@ -61,9 +61,9 @@ pub fn chat_activity(
                 let time = crate::motion::time(ui);
                 ui.allocate_ui_with_layout(
                     vec2(content_width, 0.0),
-                    Layout::top_down(Align::Min).with_cross_justify(true),
+                    crate::theme::vertical(ui.ctx()).with_cross_justify(true),
                     |ui| {
-                        ui.horizontal(|ui| {
+                        ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Center), |ui| {
                             badge(ui, t, label);
                             ui.add_space(t.spacing.s1);
                             activity_dots(ui, t, time);

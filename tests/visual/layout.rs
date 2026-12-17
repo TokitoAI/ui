@@ -69,3 +69,6 @@ mod sidebar_engine;
 
 #[path = "layout/oddities.rs"]
 mod oddities;
+
+#[path = "layout/direction.rs"]
+mod direction;
