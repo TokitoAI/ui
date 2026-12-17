@@ -1,4 +1,4 @@
-use super::catalog::dual_pane::{show, Action};
+use super::catalog::dual_pane::{show, Action, SPLIT};
 use super::catalog::BlockId;
 use super::harness;
 use egui::accesskit::Role;
@@ -13,7 +13,7 @@ fn keyboard_resize_and_select() {
         let t = case.tokens;
         let mut h = harness(t, BlockId::DualPane, show);
         h.run_steps(3);
-        assert_eq!(h.state().sizes, [34.0, 66.0]);
+        assert_eq!(h.state().sizes, SPLIT);
 
         h.get_by_role(Role::Splitter).focus();
         h.run_steps(2);

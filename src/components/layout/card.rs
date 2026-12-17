@@ -272,7 +272,7 @@ impl<'a> Card<'a> {
                 }
                 frame
                     .show(ui, |ui| {
-                        ui.vertical(|ui| {
+                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                             let target_w = self.width.map_or_else(
                                 || ui.available_width(),
                                 |w| (w - margin * 2.0).max(0.0),
@@ -417,7 +417,7 @@ impl<'a> CardSlots<'a> {
         self.header(ui, |ui, h| {
             let mut action_out = None;
             ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Min), |ui| {
-                ui.vertical(|ui| {
+                ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                     ui.spacing_mut().item_spacing.y = t.spacing.s1;
                     h.title(ui, title);
                     if let Some(desc) = description {

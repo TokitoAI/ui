@@ -41,8 +41,8 @@ fn amount(day: i32) -> u32 {
     120 + ((day * 37) % 11) as u32 * 15
 }
 
-struct Order {
-    id: String,
+pub struct Order {
+    pub id: String,
     date: CivilDate,
     amount: u32,
 }
@@ -55,6 +55,21 @@ fn orders() -> Vec<Order> {
             amount: amount(i),
         })
         .collect()
+}
+
+/// The orders the table lists: those in the range, in the chosen order.
+pub fn shown(s: &State) -> Vec<Order> {
+    let mut shown: Vec<Order> = orders()
+        .into_iter()
+        .filter(|order| s.range.is_none_or(|range| range.contains(order.date)))
+        .collect();
+    match (s.sort.column, s.sort.dir) {
+        (0, SortDir::Desc) | (1, SortDir::Desc) => shown.reverse(),
+        (2, SortDir::Asc) => shown.sort_by_key(|order| order.amount),
+        (2, SortDir::Desc) => shown.sort_by_key(|order| std::cmp::Reverse(order.amount)),
+        _ => {}
+    }
+    shown
 }
 
 pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
@@ -89,21 +104,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                     |_| {},
                 );
             ui.add_space(t.spacing.s3);
-            let all = orders();
-            let mut shown: Vec<&Order> = all
-                .iter()
-                .filter(|order| match s.range {
-                    Some(range) => range.contains(order.date),
-                    None => true,
-                })
-                .collect();
-            match (s.sort.column, s.sort.dir) {
-                (0, SortDir::Desc) => shown.reverse(),
-                (1, SortDir::Desc) => shown.reverse(),
-                (2, SortDir::Asc) => shown.sort_by_key(|order| order.amount),
-                (2, SortDir::Desc) => shown.sort_by_key(|order| std::cmp::Reverse(order.amount)),
-                _ => {}
-            }
+            let shown = shown(s);
             let span = match s.range {
                 Some(range) => LOCALE.format_range(&range),
                 None => "all dates".to_owned(),
@@ -123,7 +124,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                 &mut s.sort,
                 DataTable::new(shown.len(), t.sizes.control_md).name("Orders"),
                 |row, i| {
-                    let order = shown[i];
+                    let order = &shown[i];
                     row.col(|ui| {
                         ui.label(&order.id);
                     });

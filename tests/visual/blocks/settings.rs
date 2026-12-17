@@ -77,21 +77,23 @@ fn keyboard_toggle_and_section() {
         assert_eq!(h.state().theme, Theme::Dark);
         assert_eq!(h.state_mut().take(), [Action::Theme(Theme::Dark)]);
 
+        h.get_by_role(Role::Switch).click();
+        h.run_steps(3);
+        assert!(h.state().reduce_motion && h.state().weekly);
         h.get_by_label("Notifications").click();
         h.run_steps(3);
         h.get_by_label("Reset").click();
         h.run_steps(3);
         assert_eq!(h.state_mut().take(), [Action::Reset]);
         let state = &**h.state();
-        let fresh = State::default();
-        assert_eq!(state.workspace, fresh.workspace);
-        assert_eq!(state.theme, fresh.theme);
-        assert_eq!(state.reduce_motion, fresh.reduce_motion);
-        assert_eq!(state.density, fresh.density);
-        assert_eq!(state.mentions, fresh.mentions);
-        assert_eq!(state.builds, fresh.builds);
-        assert_eq!(state.weekly, fresh.weekly);
-        assert_eq!(state.saved, fresh.saved);
+        assert_eq!(
+            State {
+                section: State::default().section,
+                ..state.clone()
+            },
+            State::default(),
+            "every field is back at its default"
+        );
         assert_eq!(state.section, Section::Notifications, "the page stays put");
         assert!(
             h.query_by_label("All changes saved").is_none(),

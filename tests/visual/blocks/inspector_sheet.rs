@@ -123,8 +123,8 @@ fn open_trap_toggle_close() {
         h.run_steps(8);
         let sheet = h.get_by_role(Role::Dialog).rect();
         assert!(
-            sheet.center().x < 440.0,
-            "the sheet opens at the start edge"
+            sheet.center().x < h.ctx.content_rect().center().x,
+            "in RTL SheetSide::End opens at the end edge, which is the left"
         );
         case.snapshot(&mut h, "blocks/inspector-sheet-rtl");
     });

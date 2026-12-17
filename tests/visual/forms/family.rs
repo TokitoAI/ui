@@ -1476,3 +1476,146 @@ fn native_select_list_is_named_from_the_trigger() {
     h.run_steps(4);
     h.get_by_role_and_label(Role::ListBox, "Format");
 }
+
+#[test]
+fn field_parts_follow_the_layout_direction() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            for (layout, name) in [
+                (FieldLayout::Vertical, "vertical"),
+                (FieldLayout::Horizontal, "horizontal"),
+            ] {
+                let mut h = testing::builder(t)
+                    .with_size([460.0, 190.0])
+                    .build_ui_state(
+                        move |ui, value: &mut String| {
+                            theme::set_direction(ui.ctx(), dir);
+                            let c = control("project", "Project name")
+                                .description("Shown in the sidebar.")
+                                .validation(Validation::Invalid("Name is taken."))
+                                .width(220.0);
+                            field(ui, &t, FieldOptions::new(c).layout(layout), |ui, c| {
+                                input(ui, &t, InputOptions::new(c), value)
+                            });
+                        },
+                        String::from("tokito"),
+                    );
+                h.run_steps(3);
+
+                let label = testing::text_span(&h, "Project name");
+                let description = testing::text_span(&h, "Shown in the sidebar.");
+                let error = testing::text_span(&h, "Name is taken.");
+                let editor = h.get_by_role(Role::TextInput).rect();
+                let same = |a: f32, b: f32| (a - b).abs() < 1.0;
+                let sides = format!("{label:?} {description:?} {error:?} {editor:?}");
+                match (dir, layout) {
+                    (theme::Direction::Rtl, FieldLayout::Vertical) => {
+                        assert!(
+                            same(label.1, editor.right())
+                                && same(label.1, description.1)
+                                && same(label.1, error.1),
+                            "RTL field parts share the right edge: {sides}"
+                        );
+                    }
+                    (theme::Direction::Ltr, FieldLayout::Vertical) => {
+                        assert!(
+                            same(label.0, editor.left())
+                                && same(label.0, description.0)
+                                && same(label.0, error.0),
+                            "LTR field parts share the left edge: {sides}"
+                        );
+                    }
+                    (theme::Direction::Rtl, FieldLayout::Horizontal) => {
+                        assert!(
+                            editor.right() < label.0
+                                && same(editor.right(), description.1)
+                                && same(editor.right(), error.1),
+                            "RTL label sits at the start with the control column after it: {sides}"
+                        );
+                    }
+                    _ => {
+                        assert!(
+                            editor.left() > label.1
+                                && same(editor.left(), description.0)
+                                && same(editor.left(), error.0),
+                            "LTR label sits at the start with the control column after it: {sides}"
+                        );
+                    }
+                }
+                if dir == theme::Direction::Rtl {
+                    case.snapshot(&mut h, &format!("forms/field-parts-rtl-{name}"));
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn search_choices_and_groups_start_at_the_inline_start_edge() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size([320.0, 330.0])
+                .build_ui_state(
+                    move |ui, state: &mut (String, Option<u8>)| {
+                        theme::set_direction(ui.ctx(), dir);
+                        ui.with_layout(theme::vertical(ui.ctx()), |ui| {
+                            search_field(ui, &t, "parts", &mut state.0, "Search parts", 240.0);
+                            radio_group(
+                                ui,
+                                &t,
+                                control("units", "Units"),
+                                Axis::Vertical,
+                                &options(),
+                                &mut state.1,
+                            );
+                            field_set(ui, &t, Id::unique("set"), "Identity", |ui| {
+                                field_separator(ui, &t, Id::unique("sep"), Some("Other settings"));
+                            });
+                        });
+                    },
+                    (String::new(), Some(0)),
+                );
+            h.run_steps(3);
+
+            let glyph = testing::text_span(&h, tokito_ui::icons::ph::MAGNIFYING_GLASS);
+            let hint = testing::text_span(&h, "Search parts");
+            let alpha = testing::text_span(&h, "Alpha");
+            let beta = testing::text_span(&h, "Beta");
+            let gamma = testing::text_span(&h, "Gamma");
+            let legend = testing::text_span(&h, "Identity");
+            let caption = testing::text_span(&h, "Other settings");
+            let same = |a: f32, b: f32| (a - b).abs() < 1.0;
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    hint.1 < glyph.0 && glyph.0 - hint.1 < t.spacing.s6,
+                    "RTL search icon sits at the start (right) edge, text beside it: {glyph:?} {hint:?}"
+                );
+                assert!(
+                    same(alpha.1, beta.1) && same(alpha.1, gamma.1),
+                    "RTL choices share the right edge: {alpha:?} {beta:?} {gamma:?}"
+                );
+                assert!(
+                    same(legend.1, caption.1) && legend.1 > 160.0,
+                    "RTL legend and caption start at the right edge: {legend:?} {caption:?}"
+                );
+                case.snapshot(&mut h, "forms/search-choices-groups-rtl");
+            } else {
+                assert!(
+                    glyph.1 < hint.0 && hint.0 - glyph.1 < t.spacing.s6,
+                    "LTR search icon sits at the start (left) edge, text beside it: {glyph:?} {hint:?}"
+                );
+                assert!(
+                    same(alpha.0, beta.0) && same(alpha.0, gamma.0),
+                    "LTR choices share the left edge: {alpha:?} {beta:?} {gamma:?}"
+                );
+                assert!(
+                    same(legend.0, caption.0) && legend.0 < 160.0,
+                    "LTR legend and caption start at the left edge: {legend:?} {caption:?}"
+                );
+            }
+        }
+    });
+}

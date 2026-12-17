@@ -9,6 +9,9 @@ pub enum Action {
     Select { net: &'static str },
 }
 
+/// Each pane's initial share of the width, in percent.
+pub const SPLIT: [f32; 2] = [34.0, 66.0];
+
 pub struct State {
     /// Each pane's share of the width, in percent.
     pub sizes: [f32; 2],
@@ -18,7 +21,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            sizes: [34.0, 66.0],
+            sizes: SPLIT,
             selected: 0,
         }
     }
@@ -103,8 +106,8 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
         .show(ui, |ui| {
             let State { sizes, selected } = s;
             let specs = [
-                PanelSpec::new(34.0).min_size(20.0),
-                PanelSpec::new(66.0).min_size(30.0),
+                PanelSpec::new(SPLIT[0]).min_size(20.0),
+                PanelSpec::new(SPLIT[1]).min_size(30.0),
             ];
             let _ = ResizableGroup::new(ui, "nets_split")
                 .handle_style(HandleStyle::WithGrip)

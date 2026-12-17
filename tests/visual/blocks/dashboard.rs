@@ -12,11 +12,10 @@ fn review_alert_and_focus() {
         let t = case.tokens;
         let mut h = harness(t, BlockId::Dashboard, show);
         h.run_steps(3);
-        let last_row = h.get_by_label("#124").rect();
+        let last_row_bottom = h.query_by_label("#124").map(|row| row.rect().bottom());
         assert!(
-            last_row.bottom() + t.spacing.s4 <= BlockId::Dashboard.size()[1],
-            "the default state fits the window: the last row ends at {}",
-            last_row.bottom()
+            last_row_bottom.is_some_and(|b| b + t.spacing.s4 <= BlockId::Dashboard.size()[1]),
+            "the default state fits the window: the last row ends at {last_row_bottom:?}"
         );
         assert_eq!(
             top_to_bottom(&h, &["#128", "#127", "#126", "#125", "#124"]),

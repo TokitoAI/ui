@@ -1074,3 +1074,33 @@ fn an_icon_named_toggle_item_draws_only_the_glyph() {
         );
     });
 }
+
+#[test]
+fn a_status_badge_puts_its_icon_at_the_start() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size(egui::vec2(200.0, 60.0))
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    let _ = status_badge(ui, &t, BannerKind::Success, Some(ph::CHECK), "Ready");
+                });
+            h.run_steps(3);
+            let glyph = testing::text_span(&h, ph::CHECK);
+            let text = testing::text_span(&h, "Ready");
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    text.1 <= glyph.0 && glyph.0 - text.1 < t.spacing.s2,
+                    "RTL: the icon is first, at the right, with the text left of it: {glyph:?} {text:?}"
+                );
+                case.snapshot(&mut h, "actions/status-badge-rtl");
+            } else {
+                assert!(
+                    glyph.1 <= text.0 && text.0 - glyph.1 < t.spacing.s2,
+                    "LTR: the icon is first, at the left, with the text right of it: {glyph:?} {text:?}"
+                );
+            }
+        }
+    });
+}

@@ -626,7 +626,7 @@ impl View<'_> {
             self.opts.legend,
             LegendPosition::Start | LegendPosition::End
         ) {
-            egui::Layout::top_down(egui::Align::Min)
+            theme::vertical(ui.ctx())
         } else {
             theme::horizontal(ui.ctx(), egui::Align::Center).with_main_wrap(true)
         };
@@ -826,7 +826,7 @@ pub fn chart(
         a11y::node_by_id(ui.ctx(), ui.unique_id(), |n| {
             n.set_description(opts.summary)
         });
-        ui.strong(opts.name);
+        ui.with_layout(theme::vertical(ui.ctx()), |ui| ui.strong(opts.name));
         if status == DataStatus::Ready && !data.is_empty() && !valid(data, series, &opts) {
             status = DataStatus::Error("Invalid chart data");
         }
@@ -889,7 +889,7 @@ pub fn chart(
             let legend = |ui: &mut Ui, state: &mut ChartState| {
                 ui.allocate_ui_with_layout(
                     vec2(legend_width, height),
-                    egui::Layout::top_down(egui::Align::Min),
+                    theme::vertical(ui.ctx()),
                     |ui| view.legend(ui, state),
                 );
             };
@@ -914,11 +914,18 @@ pub fn chart(
             draw(ui, state);
         }
         if opts.labels == LabelMode::List {
-            ui.horizontal_wrapped(|ui| {
-                for s in &samples {
-                    ui.colored_label(s.color, format!("{}  {}", data[s.d].label, view.label(s)));
-                }
-            });
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), ui.spacing().interact_size.y),
+                theme::horizontal(ui.ctx(), egui::Align::Center).with_main_wrap(true),
+                |ui| {
+                    for s in &samples {
+                        ui.colored_label(
+                            s.color,
+                            format!("{}  {}", data[s.d].label, view.label(s)),
+                        );
+                    }
+                },
+            );
         }
         if opts.legend == LegendPosition::Bottom || (!side && opts.legend == LegendPosition::End) {
             view.legend(ui, state);

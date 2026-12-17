@@ -386,10 +386,13 @@ pub fn field_set<R>(
     body: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
     a11y::group(ui, id, Role::Group, legend, |ui| {
-        let r = ui.strong(legend);
-        a11y::node(&r, |n| n.set_role(Role::Legend));
-        a11y::set_labelled_by(ui.ctx(), ui.unique_id(), r.id);
-        body(ui)
+        ui.with_layout(theme::vertical(ui.ctx()), |ui| {
+            let r = ui.strong(legend);
+            a11y::node(&r, |n| n.set_role(Role::Legend));
+            a11y::set_labelled_by(ui.ctx(), ui.unique_id(), r.id);
+            body(ui)
+        })
+        .inner
     })
 }
 /// Groups form rows under an accessible name without drawing a legend. Use
@@ -429,10 +432,13 @@ pub fn field_group<R>(
 /// ```
 pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> Response {
     ui.push_id(id, |ui| {
-        if let Some(text) = text {
-            ui.colored_label(t.colors.muted_foreground, text);
-        }
-        ui.separator()
+        ui.with_layout(theme::vertical(ui.ctx()), |ui| {
+            if let Some(text) = text {
+                ui.colored_label(t.colors.muted_foreground, text);
+            }
+            ui.separator()
+        })
+        .inner
     })
     .inner
 }
@@ -577,7 +583,7 @@ pub fn field<R>(
         };
         let draw = |ui: &mut Ui| {
             field_label(ui, t, &c);
-            ui.vertical(|ui| {
+            ui.with_layout(theme::vertical(ui.ctx()), |ui| {
                 let inner = body(ui, c);
                 let target = ui
                     .data(|d| {
@@ -614,7 +620,7 @@ pub fn field<R>(
             )
             .inner
         } else {
-            ui.vertical(draw).inner
+            ui.with_layout(theme::vertical(ui.ctx()), draw).inner
         }
     })
 }

@@ -1,4 +1,5 @@
-use super::catalog::date_range_filter::{show, today, Action};
+use super::catalog::date_range_filter::State;
+use super::catalog::date_range_filter::{show, shown, today, Action};
 use super::catalog::BlockId;
 use super::{harness, top_to_bottom};
 use egui::accesskit::Role;
@@ -6,6 +7,27 @@ use egui::Key;
 use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::components::DateRange;
 use tokito_ui::testing;
+
+fn listed_ids(state: &State) -> Vec<String> {
+    shown(state).into_iter().map(|order| order.id).collect()
+}
+
+/// The drawn rows are the first of the listed orders, in the table's order. The table
+/// only draws the rows that fit, so the rest are not in the tree.
+fn assert_drawn_in_order<S>(h: &egui_kittest::Harness<'_, S>, listed: &[String]) {
+    let labels: Vec<&str> = listed
+        .iter()
+        .map(String::as_str)
+        .filter(|label| h.query_by_label(label).is_some())
+        .collect();
+    assert!(labels.len() >= 8, "a screenful of rows is drawn");
+    assert_eq!(
+        top_to_bottom(h, &labels),
+        labels,
+        "every row is drawn in the table's order"
+    );
+    assert_eq!(labels, &listed[..labels.len()], "the first rows are drawn");
+}
 
 #[test]
 fn open_preset_close() {
@@ -64,6 +86,7 @@ fn open_preset_close() {
         h.get_by_label("Amount").click();
         h.run_steps(3);
         assert_eq!(h.state().sort.column, 2);
+        assert_drawn_in_order(&h, &listed_ids(h.state()));
         let early = ["PO-1001", "PO-1012", "PO-1023", "PO-1004", "PO-1015"];
         assert_eq!(
             top_to_bottom(&h, &early),
@@ -72,6 +95,7 @@ fn open_preset_close() {
         );
         h.get_by_label("Amount").click();
         h.run_steps(3);
+        assert_drawn_in_order(&h, &listed_ids(h.state()));
         let largest = ["PO-1009", "PO-1020", "PO-1006", "PO-1017", "PO-1028"];
         assert_eq!(
             top_to_bottom(&h, &largest),

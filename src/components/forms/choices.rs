@@ -323,7 +323,7 @@ pub fn radio_group<K: Copy + Eq + Hash + std::fmt::Debug>(
         let layout = if axis == keyboard::Axis::Horizontal {
             theme::horizontal(ui.ctx(), Align::Center)
         } else {
-            egui::Layout::top_down(Align::Min)
+            theme::vertical(ui.ctx())
         };
         ui.allocate_ui_with_layout(
             egui::vec2(ui.available_width(), c.size.height(t)),

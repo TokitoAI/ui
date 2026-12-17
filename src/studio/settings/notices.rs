@@ -294,6 +294,15 @@ fn notice_row_gap(
     response.clicked()
 }
 
+/// The left edge of a `width` wide item that starts `inset` from the start edge of `within`.
+fn start_x(rtl: bool, within: Rect, inset: f32, width: f32) -> f32 {
+    if rtl {
+        within.right() - inset - width
+    } else {
+        within.left() + inset
+    }
+}
+
 /// One notice row, and its body when expanded. Returns whether the row was
 /// clicked and the body's height when it is expanded.
 fn paint_notice(
@@ -334,20 +343,22 @@ fn paint_notice(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
+    let rtl = crate::theme::is_rtl(ui.ctx());
     let inner = rect.shrink2(vec2(t.spacing.s4, 0.0));
     ui.painter().text(
-        pos2(inner.left() + t.spacing.s1_5, rect.center().y),
+        pos2(start_x(rtl, inner, t.spacing.s1_5, 0.0), rect.center().y),
         egui::Align2::CENTER_CENTER,
         if open {
             icons::ph::CARET_DOWN
+        } else if rtl {
+            icons::ph::CARET_LEFT
         } else {
             icons::ph::CARET_RIGHT
         },
         icons::font(t.sizes.icon_sm),
         t.colors.muted_foreground,
     );
-    let text_x = inner.left() + t.spacing.s5;
-    let text_w = (inner.right() - text_x).max(t.spacing.s7);
+    let text_w = (inner.width() - t.spacing.s5).max(t.spacing.s7);
     let (first_line, rest) = notice
         .summary
         .split_once('\n')
@@ -377,11 +388,13 @@ fn paint_notice(
     let stack = lg.size().y + t.spacing.half + sg.size().y;
     let mut y = rect.center().y - stack / 2.0;
     let lh = lg.size().y;
+    let title_x = start_x(rtl, inner, t.spacing.s5, lg.size().x);
     ui.painter()
-        .galley(pos2(text_x, y), lg, t.colors.foreground);
+        .galley(pos2(title_x, y), lg, t.colors.foreground);
     y += lh + t.spacing.half;
+    let summary_x = start_x(rtl, inner, t.spacing.s5, sg.size().x);
     ui.painter()
-        .galley(pos2(text_x, y), sg, t.colors.subtle_foreground);
+        .galley(pos2(summary_x, y), sg, t.colors.subtle_foreground);
 
     if !open {
         return (response.clicked(), None);
@@ -417,13 +430,16 @@ fn paint_notice(
     if let Some(g) = rest_g {
         let h = g.size().y;
         ui.painter().galley(
-            pos2(brect.left() + t.spacing.s7, y),
+            pos2(start_x(rtl, brect, t.spacing.s7, g.size().x), y),
             g,
             t.colors.subtle_foreground,
         );
         y += h + t.spacing.s3;
     }
-    let panel = Rect::from_min_size(pos2(brect.left() + t.spacing.s7, y), vec2(inner_w, panel_h));
+    let panel = Rect::from_min_size(
+        pos2(start_x(rtl, brect, t.spacing.s7, inner_w), y),
+        vec2(inner_w, panel_h),
+    );
     ui.painter().rect(
         panel,
         t.radius.rounding_sm(),
@@ -431,8 +447,9 @@ fn paint_notice(
         Stroke::new(t.sizes.stroke, t.colors.border),
         StrokeKind::Inside,
     );
+    let text_x = start_x(rtl, panel, t.spacing.s3, tg.size().x);
     ui.painter().galley(
-        panel.min + vec2(t.spacing.s3, t.spacing.s3),
+        pos2(text_x, panel.top() + t.spacing.s3),
         tg,
         t.colors.subtle_foreground,
     );
