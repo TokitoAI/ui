@@ -1,5 +1,5 @@
 # The ui pipeline: one step that runs `just ci` inside the pinned CI image, so
-# CI runs exactly what `just ci` runs locally.
+# CI runs exactly what `just ci` runs locally, then the browser audit of the site.
 #
 # Every command is a path to a script in this repository, never an inline
 # command: the agents run with no-command-eval=true, which refuses anything
@@ -16,10 +16,20 @@ agents:
 
 steps:
   - label: ":rust: ci"
+    key: ci
     command: .buildkite/steps/ci.sh
     # run-in-image.sh mounts one target volume per pipeline,
     # tokito-target-<slug>, at /work/target. Two builds that share it at once
     # break cargo's mtime freshness check: one build can reuse the other's
     # stale test binary. Any step that mounts that volume must join this group.
+    concurrency: 1
+    concurrency_group: "tokito-ui/target-volume"
+
+  # Runs after `ci`, so the build cache has the wasm. Fails on any axe violation, keyboard trap,
+  # console error or content security policy violation, and attaches the screenshots.
+  - label: ":mag: site audit"
+    depends_on: ci
+    command: .buildkite/steps/site-audit.sh
+    # Mounts the same target volume as `ci`, so it joins the same group (see ci).
     concurrency: 1
     concurrency_group: "tokito-ui/target-volume"
