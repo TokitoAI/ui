@@ -76,11 +76,20 @@ struct Row {
     anchor: bool,
 }
 
+/// How far the scroller has got in opening a conversation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Fresh,
+    Positioned,
+    Open,
+}
+
 #[derive(Clone, Debug, Default)]
 struct State {
     /// `Fresh` until the opening position is computed, then `Positioned`
     /// until it is applied, then `Open`.
-    phase: u8,
+    phase: Phase,
     rows: Vec<Row>,
     heights: HashMap<Id, f32>,
     offset: f32,
@@ -100,10 +109,6 @@ struct State {
 
 /// Closer than this to an edge counts as being on it.
 const EDGE_EPSILON: f32 = 0.5;
-
-const FRESH: u8 = 0;
-const POSITIONED: u8 = 1;
-const OPEN: u8 = 2;
 
 fn load(ctx: &egui::Context, id: Id) -> State {
     ctx.data(|d| d.get_temp::<State>(id)).unwrap_or_default()
@@ -462,7 +467,7 @@ impl MessageScroller<'_> {
 
         // Keys while the viewport is focused.
         let mut target: Option<f32> = None;
-        if viewport.has_focus() && state.phase == OPEN {
+        if viewport.has_focus() && state.phase == Phase::Open {
             let page = (state.view_h - peek).max(k.scroller_line_scroll);
             let mut delta = None;
             ui.input_mut(|i| {
@@ -513,12 +518,12 @@ impl MessageScroller<'_> {
         }
         if let Some(p) = state.pending.take() {
             target = Some(p);
-            if state.phase == POSITIONED {
-                state.phase = OPEN;
+            if state.phase == Phase::Positioned {
+                state.phase = Phase::Open;
             }
         }
 
-        let hide = state.phase == FRESH;
+        let hide = state.phase == Phase::Fresh;
         let mut sa = egui::ScrollArea::vertical()
             .id_salt(id.with("scroll"))
             .auto_shrink([false, false])
@@ -598,11 +603,11 @@ impl MessageScroller<'_> {
         let end_offset = (max_offset - spacer_out).max(0.0);
         let at_end = offset >= end_offset - threshold;
         let applied = target.is_some();
-        let released = !applied && (scrolled_input || offset < state.offset - 0.5);
-        let was_open = state.phase == OPEN;
+        let released = !applied && (scrolled_input || offset < state.offset - EDGE_EPSILON);
+        let was_open = state.phase == Phase::Open;
 
         // Opening position.
-        if state.phase == FRESH && !rows_out.is_empty() {
+        if state.phase == Phase::Fresh && !rows_out.is_empty() {
             let pos = match self.position {
                 ScrollPosition::Start => 0.0,
                 ScrollPosition::End => max_offset,
@@ -615,7 +620,7 @@ impl MessageScroller<'_> {
                     .map_or(max_offset, |y| y.min(max_offset)),
             };
             state.pending = Some(pos);
-            state.phase = POSITIONED;
+            state.phase = Phase::Positioned;
             ctx.request_repaint();
         }
 
@@ -645,7 +650,7 @@ impl MessageScroller<'_> {
         state.last_anchor = last_anchor;
         if let Some(a) = state.anchor_target {
             // The turn fills the viewport: hand over to following.
-            if content_h - a - view_h > 0.5 && !state.rows.is_empty() && was_open {
+            if content_h - a - view_h > EDGE_EPSILON && !state.rows.is_empty() && was_open {
                 let grown_past = rows_out.last().is_some_and(|r| r.y + r.h - a >= view_h);
                 if grown_past {
                     state.anchor_target = None;
@@ -661,7 +666,7 @@ impl MessageScroller<'_> {
                     let now = row.y - offset;
                     let drift = now - ref_screen;
                     let following = state.following && self.auto_scroll;
-                    if drift.abs() > 0.5 && !following && !released && !at_end {
+                    if drift.abs() > EDGE_EPSILON && !following && !released && !at_end {
                         state.pending = Some((offset + drift).clamp(0.0, max_offset));
                         ctx.request_repaint();
                     }
@@ -707,7 +712,7 @@ impl MessageScroller<'_> {
             .collect();
 
         let mut jump = None;
-        if self.jump_button && can_scroll_end && state.phase == OPEN {
+        if self.jump_button && can_scroll_end && state.phase == Phase::Open {
             let label = self.jump_label.unwrap_or(&labels.jump_to_latest);
             let font = egui::FontId::new(t.typography.label, egui::FontFamily::Proportional);
             let galley = super::shimmer::one_line(ui, label, font, area.width());
