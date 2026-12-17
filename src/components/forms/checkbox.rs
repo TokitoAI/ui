@@ -1,3 +1,8 @@
+//! [`checkbox`]: a labelled checkbox over a plain `bool`.
+//!
+//! It also owns the row drawing that [`check_field`](crate::components::check_field)
+//! reuses for its mixed state. Reach for [`check_field`](crate::components::check_field)
+//! inside a [`field`](fn@crate::components::field).
 use super::{CheckState, Control};
 use crate::lerp_color;
 use crate::tokens::Tokens;
@@ -11,17 +16,28 @@ use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
 /// [`toggle`](crate::components::toggle)) when the control is one of several settings in a form; reach
 /// for [`toggle`](crate::components::toggle) for a single prominent on/off switch.
 ///
+/// # Keyboard
+///
+/// Space toggles the focused checkbox. Enter does not.
+///
+/// # Accessibility
+///
+/// The role is `CheckBox`, named by `label`, with the toggled state reported
+/// as true or false. `description`, when given, is the accessible description.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, snap: &mut bool) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut snap = false;
 /// checkbox(
 ///     ui,
-///     t,
-///     snap,
+///     &t,
+///     &mut snap,
 ///     "Snap to grid",
 ///     Some("Align items while dragging."),
 /// );
-/// # }
+/// # });
 /// ```
 pub fn checkbox(
     ui: &mut Ui,

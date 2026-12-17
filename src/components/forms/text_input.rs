@@ -1,3 +1,10 @@
+//! Quick bordered text inputs: [`text_input`], [`text_input_with_rows`] and
+//! [`secret_input`].
+//!
+//! These take a plain id, a hint and a width. They are the shortest way to put
+//! a text box on screen. When the box needs a visible label, a description,
+//! validation or a size, use [`input`](fn@crate::components::input) with a
+//! [`Control`](super::Control) instead.
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder};
@@ -8,13 +15,27 @@ use std::hash::Hash;
 /// `id_source` must be **stable and unique** across frames — the inner
 /// `TextEdit`'s identity (focus, cursor, undo history) is keyed off it. Pass
 /// something like `"project_name"`, never a value derived from layout
-/// position. `width` fixes the field width. Returns the `TextEdit` response.
+/// position. `width` fixes the field width in px; the height is
+/// `sizes.control_md`. `hint` is the placeholder shown while the box is empty.
+/// Returns the `TextEdit` response.
+///
+/// # Keyboard
+///
+/// Editing keys are egui's own. Enter ends editing; while an IME composition
+/// is active it is left to the input method.
+///
+/// # Accessibility
+///
+/// The role is `TextInput`, named by `hint` (or "Text" when `hint` is empty).
+/// Give the field a better name with [`input`](fn@crate::components::input).
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, name: &mut String) {
-/// text_input(ui, t, "name", name, "Project name", t.sizes.menu_min_width);
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut name = String::new();
+/// text_input(ui, &t, "name", &mut name, "Project name", t.sizes.menu_min_width);
+/// # });
 /// ```
 pub fn text_input(
     ui: &mut Ui,
@@ -38,13 +59,17 @@ pub fn text_input(
 }
 
 /// The same bordered [`text_input`] with a bounded, scrollable multiline body.
-/// `rows` controls visible height, not how much text the user can enter.
+/// `rows` controls visible height, not how much text the user can enter; values
+/// below 2 are raised to 2. Enter inserts a new line. Keyboard and
+/// accessibility are as for [`text_input`].
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, notes: &mut String) {
-/// text_input_with_rows(ui, t, "notes", notes, "Notes", t.sizes.menu_min_width, 3);
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut notes = String::new();
+/// text_input_with_rows(ui, &t, "notes", &mut notes, "Notes", t.sizes.menu_min_width, 3);
+/// # });
 /// ```
 pub fn text_input_with_rows(
     ui: &mut Ui,
@@ -71,13 +96,16 @@ pub fn text_input_with_rows(
 /// A bordered single-line input that **masks** its content (API keys, secrets).
 ///
 /// Identical to [`text_input`] but the characters render as dots. Same
-/// stable-`id_source` rule.
+/// stable-`id_source` rule. The role is `PasswordInput` and the name comes from
+/// `hint`, as for [`text_input`].
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, key: &mut String) {
-/// secret_input(ui, t, "key", key, "Access key", t.sizes.menu_min_width);
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut key = String::new();
+/// secret_input(ui, &t, "key", &mut key, "Access key", t.sizes.menu_min_width);
+/// # });
 /// ```
 pub fn secret_input(
     ui: &mut Ui,

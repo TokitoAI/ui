@@ -1,14 +1,29 @@
-//! Caller-owned validation and semantic grouping for form controls.
+//! The shared model behind every Forms control, and the layout around it.
+//!
+//! A [`Control`] carries the id, accessible name, size and state that each
+//! editor, picker and slider takes. [`field`] wraps one control with a visible
+//! label, a description and an error message, and wires the three to the
+//! control for assistive technology. [`form`], [`field_set`] and
+//! [`field_group`] add a landmark or a named group around several fields.
+//!
+//! Validation is owned by the caller: pass [`Validation::Invalid`] with a
+//! message each frame the value is wrong. TokitoUI draws and announces it but
+//! never decides what is valid. Reach for this module when you build a form;
+//! for a lone control, pass a [`Control`] straight to the editor.
 use crate::{a11y, focus, theme, Tokens};
 use egui::{Id, InnerResponse, Response, Role, Ui};
 
-/// Height of a form control in the current theme.
+/// The height of a form control. Each size reads a token, so a theme can
+/// change it.
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSize {
+    /// A compact control, `sizes.control_sm` (30 px by default).
     Small,
+    /// The standard control, `sizes.control_md` (34 px by default).
     #[default]
     Default,
+    /// A roomy control, `sizes.control_lg` (40 px by default).
     Large,
 }
 impl FieldSize {
@@ -21,12 +36,36 @@ impl FieldSize {
     }
 }
 
+/// The caller's verdict on a control's value. TokitoUI shows it; it never
+/// computes it.
+///
+/// Only [`Validation::Invalid`] changes how a control looks or what it
+/// reports. [`Validation::Unchecked`] and [`Validation::Valid`] draw and
+/// report the same.
+///
+/// ```
+/// # use tokito_ui::components::*;
+/// # egui::__run_test_ui(|ui| {
+/// let name = "";
+/// let c = Control::new(ui.scope_id().with("name"), "Name").validation(if name.is_empty() {
+///     Validation::Invalid("Enter a name.")
+/// } else {
+///     Validation::Valid
+/// });
+/// # let _ = c;
+/// # });
+/// ```
 #[non_exhaustive]
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Validation<'a> {
+    /// The value has not been judged yet. The default.
     #[default]
     Unchecked,
+    /// The value passed. It looks the same as `Unchecked`.
     Valid,
+    /// The value failed, with a message for the user. The control gets a
+    /// `destructive` border and reports itself invalid; [`field`] also shows
+    /// the message under the control.
     Invalid(&'a str),
 }
 
@@ -46,26 +85,58 @@ impl<'a> Validation<'a> {
     }
 }
 
-/// Identity, accessible name, size and model state shared by Forms widgets.
+/// The identity, accessible name, size and state that every Forms control
+/// takes. Build one with [`Control::new`] and chain the setters.
+///
+/// ```
+/// # use tokito_ui::components::*;
+/// # egui::__run_test_ui(|ui| {
+///
+/// let c = Control::new(ui.scope_id().with("email"), "Email")
+///     .required(true)
+///     .description("We only use it to sign you in.")
+///     .size(FieldSize::Large);
+/// # let _ = c;
+/// # });
+/// ```
 #[must_use]
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct Control<'a> {
+    /// The control's id. Keep it stable and unique on screen: focus, edit
+    /// state and the ids of the label and field group are derived from it.
     pub id: Id,
+    /// The accessible name, and the text [`field_label`] draws.
     pub name: &'a str,
+    /// The control's height.
     pub size: FieldSize,
+    /// When false the control is greyed out, ignores input and reports itself
+    /// disabled.
     pub enabled: bool,
+    /// When true the value is shown but cannot be edited; the control stays
+    /// focusable and reports itself read-only.
     pub read_only: bool,
+    /// When true the control reports itself required and [`field_label`]
+    /// appends ` *` to the label.
     pub required: bool,
+    /// The caller's verdict on the value.
     pub validation: Validation<'a>,
+    /// Help text, reported as the accessible description. [`field`] also draws
+    /// it under the control.
     pub description: &'a str,
-    /// Override the diagnostic shown when a slider's configuration is invalid.
+    /// Replaces the message shown when a slider or tier field has a bad
+    /// bound, step, value or stop list.
     pub configuration_error: Option<&'a str>,
+    /// The preferred width in px, capped at the width available. `None` uses
+    /// all of the width available.
     pub width: Option<f32>,
     pub(super) grouped: bool,
     pub(super) borderless: bool,
 }
 impl<'a> Control<'a> {
+    /// Creates a control with default state: [`FieldSize::Default`], enabled,
+    /// editable, optional, [`Validation::Unchecked`], no description and no
+    /// width.
     pub fn new(id: Id, name: &'a str) -> Self {
         Self {
             id,
@@ -82,34 +153,42 @@ impl<'a> Control<'a> {
             borderless: false,
         }
     }
+    /// Sets the height of the control.
     pub fn size(mut self, value: FieldSize) -> Self {
         self.size = value;
         self
     }
+    /// Sets whether the control accepts input.
     pub fn enabled(mut self, value: bool) -> Self {
         self.enabled = value;
         self
     }
+    /// Sets whether the control shows its value without letting the user edit it.
     pub fn read_only(mut self, value: bool) -> Self {
         self.read_only = value;
         self
     }
+    /// Marks the control as required.
     pub fn required(mut self, value: bool) -> Self {
         self.required = value;
         self
     }
+    /// Sets the caller's verdict on the value.
     pub fn validation(mut self, value: Validation<'a>) -> Self {
         self.validation = value;
         self
     }
+    /// Sets the help text.
     pub fn description(mut self, value: &'a str) -> Self {
         self.description = value;
         self
     }
+    /// Sets the message shown when a slider's configuration is invalid.
     pub fn configuration_error(mut self, message: &'a str) -> Self {
         self.configuration_error = Some(message);
         self
     }
+    /// Sets the preferred width in px.
     pub fn width(mut self, value: f32) -> Self {
         self.width = Some(value);
         self
@@ -169,42 +248,60 @@ impl<'a> Control<'a> {
     }
 }
 
+/// Where [`field`] puts the label relative to the control.
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldLayout {
+    /// The label sits above the control. The default.
     #[default]
     Vertical,
+    /// The label sits beside the control, in the reading direction.
     Horizontal,
+    /// Beside the control when the label, a gap and the control's width fit
+    /// the space available, above it otherwise.
     Responsive,
 }
+/// The options for [`field`]: the control and the label layout.
 #[non_exhaustive]
 #[must_use]
 #[derive(Clone, Copy)]
 pub struct FieldOptions<'a> {
+    /// The control the field labels.
     pub control: Control<'a>,
+    /// Where the label goes.
     pub layout: FieldLayout,
 }
 impl<'a> FieldOptions<'a> {
+    /// Creates options for `control` with [`FieldLayout::Vertical`].
     pub fn new(control: Control<'a>) -> Self {
         Self {
             control,
             layout: FieldLayout::Vertical,
         }
     }
+    /// Sets where the label goes.
     pub fn layout(mut self, value: FieldLayout) -> Self {
         self.layout = value;
         self
     }
 }
+/// The options for [`form`].
 #[non_exhaustive]
 #[must_use]
 pub struct FormOptions<'a> {
+    /// The id of the form's scope. Keep it stable.
     pub id: Id,
+    /// The accessible name of the form landmark.
     pub name: &'a str,
+    /// When false every control inside is disabled and the form reports
+    /// itself disabled.
     pub enabled: bool,
+    /// When true the form reports itself busy to assistive technology. It
+    /// does not disable the controls.
     pub busy: bool,
 }
 impl<'a> FormOptions<'a> {
+    /// Creates options for an enabled form that is not busy.
     pub fn new(id: Id, name: &'a str) -> Self {
         Self {
             id,
@@ -213,26 +310,39 @@ impl<'a> FormOptions<'a> {
             busy: false,
         }
     }
+    /// Sets whether the controls inside accept input.
     pub fn enabled(mut self, value: bool) -> Self {
         self.enabled = value;
         self
     }
+    /// Sets whether the form reports itself busy.
     pub fn busy(mut self, value: bool) -> Self {
         self.busy = value;
         self
     }
 }
-/// Named form landmark. The caller handles submission and owns validation.
+/// Draws a named form landmark around `body`. The caller handles submission
+/// and owns validation: this adds no submit button and no key handling.
+///
+/// Reach for it once per form, around the fields. It adds no visible chrome.
+///
+/// # Accessibility
+///
+/// The group has the AccessKit role `Form` and `opts.name` as its name. It
+/// reports busy when [`FormOptions::busy`] is set and disabled when
+/// [`FormOptions::enabled`] is false.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
 /// form(
 ///     ui,
-///     t,
+///     &t,
 ///     FormOptions::new(ui.scope_id().with("contact"), "Contact"),
 ///     |ui| ui.label("Contact details"),
 /// );
-/// # }
+/// # });
 /// ```
 pub fn form<R>(
     ui: &mut Ui,
@@ -251,14 +361,22 @@ pub fn form<R>(
         body(ui)
     })
 }
-/// Group related controls under a visible legend.
+/// Groups related controls under a visible legend, such as the options of one
+/// question.
+///
+/// # Accessibility
+///
+/// The group has the role `Group`, named by `legend`. The legend text is drawn
+/// in bold and carries the role `Legend`.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens) {
-/// field_set(ui, t, ui.scope_id().with("identity"), "Identity", |ui| {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// field_set(ui, &t, ui.scope_id().with("identity"), "Identity", |ui| {
 ///     ui.label("Personal details")
 /// });
-/// # }
+/// # });
 /// ```
 pub fn field_set<R>(
     ui: &mut Ui,
@@ -274,14 +392,21 @@ pub fn field_set<R>(
         body(ui)
     })
 }
-/// Group form rows without an additional visible legend.
+/// Groups form rows under an accessible name without drawing a legend. Use
+/// [`field_set`] when the group needs a visible title.
+///
+/// # Accessibility
+///
+/// The group has the role `Group` and `name` as its name.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens) {
-/// field_group(ui, t, ui.scope_id().with("address"), "Address", |ui| {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// field_group(ui, &t, ui.scope_id().with("address"), "Address", |ui| {
 ///     ui.label("Postal address")
 /// });
-/// # }
+/// # });
 /// ```
 pub fn field_group<R>(
     ui: &mut Ui,
@@ -292,12 +417,15 @@ pub fn field_group<R>(
 ) -> InnerResponse<R> {
     a11y::group(ui, id, Role::Group, name, body)
 }
-/// Separate field groups with an optional caption.
+/// Draws a horizontal rule between field groups, with an optional muted
+/// caption above it. It is visual only. Returns the separator's response.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens) {
-/// field_separator(ui, t, ui.scope_id().with("other"), Some("Other settings"));
-/// # }
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// field_separator(ui, &t, ui.scope_id().with("other"), Some("Other settings"));
+/// # });
 /// ```
 pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> Response {
     ui.push_id(id, |ui| {
@@ -308,14 +436,29 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
     })
     .inner
 }
-/// A visible label. Click it to focus the associated control.
+/// Draws the visible label for `c`: its name, followed by ` *` when the
+/// control is required. [`field`] calls this for you; call it yourself to
+/// place the label away from the control.
+///
+/// Clicking an enabled label moves focus to the control. The label itself is
+/// not a Tab stop. A disabled control gets a muted label that ignores clicks.
+///
+/// # Accessibility
+///
+/// The label has the role `Label`. Draw it and the control in the same frame
+/// from the same [`Control`] (same id): the label then becomes the control's
+/// accessible name through an AccessKit `labelled_by` link, whichever of the
+/// two is drawn first.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, s: &mut String) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = String::new();
 /// let c = Control::new(ui.scope_id().with("name"), "Name");
-/// field_label(ui, t, &c);
-/// input(ui, t, InputOptions::new(c), s);
-/// # }
+/// field_label(ui, &t, &c);
+/// input(ui, &t, InputOptions::new(c), &mut s);
+/// # });
 /// ```
 pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
     let enabled = c.enabled && ui.is_enabled();
@@ -379,15 +522,32 @@ pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
 
     r
 }
-/// Render a label, editor, help text and validation message as one field.
+/// Draws a label, a control, its description and its validation message as
+/// one field. `body` receives a copy of the control to hand to an editor.
+///
+/// Under the control the field draws `description` in muted text, then the
+/// [`Validation::Invalid`] message in the `destructive` colour. Use
+/// [`FieldOptions::layout`] to put the label beside the control.
+///
+/// # Accessibility
+///
+/// The field is a `Group` named by the control's name. Inside it the label
+/// names the control (see [`field_label`]), the description is linked as the
+/// control's accessible description, and the error is linked as its error
+/// message and marks it invalid. The error text is also announced through a
+/// polite live region each time it changes; an empty message clears the
+/// region.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, s: &mut String) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = String::new();
 /// let c = Control::new(ui.scope_id().with("name"), "Project name").required(true);
-/// field(ui, t, FieldOptions::new(c), |ui, c| {
-///     input(ui, t, InputOptions::new(c), s)
+/// field(ui, &t, FieldOptions::new(c), |ui, c| {
+///     input(ui, &t, InputOptions::new(c), &mut s)
 /// });
-/// # }
+/// # });
 /// ```
 pub fn field<R>(
     ui: &mut Ui,

@@ -1,3 +1,8 @@
+//! [`segmented`]: a row of mutually exclusive options.
+//!
+//! Use it for a small view or mode switch (two to five short labels) where all
+//! options should stay visible. For a longer list use
+//! [`native_select`](fn@crate::components::native_select).
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
 
@@ -5,20 +10,36 @@ use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, 
 ///
 /// `*selected` is the index of the active segment; clicking a segment sets it.
 /// Segments split `width` evenly. Returns the row [`Response`]; `.changed()`
-/// fires on a new selection.
+/// fires on a new selection. The control is disabled when the surrounding UI
+/// is; there is no per-segment disabling.
+///
+/// # Keyboard
+///
+/// The row is one Tab stop, on the selected segment. Left and Right (swapped in
+/// a right-to-left theme) move focus to the neighbouring segment and select
+/// it, wrapping at the ends. Home, End, PageUp and PageDown jump, and typing
+/// the start of a label selects the next segment that matches. Space or Enter
+/// selects the focused segment.
+///
+/// # Accessibility
+///
+/// The row is a `RadioGroup` named by `label`. Each segment is a `RadioButton`
+/// named by its text and reports whether it is selected.
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, view: &mut usize) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut view = 0;
 /// segmented(
 ///     ui,
-///     t,
+///     &t,
 ///     "View",
 ///     &["Front", "Back"],
-///     view,
+///     &mut view,
 ///     t.sizes.menu_min_width,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn segmented(
     ui: &mut Ui,

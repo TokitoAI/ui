@@ -1,28 +1,60 @@
-//! Boolean and closed-set value controls.
+//! Controls for a yes/no value or one pick from a short list.
+//!
+//! [`check_field`] is a checkbox that also shows a mixed state, [`switch_field`]
+//! is an on/off switch, and [`radio_group`] picks one of a few choices. Each
+//! takes a [`Control`] so it can sit in a [`field`](fn@crate::components::field). For a long
+//! list use [`native_select`](fn@crate::components::native_select) instead, which takes the
+//! same [`Choice`] values.
 use super::Control;
 use crate::{a11y, focus, keyboard, theme, Tokens};
 use egui::{Align, Response, Role, Ui};
 use std::hash::Hash;
 
+/// The value of a [`check_field`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CheckState {
+    /// Unchecked. The default.
     #[default]
     Off,
+    /// Checked.
     On,
+    /// Partly checked: some, not all, of the items a parent checkbox stands
+    /// for are on. A click turns it `On`.
     Mixed,
 }
-/// Checkbox supporting aggregate (partially checked) values.
+/// Draws a checkbox with a label that can also show [`CheckState::Mixed`], for
+/// a parent box over a list of children. Returns the row's response;
+/// `.changed()` is true on the frame the user flips it.
+///
+/// A click flips `Off` and `Mixed` to `On` and `On` to `Off`. The label is the
+/// control's name; the description is drawn under it unless the box sits in a
+/// [`field`](fn@crate::components::field), which draws it instead. With `read_only` the box
+/// can be focused but not changed. Use [`checkbox`](fn@crate::components::checkbox) for a
+/// plain `bool`.
+///
+/// # Keyboard
+///
+/// Space toggles the focused box. Enter does not.
+///
+/// # Accessibility
+///
+/// The role is `CheckBox`, named by the control's name. The toggled state is
+/// reported as false, true or mixed, and the node carries the description and
+/// the required, read-only, disabled and invalid states.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut CheckState) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = CheckState::Off;
 /// check_field(
 ///     ui,
-///     t,
+///     &t,
 ///     Control::new(ui.scope_id().with("layers"), "All layers"),
-///     v,
+///     &mut v,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn check_field(ui: &mut Ui, t: &Tokens, c: Control<'_>, value: &mut CheckState) -> Response {
     let r = ui
@@ -45,24 +77,49 @@ pub fn check_field(ui: &mut Ui, t: &Tokens, c: Control<'_>, value: &mut CheckSta
 
     r
 }
+/// Where a [`switch_field`] gets its visible label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SwitchLabel {
+    /// The control's name is drawn beside the switch.
     Visible,
+    /// Nothing is drawn beside the switch; the caller supplies the label, for
+    /// example with [`field`](fn@crate::components::field). The control's name is still the
+    /// accessible name.
     External,
 }
-/// Named switch with an optional external label.
+/// Draws an on/off switch and returns its response; `.changed()` is true on
+/// the frame the user flips it. The knob slides over the theme's fast motion
+/// time.
+///
+/// Use [`SwitchLabel::Visible`] to draw the control's name beside the switch.
+/// With `read_only` the switch can be focused but not flipped. Use
+/// [`toggle`](fn@crate::components::toggle) for a switch with a plain label and no
+/// [`Control`].
+///
+/// # Keyboard
+///
+/// Space or Enter flips the focused switch, as egui turns both into a click.
+///
+/// # Accessibility
+///
+/// The role is `Switch`, named by the control's name, with the on state
+/// reported as checked. The node also carries the description and the
+/// required, read-only, disabled and invalid states.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut bool) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = false;
 /// switch_field(
 ///     ui,
-///     t,
+///     &t,
 ///     Control::new(ui.scope_id().with("sync"), "Sync"),
 ///     SwitchLabel::Visible,
-///     v,
+///     &mut v,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn switch_field(
     ui: &mut Ui,
@@ -158,17 +215,32 @@ pub fn switch_field(
     r
 }
 
+/// One option in a [`radio_group`] or a [`native_select`](fn@crate::components::native_select).
+///
+/// `K` is the caller's own key type (an enum, an integer): the widgets
+/// report the pick as a `K`, never as an index.
 #[must_use]
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct Choice<'a, K> {
+    /// The value the widget stores in `selected` when this option is picked.
+    /// Keys within one list must be unique.
     pub key: K,
+    /// The text shown for the option and used as its accessible name.
     pub label: &'a str,
+    /// When false the option is shown dimmed and cannot be picked or reached
+    /// by the arrow keys.
     pub enabled: bool,
+    /// Helper text shown beside a [`radio_group`] option. A
+    /// [`native_select`](fn@crate::components::native_select) does not draw it.
     pub description: &'a str,
+    /// A heading for [`native_select`](fn@crate::components::native_select): neighbouring
+    /// options with the same `group` are listed under it. A [`radio_group`]
+    /// ignores it.
     pub group: Option<&'a str>,
 }
 impl<'a, K> Choice<'a, K> {
+    /// Creates an enabled option with no description and no group.
     pub fn new(key: K, label: &'a str) -> Self {
         Self {
             key,
@@ -178,32 +250,60 @@ impl<'a, K> Choice<'a, K> {
             group: None,
         }
     }
+    /// Sets whether the option can be picked.
     pub fn enabled(mut self, value: bool) -> Self {
         self.enabled = value;
         self
     }
+    /// Sets the helper text.
     pub fn description(mut self, value: &'a str) -> Self {
         self.description = value;
         self
     }
+    /// Sets the heading the option is listed under.
     pub fn group(mut self, value: &'a str) -> Self {
         self.group = Some(value);
         self
     }
 }
-/// A single tab stop for mutually exclusive options. Arrows wrap past disabled choices.
+/// Draws a group of radio buttons, one per choice, and stores the picked key
+/// in `selected`. `None` means nothing is picked yet. Returns the group's
+/// response; `.changed()` is true on the frame the pick changes.
+///
+/// `axis` only sets the layout: `Horizontal` lays the choices in a row and
+/// anything else stacks them. Arrow keys move on both axes either way. With
+/// `read_only` the buttons can be focused but the pick cannot change.
+///
+/// # Keyboard
+///
+/// The group is one Tab stop, on the picked choice (or the first enabled one
+/// if none is picked). Inside it the arrow keys, Home, End, PageUp and
+/// PageDown move focus and pick the choice they land on, skipping disabled
+/// choices and wrapping at the ends. Left and Right swap in a right-to-left
+/// theme. Typing the start of a label jumps to the next matching choice. Space
+/// picks the focused choice.
+///
+/// # Accessibility
+///
+/// The group has the role `RadioGroup`, named by the control's name. Each
+/// choice is a `RadioButton` named by its label and reports whether it is
+/// picked. A choice's description is linked as its accessible description.
+/// With `read_only` each choice reports read-only.
+///
 /// ```
 /// # use tokito_ui::{components::*, keyboard::Axis, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut Option<u8>) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = None;
 /// radio_group(
 ///     ui,
-///     t,
+///     &t,
 ///     Control::new(ui.scope_id().with("units"), "Units"),
 ///     Axis::Horizontal,
 ///     &[Choice::new(0, "mm"), Choice::new(1, "in")],
-///     v,
+///     &mut v,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn radio_group<K: Copy + Eq + Hash + std::fmt::Debug>(
     ui: &mut Ui,

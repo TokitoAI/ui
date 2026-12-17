@@ -1,24 +1,40 @@
-//! Segmented one-time code editor.
+//! A segmented one-time code editor: [`input_otp`].
+//!
+//! The code is one text edit, drawn as a row of boxes. Because it is one
+//! editor, pasting, selection, cursor movement and screen readers work on the
+//! whole code, not on six separate fields. Use it for verification codes and
+//! short activation keys.
 use super::Control;
 use crate::{focus, keyboard, Tokens};
 use egui::{Align, FontId, Frame, Response, Role, Stroke, TextBuffer, TextEdit, Ui};
 use std::num::NonZeroUsize;
 
+/// The characters an [`input_otp`] accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum OtpAlphabet {
+    /// The ASCII digits 0 to 9. Digits from other scripts are dropped.
     AsciiDigits,
+    /// ASCII letters and digits.
     AsciiAlphanumeric,
 }
+/// The options for [`input_otp`]: the control, code length, alphabet and
+/// separators.
 #[must_use]
 #[non_exhaustive]
 pub struct OtpOptions<'a> {
+    /// Identity, name and state of the code field.
     pub control: Control<'a>,
+    /// The number of characters in a full code, and of boxes drawn.
     pub length: NonZeroUsize,
+    /// The characters the field accepts.
     pub alphabet: OtpAlphabet,
+    /// Positions where a wider gap splits the boxes. `3` leaves a gap after
+    /// the third box. Values of 0 or of `length` or more are ignored.
     pub separators_after: &'a [usize],
 }
 impl<'a> OtpOptions<'a> {
+    /// Creates options for a code of `length` digits with no separators.
     pub fn new(control: Control<'a>, length: NonZeroUsize) -> Self {
         Self {
             control,
@@ -27,21 +43,34 @@ impl<'a> OtpOptions<'a> {
             separators_after: &[],
         }
     }
+    /// Sets the characters the field accepts.
     pub fn alphabet(mut self, v: OtpAlphabet) -> Self {
         self.alphabet = v;
         self
     }
+    /// Sets where the gaps between groups of boxes go.
     pub fn separators_after(mut self, v: &'a [usize]) -> Self {
         self.separators_after = v;
         self
     }
 }
+/// What [`input_otp`] reports for one frame.
 #[must_use]
 pub struct OtpResponse {
+    /// The response of the underlying text edit.
     pub response: Response,
+    /// True when the code text differs from what it was at the start of this
+    /// frame.
     pub changed: bool,
+    /// True when the code has exactly `length` characters, all in the
+    /// alphabet.
     pub complete: bool,
+    /// True on the frame Enter ends editing. It is false while an input
+    /// method composition is active, for a disabled or read-only field, and
+    /// when focus is lost any other way. Check `complete` too.
     pub submitted: bool,
+    /// True on a frame where pasted or typed text held numeric characters
+    /// that are not ASCII digits, such as Arabic-Indic digits. They are dropped; show a hint.
     pub non_ascii_digits: bool,
 }
 struct OtpBuffer<'a> {
@@ -85,19 +114,42 @@ impl TextBuffer for OtpBuffer<'_> {
         std::any::TypeId::of::<OtpBuffer<'static>>()
     }
 }
-/// A single keyboard and accessibility target with visually segmented code slots.
+/// Draws a one-time code editor and returns what changed. `value` holds the
+/// code typed so far; it never grows past `length` characters and holds only
+/// characters of the alphabet. Other characters are dropped as they are typed
+/// or pasted, so a pasted code with spaces or dashes still fills the boxes.
+///
+/// The boxes share the width the control allows, and no box is wider than the
+/// control is tall. Separators add a wider gap after chosen boxes.
+///
+/// # Keyboard
+///
+/// The whole code is one Tab stop and one text edit. Typing inserts at the
+/// cursor, and editing keys are egui's own. Enter ends editing and sets
+/// [`OtpResponse::submitted`]; while an IME composition is active Enter is
+/// left to the input method. With `read_only` the code can be selected but not
+/// changed.
+///
+/// # Accessibility
+///
+/// The role is `TextInput`, named by the control's name, with the code as its
+/// value. It carries the description and the required, read-only, disabled
+/// and invalid states. The boxes are painted only and are not separate nodes.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, s: &mut String) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = String::new();
 /// let opts = OtpOptions::new(
 ///     Control::new(ui.scope_id().with("code"), "Verification code"),
 ///     6.try_into().unwrap(),
 /// );
-/// let state = input_otp(ui, t, opts, s);
+/// let state = input_otp(ui, &t, opts, &mut s);
 /// if state.submitted && state.complete {
 ///     ui.label("Code entered");
 /// }
-/// # }
+/// # });
 /// ```
 pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut String) -> OtpResponse {
     let c = opts.control;

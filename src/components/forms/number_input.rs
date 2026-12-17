@@ -1,3 +1,11 @@
+//! Whole-number editors: [`number_input`] for a compact cell and
+//! [`number_field`] for a form control.
+//!
+//! Both edit a private text buffer and report a value only when the user
+//! commits it, so a caller can save on commit without a write per keystroke.
+//! Values are `u64` and clamp to a range. Use [`number_field`] in a
+//! [`field`](fn@crate::components::field) or with a step; use [`number_input`]
+//! for a quantity cell in a table or a small toolbar setting.
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{vec2, Align, Color32, Layout, Response, Sense, Stroke, Ui, UiBuilder};
@@ -8,9 +16,10 @@ use std::hash::Hash;
 pub struct NumberInputResponse {
     /// The inner text edit's response (focus, hover — attach tooltips here).
     pub response: Response,
-    /// `Some(new)` on the frame the user commits a changed value (Enter or
-    /// focus loss). `None` while editing, on Escape (which reverts), and
-    /// when the committed value equals the current one.
+    /// `Some(new)` on the frame the user commits a changed value: Enter,
+    /// focus loss, a pause in typing, or (for [`number_field`]) a step key.
+    /// `None` while editing, on Escape (which reverts), and when the committed
+    /// value equals the current one.
     pub committed: Option<u64>,
 }
 
@@ -27,7 +36,7 @@ pub enum NumberInputStyle {
     Field,
 }
 
-/// A compact, right-aligned integer field — inline table editing (a BOM
+/// Draws a compact, right-aligned integer field for inline table editing (a BOM
 /// quantity) or a small toolbar setting, per [`NumberInputStyle`].
 ///
 /// It edits a private text buffer while focused and only reports a value
@@ -47,25 +56,40 @@ pub enum NumberInputStyle {
 /// case now survives.
 ///
 /// `id_source` must be stable and unique per row (e.g. `("bom_qty",
-/// line_id)`) — the edit buffer is keyed off it.
+/// line_id)`): the edit buffer is keyed off it. `width` is in px. The field
+/// takes at most 9 digits.
+///
+/// # Keyboard
+///
+/// Editing keys are egui's own. Enter or Tab commits, as does clicking away or
+/// pausing. Escape drops digits that were not committed yet. There is no step key: use
+/// [`number_field`] for Up and Down.
+///
+/// # Accessibility
+///
+/// The role is `NumberInput` with the fixed name "Quantity", the range as its
+/// minimum and maximum, and the typed number as its value. To name it
+/// differently use [`number_field`].
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, boards: &mut u64) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut boards = 1;
 /// let edit = number_input(
 ///     ui,
-///     t,
+///     &t,
 ///     "boards",
-///     *boards,
+///     boards,
 ///     1,
 ///     100,
 ///     t.sizes.menu_min_width,
 ///     NumberInputStyle::Field,
 /// );
 /// if let Some(value) = edit.committed {
-///     *boards = value;
+///     boards = value;
 /// }
-/// # }
+/// # });
 /// ```
 pub fn number_input(
     ui: &mut Ui,
@@ -291,16 +315,24 @@ fn integer_editor(
     }
 }
 
-/// Numeric field constraints and commit style.
+/// The options for [`number_field`]: the control, its range, look and step.
 #[must_use]
 #[non_exhaustive]
 pub struct NumberOptions<'a> {
+    /// Identity, name and state of the field.
     pub control: super::Control<'a>,
+    /// The smallest and largest value the field accepts. Committed values are
+    /// clamped into it. If the start is above the end the field is disabled
+    /// and marked invalid.
     pub limits: std::ops::RangeInclusive<u64>,
+    /// How the field looks.
     pub style: NumberInputStyle,
+    /// How much Up, Down and assistive-technology increments change the value.
     pub step: std::num::NonZeroU64,
 }
 impl<'a> NumberOptions<'a> {
+    /// Creates options for `control` with `limits`, [`NumberInputStyle::Field`]
+    /// and a step of 1.
     pub fn new(control: super::Control<'a>, limits: std::ops::RangeInclusive<u64>) -> Self {
         Self {
             control,
@@ -309,27 +341,52 @@ impl<'a> NumberOptions<'a> {
             step: std::num::NonZeroU64::MIN,
         }
     }
+    /// Sets how the field looks.
     pub fn style(mut self, value: NumberInputStyle) -> Self {
         self.style = value;
         self
     }
+    /// Sets the amount one step changes the value by.
     pub fn step(mut self, value: std::num::NonZeroU64) -> Self {
         self.step = value;
         self
     }
 }
-/// Named integer editor. Returns a value only when the user commits.
+/// Draws a named integer editor and returns a value only when the user
+/// commits. The box is as tall as [`Control::size`](super::Control::size) and
+/// takes its width from the control. `value` is the caller's current number.
+///
+/// Typed digits are held in a buffer and committed by the rules of
+/// [`number_input`]. Step keys commit at once and clamp to the range. With
+/// `read_only` the number is shown but cannot be edited.
+///
+/// # Keyboard
+///
+/// - Up and Down add or subtract the step.
+/// - Home and End jump to the minimum and maximum.
+/// - Enter or Tab commits typed digits; Escape reverts them.
+///
+/// # Accessibility
+///
+/// The role is `SpinButton`, named by the control's name, with the range as
+/// minimum and maximum, the typed number as the value and the step as the
+/// value step. While editable it offers the increment, decrement and
+/// set-value actions. It also carries the description and the required, read-only, disabled and invalid
+/// states.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, v: &mut u64) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut v = 1;
 /// let options = NumberOptions::new(
 ///     Control::new(ui.scope_id().with("boards"), "Boards"),
 ///     1..=100,
 /// );
-/// if let Some(next) = number_field(ui, t, options, *v).committed {
-///     *v = next;
+/// if let Some(next) = number_field(ui, &t, options, v).committed {
+///     v = next;
 /// }
-/// # }
+/// # });
 /// ```
 pub fn number_field(
     ui: &mut Ui,

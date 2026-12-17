@@ -1,27 +1,50 @@
-//! Text-based controls using egui's editor and native editing commands.
+//! Text editors: [`input`] for one line and [`textarea`] for several.
+//!
+//! Both wrap egui's `TextEdit`, so cursor movement, selection, clipboard,
+//! undo and IME composition behave as in any egui text field. They take a
+//! [`Control`](super::Control) for identity, name and state, and sit well
+//! inside [`field`](fn@crate::components::field) or an [`input_group`](fn@crate::components::input_group).
+//! Use [`input`] for names, secrets and search boxes, [`textarea`] for notes.
 use super::Control;
 use crate::{focus, keyboard, theme, Tokens};
 use egui::{Frame, Response, RichText, Role, Stroke, TextBuffer, TextEdit, Ui};
 use std::num::NonZeroUsize;
 
+/// What an [`input`] is for. It changes the glyphs shown and the role
+/// reported to assistive technology.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InputKind {
+    /// Plain text. The default.
     #[default]
     Text,
+    /// A secret such as a password: the characters are masked, and the field
+    /// reports the `PasswordInput` role.
     Secret,
+    /// A search box: a magnifier glyph is drawn at the start, and the field
+    /// reports the `SearchInput` role.
     Search,
 }
+/// The options for [`input`]: the control, its kind, and the text around it.
 #[must_use]
 #[non_exhaustive]
 pub struct InputOptions<'a> {
+    /// Identity, name and state of the input.
     pub control: Control<'a>,
+    /// What the input is for.
     pub kind: InputKind,
+    /// Placeholder text shown while the input is empty.
     pub hint: &'a str,
+    /// Passive text drawn inside the border before the edited text, such as a
+    /// currency sign. Empty draws nothing.
     pub prefix: &'a str,
+    /// Passive text drawn inside the border after the edited text, such as a
+    /// unit. Empty draws nothing.
     pub suffix: &'a str,
 }
 impl<'a> InputOptions<'a> {
+    /// Creates options for `control`: [`InputKind::Text`], no hint, no prefix
+    /// and no suffix.
     pub fn new(control: Control<'a>) -> Self {
         Self {
             control,
@@ -31,18 +54,22 @@ impl<'a> InputOptions<'a> {
             suffix: "",
         }
     }
+    /// Sets what the input is for.
     pub fn kind(mut self, v: InputKind) -> Self {
         self.kind = v;
         self
     }
+    /// Sets the placeholder text.
     pub fn hint(mut self, v: &'a str) -> Self {
         self.hint = v;
         self
     }
+    /// Sets the text drawn before the edited text.
     pub fn prefix(mut self, v: &'a str) -> Self {
         self.prefix = v;
         self
     }
+    /// Sets the text drawn after the edited text.
     pub fn suffix(mut self, v: &'a str) -> Self {
         self.suffix = v;
         self
@@ -94,18 +121,40 @@ fn text_buffer(
         edit(value)
     }
 }
-/// Single-line editor with text, masked-secret and search variants.
+/// Draws a single-line text editor in a bordered box and returns the
+/// `TextEdit` response. The box is as tall as [`Control::size`] and as wide as
+/// [`Control::width`] allows.
+///
+/// With [`Validation::Invalid`](super::Validation::Invalid) the border turns
+/// `destructive`. With `read_only` the text can be selected and copied but not
+/// changed. [`InputKind`] picks plain, masked or search styling.
+///
+/// # Keyboard
+///
+/// Editing keys are egui's own. While an IME composition is active, Enter is
+/// left to the input method and does not end editing.
+///
+/// # Accessibility
+///
+/// The role is `TextInput`, `PasswordInput` or `SearchInput` by kind. The name
+/// is the control's name, or the visible label when drawn in a [`field`](fn@crate::components::field).
+/// The node also reports the description, and the required, read-only,
+/// disabled and invalid states. Outside a [`field`](fn@crate::components::field) the
+/// validation message is appended to the description.
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, s: &mut String) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = String::new();
 /// input(
 ///     ui,
-///     t,
+///     &t,
 ///     InputOptions::new(Control::new(ui.scope_id().with("search"), "Search"))
 ///         .kind(InputKind::Search),
-///     s,
+///     &mut s,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn input(ui: &mut Ui, t: &Tokens, opts: InputOptions<'_>, value: &mut String) -> Response {
     let c = opts.control;
@@ -168,23 +217,35 @@ pub fn input(ui: &mut Ui, t: &Tokens, opts: InputOptions<'_>, value: &mut String
     response
 }
 
+/// How tall a [`textarea`] is, counted in rows of body text.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum TextareaHeight {
+    /// Always this many rows. Longer text scrolls.
     Fixed(NonZeroUsize),
+    /// Grows with the wrapped text from `min` rows up to `max` rows, then
+    /// scrolls. It is never shorter than the control's own height.
     Auto {
+        /// The fewest rows to show.
         min: NonZeroUsize,
+        /// The most rows to show before scrolling.
         max: NonZeroUsize,
     },
 }
+/// The options for [`textarea`]: the control, its height and a hint.
 #[must_use]
 #[non_exhaustive]
 pub struct TextareaOptions<'a> {
+    /// Identity, name and state of the textarea.
     pub control: Control<'a>,
+    /// How tall the textarea is.
     pub height: TextareaHeight,
+    /// Placeholder text shown while the textarea is empty.
     pub hint: &'a str,
 }
 impl<'a> TextareaOptions<'a> {
+    /// Creates options for `control`: [`TextareaHeight::Auto`] from 2 to 8
+    /// rows, and no hint.
     pub fn new(control: Control<'a>) -> Self {
         Self {
             control,
@@ -195,26 +256,42 @@ impl<'a> TextareaOptions<'a> {
             hint: "",
         }
     }
+    /// Sets how tall the textarea is.
     pub fn height(mut self, v: TextareaHeight) -> Self {
         self.height = v;
         self
     }
+    /// Sets the placeholder text.
     pub fn hint(mut self, v: &'a str) -> Self {
         self.hint = v;
         self
     }
 }
-/// Multiline editor that grows to its wrapped contents and scrolls at its row cap.
+/// Draws a multiline text editor in a bordered box and returns the `TextEdit`
+/// response. By default it grows with its wrapped text and scrolls once it
+/// reaches its row cap; see [`TextareaHeight`].
+///
+/// Enter inserts a new line. With `read_only` the text can be selected and
+/// copied but not changed. Invalid validation turns the border `destructive`.
+///
+/// # Accessibility
+///
+/// The role is `MultilineTextInput`. The node carries the control's name and
+/// description and the required, read-only, disabled and invalid states, as
+/// for [`input`].
+///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
-/// # fn draw(ui: &mut egui::Ui, t: &Tokens, s: &mut String) {
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut s = String::new();
 /// textarea(
 ///     ui,
-///     t,
+///     &t,
 ///     TextareaOptions::new(Control::new(ui.scope_id().with("notes"), "Notes")),
-///     s,
+///     &mut s,
 /// );
-/// # }
+/// # });
 /// ```
 pub fn textarea(
     ui: &mut Ui,
