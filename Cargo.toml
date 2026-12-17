@@ -30,6 +30,8 @@ egui_extras = "0.38"
 # Parse scopes directly. Colors come from Tokens, so no theme or plist loader is needed.
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 egui_plot = "0.39"
+# `std::time::Instant::now()` panics on wasm32-unknown-unknown; web-time is std's own type on native.
+web-time = "1.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 serde_json = { version = "1", optional = true }

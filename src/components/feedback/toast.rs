@@ -17,7 +17,8 @@ use crate::tokens::Tokens;
 use crate::{a11y, focus, keyboard, theme};
 use egui::{vec2, Align, Color32, Layout, RichText, Stroke, Ui};
 use egui::{Align2, Id, Key, KeyboardShortcut, Modifiers, Response, Role, Vec2};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Visual + semantic kind of a [`Toast`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -78,7 +79,7 @@ pub struct Toast {
     pub kind: ToastKind,
     /// When this toast auto-expires. `None` means it sticks until the user
     /// dismisses it with the ✕ button (errors and warnings).
-    until: Option<std::time::Instant>,
+    until: Option<Instant>,
     /// An optional one-click action: a button label plus an opaque tag the
     /// caller chose. `toast_overlay` doesn't interpret the tag, it just
     /// reports it back (see [`ToastActionClick`]) so the holder can carry
@@ -159,7 +160,7 @@ pub struct ToastStack {
     clock: Option<Instant>,
     focused: Option<u64>,
     controls: Vec<(Id, u64)>,
-    quiet: std::collections::HashMap<String, std::time::Instant>,
+    quiet: std::collections::HashMap<String, Instant>,
 }
 
 impl ToastStack {
@@ -198,7 +199,7 @@ impl ToastStack {
         id
     }
 
-    fn expiry(&self, kind: ToastKind) -> Option<std::time::Instant> {
+    fn expiry(&self, kind: ToastKind) -> Option<Instant> {
         if kind.sticky() {
             None
         } else {
@@ -538,13 +539,13 @@ impl ToastStack {
     pub fn entries(&self) -> &[Toast] {
         &self.items
     }
-    pub fn set_expiry(&mut self, index: usize, until: Option<std::time::Instant>) {
+    pub fn set_expiry(&mut self, index: usize, until: Option<Instant>) {
         self.items[index].until = until;
     }
     pub fn set_clock(&mut self, now: Instant) {
         self.clock = Some(now);
     }
-    pub fn cooldowns(&mut self) -> &mut std::collections::HashMap<String, std::time::Instant> {
+    pub fn cooldowns(&mut self) -> &mut std::collections::HashMap<String, Instant> {
         &mut self.quiet
     }
 }
@@ -554,7 +555,7 @@ impl Toast {
     pub fn id(&self) -> u64 {
         self.id
     }
-    pub fn until(&self) -> Option<std::time::Instant> {
+    pub fn until(&self) -> Option<Instant> {
         self.until
     }
 }
