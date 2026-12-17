@@ -1,3 +1,5 @@
+//! Status cards: the docked [`status_card`] and the floating [`status_overlay`].
+
 use super::*;
 use crate::components::*;
 use crate::icons;
@@ -25,11 +27,23 @@ pub struct StatusOverlayResponse<R> {
 /// `add_contents`; the component owns the surface, header, optional action,
 /// and close affordance.
 ///
+/// The card is identified by its title within its parent. To show two cards
+/// with the same title in one parent, use [`status_card_with_id`].
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// # use tokito_ui::{components::*, icons::ph};
 /// let t = tokito_ui::theme::tokens(ui.ctx());
-/// let _=status_card(ui,&t,BannerKind::Warning,ph::WARNING,"Offline",None,|ui|ui.label("Working locally"));
+/// let shown = status_card(
+///     ui,
+///     &t,
+///     BannerKind::Warning,
+///     ph::WARNING,
+///     "Offline",
+///     None,
+///     |ui| ui.label("Working locally"),
+/// );
+/// assert!(!shown.dismissed);
 /// # });
 /// ```
 pub fn status_card<R>(
@@ -41,7 +55,56 @@ pub fn status_card<R>(
     action_label: Option<&str>,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> StatusOverlayResponse<R> {
-    status_card_frame(ui, t, kind, glyph, title, action_label, false, add_contents)
+    status_card_with_id(ui, t, title, kind, glyph, title, action_label, add_contents)
+}
+
+/// Like [`status_card`], with an explicit `id_salt` that identifies the card
+/// within its parent in place of the title.
+///
+/// Escape and the notice regions tell cards apart by this id, so two cards
+/// that share a title need different salts. Pass a stable value, such as a
+/// record id, not one that changes from frame to frame.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// for project in ["north", "south"] {
+///     let _ = status_card_with_id(
+///         ui,
+///         &t,
+///         project,
+///         BannerKind::Warning,
+///         ph::WARNING,
+///         "Sync paused",
+///         None,
+///         |ui| ui.label(project),
+///     );
+/// }
+/// # });
+/// ```
+pub fn status_card_with_id<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    kind: BannerKind,
+    glyph: &str,
+    title: &str,
+    action_label: Option<&str>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> StatusOverlayResponse<R> {
+    let owner = ui.make_persistent_id(("status", id_salt));
+    status_card_frame(
+        ui,
+        t,
+        owner,
+        kind,
+        glyph,
+        title,
+        action_label,
+        false,
+        add_contents,
+    )
 }
 
 /// A compact, dismissible floating status panel.
@@ -65,8 +128,18 @@ pub fn status_card<R>(
 /// # egui::__run_test_ui(|ui| {
 /// # use tokito_ui::{components::*, icons::ph};
 /// let t = tokito_ui::theme::tokens(ui.ctx());
-/// let _=status_overlay(ui.ctx(),&t,"state",egui::Vec2::ZERO,t.sizes.panel_width,
-///     BannerKind::Warning,ph::WARNING,"Offline",None,|ui|ui.label("Working locally"));
+/// let _ = status_overlay(
+///     ui.ctx(),
+///     &t,
+///     "state",
+///     egui::Vec2::ZERO,
+///     t.sizes.panel_width,
+///     BannerKind::Warning,
+///     ph::WARNING,
+///     "Offline",
+///     None,
+///     |ui| ui.label("Working locally"),
+/// );
 /// # });
 /// ```
 pub fn status_overlay<R>(
@@ -91,7 +164,8 @@ pub fn status_overlay<R>(
     } else {
         (egui::Align2::RIGHT_TOP, anchor_offset)
     };
-    egui::Area::new(egui::Id::unique(id_source))
+    let id = egui::Id::unique(id_source);
+    egui::Area::new(id)
         .anchor(anchor, offset)
         .order(crate::tokens::Layers::NOTICE)
         .interactable(true)
@@ -100,6 +174,7 @@ pub fn status_overlay<R>(
             inner = Some(status_card_frame(
                 ui,
                 t,
+                id.with("status"),
                 kind,
                 glyph,
                 title,
@@ -112,9 +187,12 @@ pub fn status_overlay<R>(
     inner.expect("status overlay content is always rendered")
 }
 
+/// Draws the card. `owner` identifies it for Escape and for the notice
+/// regions, so two cards with the same title stay apart.
 fn status_card_frame<R>(
     ui: &mut Ui,
     t: &Tokens,
+    owner: egui::Id,
     kind: BannerKind,
     glyph: &str,
     title: &str,
@@ -129,7 +207,6 @@ fn status_card_frame<R>(
         BannerKind::Info => t.colors.subtle_foreground,
         BannerKind::Accent => t.colors.primary,
     };
-    let owner = ui.make_persistent_id(("status", title));
     // Escape reaches the card only while one of its buttons has focus.
     let escaped = crate::keyboard::take_escape(ui.ctx(), owner);
     let mut dismissed = escaped;

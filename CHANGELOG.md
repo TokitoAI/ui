@@ -22,9 +22,15 @@ All notable changes to TokitoUI are listed here. The format follows
 - `MenuRow::caption`, `menu_label_with_hint` and
   `Sizes::menu_row_caption_height` for two-line menu rows, and the studio
   `quiet_line` for a muted line of wrapped text.
+- `status_card_with_id` shows two docked status cards that share a title in
+  one parent. `status_card` keeps using the title as the id.
 
 ### Fixed
 
+- After the toaster's hotkey takes focus to a notification, a click elsewhere
+  on the page forgets where focus came from. A later Tab past the end of a
+  notification that was entered the ordinary way moves on in the page's Tab
+  order instead of jumping back to that place.
 - With reduced motion on, popovers, menus, pickers, tooltips, dialogs, sheets
   and drawers appear at full opacity at once. egui's own area fade-in, which
   ignored the preference, is off.
