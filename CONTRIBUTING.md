@@ -46,7 +46,14 @@ Most tests render a component with egui_kittest. They check its accessibility tr
 Exact comparison only works when everyone renders the same way. CI renders on the CPU with lavapipe, the software Vulkan driver in Mesa 25.0.7, and that is the reference.
 
 - Debian 13 ships Mesa 25.0.7. Debian 12 has it in `bookworm-backports`. Install `mesa-vulkan-drivers` and `libvulkan1`, then `export WGPU_BACKEND=vulkan`.
-- Without root, download those two packages, unpack them with `dpkg -x` into `~/.local/lavapipe`, and write `~/.local/lavapipe/env.sh`. It exports four variables. `VK_DRIVER_FILES` and `VK_ICD_FILENAMES` are both the path of the unpacked `lvp_icd.json`. `WGPU_BACKEND` is `vulkan`. `LD_LIBRARY_PATH` starts with the unpacked `usr/lib/x86_64-linux-gnu`. `just test`, `just snapshots` and `just screenshots` load that file when it exists.
+- Without root, download those two packages and unpack them with `dpkg -x` into `~/.local/lavapipe`. Write `~/.local/lavapipe/env.sh` like this. `just test`, `just snapshots` and `just screenshots` load that file when it exists.
+
+```sh
+export VK_DRIVER_FILES=$HOME/.local/lavapipe/usr/share/vulkan/icd.d/lvp_icd.json
+export VK_ICD_FILENAMES=$HOME/.local/lavapipe/usr/share/vulkan/icd.d/lvp_icd.json
+export WGPU_BACKEND=vulkan
+export LD_LIBRARY_PATH=$HOME/.local/lavapipe/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+```
 
 When your change is meant to alter how something looks:
 
@@ -64,7 +71,7 @@ On macOS, on Windows, or with another Mesa version, a few pixels can differ from
 - Respect reduced motion (`tokens.motion.reduced`) and right-to-left layouts (`theme::direction`).
 - Take ids from the caller. Don't derive an id from the layout.
 - Mark builders and response types `#[must_use]`. Mark public enums and option structs `#[non_exhaustive]`.
-- Document every public item with an example. The crate denies `missing_docs`, so an undocumented item fails the build.
+- Document every public item, and add an example where one helps. The crate denies `missing_docs`, so an undocumented item fails the build.
 - Add the component to its family's page in `examples/gallery/pages/`. `just ci` fails when a public component is missing from the gallery.
 - Add tests in `tests/visual/<family>/` for each variant and state, with the behaviour checks in the same test.
 

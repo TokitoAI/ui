@@ -3,6 +3,7 @@
 be reported, and each way it can follow them must pass."""
 import importlib.util
 import os
+import subprocess
 import tempfile
 import unittest
 
@@ -130,6 +131,35 @@ class Leaks(unittest.TestCase):
         self.assertEqual(len(run({"README.md": doc("Open /home/someone/x.")})), 1)
 
 
+    def test_ai_model_names_are_reported_in_markdown_and_templates(self):
+        for name in ("Claude", "Sonnet", "Opus", "Haiku", "GPT", "Codex", "Gemini", "ChatGPT"):
+            found = run({"README.md": doc(f"Written with {name} today.")})
+            self.assertEqual(found, [f"README.md:3: {name} names an AI model; public files do not"], name)
+        self.assertEqual(len(run({".github/PULL_REQUEST_TEMPLATE.md": "# T\n\nAsk Claude.\n"})), 1)
+        self.assertEqual(run({"README.md": doc("The Opusculum and gptx are fine.")}), [])
+        self.assertEqual(run({"CODE_OF_CONDUCT.md": "# Code\n\nClaude is named here.\n"}), [])
+
+
+class GitIndex(unittest.TestCase):
+    def git(self, root, *args):
+        subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True)
+
+    def test_only_tracked_and_staged_files_are_read_inside_a_git_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.git(root, "init", "-q")
+            with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as handle:
+                handle.write(doc("Fine."))
+            with open(os.path.join(root, "scratch.md"), "w", encoding="utf-8") as handle:
+                handle.write("not a heading\n")
+            self.git(root, "add", "README.md")
+            self.assertEqual(check_docs.check(root), [])
+            self.git(root, "add", "scratch.md")
+            self.assertEqual(len(check_docs.check(root)), 1)
+
+    def test_a_tree_that_is_not_a_checkout_is_walked(self):
+        self.assertEqual(len(run({"scratch.md": "not a heading\n"})), 1)
+
+
 class Style(unittest.TestCase):
     def test_an_em_dash_is_reported_in_prose_and_allowed_in_a_code_span(self):
         self.assertEqual(len(run({"README.md": doc("Fast \u2014 and small.")})), 1)
@@ -210,6 +240,12 @@ class RustFences(unittest.TestCase):
         hook = '#[doc = include_str!("../README.md")]\nstruct ReadmeDoctests;\n'
         self.assertEqual(run({"README.md": readme, self.LIB: hook}), [])
 
+    def test_rs_and_tilde_fences_are_rust_too(self):
+        for fence in ("```rs\nlet x = 1;\n```\n", "~~~rs\nlet x = 1;\n~~~\n", "```Rust,no_run\nlet x = 1;\n```\n"):
+            found = run({"docs/a.md": doc(fence)})
+            self.assertEqual(len(found), 1, fence)
+            self.assertIn("Rust fences belong in README.md only", found[0])
+
     def test_other_languages_are_fine_anywhere(self):
         self.assertEqual(run({"docs/a.md": doc("```toml\nx = 1\n```\n")}), [])
 
@@ -231,6 +267,17 @@ class Images(unittest.TestCase):
     def test_an_orphan_image_is_reported(self):
         found = run(self.files(self.PICTURE, {"docs/images/stray.png": PNG}))
         self.assertEqual(found, ["docs/images/stray.png:1: no Markdown file uses this image"])
+
+    def test_a_reference_style_image_needs_alt_text(self):
+        for image in ("![][a]", "![ ][a]"):
+            found = run(self.files(self.PICTURE + f"\n{image}\n\n[a]: docs/images/a.png\n"))
+            self.assertEqual(found, ["README.md:8: this image has no alt text"], image)
+        self.assertEqual(run(self.files(self.PICTURE + "\n![A chart][a]\n\n[a]: docs/images/a.png\n")), [])
+
+    def test_a_file_that_is_not_a_png_in_the_images_folder_is_reported(self):
+        for name in ("docs/images/a.jpg", "docs/images/.DS_Store", "docs/images/blocks/notes.txt"):
+            found = run(self.files(self.PICTURE, {name: b"x"}))
+            self.assertEqual(found, [f"{name}:1: docs images are PNGs rendered by just screenshots; delete this file"], name)
 
     def test_a_new_png_is_not_an_orphan(self):
         self.assertEqual(run(self.files(self.PICTURE, {"docs/images/a.new.png": PNG})), [])

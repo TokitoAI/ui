@@ -6,7 +6,7 @@ problem and exits 1 when there are any.
 
 What it checks:
   links       relative targets and #fragments exist, external links are on the allow-list
-  leaks       names of private repos, hosts and tools do not appear in a public repo
+  leaks       names of private repos, hosts, tools and AI models do not appear in a public repo
   style       banned words, dashes, exclamation marks, emoji and TODO-style markers
   naming      prose says TokitoUI; tokito_ui appears only in code
   structure   one H1 first, no skipped heading levels, closed and tagged fences, clean whitespace
@@ -20,6 +20,7 @@ Usage: check-docs.py [--root DIR] [--online]
 import argparse
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -54,6 +55,7 @@ LEAKS = [
     (r"TokitoAI/(?!ui(?![\w-]))[\w.-]+", "links a repository other than TokitoAI/ui"),
     (r"tokito#\d+", "cites an issue in a private repository"),
 ]
+MODEL_NAME_RE = re.compile(r"(?<![\w-])(?:Claude|Sonnet|Opus|Haiku|GPT|Codex|Gemini|ChatGPT)(?![\w-])")
 LEAK_HOME = (r"/home/", "contains a home directory path")
 BRAIN_ALLOWED_IN = {"AGENTS.md"}
 
@@ -99,6 +101,7 @@ FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$")
 CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 INLINE_LINK_RE = re.compile(r"(!?)\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+REF_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\[[^\]]*\]")
 REF_DEF_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)", re.MULTILINE)
 AUTOLINK_RE = re.compile(r"<((?:https?|mailto):[^>\s]+)>")
 BARE_URL_RE = re.compile(r"https?://[^\s<>\"'`)\]]+")
@@ -320,6 +323,9 @@ def check_leaks(root, docs, problems):
                     problems.add(doc.rel, number, message)
             if (doc.is_markdown or doc.rel.startswith(".github/")) and re.search(LEAK_HOME[0], line):
                 problems.add(doc.rel, number, LEAK_HOME[1])
+            if prose_checks_apply(doc):
+                for match in MODEL_NAME_RE.finditer(line):
+                    problems.add(doc.rel, number, f"{match.group(0)} names an AI model; public files do not")
 
 
 def prose_checks_apply(doc):
@@ -398,7 +404,7 @@ def check_rust_fences(root, docs, problems):
         if not doc.is_markdown:
             continue
         for number, language, _ in doc.fences:
-            if language.lower() != "rust":
+            if language.lower() not in ("rust", "rs"):
                 continue
             if doc.rel == "README.md":
                 readme_has_rust = True
@@ -422,6 +428,9 @@ def check_images(root, docs, referenced, problems):
         for match in INLINE_LINK_RE.finditer(text):
             if match.group(1) and not match.group(2).strip():
                 problems.add(doc.rel, doc.line_of(match.start()), "this image has no alt text")
+        for match in REF_IMAGE_RE.finditer(text):
+            if not match.group(1).strip():
+                problems.add(doc.rel, doc.line_of(match.start()), "this image has no alt text")
         for match in IMG_TAG_RE.finditer(text):
             alt = re.search(r"\balt\s*=\s*\"([^\"]*)\"", match.group(0))
             if not alt or not alt.group(1).strip():
@@ -436,11 +445,14 @@ def check_images(root, docs, referenced, problems):
     total = 0
     for folder, dirs, files in os.walk(base):
         for name in sorted(files):
-            if not name.endswith(".png") or name.endswith(".new.png"):
+            if name.endswith(".new.png"):
                 continue
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
             inside = os.path.relpath(path, base).replace(os.sep, "/")
+            if not name.endswith(".png"):
+                problems.add(rel, 1, "docs images are PNGs rendered by just screenshots; delete this file")
+                continue
             size = os.path.getsize(path)
             total += size
             if rel not in referenced:
@@ -454,18 +466,42 @@ def check_images(root, docs, referenced, problems):
         problems.add(IMAGES_DIR, 1, f"the images total {total} bytes, over the budget of {TOTAL_BUDGET}")
 
 
-def walk(root):
-    markdown, templates, leak_only = [], [], []
+def tracked_files(root):
+    """The files git tracks under `root`, staged ones included, or None outside a git checkout."""
+    try:
+        top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+        if os.path.realpath(top) != os.path.realpath(root):
+            return None
+        listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    names = listed.decode("utf-8").split("\0")
+    return sorted(name for name in names if name and os.path.exists(os.path.join(root, name)))
+
+
+def candidate_files(root):
+    """Every file the checks may read: the git index when there is one, else the whole tree."""
+    tracked = tracked_files(root)
+    if tracked is not None:
+        return tracked
+    found = []
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(files):
-            rel = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
-            if name.endswith(".md"):
-                markdown.append(rel)
-            elif rel.startswith(".github/") and name.endswith((".yml", ".yaml")):
-                templates.append(rel)
-            elif rel == "justfile" or rel.startswith(".buildkite/") or rel in ("Cargo.toml", "rust-toolchain.toml"):
-                leak_only.append(rel)
+            found.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
+    return found
+
+
+def walk(root):
+    markdown, templates, leak_only = [], [], []
+    for rel in candidate_files(root):
+        name = rel.rsplit("/", 1)[-1]
+        if name.endswith(".md"):
+            markdown.append(rel)
+        elif rel.startswith(".github/") and name.endswith((".yml", ".yaml")):
+            templates.append(rel)
+        elif rel == "justfile" or rel.startswith(".buildkite/") or rel in ("Cargo.toml", "rust-toolchain.toml"):
+            leak_only.append(rel)
     return markdown, templates, leak_only
 
 

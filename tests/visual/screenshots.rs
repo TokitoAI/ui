@@ -91,8 +91,18 @@ fn page<'a, S: Default + 'a, A: 'a>(
     ppp: f32,
     show: Show<S, A>,
 ) -> Harness<'a, Run<S, A>> {
+    page_sized(t, id.size(), ppp, show)
+}
+
+/// The same, in a window of any size.
+fn page_sized<'a, S: Default + 'a, A: 'a>(
+    t: Tokens,
+    size: impl Into<egui::Vec2>,
+    ppp: f32,
+    show: Show<S, A>,
+) -> Harness<'a, Run<S, A>> {
     testing::builder(t)
-        .with_size(id.size())
+        .with_size(size)
         .with_pixels_per_point(ppp)
         .build_ui_state(
             move |ui, run: &mut Run<S, A>| {
@@ -126,9 +136,11 @@ fn block(t: Tokens, id: BlockId, ppp: f32) -> RgbaImage {
         BlockId::Dashboard => open(&mut page(t, id, ppp, dashboard::show), 3),
         BlockId::Settings => open(&mut page(t, id, ppp, settings::show), 3),
         BlockId::CommandPalette => {
-            let mut h = page(t, id, ppp, command_palette::show);
+            let mut h = page_sized(t, [960.0, 480.0], ppp, command_palette::show);
             h.run_steps(3);
             h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+            h.run_steps(4);
+            h.event(egui::Event::Text("export".to_owned()));
             open(&mut h, 8)
         }
         BlockId::InspectorSheet => {
@@ -169,21 +181,12 @@ fn block(t: Tokens, id: BlockId, ppp: f32) -> RgbaImage {
     }
 }
 
-fn card(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    family: &str,
-    height: f32,
-    content: impl FnOnce(&mut egui::Ui),
-) {
+fn card(ui: &mut egui::Ui, t: &Tokens, family: &str, content: impl FnOnce(&mut egui::Ui)) {
     let _ = c::Card::new()
         .accessible_name(family)
         .show(ui, t, |ui, slots| {
             let _ = slots.header_simple(ui, family, None, |_| {});
-            slots.content(ui, |ui| {
-                ui.set_min_height(height);
-                content(ui);
-            });
+            slots.content(ui, content);
         });
 }
 
@@ -214,7 +217,7 @@ fn forms(ui: &mut egui::Ui, t: &Tokens) {
         c::input(ui, t, c::InputOptions::new(control), &mut name)
     });
     let _ = c::checkbox(ui, t, &mut true, "Include drafts", None);
-    let _ = c::switch(ui, t, &mut true, "Email me when a build finishes");
+    let _ = c::toggle(ui, t, &mut true, "Email me");
     let mut period = 1;
     let _ = c::segmented(
         ui,
@@ -271,7 +274,7 @@ fn data(ui: &mut egui::Ui, t: &Tokens) {
         c::stat_tile(ui, t, "Parts", "131", false, width, false);
         c::stat_tile(ui, t, "Open issues", "4", false, width, false);
     });
-    let labels = ["Resistors", "Capacitors", "ICs", "Connectors", "PCB"];
+    let labels = ["Res", "Caps", "ICs", "Conn", "PCB"];
     let categories: Vec<_> = labels
         .iter()
         .map(|label| c::ChartDatum::new(egui::Id::unique(("docs-datum", *label)), label))
@@ -327,7 +330,7 @@ fn feedback(ui: &mut egui::Ui, t: &Tokens) {
     );
 }
 
-/// A card for each family of components, in two rows of three.
+/// A card for each family of components, stacked in three columns.
 fn overview(ui: &mut egui::Ui, t: &Tokens) {
     fill(ui, t);
     egui::Frame::new()
@@ -336,14 +339,12 @@ fn overview(ui: &mut egui::Ui, t: &Tokens) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing = egui::vec2(t.spacing.s4, t.spacing.s4);
             ui.columns(3, |cols| {
-                card(&mut cols[0], t, "Actions", 270.0, |ui| actions(ui, t));
-                card(&mut cols[1], t, "Forms", 270.0, |ui| forms(ui, t));
-                card(&mut cols[2], t, "Overlays", 270.0, |ui| overlays(ui, t));
-            });
-            ui.columns(3, |cols| {
-                card(&mut cols[0], t, "Layout", 420.0, |ui| layout(ui, t));
-                card(&mut cols[1], t, "Data", 420.0, |ui| data(ui, t));
-                card(&mut cols[2], t, "Feedback", 420.0, |ui| feedback(ui, t));
+                card(&mut cols[0], t, "Data", |ui| data(ui, t));
+                card(&mut cols[0], t, "Actions", |ui| actions(ui, t));
+                card(&mut cols[1], t, "Forms", |ui| forms(ui, t));
+                card(&mut cols[1], t, "Feedback", |ui| feedback(ui, t));
+                card(&mut cols[2], t, "Overlays", |ui| overlays(ui, t));
+                card(&mut cols[2], t, "Layout", |ui| layout(ui, t));
             });
         });
 }
@@ -356,7 +357,7 @@ fn sample(ui: &mut egui::Ui, t: &Tokens, preset: &str) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             c::section_header(ui, t, preset, None);
-            let _ = c::switch(ui, t, &mut true, "Email me");
+            let _ = c::toggle(ui, t, &mut true, "Email me");
             let _ = c::checkbox(ui, t, &mut true, "Include drafts", None);
             ui.horizontal(|ui| {
                 let _ = c::Button::new("Save").show(ui, t);
@@ -389,7 +390,7 @@ fn themes() -> RgbaImage {
     strip
 }
 
-fn png_files(dir: &Path, found: &mut BTreeSet<String>, root: &Path) {
+fn image_files(dir: &Path, found: &mut BTreeSet<String>, root: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -397,11 +398,16 @@ fn png_files(dir: &Path, found: &mut BTreeSet<String>, root: &Path) {
     entries.sort();
     for path in entries {
         if path.is_dir() {
-            png_files(&path, found, root);
-        } else if path.extension().is_some_and(|e| e == "png")
-            && !path.to_string_lossy().ends_with(".new.png")
-        {
-            let name = path.strip_prefix(root).unwrap().with_extension("");
+            image_files(&path, found, root);
+        } else if path.to_string_lossy().ends_with(".new.png") {
+            continue;
+        } else {
+            let name = path.strip_prefix(root).unwrap();
+            let name = if path.extension().is_some_and(|e| e == "png") {
+                name.with_extension("")
+            } else {
+                name.to_path_buf()
+            };
             found.insert(name.to_string_lossy().replace('\\', "/"));
         }
     }
@@ -417,7 +423,7 @@ fn docs_images_are_current() {
     for (theme, t) in presets() {
         record(format!("hero-{theme}"), block(t, BlockId::Dashboard, 2.0));
         let mut harness = testing::builder(t)
-            .with_size([1080.0, 940.0])
+            .with_size([1080.0, 730.0])
             .build_ui(move |ui| overview(ui, &t));
         harness.run_steps(3);
         record(format!("components-{theme}"), picture(&mut harness));
@@ -428,9 +434,9 @@ fn docs_images_are_current() {
     record("themes".to_owned(), themes());
 
     let mut on_disk = BTreeSet::new();
-    png_files(Path::new(DIR), &mut on_disk, Path::new(DIR));
+    image_files(Path::new(DIR), &mut on_disk, Path::new(DIR));
     assert_eq!(
         on_disk, rendered,
-        "docs/images must hold exactly the rendered images: delete a stray file or run `just screenshots`"
+        "docs/images must hold exactly the rendered images: delete any other file or run `just screenshots`"
     );
 }
