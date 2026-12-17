@@ -1,9 +1,9 @@
 //! The twelve questions. Each answer starts with the answer.
 use super::code::install_line;
-use crate::config::{DEFAULT_BRANCH, LIB_REF};
 use super::families::components_total;
 use super::rich::Rich;
 use crate::catalog::BlockId;
+use crate::config::{DEFAULT_BRANCH, LIB_REF};
 
 /// A question and its answer.
 #[derive(Clone, Debug)]

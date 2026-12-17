@@ -98,8 +98,8 @@ pub fn show(ui: &mut Ui, cx: &Cx, theme: usize) -> Out {
                     .map(|(i, name)| c::Choice::new(i, name))
                     .collect();
                 let mut chosen = Some(theme);
-                let control = c::Control::new(ui.scope_id().with("theme"), "Theme")
-                    .width(cx.m.select);
+                let control =
+                    c::Control::new(ui.scope_id().with("theme"), "Theme").width(cx.m.select);
                 if c::native_select(
                     ui,
                     t,

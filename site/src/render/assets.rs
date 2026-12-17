@@ -195,9 +195,11 @@ fn gzip_copies(out: &Path) -> io::Result<()> {
     files.sort();
     for path in files {
         let name = path.to_string_lossy();
-        let compress = ["wasm", "js", "css", "html", "md", "txt", "xml", "json", "ttf"]
-            .iter()
-            .any(|ext| name.ends_with(&format!(".{ext}")));
+        let compress = [
+            "wasm", "js", "css", "html", "md", "txt", "xml", "json", "ttf",
+        ]
+        .iter()
+        .any(|ext| name.ends_with(&format!(".{ext}")));
         if compress {
             let bytes = fs::read(&path)?;
             fs::write(format!("{name}.gz"), gzip(&bytes)?)?;

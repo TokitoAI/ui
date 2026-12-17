@@ -99,7 +99,10 @@ fn scale(t: &Tokens, page: f32) -> String {
         ("--measure-row", px(m.row)),
         ("--code-max", px(s.s6 * 13.0)),
     ];
-    pairs.iter().map(|(name, value)| format!("{name}:{value};")).collect()
+    pairs
+        .iter()
+        .map(|(name, value)| format!("{name}:{value};"))
+        .collect()
 }
 
 /// The custom properties of one preset.

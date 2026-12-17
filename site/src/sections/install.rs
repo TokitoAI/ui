@@ -19,9 +19,15 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
             for (n, step) in i.steps.iter().enumerate() {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = t.spacing.s3;
-                    let (rect, _) = ui.allocate_exact_size(vec2(t.spacing.s5 + t.spacing.s1, t.spacing.s5 + t.spacing.s1), Sense::hover());
-                    ui.painter()
-                        .circle_filled(rect.center(), rect.width() / 2.0, t.colors.primary_soft);
+                    let (rect, _) = ui.allocate_exact_size(
+                        vec2(t.spacing.s5 + t.spacing.s1, t.spacing.s5 + t.spacing.s1),
+                        Sense::hover(),
+                    );
+                    ui.painter().circle_filled(
+                        rect.center(),
+                        rect.width() / 2.0,
+                        t.colors.primary_soft,
+                    );
                     ui.painter().text(
                         rect.center(),
                         Align2::CENTER_CENTER,

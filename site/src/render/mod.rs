@@ -281,7 +281,10 @@ pub fn document(c: &Content) -> Vec<Section> {
     let mut install = Vec::new();
     heading(id::INSTALL, &i.heading, &mut install);
     install.push(Block::Steps(
-        i.steps.iter().map(|s| (s.text.clone(), s.code.clone())).collect(),
+        i.steps
+            .iter()
+            .map(|s| (s.text.clone(), s.code.clone()))
+            .collect(),
     ));
     install.push(Block::Table {
         caption: "Optional features".to_owned(),

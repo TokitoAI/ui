@@ -274,9 +274,10 @@ fn no_width_leaves_the_header_without_links_or_a_menu_button() {
     let mut width = 320.0;
     while width <= 1600.0 {
         let h = site(vec2(width, 800.0), DARK, "");
-        let links = NAV
-            .iter()
-            .all(|item| h.query_by_role_and_label(Role::Button, item.label).is_some());
+        let links = NAV.iter().all(|item| {
+            h.query_by_role_and_label(Role::Button, item.label)
+                .is_some()
+        });
         let menu = h.query_by_label("Open menu").is_some();
         assert!(links || menu, "the header has neither at {width} points");
         assert!(!(links && menu), "the header has both at {width} points");
@@ -311,10 +312,12 @@ fn tab_reaches_a_toast_before_it_leaves_the_page() {
     let mut h = site(DESKTOP, DARK, "components");
     h.get_by_role_and_label(Role::Tab, "Feedback").click();
     h.run_steps(6);
-    h.get_by_role_and_label(Role::Button, "Show a toast").click();
+    h.get_by_role_and_label(Role::Button, "Show a toast")
+        .click();
     h.run_steps(6);
     assert!(h.query_by_label("Dismiss notification").is_some());
-    h.get_by_role_and_label(Role::Button, "Show a toast").focus();
+    h.get_by_role_and_label(Role::Button, "Show a toast")
+        .focus();
     h.run_steps(2);
     for _ in 0..400 {
         h.key_press(egui::Key::Tab);
@@ -341,7 +344,11 @@ fn tab_stays_in_the_menu_while_it_is_open() {
     for _ in 0..12 {
         h.key_press(egui::Key::Tab);
         h.run_steps(2);
-        assert_eq!(host::take_left(&h.ctx), None, "Tab left through the open menu");
+        assert_eq!(
+            host::take_left(&h.ctx),
+            None,
+            "Tab left through the open menu"
+        );
     }
     assert!(h.ctx.memory(|m| m.focused()).is_some());
 }
