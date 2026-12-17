@@ -230,7 +230,7 @@ pub fn message<'a, R>(
                 if has_gutter {
                     ui.add_space(gutter_w);
                 }
-                let scope = ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                let scope = ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                     set_inherited_align(ui, opts_align);
                     result = Some(body(ui));
                     clear_inherited_align(ui);
@@ -348,7 +348,14 @@ pub fn message_group<R>(
 /// # });
 /// ```
 pub fn chat_user_message(ui: &mut Ui, t: &Tokens, text: &str) {
-    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+    // The row runs towards the end edge: right to left, or left to right in a
+    // right-to-left layout.
+    let row = if crate::theme::is_rtl(ui.ctx()) {
+        Layout::left_to_right(Align::Min)
+    } else {
+        Layout::right_to_left(Align::Min)
+    };
+    ui.with_layout(row, |ui| {
         chat_avatar(ui, t, BubbleKind::User);
         ui.add_space(t.spacing.s3);
 

@@ -53,16 +53,20 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
             StrokeKind::Outside,
         );
     }
-    let mut x = rect.left() + t.spacing.s2;
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s2);
     if b.spinner {
         crate::components::paint_spinner(
             ui,
             t,
-            pos2(x + (t.spacing.s1 + t.sizes.stroke), rect.center().y),
+            pos2(
+                run.x() + if rtl { -1.0 } else { 1.0 } * (t.spacing.s1 + t.sizes.stroke),
+                rect.center().y,
+            ),
             t.spacing.s2_5,
             ink,
         );
-        x += t.spacing.s2_5 + (t.spacing.s1 + t.sizes.stroke);
+        run.advance(t.spacing.s2_5 + (t.spacing.s1 + t.sizes.stroke));
     }
     let g = weighted_galley(
         ui,
@@ -71,8 +75,11 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
         t.typography.weight_medium,
         ink,
     );
-    ui.painter()
-        .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+    ui.painter().galley(
+        pos2(run.left(g.size().x), rect.center().y - g.size().y / 2.0),
+        g,
+        ink,
+    );
 }
 
 /// A status pill on its own (20 tall, 11.5 / 500, no glyph): the same pill a

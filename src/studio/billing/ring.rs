@@ -72,10 +72,17 @@ pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>
         let n = ((sweep / std::f32::consts::TAU) * t.studio.usage_arc_segments)
             .ceil()
             .max(2.0) as usize;
+        // The arc runs the way the reading direction does: clockwise, or
+        // anticlockwise in a right-to-left layout.
+        let side = if crate::theme::is_rtl(ui.ctx()) {
+            -1.0
+        } else {
+            1.0
+        };
         let pts: Vec<Pos2> = (0..=n)
             .map(|i| {
                 let a = start + sweep * i as f32 / n as f32;
-                center + vec2(a.cos(), a.sin()) * r
+                center + vec2(side * a.cos(), a.sin()) * r
             })
             .collect();
         ui.painter()
@@ -127,15 +134,16 @@ pub fn usage_ring(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>) -> Response {
         n.set_min_numeric_value(0.0);
         n.set_max_numeric_value(100.0);
     });
-    let center = pos2(rect.left() + ring.diameter / 2.0, rect.center().y);
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut run = crate::theme::Run::new(rtl, rect, 0.0);
+    let center = pos2(run.centre(ring.diameter), rect.center().y);
     paint_ring(ui, t, center, &ring);
+    run.advance(ring.diameter);
+    run.advance(t.spacing.s1_5);
     if let Some(g) = label_g {
         let ink = ring.level.ink(t);
         ui.painter().galley(
-            pos2(
-                rect.left() + ring.diameter + t.spacing.s1_5,
-                rect.center().y - g.size().y / 2.0,
-            ),
+            pos2(run.left(g.size().x), rect.center().y - g.size().y / 2.0),
             g,
             ink,
         );
@@ -222,20 +230,28 @@ pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: boo
             t.colors.row_hover.gamma_multiply(hv),
         );
     }
-    let x0 = rect.center().x - content_w / 2.0;
+    // The content is centred, and starts at the button's start side of the middle.
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut run = crate::theme::Run::at(
+        rtl,
+        if rtl {
+            rect.center().x + content_w / 2.0
+        } else {
+            rect.center().x - content_w / 2.0
+        },
+    );
     paint_ring(
         ui,
         t,
-        pos2(x0 + ring.diameter / 2.0, rect.center().y),
+        pos2(run.centre(ring.diameter), rect.center().y),
         &ring,
     );
+    run.advance(ring.diameter);
+    run.advance(t.spacing.s1_5);
     if let Some(g) = label_g {
         let ink = ring.level.ink(t);
         ui.painter().galley(
-            pos2(
-                x0 + ring.diameter + t.spacing.s1_5,
-                rect.center().y - g.size().y / 2.0,
-            ),
+            pos2(run.left(g.size().x), rect.center().y - g.size().y / 2.0),
             g,
             ink,
         );

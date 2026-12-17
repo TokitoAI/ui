@@ -820,7 +820,7 @@ impl Questionnaire<'_> {
                     }
                 });
                 ui.add_space(t.spacing.s4);
-                ui.horizontal(|ui| {
+                crate::theme::row(ui, |ui| {
                     if !first {
                         let r = text_button_sized(
                             ui,

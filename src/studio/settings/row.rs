@@ -263,26 +263,31 @@ pub fn settings_row(
         }
     }
 
+    let rtl = crate::theme::is_rtl(ui.ctx());
     let mut inner = rect.shrink2(vec2(t.spacing.s4, t.spacing.s2_5));
     if row.clickable {
         ui.painter().text(
             pos2(
-                inner.right() - (t.spacing.s2 - t.sizes.stroke),
+                end_of(ui, inner, t.spacing.s2 - t.sizes.stroke, 0.0),
                 rect.center().y,
             ),
             egui::Align2::CENTER_CENTER,
             if row.expanded == Some(true) {
                 icons::ph::CARET_DOWN
             } else {
-                icons::ph::CARET_RIGHT
+                crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_RIGHT)
             },
             icons::font(t.sizes.icon_base),
             t.colors.muted_foreground,
         );
-        inner.max.x -= t.spacing.s3_5 + t.spacing.s2;
+        if rtl {
+            inner.min.x += t.spacing.s3_5 + t.spacing.s2;
+        } else {
+            inner.max.x -= t.spacing.s3_5 + t.spacing.s2;
+        }
     }
 
-    // The control, from the right edge leftwards.
+    // The control, from the end edge toward the start.
     let ctl_area = if row.control_at_rest {
         Rect::from_min_max(
             pos2(inner.left(), rect.top() + t.spacing.s2_5),
@@ -291,32 +296,42 @@ pub fn settings_row(
     } else {
         inner
     };
-    let mut ctl = ui.new_child(
-        UiBuilder::new()
-            .max_rect(ctl_area)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
+    let mut ctl = ui.new_child(UiBuilder::new().max_rect(ctl_area).layout(if rtl {
+        Layout::left_to_right(Align::Center)
+    } else {
+        Layout::right_to_left(Align::Center)
+    }));
     add_control(&mut ctl);
     let ctl_rect = ctl.min_rect();
-    let left_limit = if ctl_rect.width() > 0.0 {
-        ctl_rect.left() - t.spacing.s3
-    } else {
-        inner.right()
+    // Where the text stops: before the control, or at the row's end edge.
+    let text_far = match (rtl, ctl_rect.width() > 0.0) {
+        (false, true) => ctl_rect.left() - t.spacing.s3,
+        (false, false) => inner.right(),
+        (true, true) => ctl_rect.right() + t.spacing.s3,
+        (true, false) => inner.left(),
     };
 
     // The leading visual, then the text stack.
-    let mut text_x = inner.left();
+    let mut run = crate::theme::Run::new(rtl, inner, 0.0);
     let mut lead_h = 0.0;
     if let Some(lead) = row.leading {
         let side = lead.size(t);
         let w = lead.width(t);
         lead_h = side;
-        let lead_rect =
-            Rect::from_center_size(pos2(inner.left() + w / 2.0, rect.center().y), vec2(w, side));
+        let lead_rect = Rect::from_center_size(pos2(run.centre(w), rect.center().y), vec2(w, side));
         paint_leading(ui, t, lead, lead_rect);
-        text_x += w + t.spacing.s3;
+        run.advance(w + t.spacing.s3);
     }
-    let text_w = (left_limit - text_x).max(t.spacing.s7);
+    // The text's start edge: its lines start here and run toward `text_far`.
+    let text_x = run.x();
+    let span = if rtl {
+        text_x - text_far
+    } else {
+        text_far - text_x
+    };
+    let text_w = span.max(t.spacing.s7);
+    // The left edge of an item `w` wide that starts at the text's start edge.
+    let at_text = |w: f32| if rtl { text_x - w } else { text_x };
     let (l_size, l_w, d_size) = if row.prominent {
         (
             t.spacing.s3_5,
@@ -356,6 +371,7 @@ pub fn settings_row(
             job.append(d, gap, para_format(t, d_size, t.colors.subtle_foreground));
         }
         job.wrap.max_width = text_w.max(1.0);
+        job.halign = start_align(ui);
         ui.fonts_mut(|f| f.layout_job(job))
     });
     let (note, note_ink) = match (row.error, row.warning) {
@@ -383,7 +399,11 @@ pub fn settings_row(
         let bw = row_badge_width(ui, t, b);
         let brect = Rect::from_min_size(
             pos2(
-                text_x + lw + t.spacing.s2,
+                if rtl {
+                    text_x - lw - t.spacing.s2 - bw
+                } else {
+                    text_x + lw + t.spacing.s2
+                },
                 y + lh / 2.0 - t.studio.row_badge_height / 2.0,
             ),
             vec2(bw, t.studio.row_badge_height),
@@ -397,7 +417,7 @@ pub fn settings_row(
         y += 2.0;
         let h = dg.size().y;
         // Named for assistive tech (and tests), like the label.
-        let desc_rect = Rect::from_min_size(pos2(text_x, y), vec2(text_w, h));
+        let desc_rect = Rect::from_min_size(pos2(at_text(text_w), y), vec2(text_w, h));
         ui.interact(desc_rect, id.with("description"), Sense::hover())
             .widget_info(|| {
                 crate::a11y::labelled(egui::Role::Label, true, described.unwrap_or_default())
@@ -408,11 +428,12 @@ pub fn settings_row(
     }
     if let Some(eg) = eg {
         // Named for assistive tech (and tests), like the row's label.
-        let err_rect = Rect::from_min_size(pos2(text_x, y + t.spacing.s1), eg.size());
+        let err_rect = Rect::from_min_size(pos2(at_text(eg.size().x), y + t.spacing.s1), eg.size());
         let message = note.unwrap_or_default();
         ui.interact(err_rect, id.with("error"), Sense::hover())
             .widget_info(|| crate::a11y::labelled(egui::Role::Label, true, message));
-        ui.painter().galley(err_rect.min, eg, note_ink);
+        ui.painter()
+            .galley(pos2(text_x, err_rect.top()), eg, note_ink);
     }
 
     let needed = min_h

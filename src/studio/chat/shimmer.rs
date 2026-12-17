@@ -55,7 +55,13 @@ pub(crate) fn paint_text(
     let period = t.studio.kit.shimmer_period.max(0.1);
     let phase = (crate::motion::time(ui) / period).fract();
     let band = (rect.width() * t.studio.kit.shimmer_band).max(1.0);
-    let center = egui::lerp((rect.left() - band)..=(rect.right() + band), phase);
+    // The highlight sweeps in the reading direction.
+    let (from, to) = if crate::theme::is_rtl(ui.ctx()) {
+        (rect.right() + band, rect.left() - band)
+    } else {
+        (rect.left() - band, rect.right() + band)
+    };
+    let center = egui::lerp(from..=to, phase);
     let highlight = t.colors.foreground;
     for (scale, alpha) in [(1.0, t.opacity.skeleton_pulse), (0.5, 1.0)] {
         let half = band * 0.5 * scale;

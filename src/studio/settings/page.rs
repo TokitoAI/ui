@@ -25,7 +25,35 @@ pub(super) fn fit_galley(
     job.wrap.max_width = max_w.max(1.0);
     job.wrap.max_rows = max_rows;
     job.wrap.break_anywhere = max_rows == 1;
+    job.halign = start_align(ui);
     ui.fonts_mut(|f| f.layout_job(job))
+}
+
+/// The row alignment of a paragraph: its rows end at the position the galley is
+/// painted at in a right-to-left layout and start there otherwise, so paint it
+/// at [`start_edge`].
+pub(super) fn start_align(ui: &Ui) -> egui::Align {
+    if crate::theme::is_rtl(ui.ctx()) {
+        egui::Align::RIGHT
+    } else {
+        egui::Align::LEFT
+    }
+}
+
+/// The x to paint a galley made by [`fit_galley`] at, `inset` from the start
+/// edge of `within`.
+pub(super) fn start_edge(ui: &Ui, within: Rect, inset: f32) -> f32 {
+    crate::theme::start_x(crate::theme::is_rtl(ui.ctx()), within, inset, 0.0)
+}
+
+/// The left edge of a `width` wide single line, `inset` from the start edge of `within`.
+pub(super) fn start_of(ui: &Ui, within: Rect, inset: f32, width: f32) -> f32 {
+    crate::theme::start_x(crate::theme::is_rtl(ui.ctx()), within, inset, width)
+}
+
+/// The left edge of a `width` wide single line, `inset` from the end edge of `within`.
+pub(super) fn end_of(ui: &Ui, within: Rect, inset: f32, width: f32) -> f32 {
+    crate::theme::end_x(crate::theme::is_rtl(ui.ctx()), within, inset, width)
 }
 
 /// A settings page: the title ("Account", 18 / 600, 20 below) and `add_contents`
@@ -59,7 +87,9 @@ pub fn settings_page<R>(
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
         crate::a11y::heading(&response, title, 1);
-        ui.painter().galley(rect.min, g, t.colors.foreground);
+        let x = start_of(ui, rect, 0.0, g.size().x);
+        ui.painter()
+            .galley(pos2(x, rect.top()), g, t.colors.foreground);
         ui.add_space(t.spacing.s4_5);
         add_contents(ui)
     })
@@ -102,7 +132,9 @@ pub fn settings_section_first(ui: &mut Ui, t: &Tokens, title: &str) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
     crate::a11y::heading(&response, title, 2);
-    ui.painter().galley(rect.min, g, t.colors.foreground);
+    let x = start_of(ui, rect, 0.0, g.size().x);
+    ui.painter()
+        .galley(pos2(x, rect.top()), g, t.colors.foreground);
     ui.add_space(t.spacing.s2);
 }
 
@@ -137,13 +169,16 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     crate::a11y::heading(&response, title, 2);
     ui.painter().galley(
-        pos2(rect.left(), rect.center().y - g.size().y / 2.0),
+        pos2(
+            start_of(ui, rect, 0.0, g.size().x),
+            rect.center().y - g.size().y / 2.0,
+        ),
         g,
         t.colors.foreground,
     );
     let nr = Rect::from_min_size(
         pos2(
-            rect.right() - ng.size().x,
+            end_of(ui, rect, 0.0, ng.size().x),
             rect.center().y - ng.size().y / 2.0,
         ),
         ng.size(),
@@ -182,7 +217,7 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     // A note is text, not a heading: it would crowd the page's outline.
     crate::a11y::describe(&response, egui::Role::Label, text);
     ui.painter().galley(
-        rect.min + vec2(t.spacing.half, 0.0),
+        pos2(start_edge(ui, rect, t.spacing.half), rect.top()),
         g,
         t.colors.subtle_foreground,
     );

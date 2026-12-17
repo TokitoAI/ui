@@ -407,15 +407,18 @@ impl TraceUi<'_> {
                 &[("name", &name_of(&line))],
             );
             let rtl = crate::theme::is_rtl(self.ui.ctx());
-            self.ui.horizontal_top(|ui| {
+            let size = self.ui.available_size_before_wrap();
+            let row = crate::theme::horizontal(self.ui.ctx(), egui::Align::Min);
+            self.ui.allocate_ui_with_layout(size, row, |ui| {
                 let guide_x = if rtl {
                     ui.cursor().right() - t.spacing.s2
                 } else {
                     ui.cursor().left() + t.spacing.s2
                 };
                 ui.add_space(indent);
+                let column = crate::theme::vertical(ui.ctx());
                 let detail_rect = ui
-                    .vertical(|ui| {
+                    .scope_builder(egui::UiBuilder::new().layout(column), |ui| {
                         crate::a11y::group(ui, id.with("detail"), Role::Group, &title, |ui| {
                             crate::a11y::set_controls(ui.ctx(), trigger, &[ui.unique_id()]);
                             ui.visuals_mut().override_text_color = Some(t.colors.muted_foreground);

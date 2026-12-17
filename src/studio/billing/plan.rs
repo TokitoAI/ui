@@ -265,27 +265,31 @@ fn plan_option_inner(
             );
             let (hr, hresp) = ui.allocate_exact_size(vec2(w, t.spacing.s5), Sense::hover());
             crate::a11y::heading(&hresp, opt.name, 3);
+            let rtl = crate::theme::is_rtl(ui.ctx());
             let iw = plan_icon_width(t.spacing.s5);
             paint_plan_icon(
                 ui,
                 t,
                 opt.icon,
-                Rect::from_min_size(hr.min, vec2(iw, t.spacing.s5)),
-            );
-            ui.painter().galley(
-                pos2(
-                    hr.left() + iw + t.spacing.s2,
-                    hr.center().y - ng.size().y / 2.0,
+                Rect::from_min_size(
+                    pos2(crate::theme::start_x(rtl, hr, 0.0, iw), hr.top()),
+                    vec2(iw, t.spacing.s5),
                 ),
+            );
+            let mut head = crate::theme::Run::new(rtl, hr, 0.0);
+            head.advance(iw);
+            head.advance(t.spacing.s2);
+            ui.painter().galley(
+                pos2(head.left(ng.size().x), hr.center().y - ng.size().y / 2.0),
                 ng,
                 t.colors.foreground,
             );
             if let Some(badge) = opt.badge {
-                let mut bc = ui.new_child(
-                    UiBuilder::new()
-                        .max_rect(hr)
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                );
+                let mut bc = ui.new_child(UiBuilder::new().max_rect(hr).layout(if rtl {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                } else {
+                    egui::Layout::right_to_left(egui::Align::Center)
+                }));
                 row_badge(
                     &mut bc,
                     t,
@@ -317,13 +321,20 @@ fn plan_option_inner(
             let said = format!("{} {}", opt.price, opt.unit);
             presp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, &said));
             let px = pg.size().x;
-            ui.painter().galley(pr.min, pg.clone(), t.colors.foreground);
+            ui.painter().galley(
+                pos2(crate::theme::start_x(rtl, pr, 0.0, px), pr.top()),
+                pg.clone(),
+                t.colors.foreground,
+            );
             // Baselines: the bottom of each row less its descent, which is a
             // fixed share of the font size.
             let base = pr.top() + pg.rows[0].row.height() - (t.spacing.s5 + t.spacing.half) * 0.24;
+            let mut unit = crate::theme::Run::new(rtl, pr, 0.0);
+            unit.advance(px);
+            unit.advance(t.spacing.s1_5);
             ui.painter().galley(
                 pos2(
-                    pr.left() + px + t.spacing.s1_5,
+                    unit.left(ug.size().x),
                     base - (ug.size().y - t.typography.compact * 0.24),
                 ),
                 ug,
@@ -343,7 +354,9 @@ fn plan_option_inner(
                 ui.allocate_exact_size(vec2(w, tg.size().y.max(t.spacing.s4)), Sense::hover());
             if !tax.is_empty() {
                 tresp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, tax));
-                ui.painter().galley(tr.min, tg, t.colors.subtle_foreground);
+                let tx = crate::theme::start_x(rtl, tr, 0.0, tg.size().x);
+                ui.painter()
+                    .galley(pos2(tx, tr.top()), tg, t.colors.subtle_foreground);
             }
 
             // Features.
@@ -366,13 +379,18 @@ fn plan_option_inner(
                     ),
                 );
                 job.wrap.max_width = (w - (t.spacing.s5 - t.spacing.half)).max(1.0);
+                job.halign = if rtl {
+                    egui::Align::RIGHT
+                } else {
+                    egui::Align::LEFT
+                };
                 let fg = ui.fonts_mut(|fo| fo.layout_job(job));
                 let (fr, fresp) = ui.allocate_exact_size(vec2(w, fg.size().y), Sense::hover());
                 fresp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, *f));
                 let first_h = fg.rows.first().map_or(t.spacing.s3_5, |r| r.row.height());
                 ui.painter().text(
                     pos2(
-                        fr.left() + (t.spacing.s2 - t.sizes.stroke),
+                        crate::theme::start_x(rtl, fr, t.spacing.s2 - t.sizes.stroke, 0.0),
                         fr.top() + first_h / 2.0,
                     ),
                     Align2::CENTER_CENTER,
@@ -381,7 +399,10 @@ fn plan_option_inner(
                     check_ink,
                 );
                 ui.painter().galley(
-                    pos2(fr.left() + (t.spacing.s5 - t.spacing.half), fr.top()),
+                    pos2(
+                        crate::theme::start_x(rtl, fr, t.spacing.s5 - t.spacing.half, 0.0),
+                        fr.top(),
+                    ),
                     fg,
                     t.colors.foreground,
                 );

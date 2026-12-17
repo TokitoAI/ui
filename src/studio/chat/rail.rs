@@ -163,7 +163,7 @@ fn expanded_rail(
                 &labels.ai_helper,
                 |ui| {
                     // Header, title + collapse + close.
-                    ui.horizontal(|ui| {
+                    crate::theme::row(ui, |ui| {
                         ui.label(icons::icon_text(
                             icons::ph::SPARKLE,
                             t.typography.body,
@@ -273,9 +273,14 @@ fn rail_suggestion(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
         Stroke::new(t.sizes.stroke, border),
         egui::StrokeKind::Outside,
     );
+    let (x, anchor) = if crate::theme::is_rtl(ui.ctx()) {
+        (rect.right() - t.spacing.s3, egui::Align2::RIGHT_CENTER)
+    } else {
+        (rect.left() + t.spacing.s3, egui::Align2::LEFT_CENTER)
+    };
     ui.painter().text(
-        pos2(rect.left() + t.spacing.s3, rect.center().y),
-        egui::Align2::LEFT_CENTER,
+        pos2(x, rect.center().y),
+        anchor,
         label,
         TextStyle::Body.resolve(ui.style()),
         t.colors.foreground,

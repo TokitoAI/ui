@@ -186,6 +186,65 @@ pub(crate) fn end_x(rtl: bool, within: egui::Rect, inset: f32, width: f32) -> f3
     start_x(!rtl, within, inset, width)
 }
 
+/// A cursor that lays items out from the start edge of a rectangle toward its
+/// end edge, in the reading direction. In a left-to-right layout it adds up the
+/// same sums a left edge plus offsets would, so a mirrored layout leaves the
+/// left-to-right one exactly where it was.
+#[cfg(feature = "studio")]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Run {
+    x: f32,
+    rtl: bool,
+}
+
+#[cfg(feature = "studio")]
+impl Run {
+    /// A cursor `inset` from the start edge of `within`.
+    pub(crate) fn new(rtl: bool, within: egui::Rect, inset: f32) -> Self {
+        Self {
+            x: if rtl {
+                within.right() - inset
+            } else {
+                within.left() + inset
+            },
+            rtl,
+        }
+    }
+
+    /// A cursor at `x`.
+    pub(crate) fn at(rtl: bool, x: f32) -> Self {
+        Self { x, rtl }
+    }
+
+    /// The cursor's x: the edge nearest the start edge of the next item.
+    pub(crate) fn x(&self) -> f32 {
+        self.x
+    }
+
+    /// The left edge of a `width` wide item placed at the cursor.
+    pub(crate) fn left(&self, width: f32) -> f32 {
+        if self.rtl {
+            self.x - width
+        } else {
+            self.x
+        }
+    }
+
+    /// The centre x of a `width` wide item placed at the cursor.
+    pub(crate) fn centre(&self, width: f32) -> f32 {
+        self.left(width) + width / 2.0
+    }
+
+    /// Moves the cursor `distance` toward the end edge.
+    pub(crate) fn advance(&mut self, distance: f32) {
+        if self.rtl {
+            self.x -= distance;
+        } else {
+            self.x += distance;
+        }
+    }
+}
+
 /// The reading direction of the interface, which decides the leading and
 /// trailing edges of directional widgets.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,6 +306,33 @@ pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
     } else {
         egui::Layout::left_to_right(align)
     }
+}
+
+/// A horizontal [`egui::Layout`] that flows from the end edge toward the start
+/// edge: right to left, or left to right in [`Direction::Rtl`].
+#[cfg(feature = "studio")]
+pub(crate) fn horizontal_end(ctx: &Context, align: egui::Align) -> egui::Layout {
+    if is_rtl(ctx) {
+        egui::Layout::left_to_right(align)
+    } else {
+        egui::Layout::right_to_left(align)
+    }
+}
+
+/// [`egui::Ui::horizontal`], but always flowing in the reading direction. The
+/// egui method follows the parent column, which is left to right unless the
+/// parent happens to be a right-aligned column.
+#[cfg(feature = "studio")]
+pub(crate) fn row<R>(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let size = egui::vec2(
+        ui.available_size_before_wrap().x,
+        ui.spacing().interact_size.y,
+    );
+    let layout = horizontal(ui.ctx(), egui::Align::Center);
+    ui.allocate_ui_with_layout(size, layout, add)
 }
 
 /// A column whose children start at the start edge: left aligned, or right aligned in a

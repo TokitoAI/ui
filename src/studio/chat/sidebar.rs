@@ -177,7 +177,7 @@ pub fn conversation_sidebar_with<R>(
         .inner_margin(egui::Margin::same((t.spacing.s2) as i8))
         .show(ui, |ui| {
             crate::a11y::group(ui, id, Role::Navigation, title, |ui| {
-                ui.horizontal(|ui| {
+                crate::theme::row(ui, |ui| {
                     ui.label(
                         RichText::new(title)
                             .small()

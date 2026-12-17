@@ -22,8 +22,9 @@ pub(super) fn usage_bar(ui: &mut Ui, t: &Tokens, id: egui::Id, used_percent: u8,
     );
     if frac > 0.0 {
         let w = (rect.width() * frac).max(t.spacing.s1_5).min(rect.width());
+        let x = crate::theme::start_x(crate::theme::is_rtl(ui.ctx()), rect, 0.0, w);
         ui.painter().rect_filled(
-            Rect::from_min_size(rect.min, vec2(w, rect.height())),
+            Rect::from_min_size(pos2(x, rect.top()), vec2(w, rect.height())),
             CornerRadius::same((t.spacing.s1 - t.sizes.stroke) as u8),
             ink,
         );
@@ -50,9 +51,12 @@ pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinn
     let h = lg.size().y.max(rg.size().y);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, left));
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let lx = crate::theme::start_x(rtl, rect, 0.0, lg.size().x);
     ui.painter()
-        .galley(rect.min, lg, t.colors.subtle_foreground);
-    let rx = rect.right() - rg.size().x;
+        .galley(pos2(lx, rect.top()), lg, t.colors.subtle_foreground);
+    let rx = crate::theme::end_x(rtl, rect, 0.0, rg.size().x);
+    let rg_w = rg.size().x;
     let rr = Rect::from_min_size(pos2(rx, rect.top()), rg.size());
     ui.interact(rr, response.id.with("right"), Sense::hover())
         .widget_info(|| crate::a11y::labelled(egui::Role::Label, true, right));
@@ -61,7 +65,14 @@ pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinn
         paint_spinner(
             ui,
             t,
-            pos2(rx - t.spacing.s1_5 - t.spacing.s1_5, rect.center().y),
+            pos2(
+                if rtl {
+                    rx + rg_w + t.spacing.s1_5 + t.spacing.s1_5
+                } else {
+                    rx - t.spacing.s1_5 - t.spacing.s1_5
+                },
+                rect.center().y,
+            ),
             t.spacing.s3,
             t.colors.subtle_foreground,
         );
@@ -208,13 +219,20 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
     });
     // Align the two on their baselines: both rows are one line, so their
     // bottoms differ only by their descents, which scale with the size.
+    let rtl = crate::theme::is_rtl(ui.ctx());
     child.painter().galley(
-        pos2(r1.left(), r1.bottom() - lg.size().y),
+        pos2(
+            crate::theme::start_x(rtl, r1, 0.0, lg.size().x),
+            r1.bottom() - lg.size().y,
+        ),
         lg,
         t.colors.foreground,
     );
     child.painter().galley(
-        pos2(r1.right() - cg.size().x, r1.bottom() - cg.size().y),
+        pos2(
+            crate::theme::end_x(rtl, r1, 0.0, cg.size().x),
+            r1.bottom() - cg.size().y,
+        ),
         cg,
         count_ink,
     );

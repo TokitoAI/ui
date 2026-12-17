@@ -536,25 +536,28 @@ pub fn bubble<R>(
                     ui.set_max_width(max_w);
                     frame.show(ui, |ui| {
                         ui.visuals_mut().override_text_color = Some(paint.ink);
-                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                             if opts.variant == BubbleVariant::Destructive {
-                                ui.horizontal_top(|ui| {
-                                    ui.label(icons::icon(
-                                        icons::ph::WARNING_CIRCLE,
-                                        t.typography.body,
-                                        paint.ink,
-                                    ));
-                                    ui.vertical(|ui| {
-                                        inner = Some(expandable_body(
-                                            ui,
-                                            t,
-                                            id,
-                                            opts.expandable,
-                                            &mut expanded_state,
-                                            body,
+                                ui.with_layout(
+                                    crate::theme::horizontal(ui.ctx(), Align::Min),
+                                    |ui| {
+                                        ui.label(icons::icon(
+                                            icons::ph::WARNING_CIRCLE,
+                                            t.typography.body,
+                                            paint.ink,
                                         ));
-                                    });
-                                });
+                                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
+                                            inner = Some(expandable_body(
+                                                ui,
+                                                t,
+                                                id,
+                                                opts.expandable,
+                                                &mut expanded_state,
+                                                body,
+                                            ));
+                                        });
+                                    },
+                                );
                             } else {
                                 inner = Some(expandable_body(
                                     ui,
@@ -649,7 +652,7 @@ fn expandable_body<R>(
     let mut child = ui.new_child(
         UiBuilder::new()
             .max_rect(Rect::from_min_size(top, vec2(width, f32::INFINITY)))
-            .layout(Layout::top_down(Align::Min)),
+            .layout(crate::theme::vertical(ui.ctx())),
     );
     if !open {
         child.set_clip_rect(Rect::from_min_size(top, vec2(width, limit)).intersect(ui.clip_rect()));
