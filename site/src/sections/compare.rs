@@ -147,7 +147,7 @@ fn columns_with_adds(ui: &mut Ui, cx: &Cx, page: &Page) {
     let t = cx.t;
     let c = &page.content.compare;
     ui.scope(|ui| {
-        cap(ui, 760.0);
+        cap(ui, cx.m.prose);
         heading(ui, cx, 3, c.adds_title);
         ui.add_space(t.spacing.s3);
         for add in &c.adds {

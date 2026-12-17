@@ -4,7 +4,8 @@ use tokito_ui::{components as c, icons::ph};
 
 use crate::layout::Cx;
 
-/// A card with a 36 point title strip. `body` fills the rest.
+/// A card with a title strip one `s6` step and one `s1` step high (36 points by default). `body`
+/// fills the rest and gets the library's own item spacing, `spacing.s3`, as the gallery has.
 pub fn window_frame(ui: &mut Ui, cx: &Cx, title: &str, body: impl FnOnce(&mut Ui)) {
     let t = cx.t;
     egui::Frame::new()
@@ -13,10 +14,14 @@ pub fn window_frame(ui: &mut Ui, cx: &Cx, title: &str, body: impl FnOnce(&mut Ui
         .corner_radius(t.radius.rounding_lg())
         .shadow(t.elevation.lg)
         .show(ui, |ui| {
+            // The strip and its rule touch; the body below has its own spacing.
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.set_width(ui.available_width());
-            let (strip, _) = ui
-                .allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::hover());
+            let strip_height = t.spacing.s6 + t.spacing.s1;
+            let (strip, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), strip_height),
+                egui::Sense::hover(),
+            );
             let mut row = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(strip.shrink2(egui::vec2(t.spacing.s3_5, 0.0)))
@@ -41,6 +46,7 @@ pub fn window_frame(ui: &mut Ui, cx: &Cx, title: &str, body: impl FnOnce(&mut Ui
             );
             ui.painter().rect_filled(line, 0.0, t.colors.border);
             ui.add_space(t.sizes.stroke);
+            ui.spacing_mut().item_spacing = egui::vec2(t.spacing.s3, t.spacing.s3);
             body(ui);
         });
 }

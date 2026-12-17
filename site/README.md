@@ -14,7 +14,16 @@ All the copy is in `src/content.rs` and `src/content/`. The same Rust values pro
 - `index.html`, the text version, with the meta tags, Open Graph tags and JSON-LD,
 - `index.md`, `llms.txt` and `llms-full.txt` for AI crawlers,
 - `sitemap.xml`, `robots.txt`, `404.html` and `release.json`,
-- the CSS, which comes from the library's `Tokens` so the text version matches the live page.
+- the CSS, which comes from the library's `Tokens` and the measures in `src/layout.rs` so the text version
+  matches the live page. Spacing, type, radii, shadows, control sizes and widths are custom properties
+  the generator writes, and `check-site.py` fails on a pixel literal in a rule (the one-pixel hairline is
+  the exception; the media-query breakpoints sit in the generator),
+- the Inter font, served from `assets/` with `font-display: swap`; it is the file the library bundles.
+
+`src/config.rs` holds `LIB_REF`, the library revision that the install line and every source link name. It
+is `master` until a library tag exists. When it becomes a tag, set it there; the release step refuses to
+publish if that tag does not resolve in git, and `check-site.py` refuses a page that names a tag while
+`LIB_REF` is `master`. The library version in the structured data comes from the root `Cargo.toml`.
 
 `tests/content.rs` ties the prose to the library: the component counts, the families, the install and
 quick start code and the block text must equal what the README and the blocks guide say.
@@ -37,8 +46,10 @@ without a GPU, so the snapshot tests render the same pixels as CI.
 | `just site-audit` | Run the browser audit. It needs Node and Playwright's Chromium. |
 
 The wasm size budget is in `scripts/check-site.py` (`WASM_GZIP_BUDGET`), with a hard cap of 3,500,000
-bytes gzipped. The build uses `opt-level = "z"` and `wasm-opt -Oz`, which gave a smaller gzip than
-`"s"` (3,257,697 bytes against 3,476,263).
+bytes gzipped. The budget is the measured gzip size rounded up to the next 100,000 bytes. When a library
+change pushes the size past it, measure again under that rule and never go above the cap. The build uses
+`opt-level = "z"` and `wasm-opt -Oz`, which gave a smaller gzip than `"s"` (3,257,845 bytes against
+3,476,263).
 
 ## The browser audit
 
@@ -51,9 +62,14 @@ software GL. It fails on:
 - Tab not leaving the canvas (a keyboard trap),
 - any console error, page error, failed request or content security policy violation,
 - the live demo not starting, or stopping after clicking every family, every block and the toast,
-- a page the reader had touched before the demo was ready being taken over.
+- a page the reader had touched before the demo was ready being taken over,
+- the Inter font not loading, no visible way to open the live demo from the text version, "Skip to
+  content" still offered while the demo is open, and a malformed `#` fragment stopping the demo.
 
-It writes screenshots to the output directory. Buildkite runs it in the Playwright image after `ci`, and
+It writes screenshots to the output directory: one window-sized picture for each section of the text
+version (at 320 and 1280 pixels, in both themes) and of the live page (at 390 and 1280 pixels, in both
+themes), taken after the section is scrolled to the top and its pictures and the font have loaded, and
+the top of the live page at 820 pixels. Buildkite runs it in the Playwright image after `ci`, and
 attaches the screenshots to the build.
 
 `audit/targets.json` holds the click points of the controls the audit presses. A canvas has no
@@ -74,7 +90,8 @@ fact the site states, cut a site tag too.
 Pushing a site tag on a commit of `master` starts a Buildkite build that:
 
 1. uploads `.buildkite/site-release.yml` (`.buildkite/upload.sh` makes that decision and prints it),
-2. builds and checks the site with `just site`,
+2. builds and checks the site with `just site`, with `SITE_TAG` set to the tag so that `release.json` names
+   it (the deploy host's probe compares them, and the step fails if they differ),
 3. packs `dist` into `tokito-ui-site-<tag>.tar.gz` byte for byte reproducibly, with its `.sha256`. Every member is a plain file or a directory, owned by 0:0, with no setuid, setgid or sticky bit; `scripts/check-site-archive.py` lists the archive and fails the build otherwise, because the deploy host refuses such an archive whole,
 4. creates a GitHub release named "Website <tag>", not marked latest, and uploads both files.
 

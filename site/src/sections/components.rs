@@ -28,7 +28,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &mut Page) {
             color: t.colors.muted_foreground,
         };
         ui.scope(|ui| {
-            cap(ui, 760.0);
+            cap(ui, cx.m.prose);
             let hint = page.content.components.hint;
             crate::widgets::caption(ui, cx, hint);
             ui.add_space(t.spacing.s2);
@@ -72,7 +72,7 @@ fn panel(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let t = cx.t;
     let family = FAMILIES[page.family];
     ui.scope(|ui| {
-        cap(ui, 680.0);
+        cap(ui, cx.m.lead);
         muted(ui, cx, family.blurb);
     });
     ui.add_space(t.spacing.s4);
@@ -88,7 +88,7 @@ fn panel(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                 .inner_margin(t.spacing.s5)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.set_min_height(cx.l.pick(120.0, 200.0, 365.0));
+                    ui.set_min_height(cx.m.tabs_min);
                     ui.spacing_mut().item_spacing = egui::vec2(t.spacing.s2, t.spacing.s3);
                     demos.show(index, ui, t, toasts);
                 })
@@ -100,7 +100,11 @@ fn panel(ui: &mut Ui, cx: &Cx, page: &mut Page) {
             cx,
             "family-code",
             &format!("{} demo code", family.name),
-            "The code that runs above",
+            if cx.l.desktop() {
+                "The code for the demo beside it"
+            } else {
+                "The code for the demo above"
+            },
             "rust",
             &snippet,
         );

@@ -32,7 +32,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
                 cx,
                 "testing-code",
                 "Screenshot test example",
-                "",
+                "Screenshot test",
                 "rust",
                 TESTING,
             )

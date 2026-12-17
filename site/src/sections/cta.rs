@@ -14,7 +14,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
     let closing = &page.content.closing;
     let hero = &page.content.hero;
     band(ui, cx, id::CTA, Tone::Page, None, |ui| {
-        narrow(ui, 680.0, |ui| {
+        narrow(ui, cx.m.lead, |ui| {
             heading(ui, cx, 2, closing.title);
             ui.add_space(t.spacing.s3);
             lead(ui, cx, closing.text);

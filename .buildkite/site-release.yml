@@ -13,6 +13,10 @@ steps:
   # tag pattern publishes nothing.
   - label: ":package: site release"
     command: .buildkite/steps/site-release.sh
+    # Builds the site and reads it from the shared target volume, so it joins the group that `ci`
+    # in pipeline.yml uses.
+    concurrency: 1
+    concurrency_group: "tokito-ui/target-volume"
 
   # There is no `trigger:` step either, because a trigger cannot cross from the build cluster to
   # the deploy cluster. The deploy host pulls instead: it notices the new GitHub release and

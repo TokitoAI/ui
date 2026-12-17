@@ -56,7 +56,7 @@ pub fn info(id: BlockId) -> BlockInfo {
             "Date range filter: a range calendar open over a table of orders, with a preset menu and the chosen days highlighted",
         ),
         BlockId::SignInDialog => (
-            "A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`, and your app sends the request.",
+            "A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`. Your app then sends the request.",
             "Sign-in dialog: a dialog with email and password fields, each with an error message under it",
         ),
         BlockId::EmptyStates => (

@@ -1,5 +1,5 @@
 //! The structured data: one `@graph` that search engines and answer engines read.
-use crate::config::{BASE_URL, LIB_TAG, REPO};
+use crate::config::{BASE_URL, LIB_VERSION, REPO};
 use crate::content::{Content, OG_ALT, TITLE};
 use serde_json::{json, Value};
 
@@ -57,7 +57,7 @@ pub fn graph(c: &Content) -> Value {
                 "codeRepository": REPO,
                 "programmingLanguage": { "@type": "ComputerLanguage", "name": "Rust" },
                 "runtimePlatform": "egui 0.38",
-                "version": LIB_TAG.trim_start_matches('v'),
+                "version": LIB_VERSION,
                 "license": "https://spdx.org/licenses/MIT.html",
                 "isAccessibleForFree": true,
                 "author": { "@id": ORGANISATION },

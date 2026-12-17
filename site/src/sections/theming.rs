@@ -73,7 +73,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                 cx,
                 "theming-code",
                 "Theming example",
-                "",
+                "Theming",
                 "rust",
                 crate::content::THEMING,
             );
@@ -95,7 +95,6 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &mut Page) {
 }
 
 /// The room four preset buttons need side by side.
-const PRESET_ROW: f32 = 560.0;
 
 fn controls(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let t = cx.t;
@@ -124,7 +123,7 @@ fn preset(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let t = cx.t;
     let tokens = theme::tokens(ui.ctx());
     let mut selected = shown_preset(&page.theme, &tokens);
-    if ui.available_width() >= PRESET_ROW {
+    if ui.available_width() >= cx.m.row {
         let items = [1, 2, 3, 4].map(|i| c::ToggleGroupItem::new(THEME_CHOICES[i]));
         let width = ui.available_width();
         let changed = c::ToggleGroup::new("theming-preset", "Preset", &items)

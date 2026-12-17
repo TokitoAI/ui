@@ -21,6 +21,18 @@ if [ "$manifest" != "$version" ]; then
   exit 1
 fi
 
+# The site names the library revision it links to in site/src/config.rs. A tag there has to exist,
+# or every install line and source link on the page would point at nothing.
+lib_ref="$(sed -n 's/^pub const LIB_REF: &str = "\(.*\)";$/\1/p' site/src/config.rs | head -n 1)"
+if [ -z "$lib_ref" ]; then
+  echo "site/src/config.rs has no LIB_REF" >&2
+  exit 1
+fi
+if [ "$lib_ref" != "master" ] && ! git rev-parse --verify --quiet "refs/tags/${lib_ref}^{commit}" >/dev/null; then
+  echo "LIB_REF is the tag ${lib_ref}, which this checkout cannot resolve; refusing to publish links to it" >&2
+  exit 1
+fi
+
 name="tokito-ui-site-${tag}.tar.gz"
 mkdir -p ci-out
 rm -f "ci-out/${name}" "ci-out/${name}.sha256"
@@ -41,9 +53,12 @@ docker run --rm --user 0:0 \
   --workdir /work \
   --env "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
   --env "TAR_NAME=${name}" \
+  --env "SITE_TAG=${tag}" \
   "${CI_IMAGE:?pipeline.yml sets CI_IMAGE}" \
   bash -euo pipefail -c '
     test -d /target/site-out/dist || { echo "the build left no dist directory" >&2; exit 1; }
+    # release.json names the tag the deploy host expects. A build that lost SITE_TAG says "dev".
+    python3 scripts/check-site.py /target/site-out/dist --expect-tag "${SITE_TAG}"
     # --sort=name fixes the order, --mtime the timestamps, --owner/--group the ownership, --mode
     # the permission bits (no setuid, setgid or sticky), and gzip -n leaves the name and time out
     # of the gzip header.

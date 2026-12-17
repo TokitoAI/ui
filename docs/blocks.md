@@ -139,7 +139,7 @@ Actions: `Range(Option<DateRange>)`.
   <img alt="Sign-in dialog: a dialog with email and password fields, each with an error message under it" src="images/blocks/sign-in-dialog-light.png">
 </picture>
 
-A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`, and your app sends the request.
+A sign-in dialog with inline validation. When the fields are valid, the block shows its busy state and returns `SignIn`. Your app then sends the request.
 
 Actions: `SignIn { email, password, remember }`, `ContinueWithGitHub`, `ForgotPassword`.
 

@@ -49,7 +49,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
         }
         ui.add_space(t.spacing.s3);
         ui.scope(|ui| {
-            cap(ui, 760.0);
+            cap(ui, cx.m.prose);
             body(ui, cx, a.line);
             ui.add_space(t.spacing.s5);
             Frame::new()

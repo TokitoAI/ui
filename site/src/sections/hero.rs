@@ -62,8 +62,8 @@ fn ctas(ui: &mut Ui, cx: &Cx, page: &Page, stretch: bool) {
     }
 }
 
-/// The room the Copy button needs next to the dependency line.
-const COPY_WIDTH: f32 = 40.0;
+/// The room the Copy button needs next to the dependency line, in `spacing.s6` steps (40 points by default).
+const COPY_WIDTH_STEPS: f32 = 1.25;
 
 /// The dependency line in a chip with a Copy button.
 fn install_chip(ui: &mut Ui, cx: &Cx, line: &str) {
@@ -86,7 +86,7 @@ fn install_chip(ui: &mut Ui, cx: &Cx, line: &str) {
                 } else {
                     t.typography.mono + 1.0
                 };
-                let room = ui.available_width() - COPY_WIDTH - t.spacing.s2;
+                let room = ui.available_width() - COPY_WIDTH_STEPS * t.spacing.s6 - t.spacing.s2;
                 ui.scope(|ui| {
                     ui.set_max_width(room.max(0.0));
                     ui.add(
@@ -116,7 +116,7 @@ fn note(ui: &mut Ui, cx: &Cx, page: &Page) {
 fn wide(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let t = cx.t;
     ui.add_space(-cx.l.pad / 2.0);
-    narrow(ui, 960.0, |ui| {
+    narrow(ui, cx.m.showcase, |ui| {
         centered_row(ui, "badges", |ui| {
             ui.spacing_mut().item_spacing.x = t.spacing.s2;
             for badge in &page.content.hero.badges {
@@ -127,7 +127,7 @@ fn wide(ui: &mut Ui, cx: &Cx, page: &mut Page) {
         heading(ui, cx, 1, page.content.hero.h1);
         ui.add_space(t.spacing.s5);
         ui.scope(|ui| {
-            cap(ui, 680.0);
+            cap(ui, cx.m.lead);
             let lead = page.content.hero.lead.plain();
             crate::widgets::lead(ui, cx, &lead);
         });
@@ -171,7 +171,7 @@ fn wide(ui: &mut Ui, cx: &Cx, page: &mut Page) {
         });
     });
     ui.add_space(t.spacing.s4);
-    narrow(ui, 780.0, |ui| {
+    narrow(ui, cx.m.window, |ui| {
         ui.label(
             RichText::new(page.content.hero.caption_wide)
                 .size(cx.ty.small)
@@ -188,7 +188,7 @@ fn stacked(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     heading(ui, cx, 1, page.content.hero.h1);
     ui.add_space(t.spacing.s4);
     ui.scope(|ui| {
-        cap(ui, 620.0);
+        cap(ui, cx.m.short);
         let lead = page.content.hero.lead.clone();
         rich(
             ui,
@@ -233,7 +233,7 @@ fn stacked(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let width = if cx.l.phone() {
         ui.available_width()
     } else {
-        560.0_f32.min(ui.available_width())
+        cx.m.row.min(ui.available_width())
     };
     ui.scope(|ui| {
         cap(ui, width);
@@ -262,7 +262,7 @@ fn stacked(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                     cx,
                     "quick-start-code-block",
                     "Quick start code",
-                    "",
+                    "Quick start",
                     "rust",
                     &snippet,
                 );

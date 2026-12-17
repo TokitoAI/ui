@@ -1,23 +1,23 @@
 //! `llms.txt` and `llms-full.txt`, after https://llmstxt.org/.
 use super::markdown;
 use crate::catalog::BlockId;
-use crate::config::{BASE_URL, LIB_TAG, REPO};
+use crate::config::{BASE_URL, LIB_REF, REPO};
 use crate::content::{components_total, Content};
 
 fn blob(path: &str) -> String {
-    format!("{REPO}/blob/{LIB_TAG}/{path}")
+    format!("{REPO}/blob/{LIB_REF}/{path}")
 }
 
 /// `llms.txt`.
 pub fn llms(_c: &Content) -> String {
     let components = components_total();
     let blocks = BlockId::ALL.len();
-    let components_dir = format!("{REPO}/tree/{LIB_TAG}/src/components");
-    let examples = format!("{REPO}/tree/{LIB_TAG}/examples");
+    let components_dir = format!("{REPO}/tree/{LIB_REF}/src/components");
+    let examples = format!("{REPO}/tree/{LIB_REF}/examples");
     format!(
         "# TokitoUI\n\n\
 > TokitoUI is a component library for egui 0.38, the immediate-mode GUI library for Rust. It has {components} components in six families, {blocks} example screens, one theme value with four presets, and keyboard and screen reader support through AccessKit. MIT licence. The crate is `tokito_ui`.\n\n\
-TokitoUI is part of Tokito, a desktop app for designing circuit boards. It is not on crates.io yet; install it from Git with the tag {LIB_TAG}. It needs Rust 1.95 or newer.\n\n\
+TokitoUI is part of Tokito, a desktop app for designing circuit boards. It is not on crates.io yet; install it as a Git dependency, as the README shows. It needs Rust 1.95 or newer.\n\n\
 ## Docs\n\n\
 - [This page as Markdown]({BASE_URL}/index.md): what TokitoUI is, the components, theming, accessibility and the FAQ\n\
 - [README]({readme}): install, quick start, theming, components, blocks, accessibility and testing\n\
@@ -116,7 +116,7 @@ fn absolute_target(target: &str, dir: &str) -> String {
     }
     let joined = parts.join("/");
     let kind = if path.ends_with('/') { "tree" } else { "blob" };
-    format!("{REPO}/{kind}/{LIB_TAG}/{joined}{fragment}")
+    format!("{REPO}/{kind}/{LIB_REF}/{joined}{fragment}")
 }
 
 /// `llms-full.txt`: the page, then the README, then the blocks guide. The two Markdown files are read as the repository holds them.

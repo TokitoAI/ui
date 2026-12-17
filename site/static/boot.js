@@ -3,6 +3,8 @@
 const GLUE = "__GLUE__";
 const VIEW_KEY = "tokito-ui-site-view";
 const THEME_KEY = "tokito-ui-site-theme";
+// How long the demo gets to draw its second frame before the page gives up and stays as text.
+const READY_TIMEOUT_MS = 20000;
 const THEMES = ["system", "dark", "light", "high-contrast-dark", "high-contrast-light"];
 
 const root = document.documentElement;
@@ -12,6 +14,9 @@ const store = {
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
   remove(key) { try { localStorage.removeItem(key); } catch { /* private mode */ } },
 };
+
+// "Skip to content" targets the text version, which is hidden while the demo is open.
+const skipLink = () => document.querySelector("a.skip[href='#main']");
 
 const status = (text, button) => {
   const box = $("status");
@@ -68,7 +73,7 @@ const reason =
   : null;
 
 if (reason) {
-  if (reason === "preference" || reason === "save-data") {
+  if (reason === "text" || reason === "preference" || reason === "save-data") {
     document.querySelectorAll("[data-open-live]").forEach((el) => { el.hidden = false; });
   }
 } else {
@@ -85,12 +90,32 @@ async function start() {
   document.addEventListener("selectionchange", () => { if (String(getSelection()).length > 0) touch(); });
 
   let handle;
+  let stopped = false;
+  // Back to the text version, whether the demo failed to start, never drew, or panicked later.
+  const fallBack = (message) => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(watcher);
+    watch.forEach((name) => removeEventListener(name, touch, true));
+    handle?.destroy();
+    $("app-root").hidden = true;
+    $("text").hidden = false;
+    $("text").inert = false;
+    skipLink().hidden = false;
+    root.dataset.view = "text";
+    status(message);
+  };
+  // The panic watcher starts with the demo, so a panic while it loads is caught too.
+  const watcher = setInterval(() => {
+    if (handle?.has_panicked()) fallBack("The live demo stopped because of an error. This is the text version.");
+  }, 1000);
   try {
     const glue = await import(GLUE);
     await glue.default();
     handle = new glue.WebHandle();
     const text = $("text");
-    const hash = decodeURIComponent(location.hash.slice(1));
+    let hash = "";
+    try { hash = decodeURIComponent(location.hash.slice(1)); } catch { /* a malformed escape means no section */ }
     const topmost = [...text.querySelectorAll("main > section[id]")].find((s) => s.getBoundingClientRect().bottom > 64);
     const section = text.querySelector(`main > section[id="${CSS.escape(hash)}"]`) ? hash : scrollY > 0 && topmost ? topmost.id : "";
     $("app-root").hidden = false;
@@ -101,16 +126,18 @@ async function start() {
       matchMedia("(prefers-reduced-motion: reduce)").matches,
       matchMedia("(prefers-contrast: more)").matches,
     );
-    await ready;
+    await Promise.race([
+      ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("the live demo did not draw in time")), READY_TIMEOUT_MS)),
+    ]);
     // eframe adds a text input for mobile keyboards and input methods. It is invisible, so it needs a name.
     $("app-root").querySelector("input")?.setAttribute("aria-label", "Text entry for the live demo");
   } catch (error) {
     console.error(error);
-    $("app-root").hidden = true;
-    handle?.destroy();
-    status("The live demo could not start. This is the text version.");
+    fallBack("The live demo could not start. This is the text version.");
     return;
   }
+  if (stopped) return;
   watch.forEach((name) => removeEventListener(name, touch, true));
 
   const swap = () => {
@@ -118,18 +145,9 @@ async function start() {
     root.dataset.view = "live";
     text.hidden = true;
     text.inert = true;
+    skipLink().hidden = true;
     $("app-root").dataset.state = "live";
     status("The live demo is open. Screen readers can't read it. The Text version link at the start of the page opens the same content as text.");
   };
   if (touched) status("The live demo is ready. Open it", swap); else swap();
-
-  setInterval(() => {
-    if (!handle.has_panicked()) return;
-    handle.destroy();
-    $("app-root").hidden = true;
-    $("text").hidden = false;
-    $("text").inert = false;
-    root.dataset.view = "text";
-    status("The live demo stopped because of an error. This is the text version.");
-  }, 1000);
 }

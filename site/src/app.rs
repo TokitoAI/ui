@@ -9,7 +9,8 @@ use crate::demos::Demos;
 use crate::host;
 use crate::layout::Cx;
 use crate::sections::{self, scroll_target_id};
-use crate::widgets::{focus_exit, nav_sheet, take_go};
+use crate::widgets::focus_exit::end_stop;
+use crate::widgets::{nav_sheet, take_go};
 
 /// What the page is started with.
 pub struct Options {
@@ -122,6 +123,9 @@ impl Page {
     }
 }
 
+/// Frames a scroll to a section is repeated for, while the layout above it settles.
+const SETTLE_FRAMES: u8 = 3;
+
 /// The landing page.
 pub struct SiteApp {
     /// What the sections show.
@@ -129,6 +133,10 @@ pub struct SiteApp {
     applied: Option<ThemeState>,
     nav_open: bool,
     go: Option<String>,
+    /// The section the page is settling on and how many more frames to keep it in view. The fonts
+    /// arrive a frame after the first, so the text above a section changes height and a single
+    /// scroll would land short.
+    settling: Option<(String, u8)>,
     frames: u32,
 }
 
@@ -154,6 +162,7 @@ impl SiteApp {
             applied: None,
             nav_open: false,
             go,
+            settling: None,
             frames: 0,
         }
     }
@@ -202,7 +211,12 @@ impl SiteApp {
 
         if let Some(go) = self.go.take() {
             host::set_hash(&go);
-            ctx.data_mut(|d| d.insert_temp(scroll_target_id(), go));
+            self.settling = Some((go, SETTLE_FRAMES));
+        }
+        if let Some((go, left)) = self.settling.take() {
+            ctx.data_mut(|d| d.insert_temp(scroll_target_id(), go.clone()));
+            ctx.request_repaint();
+            self.settling = left.checked_sub(1).map(|left| (go, left));
         }
         egui::CentralPanel::default()
             .frame(Frame::new().fill(t.colors.background))
@@ -224,7 +238,6 @@ impl SiteApp {
                         sections::faq::show(ui, &cx, &mut self.page);
                         sections::cta::show(ui, &cx, &self.page);
                         sections::footer::show(ui, &cx, &self.page);
-                        focus_exit(ui, crate::widgets::focus_exit::End::End);
                     });
             });
         ctx.data_mut(|d| d.remove_temp::<String>(scroll_target_id()));
@@ -237,6 +250,9 @@ impl SiteApp {
             &mut self.page.toasts,
             c::Toaster::new("Notifications"),
         );
+        // The end stop comes after the sheet and the toasts, so Tab reaches them before it leaves
+        // the page.
+        end_stop(&ctx, self.nav_open);
 
         self.frames += 1;
         if self.frames == 2 {

@@ -40,7 +40,7 @@ pub enum Block {
     /// A bulleted list.
     List(Vec<Rich>),
     /// A numbered list, each item with text and optional code.
-    Steps(Vec<(Rich, Option<(&'static str, &'static str)>)>),
+    Steps(Vec<(Rich, Option<(&'static str, String)>)>),
     /// Code with its language.
     Code { lang: &'static str, text: String },
     /// A table.
@@ -163,15 +163,20 @@ pub fn document(c: &Content) -> Vec<Section> {
         });
         components.push(Block::P {
             class: Some("names"),
-            rich: Rich::parse(&format!(
-                "All {} in this family: {}. [Source on GitHub]({})",
-                family.items.len(),
-                family
+            rich: Rich::parse(
+                &family
                     .items
                     .iter()
                     .map(|item| format!("`{item}`"))
                     .collect::<Vec<_>>()
                     .join(", "),
+            ),
+        });
+        components.push(Block::P {
+            class: Some("muted"),
+            rich: Rich::parse(&format!(
+                "{} components. [Source on GitHub]({})",
+                family.items.len(),
                 tree(&format!("src/components/{}/", family.folder)),
             )),
         });
@@ -207,7 +212,7 @@ pub fn document(c: &Content) -> Vec<Section> {
             rich: Rich::parse(&format!(
                 "[Source]({}/blob/{}/examples/blocks/{})",
                 REPO,
-                crate::config::LIB_TAG,
+                crate::config::LIB_REF,
                 block_file(block)
             )),
         });
@@ -276,7 +281,7 @@ pub fn document(c: &Content) -> Vec<Section> {
     let mut install = Vec::new();
     heading(id::INSTALL, &i.heading, &mut install);
     install.push(Block::Steps(
-        i.steps.iter().map(|s| (s.text.clone(), s.code)).collect(),
+        i.steps.iter().map(|s| (s.text.clone(), s.code.clone())).collect(),
     ));
     install.push(Block::Table {
         caption: "Optional features".to_owned(),
@@ -357,7 +362,7 @@ pub fn document(c: &Content) -> Vec<Section> {
         section(
             id::STATS,
             Some("TokitoUI in numbers"),
-            "stats",
+            "stats-band",
             vec![Block::Stats(c.stats.clone())],
         ),
         section(id::WHY, None, "why", why),

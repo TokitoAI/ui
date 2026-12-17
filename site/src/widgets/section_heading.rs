@@ -5,10 +5,10 @@ use super::rich_text::{eyebrow, heading, rich, Style};
 use crate::content::Heading;
 use crate::layout::Cx;
 
-/// Draws `h` as the H2 of a section, aligned to the start and at most 720 points wide.
+/// Draws `h` as the H2 of a section, aligned to the start and at most `Measures::heading` wide.
 pub fn section_heading(ui: &mut Ui, cx: &Cx, h: &Heading) {
     ui.scope(|ui| {
-        ui.set_max_width(720.0_f32.min(ui.available_width()));
+        ui.set_max_width(cx.m.heading.min(ui.available_width()));
         eyebrow(ui, cx, h.eyebrow);
         ui.add_space(cx.t.spacing.s2);
         heading(ui, cx, 2, h.title);

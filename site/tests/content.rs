@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use tokito_ui_site::catalog::BlockId;
-use tokito_ui_site::config::LIB_TAG;
+use tokito_ui_site::config::{LIB_REF, LIB_VERSION};
 use tokito_ui_site::content::{self, Content, FAMILIES};
 use tokito_ui_site::render;
 
@@ -86,7 +86,7 @@ fn the_block_text_equals_the_blocks_guide() {
 fn the_code_equals_the_readme() {
     let readme = read("README.md");
     assert_eq!(content::QUICK_START, fence(&readme, "Quick start", "rust"));
-    assert_eq!(content::INSTALL_TOML, fence(&readme, "Install", "toml"));
+    assert_eq!(content::install_toml(), fence(&readme, "Install", "toml"));
     assert_eq!(content::THEMING, fence(&readme, "Theming", "rust"));
     assert_eq!(
         content::TESTING,
@@ -99,7 +99,21 @@ fn the_code_equals_the_readme() {
         );
     }
     assert_eq!(content::DOC_COMMAND, fence(&readme, "Documentation", "sh"));
-    assert!(content::INSTALL_TOML.ends_with(content::INSTALL_LINE));
+    assert!(content::install_toml().ends_with(&content::install_line()));
+}
+
+#[test]
+fn nothing_names_a_library_tag_while_the_ref_is_master() {
+    if LIB_REF != "master" {
+        return;
+    }
+    let c = Content::build();
+    assert!(!content::install_toml().contains("tag"));
+    assert!(!c.hero.install.contains("tag"));
+    for item in &c.faq {
+        assert!(!item.answer.0.contains("tag ="), "{}", item.question);
+    }
+    assert!(!c.hero.badges.iter().any(|b| b.starts_with('v')));
 }
 
 #[test]
@@ -110,7 +124,7 @@ fn the_library_version_is_the_root_version() {
         .find_map(|l| l.strip_prefix("version = \""))
         .and_then(|v| v.strip_suffix('"'))
         .unwrap();
-    assert_eq!(LIB_TAG, format!("v{version}"));
+    assert_eq!(LIB_VERSION, version);
 }
 
 #[test]

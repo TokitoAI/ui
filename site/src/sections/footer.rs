@@ -12,7 +12,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
     let t = cx.t;
     let footer = &page.content.footer;
     let mut compact = *cx;
-    compact.l.pad = (cx.l.pad / 2.0).min(48.0);
+    compact.l.pad = (cx.l.pad / 2.0).min(t.spacing.s8);
     band(ui, &compact, "footer", Tone::Raised, None, |ui| {
         let per_row = cx.l.pick(1, 2, 4);
         let gap = cx.l.gap;
@@ -22,7 +22,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
                 let column = &row[i];
                 if i == 0 && std::ptr::eq(column, &footer.columns[0]) {
                     ui.horizontal(|ui| {
-                        let _ = brand_mark(ui, 20.0);
+                        let _ = brand_mark(ui, cx.t.spacing.s4_5);
                         ui.label(tokito_ui::theme::weight(
                             RichText::new(column.title)
                                 .size(t.typography.subtitle)

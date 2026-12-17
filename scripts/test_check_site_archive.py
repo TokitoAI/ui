@@ -68,6 +68,28 @@ class Archive(unittest.TestCase):
     def test_a_foreign_owner_is_reported(self):
         self.assertIn("owned by", self.check(GOOD + [("a.js", tarfile.REGTYPE, 0o644, 1000)])[0])
 
+    def test_an_absolute_name_is_reported(self):
+        self.assertIn("absolute", self.check(GOOD + [("/etc/passwd", tarfile.REGTYPE, 0o644, 0)])[0])
+
+    def test_a_dot_dot_name_is_reported(self):
+        self.assertEqual(len(self.check(GOOD + [("assets/../../x", tarfile.REGTYPE, 0o644, 0)])), 1)
+
+    def test_a_name_that_ends_in_dot_dot_is_reported(self):
+        self.assertEqual(len(self.check(GOOD + [("assets/..", tarfile.DIRTYPE, 0o755, 0)])), 1)
+
+    def test_a_dotted_file_name_is_not_reported(self):
+        self.assertEqual(self.check(GOOD + [("a..b.js", tarfile.REGTYPE, 0o644, 0)]), [])
+
+    def test_a_newline_in_a_name_is_reported(self):
+        self.assertIn("newline", self.check(GOOD + [("a\nb.js", tarfile.REGTYPE, 0o644, 0)])[0])
+
+    def test_a_nul_in_a_name_is_reported(self):
+        # tar stores names as NUL-terminated fields, so a NUL can only arrive in a crafted member
+        # object; the check still has to refuse it.
+        info = tarfile.TarInfo("a\0b.js")
+        self.assertIn("\0", info.name)
+        self.assertTrue(check_site_archive.holds_control(info.name))
+
 
 if __name__ == "__main__":
     unittest.main()

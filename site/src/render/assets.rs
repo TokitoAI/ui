@@ -1,6 +1,6 @@
 //! Writes `dist/`: hashes and renames the assets, writes every generated file and the gzip copies.
 use super::{css, html, jsonld, llms, markdown, sitemap};
-use crate::config::{BASE_URL, LIB_TAG};
+use crate::config::{BASE_URL, LIB_REF};
 use crate::content::Content;
 use flate2::{write::GzEncoder, Compression};
 use sha2::{Digest, Sha256};
@@ -102,7 +102,10 @@ pub fn generate(args: &Args) -> io::Result<()> {
     let boot_source = fs::read_to_string(site.join("static/boot.js"))?;
     let boot_text = boot_source.replace("__GLUE__", &format!("/assets/{glue_name}"));
     let boot_name = format!("boot-{}.js", short_hash(boot_text.as_bytes()));
-    let css_text = css::stylesheet();
+    // The library's own Inter, so the text version sets in the face the canvas draws with.
+    let font_bytes = fs::read(root.join("src/assets/InterVar.ttf"))?;
+    let font_name = format!("inter-{}.ttf", short_hash(&font_bytes));
+    let css_text = css::stylesheet(&font_name);
     let css_name = format!("site-{}.css", short_hash(css_text.as_bytes()));
     let built = Built {
         css: css_name.clone(),
@@ -115,6 +118,7 @@ pub fn generate(args: &Args) -> io::Result<()> {
     write(out, &format!("assets/{glue_name}"), glue_text.as_bytes())?;
     write(out, &format!("assets/{boot_name}"), boot_text.as_bytes())?;
     write(out, &format!("assets/{css_name}"), css_text.as_bytes())?;
+    write(out, &format!("assets/{font_name}"), &font_bytes)?;
 
     let mut images = BTreeMap::new();
     pngs(&root.join("docs/images"), "", &mut images)?;
@@ -177,7 +181,7 @@ pub fn generate(args: &Args) -> io::Result<()> {
 
     gzip_copies(out)?;
     println!(
-        "wrote {} for {BASE_URL} at {} (library {LIB_TAG})",
+        "wrote {} for {BASE_URL} at {} (library {LIB_REF})",
         out.display(),
         args.tag
     );
@@ -191,7 +195,7 @@ fn gzip_copies(out: &Path) -> io::Result<()> {
     files.sort();
     for path in files {
         let name = path.to_string_lossy();
-        let compress = ["wasm", "js", "css", "html", "md", "txt", "xml", "json"]
+        let compress = ["wasm", "js", "css", "html", "md", "txt", "xml", "json", "ttf"]
             .iter()
             .any(|ext| name.ends_with(&format!(".{ext}")));
         if compress {

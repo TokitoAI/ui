@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
             columns(
                 ui,
                 cx.l.gap,
-                &[cx.l.span(4), cx.l.span(8).min(680.0)],
+                &[cx.l.span(4), cx.l.span(8).min(cx.m.lead)],
                 |i, ui| {
                     if i == 0 {
                         section_heading(ui, cx, heading);
@@ -43,7 +43,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
             section_heading(ui, cx, heading);
             ui.add_space(t.spacing.s5);
             ui.scope(|ui| {
-                cap(ui, 640.0);
+                cap(ui, cx.m.short);
                 text(ui);
             });
         }

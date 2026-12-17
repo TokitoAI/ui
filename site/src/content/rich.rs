@@ -1,5 +1,5 @@
 //! Inline text: words, code spans and links. The page, the HTML and the Markdown all read it.
-use crate::config::{LIB_TAG, REPO};
+use crate::config::{LIB_REF, REPO};
 
 /// One piece of a line of text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,14 +82,14 @@ fn link_at(s: &str) -> Option<(&str, &str, usize)> {
     Some((label, &after[..end], close + 2 + end + 1))
 }
 
-/// A link to a file in the repository at the library tag.
+/// A link to a file in the repository at the library revision.
 pub fn blob(path: &str) -> String {
-    format!("{REPO}/blob/{LIB_TAG}/{path}")
+    format!("{REPO}/blob/{LIB_REF}/{path}")
 }
 
-/// A link to a folder in the repository at the library tag.
+/// A link to a folder in the repository at the library revision.
 pub fn tree(path: &str) -> String {
-    format!("{REPO}/tree/{LIB_TAG}/{path}")
+    format!("{REPO}/tree/{LIB_REF}/{path}")
 }
 
 #[cfg(test)]

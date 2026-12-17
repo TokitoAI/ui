@@ -45,14 +45,14 @@ pub fn show(ui: &mut Ui, cx: &Cx, theme: usize) -> Out {
             let ui = &mut ui;
             ui.spacing_mut().item_spacing.x = t.spacing.s2;
             focus_exit(ui, End::Start);
-            let _ = brand_mark(ui, 24.0);
+            let _ = brand_mark(ui, t.spacing.s5);
             ui.label(tokito_ui::theme::weight(
                 egui::RichText::new("TokitoUI")
                     .size(t.typography.subtitle)
                     .color(t.colors.foreground),
                 t.typography.weight_semibold,
             ));
-            if cx.l.desktop() {
+            if cx.l.nav_inline() {
                 ui.add_space(t.spacing.s6);
                 for item in NAV {
                     if c::Button::new(item.label)
@@ -66,7 +66,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, theme: usize) -> Out {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = t.spacing.s2;
-                if cx.l.phone() {
+                if !cx.l.nav_inline() {
                     if c::Button::icon(ph::LIST)
                         .variant(c::ActionVariant::Ghost)
                         .name("Open menu")
@@ -99,7 +99,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, theme: usize) -> Out {
                     .collect();
                 let mut chosen = Some(theme);
                 let control = c::Control::new(ui.scope_id().with("theme"), "Theme")
-                    .width(if cx.l.phone() { 150.0 } else { 188.0 });
+                    .width(cx.m.select);
                 if c::native_select(
                     ui,
                     t,

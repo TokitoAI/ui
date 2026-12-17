@@ -63,7 +63,8 @@ def page(title="TokitoUI", body_extra="", head_extra="", description=DESCRIPTION
 def build(root, files=None, gz=True):
     """Write a good site into `root`, then apply `files` (a path to text or bytes, or None to delete)."""
     root = Path(root)
-    css = "".join(theme(f".t{i}") for i in range(8)) + "a{color:red}"
+    face = "@font-face{font-family:Inter;src:url(/assets/inter-eeeeeeeeee.ttf) format(\"truetype\");font-display:swap}\n"
+    css = face + "".join(theme(f".t{i}") for i in range(8)) + "a{color:red}"
     default = {
         "index.html": page(),
         "404.html": page(),
@@ -74,6 +75,7 @@ def build(root, files=None, gz=True):
         "robots.txt": "User-agent: *\nAllow: /\nSitemap: https://ui.tokito.dev/sitemap.xml\n",
         "og.png": png(1200, 630),
         "assets/site-aaaaaaaaaa.css": css,
+        "assets/inter-eeeeeeeeee.ttf": b"\0\1\0\0",
         "assets/boot-bbbbbbbbbb.js": "console.log(1)",
         "assets/tokito_ui_site-cccccccccc.js": "export default 1;",
         "assets/tokito_ui_site_bg-dddddddddd.wasm": b"\0asm\1\0\0\0",
@@ -112,6 +114,7 @@ def run(files=None, gz=True):
         problems += check_site.check_artefacts(dist)
         problems += check_site.check_contrast(dist)
         problems += check_site.check_budgets(dist)
+        problems += check_site.check_css(dist)
         return problems
 
 
@@ -240,6 +243,78 @@ class Artefacts(unittest.TestCase):
 
     def test_a_wrong_gzip_copy_is_reported(self):
         self.assertTrue(any("does not decompress" in p for p in run({"robots.txt.gz": gzip.compress(b"other")})))
+
+
+class Stylesheet(unittest.TestCase):
+    FACE = "@font-face{font-family:Inter;src:url(/assets/inter-eeeeeeeeee.ttf) format(\"truetype\");font-display:swap}\n"
+
+    def css(self, rules, face=FACE):
+        return {"assets/site-aaaaaaaaaa.css": face + "".join(theme(f".t{i}") for i in range(8)) + rules}
+
+    def test_a_hard_coded_size_is_reported(self):
+        self.assertTrue(any("hard-coded 14px" in p for p in run(self.css(".card{padding:14px}"))))
+
+    def test_the_hairline_is_allowed(self):
+        self.assertEqual(run(self.css(".a{width:1px;margin:-1px}")), [])
+
+    def test_a_breakpoint_in_a_media_query_is_allowed(self):
+        self.assertEqual(run(self.css("@media (max-width:639px){.a{color:red}}")), [])
+
+    def test_a_missing_font_face_is_reported(self):
+        self.assertTrue(any("no @font-face" in p for p in run(self.css("a{color:red}", face=""))))
+
+    def test_a_font_that_does_not_swap_is_reported(self):
+        face = self.FACE.replace("font-display:swap", "font-display:block")
+        self.assertTrue(any("font-display:swap" in p for p in run(self.css("a{color:red}", face=face))))
+
+    def test_a_missing_font_file_is_reported(self):
+        self.assertTrue(any("does not exist" in p for p in run({**self.css("a{color:red}"), "assets/inter-eeeeeeeeee.ttf": None})))
+
+
+class LibraryRefs(unittest.TestCase):
+    def check(self, ref, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, dist = Path(tmp) / "root", Path(tmp) / "dist"
+            (root / "site/src").mkdir(parents=True)
+            (root / "site/src/config.rs").write_text(f'pub const LIB_REF: &str = "{ref}";\n')
+            dist.mkdir()
+            (dist / "llms.txt").write_text(text)
+            return check_site.check_library_refs(dist, root)
+
+    def test_a_tag_link_is_reported_while_the_ref_is_master(self):
+        found = self.check("master", "[Source](https://github.com/TokitoAI/ui/blob/v1.0.0/README.md)\n")
+        self.assertEqual(len(found), 1)
+
+    def test_a_tag_in_an_install_line_is_reported(self):
+        self.assertEqual(len(self.check("master", 'tokito_ui = { git = "x", tag = "v1.0.0" }\n')), 1)
+
+    def test_master_links_pass(self):
+        self.assertEqual(self.check("master", "[Source](https://github.com/TokitoAI/ui/blob/master/README.md)\n"), [])
+
+    def test_a_tag_ref_is_left_to_the_release_step(self):
+        self.assertEqual(self.check("v1.0.0", "[Source](https://github.com/TokitoAI/ui/blob/v1.0.0/README.md)\n"), [])
+
+
+class ReleaseTag(unittest.TestCase):
+    def release(self, tag):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        dist = Path(tmp.name)
+        (dist / "release.json").write_text(json.dumps({"tag": tag, "wasm": "assets/a.wasm"}))
+        return dist
+
+    def test_a_matching_tag_passes(self):
+        self.assertEqual(check_site.check_release_tag(self.release("site-v1.0.0"), "site-v1.0.0"), [])
+
+    def test_a_dev_build_is_reported_when_a_tag_is_expected(self):
+        problems = check_site.check_release_tag(self.release("dev"), "site-v1.0.0")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'dev'", problems[0])
+
+    def test_a_missing_release_file_is_reported(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.assertEqual(check_site.check_release_tag(Path(tmp.name), "site-v1.0.0"), ["release.json: missing"])
 
 
 class Tree(unittest.TestCase):

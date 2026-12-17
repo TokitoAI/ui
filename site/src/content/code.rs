@@ -1,12 +1,20 @@
 //! The code the page shows. `tests/content.rs` checks each snippet against the README.
 
-/// The README's Cargo dependency block.
-pub const INSTALL_TOML: &str = r#"[dependencies]
-tokito_ui = { git = "https://github.com/TokitoAI/ui", tag = "v1.0.0" }"#;
+use crate::config::{DEFAULT_BRANCH, LIB_REF, REPO};
 
-/// The Cargo dependency line, as the README gives it.
-pub const INSTALL_LINE: &str =
-    r#"tokito_ui = { git = "https://github.com/TokitoAI/ui", tag = "v1.0.0" }"#;
+/// The Cargo dependency line. The default branch needs no `tag`; any other library revision is a tag.
+pub fn install_line() -> String {
+    if LIB_REF == DEFAULT_BRANCH {
+        format!(r#"tokito_ui = {{ git = "{REPO}" }}"#)
+    } else {
+        format!(r#"tokito_ui = {{ git = "{REPO}", tag = "{LIB_REF}" }}"#)
+    }
+}
+
+/// The Cargo dependency block, as the README gives it.
+pub fn install_toml() -> String {
+    format!("[dependencies]\n{}", install_line())
+}
 
 /// The README's Quick start program.
 pub const QUICK_START: &str = r#"use eframe::egui;

@@ -115,17 +115,20 @@ fn the_theme_select_changes_the_theme() {
 }
 
 #[test]
-fn a_phone_has_a_menu_button_and_a_desktop_has_the_links() {
-    let phone = site(PHONE, DARK, "");
-    assert!(phone.query_by_label("Open menu").is_some());
-    for item in NAV {
-        assert!(
-            phone
-                .query_by_role_and_label(Role::Button, item.label)
-                .is_none(),
-            "{} is in the phone's header",
-            item.label
-        );
+fn a_phone_and_a_tablet_have_a_menu_button_and_a_desktop_has_the_links() {
+    for size in [PHONE, TABLET] {
+        let narrow = site(size, DARK, "");
+        assert!(narrow.query_by_label("Open menu").is_some());
+        for item in NAV {
+            assert!(
+                narrow
+                    .query_by_role_and_label(Role::Button, item.label)
+                    .is_none(),
+                "{} is in the header at {}",
+                item.label,
+                size.x
+            );
+        }
     }
     let desktop = site(DESKTOP, DARK, "");
     assert!(desktop.query_by_label("Open menu").is_none());
@@ -264,4 +267,81 @@ fn shift_tab_from_the_first_control_leaves_at_the_start() {
         Some(false),
         "Shift+Tab never left the page through the start"
     );
+}
+
+#[test]
+fn no_width_leaves_the_header_without_links_or_a_menu_button() {
+    let mut width = 320.0;
+    while width <= 1600.0 {
+        let h = site(vec2(width, 800.0), DARK, "");
+        let links = NAV
+            .iter()
+            .all(|item| h.query_by_role_and_label(Role::Button, item.label).is_some());
+        let menu = h.query_by_label("Open menu").is_some();
+        assert!(links || menu, "the header has neither at {width} points");
+        assert!(!(links && menu), "the header has both at {width} points");
+        width += 20.0;
+    }
+    // The widths either side of each breakpoint and of the point where the links start.
+    for width in [319.0, 639.0, 640.0, 899.0, 900.0, 1023.0, 1024.0] {
+        let h = site(vec2(width, 800.0), DARK, "");
+        let links = h
+            .query_by_role_and_label(Role::Button, NAV[0].label)
+            .is_some();
+        let menu = h.query_by_label("Open menu").is_some();
+        assert!(links || menu, "the header has neither at {width} points");
+    }
+}
+
+#[test]
+fn the_menu_holds_the_text_version_and_the_repository() {
+    let mut h = site(TABLET, DARK, "");
+    h.get_by_label("Open menu").click();
+    h.run_steps(6);
+    for label in ["Text version", "GitHub"] {
+        assert!(
+            h.query_by_role_and_label(Role::Button, label).is_some(),
+            "the menu lacks {label}"
+        );
+    }
+}
+
+#[test]
+fn tab_reaches_a_toast_before_it_leaves_the_page() {
+    let mut h = site(DESKTOP, DARK, "components");
+    h.get_by_role_and_label(Role::Tab, "Feedback").click();
+    h.run_steps(6);
+    h.get_by_role_and_label(Role::Button, "Show a toast").click();
+    h.run_steps(6);
+    assert!(h.query_by_label("Dismiss notification").is_some());
+    h.get_by_role_and_label(Role::Button, "Show a toast").focus();
+    h.run_steps(2);
+    for _ in 0..400 {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        if h.query_by_label("Dismiss notification")
+            .is_some_and(|n| n.accesskit_node().is_focused())
+        {
+            return;
+        }
+        assert_eq!(
+            host::take_left(&h.ctx),
+            None,
+            "Tab left the page before it reached the toast"
+        );
+    }
+    panic!("Tab never reached the toast");
+}
+
+#[test]
+fn tab_stays_in_the_menu_while_it_is_open() {
+    let mut h = site(PHONE, DARK, "");
+    h.get_by_label("Open menu").click();
+    h.run_steps(6);
+    for _ in 0..12 {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        assert_eq!(host::take_left(&h.ctx), None, "Tab left through the open menu");
+    }
+    assert!(h.ctx.memory(|m| m.focused()).is_some());
 }

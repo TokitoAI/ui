@@ -52,7 +52,7 @@ OG_TAGS = [
 ]
 TWITTER_TAGS = ["twitter:card", "twitter:title", "twitter:description", "twitter:image", "twitter:image:alt"]
 LD_TYPES = {"Organization", "WebSite", "WebPage", "SoftwareSourceCode", "FAQPage"}
-TEXT_EXTENSIONS = (".wasm", ".js", ".css", ".html", ".md", ".txt", ".xml", ".json")
+TEXT_EXTENSIONS = (".wasm", ".js", ".css", ".html", ".md", ".txt", ".xml", ".json", ".ttf")
 
 
 class Page(HTMLParser):
@@ -339,6 +339,23 @@ def check_links(dist, name):
     return out
 
 
+def check_library_refs(dist, root=ROOT):
+    """While the library has no release tag, LIB_REF is `master`, and no page or generated file may
+    link to a tag or tell a reader to depend on one."""
+    config = Path(root) / "site/src/config.rs"
+    found = re.search(r'pub const LIB_REF: &str = "([^"]*)";', config.read_text()) if config.exists() else None
+    if not found or found.group(1) != "master":
+        return []
+    out = []
+    pattern = re.compile(r'github\.com/TokitoAI/ui/(?:blob|tree)/v\d|\btag\s*=\s*"')
+    for path in sorted(dist.rglob("*")):
+        if path.is_file() and path.suffix in (".html", ".md", ".txt", ".xml", ".json"):
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                if pattern.search(line):
+                    out.append(f"{path.relative_to(dist)}:{number}: names a library tag, but LIB_REF is master")
+    return out
+
+
 def check_tree(dist):
     """The deploy host refuses an archive with anything but plain files and directories."""
     out = []
@@ -470,12 +487,52 @@ def check_budgets(dist):
     return out
 
 
-def run(dist, root=ROOT):
+def check_css(dist):
+    """The stylesheet takes every length from a custom property the generator wrote from the
+    tokens. A pixel literal in a rule is a hard-coded size, except the one-pixel hairline. The
+    font has to be there, and has to swap, so the text shows before it loads."""
+    out = []
+    for css in sorted((dist / "assets").glob("site-*.css")):
+        text = css.read_text()
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.startswith((":root", "[data-theme", "@font-face", "@media")) and "{" in line and line.count("{") > 1 and "--" in line:
+                continue
+            body = re.sub(r"@media[^{]*", "", line)
+            for found in re.finditer(r"(?<![\w.-])(-?\d+(?:\.\d+)?)px", body):
+                if found.group(1) not in ("1", "-1"):
+                    out.append(f"{css.name}:{number}: a hard-coded {found.group(0)}; use a token variable")
+        face = re.search(r"@font-face\{([^}]*)\}", text)
+        if not face:
+            out.append(f"{css.name}: no @font-face for Inter")
+        else:
+            if "font-display:swap" not in face.group(1):
+                out.append(f"{css.name}: the @font-face does not set font-display:swap")
+            url = re.search(r"url\(/assets/([^)]+)\)", face.group(1))
+            if not url or not (dist / "assets" / url.group(1)).exists():
+                out.append(f"{css.name}: the @font-face names a font file that does not exist")
+    return out
+
+
+def check_release_tag(dist, expect_tag):
+    """The deploy host's probe compares release.json's tag with the release it deployed, so a
+    site built without the tag in its environment must not be published."""
+    release = dist / "release.json"
+    if not release.exists():
+        return ["release.json: missing"]
+    tag = json.loads(release.read_text()).get("tag")
+    if tag != expect_tag:
+        return [f"release.json: tag is {tag!r}, expected {expect_tag!r}"]
+    return []
+
+
+def run(dist, root=ROOT, expect_tag=None):
     dist = Path(dist)
     problems = []
     if not (dist / "index.html").exists():
         return [f"{dist}: no index.html; run `just site-dist` first"]
     problems += check_tree(dist)
+    problems += check_library_refs(dist, root)
+    problems += check_css(dist)
     problems += check_style(dist, root)
     for name in ("index.html", "404.html"):
         if (dist / name).exists():
@@ -487,13 +544,24 @@ def run(dist, root=ROOT):
     problems += check_artefacts(dist)
     problems += check_contrast(dist)
     problems += check_budgets(dist)
+    if expect_tag is not None:
+        problems += check_release_tag(dist, expect_tag)
     return problems
 
 
 def main(argv):
     default = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "site-out" / "dist"
-    dist = Path(argv[1]) if len(argv) > 1 else default
-    problems = run(dist)
+    args = list(argv[1:])
+    expect_tag = None
+    if "--expect-tag" in args:
+        at = args.index("--expect-tag")
+        if at + 1 >= len(args):
+            print("check-site: --expect-tag needs a value", file=sys.stderr)
+            return 2
+        expect_tag = args[at + 1]
+        del args[at : at + 2]
+    dist = Path(args[0]) if args else default
+    problems = run(dist, expect_tag=expect_tag)
     for problem in sorted(set(problems)):
         print(problem)
     if problems:

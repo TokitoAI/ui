@@ -156,6 +156,26 @@ const frames = (page, count = 4) =>
     count,
   );
 
+// A screenshot of the window, not of the whole page: each section scrolled to the top of the window,
+// with its pictures and the font loaded, so a reviewer can read what a reader would see.
+async function sectionShots(where, page, prefix) {
+  await page.evaluate(() => document.activeElement?.blur());
+  const ids = await page.evaluate(() => [...document.querySelectorAll("main > section[id]")].map((s) => s.id));
+  for (const id of ids) {
+    await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: "start", behavior: "instant" }), id);
+    await page
+      .waitForFunction(
+        (id) => [...document.querySelectorAll(`#${id} img`)].every((img) => img.complete && img.naturalWidth > 0),
+        id,
+        { timeout: 30_000 },
+      )
+      .catch(() => fail(where, `the pictures in #${id} did not load`));
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: join(out, `${prefix}-${id}.png`) });
+  }
+}
+
 async function live(where, page) {
   await page.waitForSelector("html[data-view=live]", { timeout: READY_MS });
   await page.waitForTimeout(1500);
@@ -174,6 +194,14 @@ for (const scheme of ["light", "dark"]) {
     await page.waitForSelector("#theme-select");
     if (await page.evaluate(() => document.documentElement.dataset.view === "live")) fail(where, "the text view started the live demo");
     await runAxe(where, page);
+    const font = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].some((f) => f.family === "Inter" && f.status === "loaded");
+    });
+    if (!font) fail(where, "the Inter font did not load");
+    if (!(await page.evaluate(() => [...document.querySelectorAll("[data-open-live]")].some((el) => !el.hidden && el.offsetParent)))) {
+      fail(where, "the text view has no visible control to open the live demo");
+    }
     await page.keyboard.press("Tab");
     const first = await page.evaluate(() => document.activeElement?.textContent?.trim());
     if (first !== "Skip to content") fail(where, `the first Tab stop is "${first}", not "Skip to content"`);
@@ -181,7 +209,8 @@ for (const scheme of ["light", "dark"]) {
     if (sideways > 0) fail(where, `the page scrolls sideways by ${sideways}px`);
     await violations(where, page);
     if (width === 1280 || width === 320) {
-      await page.screenshot({ path: join(out, `text-${scheme}-${width}.png`), fullPage: true });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await sectionShots(where, page, `text-${scheme}-${width}`);
     }
     await context.close();
   }
@@ -200,6 +229,9 @@ for (const scheme of ["light", "dark"]) {
   });
   if (canvas.w < 1000 || canvas.h < 700) fail(where, `the canvas is ${canvas.w}x${canvas.h}`);
   if (!canvas.hidden) fail(where, "the text layer is still showing under the canvas");
+  if (!(await page.evaluate(() => document.querySelector("a.skip[href='#main']").hidden))) {
+    fail(where, "Skip to content is still offered while the demo is open, and its target is hidden");
+  }
   await runAxe("live 1280 dark", page);
 
   let reached = 0;
@@ -256,7 +288,8 @@ for (const scheme of ["light", "dark"]) {
   await context.close();
 }
 
-// 3. Screenshots of the live demo at three widths in both themes.
+// 3. Screenshots of the live demo: the top at three widths and the main sections at two, in both themes.
+const LIVE_SECTIONS = ["components", "blocks", "theming", "accessibility", "install", "faq"];
 for (const theme of ["dark", "light"]) {
   for (const [width, height] of [
     [390, 844],
@@ -267,10 +300,30 @@ for (const theme of ["dark", "light"]) {
     const { context, page } = await open(where, { width, height, scheme: theme, theme });
     await page.goto(`${base}/`, { waitUntil: "load" });
     await live(where, page);
-    await page.screenshot({ path: join(out, `live-${theme}-${width}.png`) });
+    await page.screenshot({ path: join(out, `live-${theme}-${width}-top.png`) });
     await violations(where, page);
     await context.close();
+    if (width === 820) continue;
+    for (const id of LIVE_SECTIONS) {
+      const at = `live ${theme} ${width} #${id}`;
+      const shot = await open(at, { width, height, scheme: theme, theme });
+      await shot.page.goto(`${base}/#${id}`, { waitUntil: "load" });
+      await live(at, shot.page);
+      await shot.page.screenshot({ path: join(out, `live-${theme}-${width}-${id}.png`) });
+      await violations(at, shot.page);
+      await shot.context.close();
+    }
   }
+}
+
+// A malformed hash must not stop the demo from starting.
+{
+  const where = "malformed hash";
+  const { context, page } = await open(where, { width: 1280, height: 800, scheme: "dark", theme: "dark" });
+  await page.goto(`${base}/#%E0%A4%A`, { waitUntil: "load" });
+  await live(where, page);
+  await violations(where, page);
+  await context.close();
 }
 
 // 4. A reader who touched the page before the demo was ready keeps the text version and chooses to open the demo.

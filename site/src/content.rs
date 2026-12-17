@@ -10,14 +10,14 @@ mod rich;
 
 pub use blocks::{file as block_file, info as block_info, BlockInfo};
 pub use code::{
-    DOC_COMMAND, INSTALL_LINE, INSTALL_TOML, QUICK_START, RUN_EXAMPLES, TESTING, THEMING,
+    install_line, install_toml, DOC_COMMAND, QUICK_START, RUN_EXAMPLES, TESTING, THEMING,
 };
 pub use families::{components_total, Family, FAMILIES};
 pub use faq::Faq;
 pub use rich::{blob, tree, Inline, Rich};
 
 use crate::catalog::BlockId;
-use crate::config::{BASE_URL, LIB_TAG, REPO};
+use crate::config::{BASE_URL, LIB_VERSION, REPO};
 
 /// How many theme presets `Tokens` has.
 pub const PRESET_COUNT: usize = 4;
@@ -255,7 +255,7 @@ pub struct Step {
     /// What to do.
     pub text: Rich,
     /// The code under it, with its language.
-    pub code: Option<(&'static str, &'static str)>,
+    pub code: Option<(&'static str, String)>,
 }
 
 /// The install section.
@@ -366,13 +366,13 @@ impl Content {
         Content {
             description: format!("TokitoUI is an MIT-licensed component library for egui 0.38: {components} themeable components and {blocks} screens with keyboard and screen reader support."),
             hero: Hero {
-                badges: vec![LIB_TAG.to_owned(), "egui 0.38".to_owned(), "MIT licence".to_owned()],
+                badges: vec![format!("version {LIB_VERSION}"), "egui 0.38".to_owned(), "MIT licence".to_owned()],
                 h1: "Accessible components for egui",
                 lead: r("TokitoUI is a component library for Rust apps built with egui. It gives you buttons, forms, menus, dialogs, tables, charts and date pickers. They share one theme, work with the keyboard and tell screen readers what they are."),
                 second: r("Your app stays one native binary: no webview, no Electron and no JavaScript runtime."),
                 primary: Cta { label: "Get started", href: format!("#{}", id::INSTALL) },
                 secondary: Cta { label: "View on GitHub", href: REPO.to_owned() },
-                install: INSTALL_LINE.to_owned(),
+                install: install_line(),
                 caption_wide: "This is the Dashboard block from examples/blocks, running live. Tab through it or sort the table.",
                 caption_compact: "This card is the quick start example, running live.",
                 note: r("This page is built with TokitoUI and compiled to WebAssembly. [Open the text version](?view=text) for plain HTML."),
@@ -425,7 +425,7 @@ impl Content {
                 heading: heading("Accessibility", "Built for keyboards and screen readers", Some("Accessibility is part of each component. On the desktop, egui passes it to the operating system through AccessKit.")),
                 cards: vec![
                     Card { title: "Roles, names and states", body: r("Each interactive component reports an AccessKit role, a name and its state: checked, expanded, selected, disabled, invalid or busy.") },
-                    Card { title: "Keyboard patterns", body: r("Each component follows the WAI-ARIA Authoring Practices pattern for its kind. Arrow keys move through menus, lists and grids. Escape closes the topmost overlay, and focus goes back to the control that opened it.") },
+                    Card { title: "Keyboard patterns", body: r("Menus, tabs, lists, grids and dialogs follow the WAI-ARIA Authoring Practices keyboard patterns, and our tests press those keys. Arrow keys move through menus, lists and grids. Escape closes the topmost overlay, and focus goes back to the control that opened it.") },
                     Card { title: "One focus ring", body: r("Every interactive component draws the same focus ring, so keyboard users can see where they are.") },
                     Card { title: "24 point targets", body: r("Every interactive component keeps a hit target of at least 24 by 24 points, the minimum WCAG 2.2 sets.") },
                     Card { title: "Reduced motion", body: r("Set `tokens.motion.reduced` and every transition jumps to its end.") },
@@ -437,7 +437,7 @@ impl Content {
             },
             compare: Compare {
                 heading: heading("Compare", "How TokitoUI fits", Some("There are good ways to build a desktop interface in Rust, and they make different trade-offs. Here is where TokitoUI sits.")),
-                caption: "Ways to build a desktop interface with Rust",
+                caption: "Ways to give a Rust program a desktop interface",
                 columns: ["Approach", "Examples", "The interface is drawn by", "You write it in"],
                 rows: vec![
                     Approach { name: "Webview", examples: "Tauri", drawn_by: "the system's webview (WebView2, WKWebView or WebKitGTK)", written_in: "HTML, CSS and JavaScript, or a Rust web framework" },
@@ -459,10 +459,10 @@ impl Content {
             install: Install {
                 heading: heading("Install", "Get started", None),
                 steps: vec![
-                    Step { text: r("Add the dependency. TokitoUI is not on crates.io yet, so add it from Git:"), code: Some(("toml", INSTALL_TOML)) },
+                    Step { text: r("Add the dependency. TokitoUI is not on crates.io yet, so add it from Git:"), code: Some(("toml", install_toml())) },
                     Step { text: r("Use egui 0.38 and egui-phosphor 0.15, and eframe 0.38 if your app runs on eframe. Upgrade egui, eframe and TokitoUI together."), code: None },
-                    Step { text: r("Install the theme and the icon font, then call components:"), code: Some(("rust", QUICK_START)) },
-                    Step { text: r("See every component:"), code: Some(("sh", RUN_EXAMPLES)) },
+                    Step { text: r("Install the theme and the icon font, then call components:"), code: Some(("rust", QUICK_START.to_owned())) },
+                    Step { text: r("See every component:"), code: Some(("sh", RUN_EXAMPLES.to_owned())) },
                 ],
                 feature_columns: ["Feature", "What it adds"],
                 features: vec![

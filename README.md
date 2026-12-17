@@ -23,7 +23,7 @@ TokitoUI is not on crates.io yet. Add it as a git dependency:
 
 ```toml
 [dependencies]
-tokito_ui = { git = "https://github.com/TokitoAI/ui", tag = "v1.0.0" }
+tokito_ui = { git = "https://github.com/TokitoAI/ui" }
 ```
 
 It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.

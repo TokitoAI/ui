@@ -28,7 +28,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
     let stats = &page.content.stats;
     let pad = cx.l.pad;
     let mut tight = *cx;
-    tight.l.pad = (pad / 2.0).min(40.0);
+    tight.l.pad = (pad / 2.0).min(cx.t.spacing.s7);
     band(ui, &tight, id::STATS, Tone::Raised, None, |ui| {
         let per_row = if cx.l.phone() { 2 } else { stats.len() };
         for row in stats.chunks(per_row) {

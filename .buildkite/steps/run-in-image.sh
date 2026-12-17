@@ -23,6 +23,15 @@ docker_args=(
   --workdir /work
 )
 
+# The only variables that reach the container are the ones named here. SITE_TAG is the tag a site
+# release is built for: without it site-gen writes "dev" into release.json and the deploy host's
+# probe rolls the release back.
+for name in SITE_TAG; do
+  if [ -n "${!name:-}" ]; then
+    docker_args+=(--env "${name}=${!name}")
+  fi
+done
+
 # Keep the cargo registry and the target directory between jobs, so each build
 # does not compile every dependency again.
 docker_args+=(

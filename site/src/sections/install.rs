@@ -19,9 +19,9 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
             for (n, step) in i.steps.iter().enumerate() {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = t.spacing.s3;
-                    let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                    let (rect, _) = ui.allocate_exact_size(vec2(t.spacing.s5 + t.spacing.s1, t.spacing.s5 + t.spacing.s1), Sense::hover());
                     ui.painter()
-                        .circle_filled(rect.center(), 14.0, t.colors.primary_soft);
+                        .circle_filled(rect.center(), rect.width() / 2.0, t.colors.primary_soft);
                     ui.painter().text(
                         rect.center(),
                         Align2::CENTER_CENTER,
@@ -41,14 +41,14 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
                                 color: t.colors.foreground,
                             },
                         );
-                        if let Some((lang, code)) = step.code {
+                        if let Some((lang, code)) = &step.code {
                             ui.add_space(t.spacing.s2);
                             code_panel(
                                 ui,
                                 cx,
                                 &format!("install-step-{n}"),
                                 "Install step",
-                                "",
+                                step_label(lang),
                                 lang,
                                 code,
                             );
@@ -76,8 +76,8 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
                     ui,
                     t.spacing.s3,
                     &[
-                        96.0_f32.min(ui.available_width() * 0.4),
-                        (ui.available_width() - 96.0 - t.spacing.s3).max(60.0),
+                        cx.m.step_label.min(ui.available_width() * 0.4),
+                        (ui.available_width() - cx.m.step_label - t.spacing.s3).max(60.0),
                     ],
                     |n, ui| {
                         if n == 0 {
@@ -131,4 +131,13 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &Page) {
             features(ui);
         }
     });
+}
+
+/// What the header of an install step's code block calls it, by language.
+fn step_label(language: &str) -> &'static str {
+    match language {
+        "toml" => "Cargo.toml",
+        "sh" => "Terminal",
+        _ => "Quick start",
+    }
 }
