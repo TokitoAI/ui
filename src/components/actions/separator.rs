@@ -1,4 +1,6 @@
-//! A hairline divider. Decorative separators are hidden from the accessibility tree.
+//! A hairline divider, optionally with a centred label ("or continue with").
+//! Decorative separators are hidden from the accessibility tree. A separator
+//! with a label is exposed unless the caller marks it decorative.
 use super::Orientation;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Stroke, Ui};
@@ -27,7 +29,7 @@ use egui::{Response, Sense, Stroke, Ui};
 #[must_use]
 pub struct Separator<'a> {
     orientation: Orientation,
-    decorative: bool,
+    decorative: Option<bool>,
     label: &'a str,
 }
 
@@ -42,7 +44,7 @@ impl<'a> Separator<'a> {
     pub fn new() -> Self {
         Self {
             orientation: Orientation::Horizontal,
-            decorative: true,
+            decorative: None,
             label: "",
         }
     }
@@ -56,7 +58,7 @@ impl<'a> Separator<'a> {
     /// Say whether the rule is only decoration. Pass `false` and a label to
     /// expose it to assistive technology. The default is `true`.
     pub fn decorative(mut self, decorative: bool) -> Self {
-        self.decorative = decorative;
+        self.decorative = Some(decorative);
         self
     }
 
@@ -69,10 +71,20 @@ impl<'a> Separator<'a> {
     /// Allocate the rule and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        let decorative = self.decorative || self.label.is_empty();
+        let decorative = self.decorative.unwrap_or(self.label.is_empty());
         let horizontal = self.orientation.horizontal();
+        let caption = (horizontal && !self.label.is_empty()).then(|| {
+            ui.painter().layout_no_wrap(
+                self.label.to_owned(),
+                egui::FontId::proportional(t.typography.caption),
+                t.colors.muted_foreground,
+            )
+        });
         let span = if horizontal {
-            egui::vec2(ui.available_width(), t.sizes.stroke)
+            let height = caption
+                .as_ref()
+                .map_or(t.sizes.stroke, |galley| galley.size().y);
+            egui::vec2(ui.available_width(), height)
         } else {
             egui::vec2(
                 t.sizes.stroke,
@@ -90,18 +102,27 @@ impl<'a> Separator<'a> {
             };
             crate::a11y::separator(&response, self.label, orientation);
         }
-        if horizontal {
+        let stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+        if let Some(galley) = caption {
+            let gap = t.spacing.s2;
+            let text = egui::Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size());
+            let y = rect.center().y;
             ui.painter().hline(
-                rect.x_range(),
-                rect.center().y,
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                rect.left()..=(text.left() - gap).max(rect.left()),
+                y,
+                stroke,
             );
+            ui.painter().hline(
+                (text.right() + gap).min(rect.right())..=rect.right(),
+                y,
+                stroke,
+            );
+            ui.painter()
+                .galley(text.min, galley, t.colors.muted_foreground);
+        } else if horizontal {
+            ui.painter().hline(rect.x_range(), rect.center().y, stroke);
         } else {
-            ui.painter().vline(
-                rect.center().x,
-                rect.y_range(),
-                Stroke::new(t.sizes.stroke, t.colors.border),
-            );
+            ui.painter().vline(rect.center().x, rect.y_range(), stroke);
         }
         response
     }

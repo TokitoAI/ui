@@ -178,4 +178,7 @@ mod parity;
 #[path = "actions/review.rs"]
 mod review;
 
+#[path = "actions/separator.rs"]
+mod separator;
+
 mod avatar_helpers;
