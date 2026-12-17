@@ -3,17 +3,21 @@ use super::{group, ActionSize, Orientation, ToggleVariant};
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Key, Modifiers, Rect, Response, Sense, Ui};
 
-/// One item in a [`ToggleGroup`].
+/// One item in a [`ToggleGroup`]: a label, an optional icon and a disabled flag.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 #[non_exhaustive]
 pub struct ToggleGroupItem<'a> {
+    /// The text drawn in the item. It is also the item's accessible name and its typeahead text.
     pub label: &'a str,
+    /// Whether the item ignores clicks and is skipped by keyboard navigation.
     pub disabled: bool,
+    /// A [`crate::icons::ph`] glyph drawn before the label, when there is one.
     pub icon: Option<&'a str>,
 }
 
 impl<'a> ToggleGroupItem<'a> {
+    /// An enabled item showing `label`, with no icon.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -22,17 +26,21 @@ impl<'a> ToggleGroupItem<'a> {
         }
     }
 
+    /// Say whether the item is disabled. A disabled item is drawn in the disabled ink, ignores
+    /// clicks and is skipped by the arrow keys.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Draw `glyph`, a [`crate::icons::ph`] constant, before the label.
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = Some(glyph);
         self
     }
 
-    /// An icon-only item. `name` is required; there is no generated fallback.
+    /// An item that shows `glyph` and is named `name`. `name` is required (an
+    /// empty one trips a debug assertion). The name is also drawn beside the glyph.
     pub fn icon_named(glyph: &'a str, name: &'a str) -> Self {
         Self {
             label: name,
@@ -48,12 +56,42 @@ impl<'a> ToggleGroupItem<'a> {
 /// Multiple selection follows a toolbar keyboard: arrows move focus, and
 /// Space or Enter flips the focused item.
 ///
+/// Use [`ToggleGroup::show_single`] for an exclusive choice such as a time
+/// range, and [`ToggleGroup::show_multiple`] for independent switches such as
+/// text styles. The items share one bordered frame and split it into
+/// segments. The caller owns the state and passes it in on every frame.
+///
+/// # Keyboard
+///
+/// The group is one tab stop: Tab reaches the selected item (the first
+/// pressed one in multiple mode), and the other items are skipped. Left and
+/// Right move focus in a horizontal group, Up and Down in a vertical one
+/// (Left and Right swap in a right-to-left theme). Home, End, PageUp and
+/// PageDown jump, and typing the start of a label focuses the next match.
+/// Movement wraps at the ends and skips disabled items.
+///
+/// In single mode, moving focus also selects the item, and Enter or Space
+/// selects the focused one. In multiple mode, moving focus changes nothing
+/// and Enter or Space flips the focused item.
+///
+/// # Accessibility
+///
+/// A single-selection group reports a radio group and each item a radio
+/// button with a checked state. A multiple-selection group reports a toolbar
+/// and each item a button with a pressed state. The group is named by its
+/// `label` and each item by its own. A disabled item reports disabled.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens, selected: &mut usize) {
-/// use tokito_ui::components::{ToggleGroup, ToggleGroupItem};
+/// # use tokito_ui::{components::{ToggleGroup, ToggleGroupItem}, Tokens};
+/// # let mut selected = 0usize;
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
 /// let items = [ToggleGroupItem::new("Day"), ToggleGroupItem::new("Week")];
-/// let _ = ToggleGroup::new("range", "Range", &items).show_single(ui, t, selected);
-/// # }
+/// let response = ToggleGroup::new("range", "Range", &items).show_single(ui, &t, &mut selected);
+/// if response.changed() {
+///     // `selected` now holds the new index
+/// }
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -69,6 +107,11 @@ pub struct ToggleGroup<'a> {
 }
 
 impl<'a> ToggleGroup<'a> {
+    /// A horizontal group of `items`. `label` is the group's accessible name.
+    ///
+    /// `id` keys the group's focus state and each item's id through
+    /// [`egui::Id::unique`], so two groups on screen need different ids.
+    /// Items are as wide as their content, in the default variant and size.
     pub fn new(
         id: impl std::hash::Hash + std::fmt::Debug,
         label: &'a str,
@@ -86,37 +129,85 @@ impl<'a> ToggleGroup<'a> {
         }
     }
 
+    /// Lay the items out in a row (the default) or a column.
     pub fn orientation(mut self, orientation: Orientation) -> Self {
         self.orientation = orientation;
         self
     }
 
+    /// Choose the resting chrome of the items. The default is [`ToggleVariant::Default`].
     pub fn variant(mut self, variant: ToggleVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Choose the item height, icon size and padding. The default is [`ActionSize::Default`].
     pub fn size(mut self, size: ActionSize) -> Self {
         self.size = size;
         self
     }
 
-    /// Split the cross-axis evenly. Without this, items size to their labels.
+    /// Fix the group's width in points. A horizontal group divides it evenly
+    /// between the items. A vertical group makes every item that wide.
+    /// Without this, each item is as wide as its content, and at least
+    /// `sizes.target_size` (24 pt).
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
     }
 
+    /// Disable every item and dim the group's frame to `opacity.disabled`.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.enabled = !disabled;
         self
     }
 
+    /// Show the group as radio buttons, one selected at a time.
+    ///
+    /// `selected` is the index of the chosen item. The group writes a new
+    /// index when the user clicks an item or moves to it with the keyboard,
+    /// and marks the returned [`Response`] as [changed](Response::changed).
+    /// An index past the end of the items selects nothing.
+    ///
+    /// ```
+    /// # use tokito_ui::{components::{ToggleGroup, ToggleGroupItem, ToggleVariant}, Tokens};
+    /// # let mut selected = 1usize;
+    /// # egui::__run_test_ui(|ui| {
+    /// let t = Tokens::dark();
+    /// let items = [
+    ///     ToggleGroupItem::new("Day"),
+    ///     ToggleGroupItem::new("Week"),
+    ///     ToggleGroupItem::new("Month").disabled(true),
+    /// ];
+    /// ToggleGroup::new("range-outline", "Range", &items)
+    ///     .variant(ToggleVariant::Outline)
+    ///     .show_single(ui, &t, &mut selected);
+    /// # });
+    /// ```
     #[must_use]
     pub fn show_single(self, ui: &mut Ui, t: &Tokens, selected: &mut usize) -> Response {
         self.show(ui, t, true, selected, &mut [])
     }
 
+    /// Show the group as independent toggles, any number pressed.
+    ///
+    /// `pressed[i]` is whether item `i` is pressed. The group flips it when
+    /// the user clicks the item or presses Enter or Space on it, and marks the
+    /// returned [`Response`] as [changed](Response::changed). An item
+    /// past the end of the slice reads as unpressed and cannot be flipped.
+    ///
+    /// ```
+    /// # use tokito_ui::{components::{ToggleGroup, ToggleGroupItem}, icons::ph, Tokens};
+    /// # let mut styles = [true, false];
+    /// # egui::__run_test_ui(|ui| {
+    /// let t = Tokens::dark();
+    /// let items = [
+    ///     ToggleGroupItem::new("Bold").icon(ph::TEXT_B),
+    ///     ToggleGroupItem::new("Italic").icon(ph::TEXT_ITALIC),
+    /// ];
+    /// ToggleGroup::new("styles", "Text style", &items).show_multiple(ui, &t, &mut styles);
+    /// # });
+    /// ```
     #[must_use]
     pub fn show_multiple(self, ui: &mut Ui, t: &Tokens, pressed: &mut [bool]) -> Response {
         let mut unused = 0;

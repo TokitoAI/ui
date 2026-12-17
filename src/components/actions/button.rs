@@ -1,3 +1,9 @@
+//! The fixed-kind text button functions.
+//!
+//! [`text_button`], [`icon_text_button`] and their sized and stateful forms
+//! pick a look from three [`ButtonKind`]s. They are thin wrappers over
+//! [`Button`]: reach for the builder when you need a variant, size or option
+//! they do not offer.
 use super::*;
 use crate::lerp_color;
 use crate::tokens::Tokens;
@@ -150,6 +156,16 @@ impl Default for ButtonState {
 /// A [`text_button_sized`] with a disabled look, a busy spinner and a minimum
 /// width. Returns a response that reports a click only when enabled and not
 /// busy.
+///
+/// ```
+/// # use tokito_ui::{components::{text_button_state, ButtonKind, ButtonSize, ButtonState}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let state = ButtonState::busy();
+/// let response = text_button_state(ui, &t, ButtonKind::Primary, ButtonSize::Md, "Checking", state);
+/// assert!(!response.clicked());
+/// # });
+/// ```
 pub fn text_button_state(
     ui: &mut Ui,
     t: &Tokens,
@@ -167,6 +183,15 @@ pub fn text_button_state(
 
 /// The width a [`text_button_sized`] with `label` takes: for giving two
 /// buttons one width ([`ButtonState::min_width`]).
+///
+/// ```
+/// # use tokito_ui::{components::{text_button_width, ButtonKind, ButtonSize}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let width = text_button_width(ui, &t, ButtonKind::Primary, ButtonSize::Md, "Cancel");
+/// assert!(width > 0.0);
+/// # });
+/// ```
 pub fn text_button_width(
     ui: &Ui,
     t: &Tokens,
@@ -183,6 +208,19 @@ pub fn text_button_width(
 }
 
 /// A text button. `height` fixes the row height; width fits the label.
+///
+/// It is a [`Button`]: Enter and Space click it when focused, and it reports
+/// a button named by `label`.
+///
+/// ```
+/// # use tokito_ui::{components::{text_button, ButtonKind}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if text_button(ui, &t, ButtonKind::Primary, "Install", t.sizes.control_md).clicked() {
+///     // start the install
+/// }
+/// # });
+/// ```
 pub fn text_button(
     ui: &mut Ui,
     t: &Tokens,
@@ -197,6 +235,14 @@ pub fn text_button(
 }
 
 /// A [`text_button`] at a named [`ButtonSize`].
+///
+/// ```
+/// # use tokito_ui::{components::{text_button_sized, ButtonKind, ButtonSize}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let _ = text_button_sized(ui, &t, ButtonKind::Secondary, ButtonSize::Sm, "Details");
+/// # });
+/// ```
 pub fn text_button_sized(
     ui: &mut Ui,
     t: &Tokens,
@@ -251,6 +297,18 @@ pub(crate) fn icon_text_button_width(
 /// With an empty `label` it is a square `height × height` button carrying
 /// just the glyph — a toolbar's "⋯" next to same-height text buttons (the
 /// frameless [`icon_button`] reads as floating text there).
+///
+/// Keyboard and accessibility behave as for [`text_button`]. An icon-only
+/// button is named by [`crate::icons::accessible_name`] for the glyph.
+///
+/// ```
+/// # use tokito_ui::{components::{icon_text_button, ButtonKind}, icons::ph, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let retry = icon_text_button(ui, &t, ButtonKind::Secondary, ph::ARROW_CLOCKWISE, "Retry", t.sizes.control_md);
+/// let _clicked = retry.clicked();
+/// # });
+/// ```
 pub fn icon_text_button(
     ui: &mut Ui,
     t: &Tokens,
@@ -270,6 +328,14 @@ pub fn icon_text_button(
 
 /// An [`icon_text_button`] at a named [`ButtonSize`]. At [`ButtonSize::Sm`]
 /// the glyph is 16 pt, in `text_2` on a secondary button.
+///
+/// ```
+/// # use tokito_ui::{components::{icon_text_button_sized, ButtonKind, ButtonSize}, icons::ph, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let _ = icon_text_button_sized(ui, &t, ButtonKind::Primary, ButtonSize::Sm, ph::PLUS, "Add part");
+/// # });
+/// ```
 pub fn icon_text_button_sized(
     ui: &mut Ui,
     t: &Tokens,

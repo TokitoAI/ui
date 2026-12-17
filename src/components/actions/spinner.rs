@@ -1,7 +1,24 @@
+//! Indeterminate spinners.
+//!
+//! [`spinner`] is the quick form and [`LoadingSpinner`] adds a default size
+//! and an accessible label. Both turn a quarter arc around a faint ring and
+//! schedule their own repaints.
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui, Vec2};
 
 /// An accent-tinted indeterminate spinner, `size` px square.
+///
+/// The arc turns at `motion.spin_rate` revolutions per second; under reduced
+/// motion it stays still and schedules no repaints. It reports a busy
+/// progress indicator named "Loading". Use [`LoadingSpinner`] to name it.
+///
+/// ```
+/// # use tokito_ui::{components::spinner, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// spinner(ui, &t, 20.0);
+/// # });
+/// ```
 pub fn spinner(ui: &mut Ui, t: &Tokens, size: f32) -> Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     paint_spinner(ui, t, rect.center(), size, t.colors.primary);
@@ -11,12 +28,16 @@ pub fn spinner(ui: &mut Ui, t: &Tokens, size: f32) -> Response {
 
 /// A spinner with an explicit accessible name.
 ///
+/// It is `sizes.icon_lg` square (20 pt by default) unless [`LoadingSpinner::size`]
+/// says otherwise, and reports a busy progress indicator named by the label.
+/// It is not focusable.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::LoadingSpinner::new()
-///     .label("Checking")
-///     .show(ui, t);
-/// # }
+/// # use tokito_ui::{components::LoadingSpinner, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// LoadingSpinner::new().label("Checking").show(ui, &t);
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -26,6 +47,7 @@ pub struct LoadingSpinner<'a> {
 }
 
 impl<'a> LoadingSpinner<'a> {
+    /// A spinner at the default size, named "Loading".
     pub fn new() -> Self {
         Self {
             size: 0.0,
@@ -33,16 +55,19 @@ impl<'a> LoadingSpinner<'a> {
         }
     }
 
+    /// Set the width and height in points. Zero or less means `sizes.icon_lg`.
     pub fn size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
 
+    /// Set the accessible name. The default is "Loading".
     pub fn label(mut self, label: &'a str) -> Self {
         self.label = label;
         self
     }
 
+    /// Allocate the spinner and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let size = if self.size > 0.0 {

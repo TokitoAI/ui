@@ -6,15 +6,33 @@ use egui::{pos2, vec2, Color32, CornerRadius, Response, Sense, Stroke, Ui};
 
 /// A labelled or icon-only button.
 ///
+/// Pick the look with [`ActionVariant`] and the height with [`ActionSize`],
+/// then add icons, a busy spinner or an invalid border as needed. Inside a
+/// [`ButtonGroup`](super::ButtonGroup) the button joins its neighbours.
+///
+/// # Keyboard
+///
 /// Enter and Space activate a focused button. A disabled or busy button is
 /// not in the tab order.
 ///
+/// # Accessibility
+///
+/// The button reports a button role. Its name is [`Button::name`] if set,
+/// otherwise the label. An icon button with neither is named by
+/// [`crate::icons::accessible_name`] for its glyph, which is "More options"
+/// for a glyph the library does not know. A busy button reports busy (not
+/// disabled). A disabled button reports disabled, and [`Button::invalid`]
+/// reports invalid. The frameless forms ([`ButtonFrame::OnHover`],
+/// [`ButtonFrame::GhostHover`]) report only the role and name.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::Button::new("Save")
-///     .variant(tokito_ui::components::ActionVariant::Default)
-///     .show(ui, t);
-/// # }
+/// # use tokito_ui::{components::{ActionVariant, Button}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if Button::new("Save").variant(ActionVariant::Default).show(ui, &t).clicked() {
+///     // save the file
+/// }
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -39,6 +57,8 @@ pub struct Button<'a> {
 }
 
 impl<'a> Button<'a> {
+    /// An enabled, framed button showing `label`, in the [`ActionVariant::Default`]
+    /// look and [`ActionSize::Default`] size.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -61,45 +81,62 @@ impl<'a> Button<'a> {
         }
     }
 
+    /// A square, icon-only button showing `glyph`, a [`crate::icons::ph`]
+    /// constant, at [`ActionSize::Icon`]. Name it with [`Button::name`] when the
+    /// default for the glyph is not specific enough.
     pub fn icon(glyph: &'a str) -> Self {
         Self::new("").leading_icon(glyph).size(ActionSize::Icon)
     }
 
+    /// Choose the fill and border. The default is [`ActionVariant::Default`].
     pub fn variant(mut self, variant: ActionVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Choose the height, icon size and side padding. The default is
+    /// [`ActionSize::Default`]. The icon sizes make the button square.
     pub fn size(mut self, size: ActionSize) -> Self {
         self.size = size;
         self
     }
 
+    /// Draw `glyph`, a [`crate::icons::ph`] constant, on the inline start side
+    /// of the label (the right in a right-to-left theme).
     pub fn leading_icon(mut self, glyph: &'a str) -> Self {
         self.leading = Some(glyph);
         self
     }
 
+    /// Draw `glyph`, a [`crate::icons::ph`] constant, on the inline end side of the label.
     pub fn trailing_icon(mut self, glyph: &'a str) -> Self {
         self.trailing = Some(glyph);
         self
     }
 
+    /// Show a 12 pt spinner before the content and ignore clicks while an
+    /// action runs. The button leaves the Tab order and reports busy.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
     }
 
+    /// Draw the disabled look (`card_hover` fill, `disabled_foreground` ink,
+    /// no border), ignore clicks, leave the Tab order and report disabled.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Mark the button as failing validation: a `destructive` border, and the
+    /// invalid state for assistive technology.
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
         self
     }
 
+    /// Set the narrowest the button gets, in points. The default is 0, so the
+    /// button fits its content. Equal-weight buttons use it to share one width.
     pub fn min_width(mut self, min_width: f32) -> Self {
         self.min_width = min_width;
         self
@@ -117,7 +154,9 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Accessible name. The English fallback for an unnamed icon button is `"Button"`.
+    /// Accessible name. Without it the name is the label, or for an icon button
+    /// the glyph's default name from [`crate::icons::accessible_name`]. A
+    /// button with no label and no glyph falls back to the English `"Button"`.
     pub fn name(mut self, name: &'a str) -> Self {
         self.name = Some(name);
         self
@@ -163,6 +202,8 @@ impl<'a> Button<'a> {
         }
     }
 
+    /// Lay out and paint the button and return its [`Response`]; check it with `.clicked()`.
+    /// A busy button never reports a click.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         if self.frame != ButtonFrame::Chrome {

@@ -2,15 +2,22 @@
 use crate::tokens::Tokens;
 use egui::Ui;
 
-/// `width_over_height` is the caller's ratio. A ratio that is not finite and
-/// greater than zero allocates nothing and does not run `contents`.
+/// A frame as wide as the space left in the row and `width / ratio` tall.
+///
+/// Use it for media or a preview that must keep its proportions as the window
+/// resizes. The ratio is width over height, so `16.0 / 9.0` is landscape. A
+/// ratio that is not finite and greater than zero allocates nothing and does
+/// not run the contents.
 ///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::AspectRatio::new(16.0 / 9.0).show(ui, t, |ui| {
+/// # use tokito_ui::{components::AspectRatio, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let shown = AspectRatio::new(16.0 / 9.0).show(ui, &t, |ui| {
 ///     ui.label("Frame");
 /// });
-/// # }
+/// assert!(shown.is_some());
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -19,10 +26,15 @@ pub struct AspectRatio {
 }
 
 impl AspectRatio {
+    /// Create a frame with `width_over_height` as its ratio (width divided by height).
     pub fn new(width_over_height: f32) -> Self {
         Self { width_over_height }
     }
 
+    /// Reserve the frame and run `contents` in a child [`Ui`] limited to it.
+    ///
+    /// Returns what `contents` returns, or `None` when the ratio is invalid.
+    /// The frame draws nothing itself, so `contents` paints the background.
     #[must_use]
     pub fn show<R>(
         self,

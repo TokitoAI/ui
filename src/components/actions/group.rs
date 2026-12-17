@@ -82,14 +82,25 @@ fn joined(radius: u8, index: usize, total: usize, horizontal: bool, rtl: bool) -
 /// A row or column of [`Button`](super::Button) and [`ToggleButton`](super::ToggleButton)
 /// children that share a border and keep the outer radius.
 ///
+/// Inside the group the buttons sit edge to edge with no gap. The first and
+/// last keep the rounded outer corners and the corners between them are square.
+/// A [`button_group_separator`] counts as a child too.
+///
+/// The group learns how many children it holds from the previous frame. On
+/// the very first frame every child still has four rounded corners.
+///
+/// The group adds no keyboard or accessibility behaviour of its own: each
+/// button keeps its own tab stop and role.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// use tokito_ui::components::{Button, ButtonGroup};
-/// let _ = ButtonGroup::new().show(ui, t, |ui| {
-///     let _ = Button::new("Day").show(ui, t);
-///     let _ = Button::new("Week").show(ui, t);
+/// # use tokito_ui::{components::{Button, ButtonGroup}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// ButtonGroup::new().show(ui, &t, |ui| {
+///     Button::new("Day").show(ui, &t);
+///     Button::new("Week").show(ui, &t);
 /// });
-/// # }
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -105,17 +116,22 @@ impl Default for ButtonGroup {
 }
 
 impl ButtonGroup {
+    /// A horizontal group.
     pub fn new() -> Self {
         Self {
             orientation: super::Orientation::Horizontal,
         }
     }
 
+    /// Lay the children out in a row (the default) or a column.
     pub fn orientation(mut self, orientation: super::Orientation) -> Self {
         self.orientation = orientation;
         self
     }
 
+    /// Run `contents` with item spacing removed and the buttons joined, and
+    /// return what it returns. A horizontal group runs right to left when
+    /// the theme direction is RTL.
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -155,6 +171,23 @@ impl ButtonGroup {
 
 /// A hairline between joined buttons. It takes a slot so the buttons on
 /// either side keep a square inner edge.
+///
+/// Call it inside [`ButtonGroup::show`]. It is `sizes.stroke` wide and
+/// `sizes.control_md` long, across the group's direction, in the `border`
+/// colour. Outside a group it draws a vertical line. It is hidden from the
+/// accessibility tree.
+///
+/// ```
+/// # use tokito_ui::{components::{button_group_separator, Button, ButtonGroup}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// ButtonGroup::new().show(ui, &t, |ui| {
+///     Button::new("Copy").show(ui, &t);
+///     button_group_separator(ui, &t);
+///     Button::new("Paste").show(ui, &t);
+/// });
+/// # });
+/// ```
 #[must_use]
 pub fn button_group_separator(ui: &mut Ui, t: &crate::Tokens) -> egui::Response {
     let _ = claim(ui.ctx(), t.radius.sm as u8);

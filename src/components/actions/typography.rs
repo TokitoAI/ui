@@ -3,14 +3,23 @@ use super::TypeStyle;
 use crate::tokens::Tokens;
 use egui::{Color32, Response, RichText, Ui};
 
+/// A run of text in one of the [`TypeStyle`] steps of the type scale.
+///
+/// The sizes, weights and inks come from the tokens, so text set this way
+/// follows the theme. See [`TypeStyle`] for what each step looks like.
+///
+/// # Accessibility
+///
+/// [`TypeStyle::H1`] to [`TypeStyle::H4`] report a heading with levels 1 to
+/// 4. Every other style reports a label. The text is not focusable.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::TypeText::new(
-///     tokito_ui::components::TypeStyle::H1,
-///     "Studio",
-/// )
-/// .show(ui, t);
-/// # }
+/// # use tokito_ui::{components::{TypeStyle, TypeText}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// TypeText::new(TypeStyle::H1, "Studio").show(ui, &t);
+/// TypeText::new(TypeStyle::Muted, "Last saved a minute ago").show(ui, &t);
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -20,10 +29,12 @@ pub struct TypeText<'a> {
 }
 
 impl<'a> TypeText<'a> {
+    /// A `text` set in `style`.
     pub fn new(style: TypeStyle, text: &'a str) -> Self {
         Self { style, text }
     }
 
+    /// Allocate the text and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let Some((size, weight, color, level)) = style_metrics(self.style, t) else {
@@ -118,6 +129,18 @@ fn inline_code(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
 }
 
 /// A vertical list. `ordered` numbers the rows; otherwise each row has a disc.
+///
+/// Each row is one line of body text with a marker (its number or a small
+/// disc) at the inline start, in reading order. Rows do not wrap. The list
+/// reports a list and each row a list item named by its text.
+///
+/// ```
+/// # use tokito_ui::{components::type_list, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// type_list(ui, &t, &["Open the file", "Pick a layer", "Export"], true);
+/// # });
+/// ```
 #[must_use]
 pub fn type_list(ui: &mut Ui, t: &Tokens, items: &[&str], ordered: bool) -> Response {
     ui.scope_builder(

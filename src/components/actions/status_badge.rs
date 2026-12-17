@@ -1,3 +1,4 @@
+//! A tone-tinted pill for per-row states.
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -10,6 +11,18 @@ use egui::{pos2, vec2, Response, Sense, Stroke, TextStyle, Ui};
 ///
 /// Senses hover, so callers can attach an explanation with
 /// `.on_hover_text(..)`.
+///
+/// [`BannerKind::Info`] is a neutral bordered pill instead of a wash. The
+/// pill is not focusable. It reports a label named by `text`; the glyph is
+/// not part of the name.
+///
+/// ```
+/// # use tokito_ui::{components::{status_badge, BannerKind}, icons::ph, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// status_badge(ui, &t, BannerKind::Success, Some(ph::CHECK), "In stock");
+/// # });
+/// ```
 pub fn status_badge(
     ui: &mut Ui,
     t: &Tokens,
