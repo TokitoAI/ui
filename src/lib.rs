@@ -62,3 +62,8 @@ pub mod tokens;
 pub use brand::{brand_mark, brand_tile};
 pub use components::overlays::menu;
 pub use tokens::{lerp_color, Tokens};
+
+// Compiles and runs the Rust blocks in README.md as doctests, so they cannot go stale.
+#[cfg(all(doctest, feature = "testing", feature = "serde"))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
