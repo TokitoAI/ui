@@ -111,7 +111,7 @@ fn nothing_names_a_library_tag_while_the_ref_is_master() {
     assert!(!content::install_toml().contains("tag"));
     assert!(!c.hero.install.contains("tag"));
     for item in &c.faq {
-        assert!(!item.answer.0.contains("tag ="), "{}", item.question);
+        assert!(!item.answer.plain().contains("tag ="), "{}", item.question);
     }
     assert!(!c.hero.badges.iter().any(|b| b.starts_with('v')));
 }
