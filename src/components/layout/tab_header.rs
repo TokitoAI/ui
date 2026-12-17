@@ -75,7 +75,7 @@ impl<'a> TabHeader<'a> {
                 egui::vec2(ui.available_width(), t.sizes.control_md),
                 crate::theme::horizontal(ui.ctx(), Align::Max),
                 |ui| {
-                    ui.vertical(|ui| {
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                         ui.spacing_mut().item_spacing.y = t.spacing.s1;
                         let heading = ui.label(crate::theme::weight(
                             RichText::new(self.title)

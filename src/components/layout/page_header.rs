@@ -103,7 +103,7 @@ impl<'a> PageHeader<'a> {
                 egui::vec2(ui.available_width(), t.sizes.control_md),
                 crate::theme::horizontal(ui.ctx(), Align::Center),
                 |ui| {
-                    ui.vertical(|ui| {
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                         let heading = ui.label(crate::theme::weight(
                             RichText::new(self.title)
                                 .text_style(TextStyle::Heading)

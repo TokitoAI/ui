@@ -170,6 +170,22 @@ pub fn tokens(ctx: &Context) -> Tokens {
         })
 }
 
+/// The left edge of a `width` wide item that starts `inset` from the start edge of `within`.
+#[cfg(feature = "studio")]
+pub(crate) fn start_x(rtl: bool, within: egui::Rect, inset: f32, width: f32) -> f32 {
+    if rtl {
+        within.right() - inset - width
+    } else {
+        within.left() + inset
+    }
+}
+
+/// The left edge of a `width` wide item that ends `inset` from the end edge of `within`.
+#[cfg(feature = "studio")]
+pub(crate) fn end_x(rtl: bool, within: egui::Rect, inset: f32, width: f32) -> f32 {
+    start_x(!rtl, within, inset, width)
+}
+
 /// The reading direction of the interface, which decides the leading and
 /// trailing edges of directional widgets.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]

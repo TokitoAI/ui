@@ -109,3 +109,6 @@ fn info_banners_take_the_info_colour() {
         case.snapshot(&mut h, "feedback/banner-info");
     });
 }
+
+#[path = "feedback/direction.rs"]
+mod direction;

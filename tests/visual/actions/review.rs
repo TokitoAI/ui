@@ -1104,3 +1104,42 @@ fn a_status_badge_puts_its_icon_at_the_start() {
         }
     });
 }
+
+#[test]
+fn a_vertical_button_group_lines_up_at_the_start_edge() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size(egui::vec2(280.0, 120.0))
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    ButtonGroup::new()
+                        .orientation(Orientation::Vertical)
+                        .show(ui, &t, |ui| {
+                            for label in ["Top", "A much longer second button"] {
+                                let _ = Button::new(label)
+                                    .variant(ActionVariant::Outline)
+                                    .show(ui, &t);
+                            }
+                        });
+                });
+            h.run_steps(3);
+            let short = h.get_by_label("Top").rect();
+            let long = h.get_by_label("A much longer second button").rect();
+            assert!(long.width() > short.width(), "the buttons differ in width");
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    (short.right() - long.right()).abs() < 1.0,
+                    "RTL buttons share the right edge: {short:?} {long:?}"
+                );
+                case.snapshot(&mut h, "actions/button-group-vertical-rtl");
+            } else {
+                assert!(
+                    (short.left() - long.left()).abs() < 1.0,
+                    "LTR buttons share the left edge: {short:?} {long:?}"
+                );
+            }
+        }
+    });
+}

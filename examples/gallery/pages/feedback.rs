@@ -138,6 +138,20 @@ impl FeedbackDemo {
             self.hide_notice =
                 c::inline_notice(ui, t, icons::ph::INFO, "Working from a local copy.", true);
         }
+        ui.collapsing("Status cards that share a title", |ui| {
+            for project in ["Project A", "Project B"] {
+                let _ = c::status_card_with_id(
+                    ui,
+                    t,
+                    project,
+                    c::BannerKind::Info,
+                    icons::ph::INFO,
+                    "Local copy",
+                    None,
+                    |ui| ui.label(project),
+                );
+            }
+        });
         ui.collapsing("Banner tones", |ui| {
             for (kind, label) in [
                 (c::BannerKind::Success, "Saved"),

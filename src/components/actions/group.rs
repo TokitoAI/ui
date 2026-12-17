@@ -155,7 +155,7 @@ impl ButtonGroup {
                     )
                     .inner
                 } else {
-                    ui.vertical(|ui| {
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                         contents(ui)
                     })

@@ -2,7 +2,7 @@
 use super::card::card_count_id;
 use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
-use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
+use egui::{pos2, vec2, Rect, Sense, Stroke, Ui, UiBuilder};
 
 /// One line of [`settings_facts`]. Build it with [`Fact::new`] or [`Fact::mono`].
 ///
@@ -126,12 +126,14 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         response.widget_info(|| crate::a11y::labelled(egui::Role::Term, true, fact.label));
 
+        let rtl = crate::theme::is_rtl(ui.ctx());
+        let label_x = crate::theme::start_x(rtl, rect, t.spacing.s4, label.size().x);
         let (label_pos, value_min) = if stacked {
             let top = rect.top() + (t.spacing.s2 - t.sizes.stroke);
             (
-                pos2(rect.left() + t.spacing.s4, top),
+                pos2(label_x, top),
                 pos2(
-                    rect.left() + t.spacing.s4,
+                    crate::theme::start_x(rtl, rect, t.spacing.s4, value.size().x),
                     top + label.size().y + t.spacing.half,
                 ),
             )
@@ -139,27 +141,33 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
             let top = rect.center().y - value.size().y / 2.0;
             (
                 // The label sits on the value's first line.
-                pos2(rect.left() + t.spacing.s4, top),
-                pos2(rect.right() - t.spacing.s4 - value.size().x, top),
+                pos2(label_x, top),
+                pos2(
+                    crate::theme::end_x(rtl, rect, t.spacing.s4, value.size().x),
+                    top,
+                ),
             )
         };
         let value_rect = Rect::from_min_size(value_min, value.size());
         if fact.mono {
             // An identifier can be selected and copied. A child ui, so the
-            // row's cursor is not moved; its lines are left-aligned in the
-            // block, which sits flush right when the value is on the label's
-            // line.
+            // row's cursor is not moved; its lines start at the start edge of
+            // the block, which sits flush at the end edge when the value is on
+            // the label's line.
             let wrap_rect = Rect::from_min_max(
-                value_rect.min,
                 pos2(
-                    value_rect.max.x + t.spacing.s1_5,
+                    value_rect.min.x - if rtl { t.spacing.s1_5 } else { 0.0 },
+                    value_rect.min.y,
+                ),
+                pos2(
+                    value_rect.max.x + if rtl { 0.0 } else { t.spacing.s1_5 },
                     value_rect.max.y + t.spacing.s5,
                 ),
             );
             let mut child = ui.new_child(
                 UiBuilder::new()
                     .max_rect(wrap_rect)
-                    .layout(Layout::top_down(Align::Min)),
+                    .layout(crate::theme::vertical(ui.ctx())),
             );
             child.add(
                 egui::Label::new(

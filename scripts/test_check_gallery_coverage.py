@@ -121,6 +121,35 @@ class CoverageTests(unittest.TestCase):
         )
         self.assertEqual(self.check(demo), ["lonely"])
 
+    def test_cfg_all_with_an_empty_any_is_off(self):
+        demo = (
+            '#[cfg(all(any(), feature = "x"))]\n'
+            "fn dead(ui: &mut Ui) { c::lonely(ui); Panel::new(); }\nfn f() {}"
+        )
+        self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])
+
+    def test_cfg_not_of_an_empty_all_is_off(self):
+        demo = "#[cfg(not(all()))]\nfn dead(ui: &mut Ui) { c::lonely(ui); Panel::new(); }\nfn f() {}"
+        self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])
+
+    def test_cfg_that_can_be_on_still_counts(self):
+        demo = (
+            '#[cfg(all(feature = "x"))]\nfn a(ui: &mut Ui) { c::lonely(ui); }\n'
+            "#[cfg(not(any()))]\nfn b(ui: &mut Ui) { let _ = Panel::new().show(ui); }"
+        )
+        self.assertEqual(self.check(demo), [])
+
+    def test_a_local_struct_with_the_same_name_is_not_a_use(self):
+        demo = (
+            "struct Panel;\nimpl Panel { fn new() -> Self { Self } fn show(self, ui: &mut Ui) {} }\n"
+            "fn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new().show(ui); }"
+        )
+        self.assertEqual(self.check(demo), ["Panel"])
+
+    def test_a_local_enum_with_the_same_name_is_not_a_use(self):
+        demo = "enum Panel { A }\nfn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new(); }"
+        self.assertEqual(self.check(demo), ["Panel"])
+
     def test_macro_rules_body_is_not_a_use(self):
         demo = "macro_rules! m { () => { c::lonely(ui); Panel::new(); }; }\nfn f() {}"
         self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])

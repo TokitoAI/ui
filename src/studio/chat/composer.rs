@@ -8,7 +8,7 @@ use super::{attachment, AttachmentGroupMode, AttachmentOptions, AttachmentState}
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
-use egui::{vec2, Align, Layout, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
+use egui::{vec2, Align, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
 
 /// State for [`chat_composer`].
 #[derive(Clone, Debug, Default)]
@@ -282,7 +282,7 @@ pub fn chat_composer(
                     let mut edit_ui = ui.new_child(
                         UiBuilder::new()
                             .max_rect(edit_rect)
-                            .layout(Layout::top_down(Align::Min)),
+                            .layout(crate::theme::vertical(ui.ctx())),
                     );
                     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
                     let edit = crate::keyboard::guard_enter(
@@ -298,6 +298,11 @@ pub fn chat_composer(
                     .min_size(edit_rect.size())
                     .desired_width(composer_w)
                     .hint_text(egui::RichText::new(hint).color(t.colors.muted_foreground));
+                    let edit = if crate::theme::is_rtl(ui.ctx()) {
+                        edit.align(egui::Align2::RIGHT_TOP)
+                    } else {
+                        edit
+                    };
                     let resp = egui::ScrollArea::vertical()
                         .id_salt(edit_id.with("scroll"))
                         .max_height(editor_height)

@@ -414,7 +414,7 @@ pub fn action_banner_with(
                     ui.add_space(t.spacing.s1);
                     ui.allocate_ui_with_layout(
                         vec2(text_w, text_h),
-                        Layout::top_down(Align::Min),
+                        crate::theme::vertical(ui.ctx()),
                         |ui| {
                             ui.set_max_width(text_w);
                             ui.spacing_mut().item_spacing.y = t.spacing.half;
