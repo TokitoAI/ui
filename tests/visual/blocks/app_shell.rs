@@ -1,6 +1,7 @@
 use super::catalog::app_shell::{show, Route, State};
 use super::catalog::BlockId;
 use egui::accesskit::Role;
+use egui::Key;
 use egui_kittest::kittest::Queryable;
 use tokito_ui::testing;
 use tokito_ui::theme::{self, Direction};
@@ -25,6 +26,15 @@ fn rail_expand_and_navigate() {
             "expanded rows are wider than the rail"
         );
         case.snapshot(&mut h, "blocks/app-shell-expanded");
+
+        h.get_by_label("Toggle sidebar").focus();
+        h.run_steps(2);
+        h.key_press(Key::Space);
+        h.run_steps(3);
+        assert!(!h.state().sidebar.open, "Space on the trigger collapses");
+        h.key_press(Key::Space);
+        h.run_steps(3);
+        assert!(h.state().sidebar.open, "Space on the trigger expands again");
 
         h.get_by_role_and_label(Role::Button, "Parts").click();
         h.run_steps(3);
