@@ -12,7 +12,7 @@ use egui::{vec2, Color32, Response, RichText, Sense, Stroke, Ui};
 /// rest: borderless, inked in `tone`'s accent (e.g. [`BannerKind::Warning`]
 /// for an attention filter) or muted text when `tone` is `None`.
 ///
-/// `height` is the pill's height — 26 on its own row; the toolbar height
+/// `height` is the pill's height, 26 on its own row; the toolbar height
 /// (34) when it shares a [`toolbar`] row with buttons and fields.
 ///
 /// Returns the chip's [`Response`]; the caller switches its filter on
@@ -93,7 +93,7 @@ pub fn filter_chip(
     response
 }
 
-/// A small toggleable pill — like [`badge`], but clickable and with a
+/// A small toggleable pill, like [`badge`], but clickable and with a
 /// selected state.
 ///
 /// Used for filter chips, tag pills, and any narrow on/off control where a

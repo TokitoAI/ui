@@ -20,15 +20,15 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AttachmentState {
-    /// Nothing is in progress. It looks the same as [`Done`](Self::Done).
-    Idle,
     /// Bytes are on their way. The title shimmers.
     Uploading,
     /// Bytes arrived and are being processed. The title shimmers.
     Processing,
     /// Failed. Put the reason in the description: colour is not the only cue.
     Error,
-    /// The file is ready. This is the default.
+    /// The file is ready and nothing is in progress. This is the default, and
+    /// the state of a file that was never uploading, such as one in a received
+    /// message. It adds no state word and no glyph.
     #[default]
     Done,
 }

@@ -1002,3 +1002,75 @@ fn focus_ring_stays_inside_the_scroll_viewport() {
         case.snapshot(&mut h, "actions/review-ring-clip");
     });
 }
+
+/// An item made with `icon_named` draws only its glyph. Its name is the accessible name, the
+/// tooltip on hover and what typing in the group matches.
+#[test]
+fn an_icon_named_toggle_item_draws_only_the_glyph() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut selected = 0usize;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(360.0, 120.0))
+            .build_ui(|ui| {
+                ui.ctx()
+                    .all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+                let items = [
+                    ToggleGroupItem::new("Day").icon(ph::SUN),
+                    ToggleGroupItem::icon_named(ph::PLUS, "Add"),
+                    ToggleGroupItem::new("Zoom").icon(ph::PLUS),
+                    ToggleGroupItem::icon_named(ph::MOON, "Night").disabled(true),
+                ];
+                let _ = ToggleGroup::new("icon-only", "Mode", &items).show_single(
+                    ui,
+                    &t,
+                    &mut selected,
+                );
+            });
+        h.run_steps(3);
+        let shown = |h: &egui_kittest::Harness<'_, _>, text: &str| {
+            testing::painted_text(h)
+                .iter()
+                .filter(|(s, ..)| s == text)
+                .count()
+        };
+        assert_eq!(
+            shown(&h, "Add"),
+            0,
+            "the name is not drawn beside the glyph"
+        );
+        assert_eq!(shown(&h, "Night"), 0);
+        assert_eq!(
+            shown(&h, "Zoom"),
+            1,
+            "a labelled item still draws its label"
+        );
+        let add = h.get_by_label("Add");
+        assert_eq!(add.accesskit_node().role(), egui::Role::RadioButton);
+        let glyph_only = add.rect().width();
+        let labelled = h.get_by_label("Zoom").rect().width();
+        assert!(
+            glyph_only < labelled - 10.0,
+            "icon-only item is narrower: {glyph_only} vs {labelled}"
+        );
+        case.snapshot(&mut h, "actions/toggle-group-icon-named");
+
+        let at = h.get_by_label("Add").rect().center();
+        h.hover_at(at);
+        h.run_steps(6);
+        assert_eq!(shown(&h, "Add"), 1, "the name shows as a tooltip");
+
+        h.get_by_label("Day").focus();
+        h.run_steps(1);
+        h.event(egui::Event::Text("a".into()));
+        h.run_steps(2);
+        assert_eq!(
+            h.get_by_role_and_label(egui::Role::RadioButton, "Add")
+                .accesskit_node()
+                .data()
+                .toggled(),
+            Some(Toggled::True),
+            "typing the start of the name selects the icon-only item"
+        );
+    });
+}

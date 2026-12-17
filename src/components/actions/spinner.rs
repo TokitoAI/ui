@@ -6,7 +6,7 @@
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui, Vec2};
 
-/// An accent-tinted indeterminate spinner, `size` px square.
+/// An accent-tinted indeterminate spinner, `size` points square.
 ///
 /// The arc turns at `motion.spin_rate` revolutions per second; under reduced
 /// motion it stays still and schedules no repaints. It reports a busy

@@ -292,7 +292,7 @@ fn install(ctx: &Context, t: &Tokens) {
     ctx.style_mut_of(theme, |style| {
         style.visuals = visuals;
 
-        // Named type scale — consume via RichText::text_style(TextStyle::Name(..)).
+        // Named type scale, consume via RichText::text_style(TextStyle::Name(..)).
         let proportional = |size: f32| FontId::new(size, FontFamily::Proportional);
         style
             .text_styles

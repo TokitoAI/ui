@@ -7,7 +7,7 @@ use super::engine::{
 use super::overlay_tokens;
 use crate::components::*;
 use crate::tokens::Tokens;
-use egui::{vec2, Align, Context, Id, Layout, Margin, RichText, Role, Sense, TextStyle, Ui};
+use egui::{vec2, Align, Context, Id, Layout, Margin, RichText, Role, Sense, Ui};
 use std::cell::Cell;
 use std::hash::Hash;
 
@@ -63,7 +63,6 @@ pub struct AlertDialogResponse {
 /// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::components::{ActionTone, AlertDialog};
 /// let t = tokito_ui::Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// let out = AlertDialog::new("delete", "Delete project?")
 ///     .description("This cannot be undone.")
@@ -222,7 +221,7 @@ impl<'a> AlertDialog<'a> {
             ui.with_layout(Layout::top_down(align).with_cross_justify(false), |ui| {
                 let r = ui.label(crate::theme::weight(
                     RichText::new(&title)
-                        .text_style(TextStyle::Name("h2".into()))
+                        .font(super::dialog::title_font(t))
                         .color(t.colors.foreground),
                     t.typography.weight_semibold,
                 ));

@@ -252,3 +252,62 @@ fn concentric_pie_slices_are_distinct_without_separators() {
         },
     );
 }
+#[test]
+fn custom_labels_are_painted_by_the_label_painter() {
+    let values = [Some(3.), Some(1.), Some(4.)];
+    for painted in [true, false] {
+        let name = if painted {
+            "data/chart-label-painter"
+        } else {
+            "data/chart-label-format-only"
+        };
+        testing::snapshot(
+            name,
+            vec2(430., 420.),
+            |ui, t| {
+                let data = (0..values.len())
+                    .map(|i| ChartDatum::new(Id::unique(i), "Run"))
+                    .collect::<Vec<_>>();
+                let options = ChartOptions::new(ChartKind::Bar, "Yield", "Run measurements")
+                    .labels(LabelMode::Custom)
+                    .label_format(&|_, v| format!("{v} u"));
+                let options = if painted {
+                    options.paint_label(&|p, r, _, t| {
+                        p.text(
+                            r.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "painted",
+                            egui::FontId::proportional(t.typography.small),
+                            t.colors.chart_3,
+                        );
+                    })
+                } else {
+                    options
+                };
+                let _ = chart(
+                    ui,
+                    t,
+                    "runs",
+                    &data,
+                    &[ChartSeries::new(Id::unique("run"), "Yield", &values)],
+                    &mut ChartState::default(),
+                    options,
+                );
+            },
+            |h, _| {
+                let text = testing::painted_text(h);
+                let count = |wanted: &str| text.iter().filter(|(s, ..)| s == wanted).count();
+                if painted {
+                    assert_eq!(count("painted"), 3, "the painter runs once per sample");
+                    assert_eq!(count("3 u"), 0, "the painter replaces the default label");
+                } else {
+                    assert_eq!(
+                        count("3 u"),
+                        1,
+                        "without a painter the formatter's text prints"
+                    );
+                }
+            },
+        );
+    }
+}

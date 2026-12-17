@@ -6,7 +6,7 @@
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2};
 
-/// A horizontal segmented control — a row of mutually-exclusive options.
+/// A horizontal segmented control, a row of mutually-exclusive options.
 ///
 /// `*selected` is the index of the active segment; clicking a segment sets it.
 /// Segments split `width` evenly. Returns the row [`Response`]; `.changed()`

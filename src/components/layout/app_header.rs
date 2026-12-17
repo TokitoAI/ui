@@ -160,10 +160,12 @@ pub struct EditableTitleResponse {
 ///
 /// Tab focuses the title button and Enter or Space opens the editor. In the
 /// editor, Enter commits when the trimmed text is not empty (the trimmed text is
-/// stored in `value`) and returns focus to the title button. Escape cancels and
-/// returns focus to where it was before editing began. Losing focus any
-/// other way ends editing and reports neither commit nor cancel. Enter is left to
-/// the input method while text is being composed.
+/// stored in `value`) and returns focus to the title button. Enter on empty or
+/// blank text ends editing without a commit and puts back in `value` the text it
+/// held before editing began. Escape cancels, puts the same text back in `value` and returns focus to where it
+/// was before editing began. Losing focus any other way ends editing and reports
+/// neither commit nor cancel. Enter is left to the input method while text is
+/// being composed.
 ///
 /// # Accessibility
 ///
@@ -201,11 +203,17 @@ pub fn editable_title(
     let btn_id = id.with("btn");
     let edit_id = id.with("edit");
     let return_key = id.with("return_focus");
+    let before_key = id.with("before_edit");
     let enabled = ui.is_enabled();
     let mut committed = false;
     let mut cancelled = false;
 
     if *is_editing && enabled {
+        // The text from before the edit, kept so a blank Enter can put it back.
+        let before_edit = ui.data_mut(|d| {
+            d.get_temp_mut_or_insert_with(before_key, || value.clone())
+                .clone()
+        });
         crate::keyboard::claim_escape(ui.ctx(), edit_id);
         let edit_w = max_width.max(t.sizes.menu_min_width);
         let edit = crate::keyboard::guard_enter(
@@ -228,6 +236,7 @@ pub fn editable_title(
             && ui.input(|i| i.key_pressed(Key::Enter) && i.modifiers == Modifiers::NONE);
 
         if esc {
+            *value = before_edit;
             *is_editing = false;
             cancelled = true;
             if let Some(ret) = ui.data(|d| d.get_temp::<crate::focus::FocusReturn>(return_key)) {
@@ -237,7 +246,9 @@ pub fn editable_title(
             }
         } else if enter {
             let trimmed = value.trim().to_owned();
-            if !trimmed.is_empty() {
+            if trimmed.is_empty() {
+                *value = before_edit;
+            } else {
                 *value = trimmed;
                 committed = true;
             }
@@ -245,6 +256,9 @@ pub fn editable_title(
             ui.memory_mut(|m| m.request_focus(btn_id));
         } else if resp.lost_focus() {
             *is_editing = false;
+        }
+        if !*is_editing {
+            ui.data_mut(|d| d.remove_temp::<String>(before_key));
         }
 
         return EditableTitleResponse {
@@ -254,6 +268,7 @@ pub fn editable_title(
         };
     }
 
+    ui.data_mut(|d| d.remove_temp::<String>(before_key));
     let font = TextStyle::Body.resolve(ui.style());
     let ink_rest = if enabled {
         t.colors.foreground

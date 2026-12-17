@@ -51,6 +51,8 @@ test:
     fi
     export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
     cargo test --locked --all-features
+    # The doctests again with default features: an example that needs a feature must say so, or this fails to build.
+    cargo test --locked --doc
 
 # Review the changed PNGs before committing them.
 snapshots:
@@ -75,9 +77,15 @@ msrv:
 
 # The library builds for the web, with every optional feature except the test harness.
 wasm:
+    #!/usr/bin/env bash
+    set -euo pipefail
     rustup target add wasm32-unknown-unknown
+    # Every feature in Cargo.toml except `default` and `testing` (which pulls in a native test harness), so a new feature cannot drift out of this check.
+    features="$(awk '/^\[features\]/ {in_features=1; next} /^\[/ {in_features=0} in_features && /^[a-z_-]+ *=/ {name=$1; if (name != "default" && name != "testing") {printf "%s%s", sep, name; sep=","}}' Cargo.toml)"
+    test -n "$features"
+    echo "wasm features: $features"
     cargo build --locked --lib --target wasm32-unknown-unknown
-    cargo build --locked --lib --target wasm32-unknown-unknown --features studio,serde,chrono,jiff
+    cargo build --locked --lib --target wasm32-unknown-unknown --features "$features"
 
 # The crates.io package holds only the library, its licences and its docs, and builds on its own.
 package:

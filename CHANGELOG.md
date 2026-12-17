@@ -22,6 +22,13 @@ All notable changes to TokitoUI are listed here. The format follows
 - `MenuRow::caption`, `menu_label_with_hint` and
   `Sizes::menu_row_caption_height` for two-line menu rows, and the studio
   `quiet_line` for a muted line of wrapped text.
+- `SettingsRow::new(label)` starts a settings row from its label.
+- `ChartOptions::paint_label` paints each label of a chart set to
+  `LabelMode::Custom`. Without a painter, `Custom` prints like `Value`, using
+  `label_format`.
+- `PaginationLabels` holds every word of a `Pagination`, including the
+  accessible names of its buttons and the "Page n of m" summary. The defaults
+  are the previous English text.
 - `status_card_with_id` shows two docked status cards that share a title in
   one parent. `status_card` keeps using the title as the id.
 
@@ -56,6 +63,33 @@ All notable changes to TokitoUI are listed here. The format follows
 - The account chip draws its open state while its menu is open. It now reads
   the overlay engine instead of egui popup memory.
 
+- `editable_title` puts the previous title back in `value` when Enter is
+  pressed on empty or blank text, and when Escape cancels. Editing ends with
+  no commit. Before, the emptied text stayed in `value`.
+- The free `breadcrumb()` draws through `Breadcrumb::show`. Its last segment
+  is hover-only (no click, no Tab stop) and marked as the current page, as in
+  `Breadcrumb`.
+- Data tables read the header height from the theme (`sizes.table_header_height`)
+  at show time. They used the built-in default, so a changed value had no
+  effect.
+- `Typeahead::push` honours the live `keyboard.typeahead_timeout`.
+- In a combobox with the list open, Page Down and Page Up move the highlight by a
+  page, as the docs said. Home and End stay with the text field's caret.
+- `modal`, `Dialog`, `AlertDialog`, `Sheet` and `Drawer` no longer panic on a
+  context that never called `theme::apply`. Their titles use the typography
+  tokens.
+- The `native_select` list is named like its trigger, without icon glyphs.
+- `ToggleGroupItem::icon_named` draws only the glyph. Its name is the accessible
+  name, the tooltip and the typeahead text. Before, the name showed beside the
+  glyph.
+- The chat avatar, the message gutter and the aligned marker read
+  `kit.avatar_sm`. They used `sizes.control_compact`.
+- `ai_helper_rail` is `kit.rail_collapsed_width` or `kit.rail_expanded_width`
+  wide, or the room the host leaves if that is less. In a wide host both
+  states used to fill it.
+- `drag_source` draws the lifted body at `kit.drag_grab_alpha` (0.5 by
+  default). It was fully opaque.
+
 ### Changed
 
 - Overlays run on one engine. Popovers, menus, selects, comboboxes, the
@@ -76,6 +110,12 @@ All notable changes to TokitoUI are listed here. The format follows
 - `modal`, `modal_with` and `modal_closable` still move no focus on open, as
   before. A `Dialog` focuses its first control on open.
 
+- Info banners and action banners use the `info` colour instead of grey.
+  Status chips, pills and dots stay grey.
+- The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the
+  arrow keys on both axes move the selection.
+- The `stat_tile` docs name the real colours of its caption and value.
+
 ### Migration
 
 - Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`,
@@ -92,3 +132,26 @@ All notable changes to TokitoUI are listed here. The format follows
 - `AccountAction` and `AccountOrg` are no longer `Copy`, because
   `AccountAction::SelectOrg` carries the organization id. Clone them where you
   copied them before.
+- `Pagination::labels(prev, next)` becomes
+  `Pagination::labels(PaginationLabels { previous, next, .. })`. Start from
+  `PaginationLabels::english()` and set the fields you want.
+- `number_input(ui, t, id, value, ...)` becomes
+  `number_input(ui, t, id, label, value, ...)`. The accessible name is no
+  longer a fixed "Quantity".
+- `Typeahead::push(text, now)` becomes `Typeahead::push(ctx, text, now)`.
+- `DataTable::header_height` is now `Option<f32>`. Read it as
+  `table.header_height.unwrap_or(t.sizes.table_header_height)`. The setter call
+  is unchanged.
+- `AttachmentState::Idle` is removed. It drew exactly like `Done`. Use `Done`.
+- Removed token fields that nothing read: `colors.success_foreground`,
+  `colors.warning_foreground`, `colors.info_foreground`, `Radius::xl`,
+  `Layers::BASE`, `Layers::SURFACE`, `KitMetrics::avatar_lg` and
+  `KitMetrics::scroller_row_estimate`. Saved themes that name the colour
+  fields still load. Use `egui::Order::Background` or `egui::Order::Middle`
+  in place of the two layers.
+- `KitMetrics::avatar_sm` defaults to 28 (was an unread 24), and the chat
+  avatar now reads it.
+- `ToggleGroupItem` gains a public `icon_only` field. It is
+  `#[non_exhaustive]`, so only code that builds it with a literal is affected.
+- `column_widths` and `header_min_widths` are no longer public. They stay
+  reachable through `testing::inspect`.

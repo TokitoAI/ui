@@ -162,7 +162,7 @@ pub(super) fn paint_dashed_rect(
 ) {
     let stroke = Stroke::new(thickness.max(0.1), color);
     let dash = dash.max(0.5);
-    // Guard the loop step — a non-positive (dash + gap) would never advance.
+    // Guard the loop step, a non-positive (dash + gap) would never advance.
     let step = (dash + gap).max(0.5);
     let edge = |a: Pos2, b: Pos2| {
         let total = (b - a).length();

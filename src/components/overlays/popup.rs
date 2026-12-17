@@ -18,7 +18,7 @@ use std::hash::Hash;
 /// [`menu_item`]s below it.
 ///
 /// `id_source` must be stable and unique (the popup's open state is keyed off
-/// it — pass e.g. `("design_kebab", design_id)`). The popup closes when an
+/// it, pass e.g. `("design_kebab", design_id)`). The popup closes when an
 /// item is clicked or the user clicks away. Returns the trigger's [`Response`].
 ///
 /// This is the legacy API. [`DropdownMenu`](super::DropdownMenu) is the
@@ -53,7 +53,7 @@ pub fn menu_button(
 /// (e.g. a bordered square [`icon_text_button`] with an empty label in a
 /// toolbar): clicking the trigger toggles the popup below it, and it closes
 /// when an item is clicked or the user clicks away. `id_source` keys the
-/// open state — stable and unique, as for [`menu_button`].
+/// open state, stable and unique, as for [`menu_button`].
 ///
 /// The menu is at least `sizes.menu_width` wide (wider only when a row's label needs it,
 /// up to `sizes.menu_max_width` (430 pt)), on a `card` fill with a hairline border, a
@@ -112,7 +112,7 @@ pub fn popup_menu(
 /// unless told otherwise, so every row that fills `available_width()` would
 /// stretch across the window; the width is therefore always set.
 ///
-/// The width is the menu's least outer width in px; a row that needs more
+/// The width is the menu's least outer width in points; a row that needs more
 /// widens it, up to `sizes.menu_max_width`. The keyboard and accessibility
 /// behaviour is that of [`popup_menu`].
 ///
@@ -155,7 +155,7 @@ pub fn popup_menu_w(
     );
 }
 
-/// The frame of a popup menu: `card` fill, 1 px `border`, `radius_md`, 4 pt
+/// The frame of a popup menu: `card` fill, 1 pt `border`, `radius_md`, 4 pt
 /// padding and the popup shadow.
 pub(super) fn menu_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()

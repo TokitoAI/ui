@@ -76,7 +76,7 @@ pub fn brand_mark(ui: &mut Ui, side: f32) -> Response {
 /// Matches the App-icon card in the Tokito logo sheet (`#07101E` navy
 /// tile, ~24 % corner radius, mark filling ~70 % of the tile's width).
 /// This is the lockup to use anywhere the mark sits in chrome (header
-/// brand block, sidebar rail, dock icon) — it gives the mark a
+/// brand block, sidebar rail, dock icon), it gives the mark a
 /// container the eye can rest on instead of floating it on the page. The tile
 /// colour is `colors.brand_tile` in the active tokens.
 ///

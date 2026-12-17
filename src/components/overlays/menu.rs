@@ -651,7 +651,7 @@ fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, 
     }
 }
 
-/// A full-bleed 1 px `border` hairline with 4 pt above and below (9 pt in
+/// A full-bleed 1 pt `border` hairline with 4 pt above and below (9 pt in
 /// all). It runs into the menu's 4 pt padding, as a separator does in a
 /// shadcn/ui dropdown, so it spans the whole card. It is a non-focusable
 /// separator to assistive technology, with a horizontal orientation and the

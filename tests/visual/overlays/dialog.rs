@@ -441,3 +441,61 @@ fn dialog_labels_name_the_close_button_in_both_chromes() {
         }
     });
 }
+
+/// A dialog title used a named text style that only `theme::apply` registers,
+/// so every dialog family panicked on a context that never called it.
+#[test]
+fn dialogs_draw_without_theme_apply() {
+    let t = Tokens::dark();
+    let mut h = Harness::builder()
+        .with_size(vec2(560.0, 360.0))
+        .with_context_setup(|ctx| ctx.set_fonts(testing::fonts()))
+        .build_ui(move |ui| {
+            let ctx = ui.ctx().clone();
+            assert!(
+                !ctx.global_style()
+                    .text_styles
+                    .contains_key(&egui::TextStyle::Name("h2".into())),
+                "the context must not have the themed text styles"
+            );
+            let mut open = true;
+            let _ = Dialog::new("bare_dialog", "Bare dialog")
+                .open(&mut open)
+                .show(&ctx, &t, |ui| {
+                    ui.label("Body");
+                });
+            let mut open = true;
+            let _ = AlertDialog::new("bare_alert", "Bare alert")
+                .action("Go", ActionTone::Default)
+                .open(&mut open)
+                .show(&ctx, &t);
+            let mut open = true;
+            modal(&ctx, &t, &mut open, "Bare modal", 320.0, |ui| {
+                ui.label("Body");
+            });
+            let mut open = true;
+            let _ = Sheet::new("bare_sheet", SheetSide::End)
+                .title("Bare sheet")
+                .open(&mut open)
+                .show(&ctx, &t, |ui| {
+                    ui.label("Body");
+                });
+            let mut open = true;
+            let _ = Drawer::new("bare_drawer")
+                .title("Bare drawer")
+                .open(&mut open)
+                .show(&ctx, &t, |ui| {
+                    ui.label("Body");
+                });
+        });
+    h.run_steps(4);
+    for title in [
+        "Bare dialog",
+        "Bare alert",
+        "Bare modal",
+        "Bare sheet",
+        "Bare drawer",
+    ] {
+        h.get_by_role_and_label(Role::Heading, title);
+    }
+}

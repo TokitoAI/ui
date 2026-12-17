@@ -134,6 +134,65 @@ pub fn pagination_range(
     out
 }
 
+/// Localisable text for [`Pagination`]: the visible Previous and Next captions,
+/// the accessible name of every button, and the compact "Page X of Y" summary.
+///
+/// Defaults to English via [`PaginationLabels::english`] and [`Default::default`].
+/// Set any field to localise. `page` and `summary` are templates: `{n}` in `page`
+/// becomes the page number, and `{page}` and `{total}` in `summary` become the
+/// current page and the page count, so a language that puts the number first
+/// still reads correctly.
+///
+/// ```
+/// let mut labels = tokito_ui::components::PaginationLabels::english();
+/// labels.next_page = "Page suivante";
+/// labels.page = "Page {n}";
+/// assert_eq!(labels.next_page, "Page suivante");
+/// ```
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PaginationLabels<'a> {
+    /// Visible text of the Previous button (default `"Previous"`).
+    pub previous: &'a str,
+    /// Visible text of the Next button (default `"Next"`).
+    pub next: &'a str,
+    /// Accessible name of the First button (default `"First page"`).
+    pub first_page: &'a str,
+    /// Accessible name of the Previous button (default `"Previous page"`).
+    pub previous_page: &'a str,
+    /// Accessible name of the Next button (default `"Next page"`).
+    pub next_page: &'a str,
+    /// Accessible name of the Last button (default `"Last page"`).
+    pub last_page: &'a str,
+    /// Accessible name template of a numbered button, `{n}` being the page number (default `"Page {n}"`).
+    pub page: &'a str,
+    /// Template of the compact summary, both visible and accessible, with `{page}` and `{total}` (default `"Page {page} of {total}"`).
+    pub summary: &'a str,
+}
+
+impl Default for PaginationLabels<'static> {
+    fn default() -> Self {
+        Self::english()
+    }
+}
+
+impl PaginationLabels<'_> {
+    /// Default English labels.
+    pub const fn english() -> PaginationLabels<'static> {
+        PaginationLabels {
+            previous: "Previous",
+            next: "Next",
+            first_page: "First page",
+            previous_page: "Previous page",
+            next_page: "Next page",
+            last_page: "Last page",
+            page: "Page {n}",
+            summary: "Page {page} of {total}",
+        }
+    }
+}
+
 /// Page navigation control with Previous/Next, numbered page links, ellipsis,
 /// compact mode, boundary First/Last buttons, RTL mirroring, and WAI-ARIA
 /// Navigation landmark semantics.
@@ -152,11 +211,11 @@ pub fn pagination_range(
 ///
 /// The control is a `Role::Navigation` landmark named by
 /// [`accessible_label`](Pagination::accessible_label) (default "Pagination"). The
-/// buttons are named "First page", "Previous page", "Next page" and "Page n", and
-/// the current page carries `aria-current="page"`. These names are not changed by
-/// [`labels`](Pagination::labels), which only changes the visible text. The
-/// compact summary is a `Role::Status` reading "Page X of Y". Disabled buttons are
-/// reported disabled.
+/// buttons are named "First page", "Previous page", "Next page", "Last page" and
+/// "Page n", and the current page carries `aria-current="page"`. The compact
+/// summary is a `Role::Status` reading "Page X of Y". Every one of these names and
+/// the visible Previous and Next captions come from [`labels`](Pagination::labels)
+/// and can be localised. Disabled buttons are reported disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -177,8 +236,7 @@ pub struct Pagination<'a> {
     boundary_count: usize,
     show_edges: bool,
     disabled: bool,
-    prev_label: &'a str,
-    next_label: &'a str,
+    labels: PaginationLabels<'a>,
     accessible_label: &'a str,
 }
 
@@ -204,8 +262,7 @@ impl<'a> Pagination<'a> {
             boundary_count: 1,
             show_edges: false,
             disabled: false,
-            prev_label: "Previous",
-            next_label: "Next",
+            labels: PaginationLabels::english(),
             accessible_label: "Pagination",
         }
     }
@@ -246,10 +303,9 @@ impl<'a> Pagination<'a> {
         self
     }
 
-    /// Sets the visible text of the Previous and Next buttons (defaults "Previous" and "Next").
-    pub fn labels(mut self, prev: &'a str, next: &'a str) -> Self {
-        self.prev_label = prev;
-        self.next_label = next;
+    /// Sets the visible captions, the accessible button names and the compact summary (default English, see [`PaginationLabels`]).
+    pub fn labels(mut self, labels: PaginationLabels<'a>) -> Self {
+        self.labels = labels;
         self
     }
 
@@ -301,7 +357,7 @@ impl<'a> Pagination<'a> {
                                 Some(first_glyph),
                                 None,
                                 None,
-                                "First page",
+                                self.labels.first_page,
                                 false,
                                 root_enabled && *page > 1,
                                 h,
@@ -316,9 +372,9 @@ impl<'a> Pagination<'a> {
                             t,
                             self.id.with("prev"),
                             Some(prev_glyph),
-                            Some(self.prev_label),
+                            Some(self.labels.previous),
                             None,
-                            "Previous page",
+                            self.labels.previous_page,
                             false,
                             root_enabled && *page > 1,
                             h,
@@ -340,7 +396,8 @@ impl<'a> Pagination<'a> {
                                     match item {
                                         PaginationItem::Page(num) => {
                                             let label = num.to_string();
-                                            let a11y_label = format!("Page {num}");
+                                            let a11y_label =
+                                                self.labels.page.replace("{n}", &num.to_string());
                                             let resp = draw_page_button(
                                                 ui,
                                                 t,
@@ -384,7 +441,11 @@ impl<'a> Pagination<'a> {
                                 }
                             }
                             PaginationVariant::Compact => {
-                                let text = format!("Page {} of {}", *page, total);
+                                let text = self
+                                    .labels
+                                    .summary
+                                    .replace("{page}", &page.to_string())
+                                    .replace("{total}", &total.to_string());
                                 let font = TextStyle::Body.resolve(ui.style());
                                 let ink = if root_enabled {
                                     t.colors.subtle_foreground
@@ -413,9 +474,9 @@ impl<'a> Pagination<'a> {
                             t,
                             self.id.with("next"),
                             None,
-                            Some(self.next_label),
+                            Some(self.labels.next),
                             Some(next_glyph),
-                            "Next page",
+                            self.labels.next_page,
                             false,
                             root_enabled && *page < total,
                             h,
@@ -433,7 +494,7 @@ impl<'a> Pagination<'a> {
                                 Some(last_glyph),
                                 None,
                                 None,
-                                "Last page",
+                                self.labels.last_page,
                                 false,
                                 root_enabled && *page < total,
                                 h,

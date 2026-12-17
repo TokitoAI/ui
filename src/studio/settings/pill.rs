@@ -3,7 +3,7 @@ use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{vec2, CornerRadius, Response, Sense, Stroke, StrokeKind, Ui};
 
-/// A neutral, round pill (22 tall): `row_hover` fill, 1 px `border`, 12 / 500
+/// A neutral, round pill (22 tall): `row_hover` fill, 1 pt `border`, 12 / 500
 /// in `subtle_foreground`. For a plan or a status ("Free plan"); [`badge`](crate::components::badge)
 /// stays for counts. Not interactive; read as a label with its text.
 ///

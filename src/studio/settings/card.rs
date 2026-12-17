@@ -31,7 +31,7 @@ pub(crate) fn next_card_row(ui: &Ui) -> (egui::Id, usize, bool) {
     (card, idx, is_last)
 }
 
-/// A card for rows: `card` fill, 1 px `border`, `radius_md`, no padding (each
+/// A card for rows: `card` fill, 1 pt `border`, `radius_md`, no padding (each
 /// [`settings_row`](crate::studio::settings_row) pads itself and draws the hairline above it). Rows must
 /// be direct children of `add_contents`' ui.
 ///
@@ -43,9 +43,7 @@ pub(crate) fn next_card_row(ui: &Ui) -> (egui::Id, usize, bool) {
 /// # egui::__run_test_ui(|ui| {
 /// let t = Tokens::dark();
 /// settings_card(ui, &t, |ui| {
-///     let mut row = SettingsRow::default();
-///     row.label = "Language";
-///     settings_row(ui, &t, row, |ui| {
+///     settings_row(ui, &t, SettingsRow::new("Language"), |ui| {
 ///         settings_value(ui, &t, "English");
 ///     });
 /// });

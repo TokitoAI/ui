@@ -103,7 +103,7 @@ fn side_of(t: &Tokens, size: CadToolSize) -> f32 {
 /// hover and is the button's accessible name.
 ///
 /// `paint_icon` is invoked with the button's `Painter`, the inner `Rect`, and
-/// the current ink colour — the caller decides what symbol to draw (Phosphor
+/// the current ink colour, the caller decides what symbol to draw (Phosphor
 /// glyph, hand-drawn schematic strokes, an image, whatever). For the common
 /// Phosphor case, use [`paint_phosphor_glyph`](crate::components::paint_phosphor_glyph) as the closure.
 ///

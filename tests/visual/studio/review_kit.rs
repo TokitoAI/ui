@@ -131,13 +131,9 @@ fn processing_is_written_out_so_it_holds_under_reduced_motion() {
         let mut h = testing::builder(t)
             .with_size([420.0, 200.0])
             .build_ui(move |ui| {
-                for (n, state) in [
-                    AttachmentState::Idle,
-                    AttachmentState::Done,
-                    AttachmentState::Processing,
-                ]
-                .into_iter()
-                .enumerate()
+                for (n, state) in [AttachmentState::Done, AttachmentState::Processing]
+                    .into_iter()
+                    .enumerate()
                 {
                     let _ = attachment(
                         ui,
@@ -161,21 +157,23 @@ fn processing_is_written_out_so_it_holds_under_reduced_motion() {
         );
         assert_eq!(
             texts.iter().filter(|s| *s == "PDF · 2.4 MB").count(),
-            2,
-            "idle and done keep the plain description: {texts:?}"
+            1,
+            "done keeps the plain description: {texts:?}"
         );
         assert_eq!(
-            label_of(&h, "report-2.pdf, Processing · PDF · 2.4 MB"),
-            "report-2.pdf, Processing · PDF · 2.4 MB"
+            label_of(&h, "report-1.pdf, Processing · PDF · 2.4 MB"),
+            "report-1.pdf, Processing · PDF · 2.4 MB"
         );
         assert!(h
-            .get_by_label("report-2.pdf, Processing · PDF · 2.4 MB")
+            .get_by_label("report-1.pdf, Processing · PDF · 2.4 MB")
             .accesskit_node()
             .is_busy());
-        assert!(!h
-            .get_by_label("report-0.pdf, PDF · 2.4 MB")
-            .accesskit_node()
-            .is_busy());
+        let done = h.get_by_label("report-0.pdf, PDF · 2.4 MB");
+        assert!(!done.accesskit_node().is_busy());
+        assert!(
+            done.accesskit_node().data().invalid().is_none(),
+            "a finished file is neither busy nor invalid"
+        );
         case.snapshot(&mut h, "studio/attachment-processing-with-description");
     });
 }

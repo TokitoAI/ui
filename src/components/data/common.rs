@@ -12,12 +12,12 @@ use std::collections::HashSet;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum DataDensity {
-    /// Rows as tall as `sizes.control_sm` (30 px by default) with `spacing.s1_5` padding.
+    /// Rows as tall as `sizes.control_sm` (30 pt by default) with `spacing.s1_5` padding.
     Compact,
-    /// Rows as tall as `sizes.control_md` (34 px by default) with `spacing.s2_5` padding.
+    /// Rows as tall as `sizes.control_md` (34 pt by default) with `spacing.s2_5` padding.
     #[default]
     Default,
-    /// Rows as tall as `sizes.control_lg` (40 px by default) with `spacing.s4` padding.
+    /// Rows as tall as `sizes.control_lg` (40 pt by default) with `spacing.s4` padding.
     Comfortable,
 }
 impl DataDensity {

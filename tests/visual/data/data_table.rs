@@ -77,10 +77,19 @@ fn toolbar_controls_share_one_centre_line_and_the_left_field_shrinks() {
                         add = text_button(ui, &t, ButtonKind::Primary, "Add part", 34.0).rect;
                         more = icon_text_button(ui, &t, ButtonKind::Secondary, "x", "", 34.0).rect;
                         // The inner text edit's rect: centred in the 34 px field.
-                        boards =
-                            number_input(ui, &t, "tb_n", 1, 1, 9, 64.0, NumberInputStyle::Field)
-                                .response
-                                .rect;
+                        boards = number_input(
+                            ui,
+                            &t,
+                            "tb_n",
+                            "Boards",
+                            1,
+                            1,
+                            9,
+                            64.0,
+                            NumberInputStyle::Field,
+                        )
+                        .response
+                        .rect;
                     },
                 );
             });
@@ -408,6 +417,74 @@ fn result_rows_keep_one_height_with_or_without_extras() {
                     &ResultRow::new("AP2112")
                         .subtitle("Regulator")
                         .chip("In stock"),
+                );
+            },
+        );
+    });
+}
+
+fn table_height(t: &Tokens, header: Option<f32>) -> f32 {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(testing::fonts());
+    let mut height = 0.0;
+    let _ = testing::measure(&ctx, egui::RawInput::default(), |ui| {
+        let columns = [DataColumn::new("Part", ColumnWidth::Flex(100.0))];
+        let mut table = DataTable::new(2, 36.0).scroll(false);
+        if let Some(h) = header {
+            table = table.header_height(h);
+        }
+        let _ = data_table(
+            ui,
+            t,
+            "table",
+            &columns,
+            &mut SortState::default(),
+            table,
+            |row, _| {
+                row.col(|ui| {
+                    ui.label("AP2112");
+                });
+            },
+        );
+        height = ui.min_rect().height();
+    });
+    height
+}
+
+#[test]
+fn a_table_header_follows_the_theme_unless_the_caller_sets_it() {
+    testing::steps(|case| {
+        let mut t = case.tokens;
+        let default = table_height(&t, None);
+        t.sizes.table_header_height += 40.0;
+        let themed = table_height(&t, None);
+        assert!(
+            (themed - default - 40.0).abs() < 0.5,
+            "a taller themed header grows the table: {default} -> {themed}"
+        );
+        let explicit = table_height(&t, Some(60.0));
+        let explicit_default = table_height(&case.tokens, Some(60.0));
+        assert!(
+            (explicit - explicit_default).abs() < 0.5,
+            "an explicit header height ignores the theme: {explicit} vs {explicit_default}"
+        );
+        case.render(
+            "data/a_table_header_follows_the_theme_unless_the_caller_sets_it",
+            [300.0, 200.0],
+            |ui, _| {
+                let columns = [DataColumn::new("Part", ColumnWidth::Flex(100.0))];
+                let _ = data_table(
+                    ui,
+                    &t,
+                    "table",
+                    &columns,
+                    &mut SortState::default(),
+                    DataTable::new(2, 36.0).scroll(false),
+                    |row, _| {
+                        row.col(|ui| {
+                            ui.label("AP2112");
+                        });
+                    },
                 );
             },
         );

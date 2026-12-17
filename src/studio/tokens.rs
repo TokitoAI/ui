@@ -15,9 +15,11 @@
 //! ```
 use egui::Color32;
 /// A palette for a schematic editor canvas: grid, symbols, wires, labels and
-/// pins. No widget in this crate reads it; a host that draws its own canvas
-/// takes the colours from `t.studio.schematic`. [`Default`] is the dark
-/// palette and [`Schematic::light`] the light one.
+/// pins. TokitoUI draws no canvas, so no widget in it reads these colours: a
+/// host that draws its own canvas takes them from `t.studio.schematic`, and
+/// the palette then follows the same theme switch and serialisation as the
+/// rest of the tokens. [`Default`] is the dark palette and [`Schematic::light`]
+/// the light one.
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
@@ -207,10 +209,10 @@ impl Default for StudioOpacity {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KitMetrics {
-    /// The small avatar diameter, in points. No widget in this crate reads it yet.
+    /// The diameter of the avatar disc beside a chat message, in points. It
+    /// also sets the gutter that keeps a message without an avatar aligned
+    /// with one that has it.
     pub avatar_sm: f32,
-    /// The large avatar diameter, in points. No widget in this crate reads it yet.
-    pub avatar_lg: f32,
     /// Share of the row a bubble may take (shadcn: 80%).
     pub bubble_max_fraction: f32,
     /// Share of the row a user message may take.
@@ -249,8 +251,6 @@ pub struct KitMetrics {
     pub scroller_peek: f32,
     /// How far, in points, above and below the viewport the scroller keeps laying out rows when culling is on.
     pub scroller_cull_overscan: f32,
-    /// A row height estimate, in points. No widget in this crate reads it yet.
-    pub scroller_row_estimate: f32,
     /// How far, in points, one Arrow Up or Arrow Down press scrolls the message scroller. It is also the smallest distance a page key moves.
     pub scroller_line_scroll: f32,
     /// The minimum height of one choice row in a questionnaire, in points.
@@ -259,13 +259,13 @@ pub struct KitMetrics {
     pub questionnaire_indicator: f32,
     /// The widest a questionnaire grows, in points.
     pub questionnaire_max_width: f32,
-    /// The width of the collapsed thread rail, in points. No widget in this crate reads it yet.
+    /// The width of the collapsed [`ai_helper_rail`](crate::studio::ai_helper_rail), in points. A narrower host gives it less.
     pub rail_collapsed_width: f32,
-    /// The width of the expanded thread rail, in points. No widget in this crate reads it yet.
+    /// The width of the expanded [`ai_helper_rail`](crate::studio::ai_helper_rail), in points. A narrower host gives it less.
     pub rail_expanded_width: f32,
     /// The gap, in points, between the help button and the corner of the screen it is anchored to, and between the message scroller's jump-to-latest button and the bottom of the scroller.
     pub help_offset: f32,
-    /// The opacity of an item while it is being dragged, 0..=1. No widget in this crate reads it yet.
+    /// The opacity of an item while the pointer drags it with [`drag_source`](crate::studio::drag_source), 0..=1.
     pub drag_grab_alpha: f32,
     /// Share of a choice indicator its check glyph fills.
     pub choice_glyph_ratio: f32,
@@ -275,8 +275,7 @@ pub struct KitMetrics {
 impl Default for KitMetrics {
     fn default() -> Self {
         Self {
-            avatar_sm: 24.0,
-            avatar_lg: 36.0,
+            avatar_sm: 28.0,
             bubble_max_fraction: 0.8,
             user_bubble_max_fraction: 0.72,
             reaction_overlap: 8.0,
@@ -296,7 +295,6 @@ impl Default for KitMetrics {
             scroller_edge_threshold: 8.0,
             scroller_peek: 64.0,
             scroller_cull_overscan: 800.0,
-            scroller_row_estimate: 80.0,
             scroller_line_scroll: 40.0,
             questionnaire_choice_height: 40.0,
             questionnaire_indicator: 16.0,
@@ -403,7 +401,7 @@ pub struct StudioTokens {
     pub plan_label_share: f32,
     /// How long the "Saved" confirmation next to a settings field stays on screen.
     pub saved_duration: std::time::Duration,
-    /// The schematic canvas palette. No widget in this crate reads it.
+    /// The schematic canvas palette, for a host that draws its own canvas.
     pub schematic: Schematic,
     /// The chat bubble and avatar colours, read by the chat kit.
     pub chat: ChatColors,

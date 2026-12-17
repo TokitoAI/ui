@@ -442,7 +442,7 @@ impl<V: PartialEq + Clone> SelectUi<'_, V> {
 /// A dropdown select. The trigger box shows `current` and a caret; clicking it
 /// opens a popup below, which `add_options` fills with [`select_option`] rows.
 ///
-/// `id_source` must be stable and unique — the open state is keyed off it
+/// `id_source` must be stable and unique, the open state is keyed off it
 /// (`set_open(ctx, Id::unique(id_source), true)` opens it from code). `width`
 /// fixes the trigger width. Returns the trigger [`Response`]; the caller learns
 /// of a new choice from the [`select_option`] it builds.
@@ -641,6 +641,7 @@ fn run<R>(
             &ctx,
             NavKeys {
                 home_end: true,
+                page: true,
                 vim: false,
             },
         );

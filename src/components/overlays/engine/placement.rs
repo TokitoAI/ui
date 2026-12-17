@@ -107,9 +107,9 @@ pub enum MaxHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Arrow {
-    /// Length of the arrow's base along the surface edge, in px.
+    /// Length of the arrow's base along the surface edge, in points.
     pub width: f32,
-    /// How far the arrow tip reaches from the surface edge, in px.
+    /// How far the arrow tip reaches from the surface edge, in points.
     pub height: f32,
     /// Kept clear between the arrow and a corner of the surface.
     pub padding: f32,
@@ -192,12 +192,12 @@ impl Placement {
         self.align = align;
         self
     }
-    /// Set the gap between anchor and surface, in px.
+    /// Set the gap between anchor and surface, in points.
     pub fn side_offset(mut self, offset: f32) -> Self {
         self.side_offset = offset;
         self
     }
-    /// Set the shift along the anchor edge, in px.
+    /// Set the shift along the anchor edge, in points.
     pub fn align_offset(mut self, offset: f32) -> Self {
         self.align_offset = offset;
         self
@@ -207,7 +207,7 @@ impl Placement {
         self.avoid_collisions = avoid;
         self
     }
-    /// Set the margin kept clear inside the bounds, in px.
+    /// Set the margin kept clear inside the bounds, in points.
     pub fn collision_padding(mut self, padding: f32) -> Self {
         self.collision_padding = padding;
         self

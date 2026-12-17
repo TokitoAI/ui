@@ -10,7 +10,7 @@ use crate::tokens::Tokens;
 use egui::{Response, Sense, Stroke, Ui, Vec2};
 
 /// A rounded square tile with a short centred caption (a package name,
-/// `"LQFP-48"`) or, when `text` is empty, a centred Phosphor `glyph` — the
+/// `"LQFP-48"`) or, when `text` is empty, a centred Phosphor `glyph`, the
 /// visual anchor at the head of a detail view.
 ///
 /// The tile is `side` points square and is not interactive. Text wider than the

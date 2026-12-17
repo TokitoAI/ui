@@ -86,7 +86,7 @@ pub struct PlanOption<'a> {
     /// Under the button, 12 in `warning`: a problem the person didn't cause
     /// ("Payments are unavailable right now. …").
     pub error: Option<&'a str>,
-    /// The recommended option: a 1 px `primary` border at 45 % and accent
+    /// The recommended option: a 1 pt `primary` border at 45 % and accent
     /// check marks.
     pub recommended: bool,
 }

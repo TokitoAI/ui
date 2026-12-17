@@ -61,8 +61,9 @@ pub fn status_card<R>(
 /// Like [`status_card`], with an explicit `id_salt` that identifies the card
 /// within its parent in place of the title.
 ///
-/// Escape and the notice regions tell cards apart by this id, so two cards
-/// that share a title need different salts. Pass a stable value, such as a
+/// Escape tells docked cards apart by this id, so two cards that share a title
+/// need different salts. The notice regions only see the floating
+/// [`status_overlay`], which is keyed by its own `id_source`. Pass a stable value, such as a
 /// record id, not one that changes from frame to frame.
 ///
 /// ```
@@ -187,8 +188,8 @@ pub fn status_overlay<R>(
     inner.expect("status overlay content is always rendered")
 }
 
-/// Draws the card. `owner` identifies it for Escape and for the notice
-/// regions, so two cards with the same title stay apart.
+/// Draws the card. `owner` identifies it for Escape and, for a floating card,
+/// for the notice regions, so two cards with the same title stay apart.
 fn status_card_frame<R>(
     ui: &mut Ui,
     t: &Tokens,

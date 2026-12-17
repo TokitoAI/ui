@@ -46,8 +46,7 @@ fn plan_row(
         ui,
         t,
         {
-            let mut options = SettingsRow::default();
-            options.label = name;
+            let mut options = SettingsRow::new(name);
             options.description = Some(desc);
             options.prominent = true;
             options.leading = Some(Leading::Plan {
@@ -133,8 +132,7 @@ fn billing_visual() {
                     ui,
                     t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Cancel plan";
+                        let mut options = SettingsRow::new("Cancel plan");
                         options.description =
                             Some("You keep Pro until Jan 13, 2027, then move to Free.");
                         options
@@ -153,8 +151,7 @@ fn billing_visual() {
                     ui,
                     t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Cancel Pro?";
+                        let mut options = SettingsRow::new("Cancel Pro?");
                         options.description=Some("Your plan stays active until Jan 13, 2027. Then you move to Free (12 a week). Your projects aren't affected. This can't be undone.");
                         options
                     },
@@ -292,8 +289,7 @@ fn billing_visual() {
                 ui,
                 t,
                 {
-                    let mut options = SettingsRow::default();
-                    options.label = "Team";
+                    let mut options = SettingsRow::new("Team");
                     options.description =
                         Some("Per seat, with one credit pool for the organization.");
                     options.leading = Some(Leading::Plan {
@@ -343,8 +339,7 @@ fn billing_visual() {
                 ui,
                 t,
                 {
-                    let mut options = SettingsRow::default();
-                    options.label = "Top-up credits";
+                    let mut options = SettingsRow::new("Top-up credits");
                     options.description_lead = Some("120 expire on Wed, Dec 16.");
                     options.description=Some("The other 252 expire on Mar 2, 2027. Your runs use these until the weekly credits reset.");
                     options.badge = Some({
@@ -362,8 +357,7 @@ fn billing_visual() {
                 ui,
                 t,
                 {
-                    let mut options = SettingsRow::default();
-                    options.label = "Carried over";
+                    let mut options = SettingsRow::new("Carried over");
                     options.description = Some(
                         "Your last run went slightly over. This comes out of next week's credits.",
                     );
@@ -390,8 +384,7 @@ fn billing_visual() {
                 ui,
                 t,
                 {
-                    let mut options = SettingsRow::default();
-                    options.label = "No weekly credits";
+                    let mut options = SettingsRow::new("No weekly credits");
                     options.description =
                         Some("Acme Labs has no plan, so runs use top-up credits only.");
                     options

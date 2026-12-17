@@ -6,7 +6,7 @@ use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Ui, Vec2};
 
-/// A pulsing loading placeholder of `size` — stands in for a value that is
+/// A pulsing loading placeholder of `size`, stands in for a value that is
 /// being fetched (a price cell while pricing refreshes). Animates by itself
 /// (schedules its own repaints while visible).
 ///

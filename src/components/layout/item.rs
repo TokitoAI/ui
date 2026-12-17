@@ -23,7 +23,7 @@ pub enum ItemVariant {
     /// Transparent at rest; highlights with `row_hover` when interactive.
     #[default]
     Default,
-    /// Framed by a 1 px border and rounded corners.
+    /// Framed by a 1 pt border and rounded corners.
     Outline,
     /// Quiet muted surface (`colors.muted`).
     Muted,

@@ -13,7 +13,7 @@ use egui::{Align, Layout, Response, RichText, Role, Stroke, Ui};
 use std::hash::Hash;
 
 /// Actions emitted by the [`conversation_sidebar`] header / chrome (not the
-/// individual rows — those return their own `Response`).
+/// individual rows, those return their own `Response`).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum SidebarAction {

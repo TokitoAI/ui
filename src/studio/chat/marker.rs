@@ -199,7 +199,7 @@ pub fn marker(
     let gap = t.spacing.s2;
     let rtl = crate::theme::is_rtl(ui.ctx());
     let inset = if opts.aligned {
-        t.sizes.control_compact + t.spacing.s3
+        t.studio.kit.avatar_sm + t.spacing.s3
     } else {
         0.0
     };

@@ -360,7 +360,7 @@ pub fn popover(
         .show(trigger, &t, add_contents);
 }
 
-/// A [`popover`] dressed as a menu: `popover` fill, 1 px `border`, radius
+/// A [`popover`] dressed as a menu: `popover` fill, 1 pt `border`, radius
 /// 12, 4 pt padding and the popup shadow, `width` wide in all (content gets
 /// `width` less the padding and border), right edges aligned with the
 /// trigger when it sits in the right half of the window. For a panel that

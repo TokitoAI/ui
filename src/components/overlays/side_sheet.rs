@@ -8,7 +8,7 @@ use egui::Ui;
 use std::hash::Hash;
 
 /// A right-hand detail sheet that slides in beside the content that follows
-/// it (which narrows to make room) — an inspector for the selected row of a
+/// it (which narrows to make room), an inspector for the selected row of a
 /// table. Call it **before** laying out the neighbouring content in the same
 /// `ui`. `open` animates the slide; the sheet never closes itself (wire Esc
 /// / a close button in `add_contents`). Returns `add_contents`' value while

@@ -11,7 +11,7 @@ use std::hash::Hash;
 
 /// A bordered search field: a magnifier glyph + a single-line text edit.
 ///
-/// Same identity rules as [`text_input`]. `width` is in px and the height is
+/// Same identity rules as [`text_input`]. `width` is in points and the height is
 /// `sizes.control_md`. The glyph is decoration only: the box has no clear
 /// button.
 ///

@@ -9,16 +9,21 @@
 //! frame painted ([`painted_text`], [`stroke_colours`], [`painted_text_colour`],
 //! [`visit_shapes`]) or measure it ([`measure`], [`contrast`]).
 //!
-//! The examples here are compiled but not run, because they render images and
-//! compare them with baselines on disk.
+//! Most examples here run under `cargo test --doc`, because kittest drives egui
+//! without a GPU. The ones that compare images with baselines on disk are
+//! marked `no_run`, and each says so.
 use crate::{theme, Tokens};
 use egui_kittest::{Harness, HarnessBuilder, SnapshotOptions};
 
 /// The input time, in seconds, that each harness step advances (1/60 s).
 ///
-/// ```no_run
-/// use tokito_ui::testing::STEP_SECONDS;
-/// assert!(STEP_SECONDS > 0.0);
+/// ```
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark()).build_ui(|_ui| {});
+/// let before = harness.ctx.input(|i| i.time);
+/// harness.step();
+/// let elapsed = harness.ctx.input(|i| i.time) - before;
+/// assert!((elapsed - f64::from(testing::STEP_SECONDS)).abs() < 1e-9);
 /// ```
 pub const STEP_SECONDS: f32 = 1.0 / 60.0;
 
@@ -26,9 +31,12 @@ pub const STEP_SECONDS: f32 = 1.0 / 60.0;
 /// proportional family, plus the Phosphor icon font. Inter is embedded so CI
 /// never consults OS fonts.
 ///
-/// ```no_run
-/// # let ctx = egui::Context::default();
-/// ctx.set_fonts(tokito_ui::testing::fonts());
+/// ```
+/// let fonts = tokito_ui::testing::fonts();
+/// assert_eq!(fonts.families[&egui::FontFamily::Proportional][0], "Inter");
+/// assert!(fonts.font_data.contains_key("Inter"));
+/// let ctx = egui::Context::default();
+/// ctx.set_fonts(fonts);
 /// ```
 pub fn fonts() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
@@ -53,7 +61,7 @@ pub fn fonts() -> egui::FontDefinitions {
 /// `Harness::run_steps`. Kittest sets the style's animation time to zero
 /// after setup. Call [`enable_motion`] to sample a transition.
 ///
-/// ```no_run
+/// ```
 /// use tokito_ui::{testing, Tokens};
 /// let t = Tokens::dark();
 /// let mut harness = testing::builder(t)
@@ -62,6 +70,9 @@ pub fn fonts() -> egui::FontDefinitions {
 ///         ui.button("Save");
 ///     });
 /// harness.run_steps(3);
+/// assert_eq!(harness.ctx.theme(), egui::Theme::Dark);
+/// assert_eq!(tokito_ui::theme::tokens(&harness.ctx), t);
+/// assert!(testing::painted_text(&harness).iter().any(|(text, ..)| text == "Save"));
 /// ```
 pub fn builder<S>(t: Tokens) -> HarnessBuilder<S> {
     Harness::builder()
@@ -83,12 +94,16 @@ pub fn builder<S>(t: Tokens) -> HarnessBuilder<S> {
 /// disables the host animation clock after context setup, so enabling just the
 /// theme would leave it paused.
 ///
-/// ```no_run
-/// use tokito_ui::{testing, Tokens};
+/// ```
+/// use tokito_ui::{testing, theme, Tokens};
 /// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
 ///     ui.button("Hover me");
 /// });
+/// assert_eq!(harness.ctx.global_style().animation_time, 0.0);
 /// testing::enable_motion(&harness);
+/// let t = theme::tokens(&harness.ctx);
+/// assert!(!t.motion.reduced);
+/// assert_eq!(harness.ctx.global_style().animation_time, t.motion.base);
 /// harness.run_steps(10);
 /// ```
 pub fn enable_motion<S>(h: &Harness<'_, S>) {
@@ -106,6 +121,9 @@ pub fn enable_motion<S>(h: &Harness<'_, S>) {
 ///
 /// # Panics
 /// Panics if rendering fails or the image differs from the baseline.
+///
+/// The example is `no_run`: it renders with wgpu and compares against
+/// baseline PNGs on disk, so it only compiles here.
 ///
 /// ```no_run
 /// use tokito_ui::{testing, Tokens};
@@ -159,6 +177,9 @@ fn fit_contents(image: image::RgbaImage, margin: u32) -> image::RgbaImage {
 /// and compares each with its baseline. `size` is the viewport in points and
 /// `draw` receives the UI and the palette.
 ///
+/// The example is `no_run`: it renders with wgpu and compares against
+/// baseline PNGs on disk, so it only compiles here.
+///
 /// ```no_run
 /// use tokito_ui::testing;
 /// testing::snapshot_both("badge", egui::vec2(160.0, 40.0), |ui, t| {
@@ -171,6 +192,9 @@ pub fn snapshot_both(name: &str, size: egui::Vec2, draw: impl FnMut(&mut egui::U
 
 /// Like [`snapshot_both`], and runs `check` on the harness after three steps
 /// and before the comparison, so a test can assert behaviour first.
+///
+/// The example is `no_run`: it renders with wgpu and compares against
+/// baseline PNGs on disk, so it only compiles here.
 ///
 /// ```no_run
 /// use tokito_ui::testing;
@@ -203,6 +227,9 @@ pub fn snapshot(
 /// A sequence of frames rendered with one palette and one fixed input clock.
 /// [`steps`] hands one to your closure for the dark preset and then for the
 /// light preset.
+///
+/// The example is `no_run`: it renders with wgpu and compares against
+/// baseline PNGs on disk, so it only compiles here.
 ///
 /// ```no_run
 /// use tokito_ui::testing;
@@ -253,6 +280,9 @@ impl Steps {
 /// # Panics
 /// Panics if `run` records no snapshot, or records two with the same name.
 ///
+/// The example is `no_run`: it renders with wgpu and compares against
+/// baseline PNGs on disk, so it only compiles here.
+///
 /// ```no_run
 /// use tokito_ui::testing;
 /// testing::steps(|case| {
@@ -280,12 +310,13 @@ pub fn steps(mut run: impl FnMut(&mut Steps)) {
 /// Runs one egui pass with `input` and returns its output with the texture
 /// changes dropped. A geometry-only pass has no renderer to consume them.
 ///
-/// ```no_run
+/// ```
 /// let ctx = egui::Context::default();
 /// let output = tokito_ui::testing::measure(&ctx, egui::RawInput::default(), |ui| {
 ///     ui.label("Hello");
 /// });
 /// assert!(output.textures_delta.is_empty());
+/// assert!(!output.shapes.is_empty());
 /// ```
 pub fn measure(
     ctx: &egui::Context,
@@ -314,10 +345,12 @@ fn luminance(c: Color32) -> f64 {
 /// same colour) up to 21.0 (black on white). The order of the arguments does
 /// not matter.
 ///
-/// ```no_run
+/// ```
 /// use egui::Color32;
 /// let ratio = tokito_ui::testing::contrast(Color32::BLACK, Color32::WHITE);
 /// assert!((ratio - 21.0).abs() < 1e-9);
+/// assert_eq!(ratio, tokito_ui::testing::contrast(Color32::WHITE, Color32::BLACK));
+/// assert_eq!(tokito_ui::testing::contrast(Color32::RED, Color32::RED), 1.0);
 /// ```
 pub fn contrast(fg: Color32, bg: Color32) -> f64 {
     let (a, b) = (luminance(fg), luminance(bg));
@@ -327,7 +360,7 @@ pub fn contrast(fg: Color32, bg: Color32) -> f64 {
 /// Calls `visit` for each leaf shape of `output` in paint order, descending
 /// into nested shape vectors.
 ///
-/// ```no_run
+/// ```
 /// # let ctx = egui::Context::default();
 /// let output = tokito_ui::testing::measure(&ctx, egui::RawInput::default(), |ui| {
 ///     ui.label("Hello");
@@ -338,6 +371,7 @@ pub fn contrast(fg: Color32, bg: Color32) -> f64 {
 ///         texts += 1;
 ///     }
 /// });
+/// assert_eq!(texts, 1);
 /// ```
 pub fn visit_shapes(output: &egui::FullOutput, mut visit: impl FnMut(&egui::Shape)) {
     fn walk(shape: &egui::Shape, visit: &mut impl FnMut(&egui::Shape)) {
@@ -357,7 +391,7 @@ pub fn visit_shapes(output: &egui::FullOutput, mut visit: impl FnMut(&egui::Shap
 /// Returns the text shapes of the harness's last frame in paint order, as
 /// (text, origin, laid-out width in points).
 ///
-/// ```no_run
+/// ```
 /// use tokito_ui::{testing, Tokens};
 /// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
 ///     ui.label("Hello");
@@ -380,14 +414,15 @@ pub fn painted_text<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Pos2, f32)> {
 /// Returns the stroke colour of every rectangle in the harness's last frame,
 /// in paint order.
 ///
-/// ```no_run
+/// ```
 /// use tokito_ui::{testing, Tokens};
 /// let t = Tokens::dark();
 /// let mut harness = testing::builder(t).build_ui(|ui| {
 ///     ui.button("Save");
 /// });
 /// harness.run();
-/// let _colours = testing::stroke_colours(&harness);
+/// let colours = testing::stroke_colours(&harness);
+/// assert!(!colours.is_empty());
 /// ```
 pub fn stroke_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
     let mut out = Vec::new();
@@ -402,7 +437,7 @@ pub fn stroke_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
 /// Returns the colour of the first section of the last painted text shape
 /// whose whole text equals `text`, or `None` if nothing painted that text.
 ///
-/// ```no_run
+/// ```
 /// use tokito_ui::{testing, Tokens};
 /// let t = Tokens::dark();
 /// let mut harness = testing::builder(t).build_ui(|ui| {
@@ -410,6 +445,7 @@ pub fn stroke_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
 /// });
 /// harness.run();
 /// assert!(testing::painted_text_colour(&harness, "Hello").is_some());
+/// assert!(testing::painted_text_colour(&harness, "Missing").is_none());
 /// ```
 pub fn painted_text_colour<S>(h: &Harness<'_, S>, text: &str) -> Option<Color32> {
     let mut out = None;
@@ -428,7 +464,45 @@ pub fn painted_text_colour<S>(h: &Harness<'_, S>, text: &str) -> Option<Color32>
 #[doc(hidden)]
 pub mod inspect {
     pub use crate::components::data::caption::caption_job;
-    pub use crate::components::data::table::{column_widths, header_min_widths};
+
+    /// Resolves the width of each data table column for a table `width` wide.
+    /// `header_min[i]` is the width column `i`'s header needs; a column is
+    /// never narrower than that, whatever its [`ColumnWidth`] says.
+    ///
+    /// [`ColumnWidth`]: crate::components::ColumnWidth
+    pub fn column_widths(
+        columns: &[crate::components::DataColumn<'_>],
+        header_min: &[f32],
+        width: f32,
+    ) -> Vec<f32> {
+        crate::components::data::table::column_widths(columns, header_min, width)
+    }
+
+    /// Measures the width each data table column needs for its header caption
+    /// or its widest fit value, plus `cell_padding` on both sides.
+    ///
+    /// ```
+    /// # use tokito_ui::{components::*, testing::inspect::*, Tokens};
+    /// # egui::__run_test_ui(|ui| {
+    /// let t = Tokens::dark();
+    /// let columns = [
+    ///     DataColumn::new("Name", ColumnWidth::Flex(120.)),
+    ///     DataColumn::numeric("Price", ColumnWidth::Fixed(80.)),
+    /// ];
+    /// let min = header_min_widths(ui, &t, &columns, t.spacing.s2_5);
+    /// let widths = column_widths(&columns, &min, 400.);
+    /// assert_eq!(widths.len(), 2);
+    /// assert!(widths.iter().zip(&min).all(|(w, m)| w >= m));
+    /// # });
+    /// ```
+    pub fn header_min_widths(
+        ui: &egui::Ui,
+        t: &crate::Tokens,
+        columns: &[crate::components::DataColumn<'_>],
+        cell_padding: f32,
+    ) -> Vec<f32> {
+        crate::components::data::table::header_min_widths(ui, t, columns, cell_padding)
+    }
     pub use crate::components::forms::slider::{
         nearest_tier, place_tier_labels, tier_fraction, tier_step,
     };

@@ -15,9 +15,11 @@ use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Stroke, TextSty
 pub enum AiHelperRailState {
     /// Not rendered at all.
     Hidden,
-    /// Thin (~44 px) icon-only rail with a single sparkle button to expand.
+    /// Thin icon-only rail with a single sparkle button to expand. It is
+    /// `t.studio.kit.rail_collapsed_width` wide.
     CollapsedGlyph,
-    /// Full ~280 px rail with suggestions and a quick composer.
+    /// Full rail with suggestions and a quick composer. It is
+    /// `t.studio.kit.rail_expanded_width` wide.
     Expanded,
 }
 
@@ -50,16 +52,19 @@ pub enum AiHelperRailAction {
 ///
 /// Three visual states:
 ///
-/// - [`AiHelperRailState::Hidden`] — the primitive returns immediately
+/// - [`AiHelperRailState::Hidden`]: the primitive returns immediately
 ///   without drawing.
-/// - [`AiHelperRailState::CollapsedGlyph`] — paints a single ~44 px column
-///   with a sparkle icon button; clicking emits `Expand`.
-/// - [`AiHelperRailState::Expanded`] — paints the full rail: header with
-///   close + collapse, a stack of suggestion chips, and a quick composer.
+/// - [`AiHelperRailState::CollapsedGlyph`]: paints a single column,
+///   `t.studio.kit.rail_collapsed_width` wide, with a sparkle icon button;
+///   clicking emits `Expand`.
+/// - [`AiHelperRailState::Expanded`]: paints the full rail,
+///   `t.studio.kit.rail_expanded_width` wide: header with close + collapse, a
+///   stack of suggestion chips, and a quick composer.
 ///
-/// The caller is expected to host this in an [`egui::Panel::right`] (or
-/// equivalent) and adjust the panel's `exact_size` to match the current
-/// state. It returns at most one [`AiHelperRailAction`] per frame; apply it
+/// The rail takes the width of its state, or the room the host leaves when
+/// that is less. The caller is expected to host this in an
+/// [`egui::Panel::right`] (or equivalent) and size the panel to the same two
+/// tokens for the current state. It returns at most one [`AiHelperRailAction`] per frame; apply it
 /// to your state.
 ///
 /// # Keyboard
@@ -97,11 +102,19 @@ pub fn ai_helper_rail(
     suggestions: &[&str],
     composer: &mut ChatComposerState,
 ) -> Option<AiHelperRailAction> {
-    match state {
-        AiHelperRailState::Hidden => None,
-        AiHelperRailState::CollapsedGlyph => collapsed_glyph_rail(ui, t),
-        AiHelperRailState::Expanded => expanded_rail(ui, t, suggestions, composer),
-    }
+    let width = match state {
+        AiHelperRailState::Hidden => return None,
+        AiHelperRailState::CollapsedGlyph => t.studio.kit.rail_collapsed_width,
+        AiHelperRailState::Expanded => t.studio.kit.rail_expanded_width,
+    };
+    ui.scope(|ui| {
+        ui.set_max_width(width.min(ui.available_width()));
+        match state {
+            AiHelperRailState::CollapsedGlyph => collapsed_glyph_rail(ui, t),
+            _ => expanded_rail(ui, t, suggestions, composer),
+        }
+    })
+    .inner
 }
 
 fn collapsed_glyph_rail(ui: &mut Ui, t: &Tokens) -> Option<AiHelperRailAction> {
@@ -149,7 +162,7 @@ fn expanded_rail(
                 egui::Role::Complementary,
                 &labels.ai_helper,
                 |ui| {
-                    // Header — title + collapse + close.
+                    // Header, title + collapse + close.
                     ui.horizontal(|ui| {
                         ui.label(icons::icon_text(
                             icons::ph::SPARKLE,
@@ -198,7 +211,7 @@ fn expanded_rail(
                     );
                     ui.add_space(t.spacing.s3);
 
-                    // Suggestion chips — stacked vertically.
+                    // Suggestion chips, stacked vertically.
                     crate::a11y::group(
                         ui,
                         ui.scope_id().with("ai_helper_suggestions"),
@@ -214,7 +227,7 @@ fn expanded_rail(
                         },
                     );
 
-                    // Composer at bottom — push to bottom of available space.
+                    // Composer at bottom, push to bottom of available space.
                     ui.with_layout(
                         Layout::bottom_up(Align::Min).with_cross_justify(true),
                         |ui| {

@@ -69,7 +69,7 @@ pub struct Toast {
     /// Stable identity, used to dismiss a specific toast.
     id: u64,
     /// Optional dedupe key. A keyed toast replaces any existing toast with
-    /// the same key instead of stacking a duplicate — for live status that
+    /// the same key instead of stacking a duplicate, for live status that
     /// updates in place (e.g. an ERC summary) rather than discrete events.
     key: Option<String>,
     /// What the user sees.
@@ -80,14 +80,14 @@ pub struct Toast {
     /// dismisses it with the ✕ button (errors and warnings).
     until: Option<std::time::Instant>,
     /// An optional one-click action: a button label plus an opaque tag the
-    /// caller chose. `toast_overlay` doesn't interpret the tag — it just
+    /// caller chose. `toast_overlay` doesn't interpret the tag, it just
     /// reports it back (see [`ToastActionClick`]) so the holder can carry
     /// whatever it needs to undo/follow up (e.g. `"bom_undo_boards:<id>:4"`).
     action: Option<(String, String)>,
     /// How [`toast_overlay`] lays it out.
     style: ToastStyle,
     /// For a keyed toast: how long its key stays quiet after the toast goes
-    /// away (dismissed or cleared) — see
+    /// away (dismissed or cleared), see
     /// [`ToastStack::set_keyed_with_cooldown`]. `Duration::ZERO` for none.
     cooldown: Duration,
     extra: Details,
@@ -105,18 +105,18 @@ struct Details {
 /// How [`toast_overlay`] lays a toast out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum ToastStyle {
-    /// A 300 px card: kind icon, the wrapped message and a ✕, then the
+    /// A 300 pt card: kind icon, the wrapped message and a ✕, then the
     /// action button (if any) on its own row.
     #[default]
     Card,
-    /// One compact row (~38 px): a small kind icon, the message on a single
+    /// One compact row (~38 pt): a small kind icon, the message on a single
     /// line (ellipsised past a max width) and the action button inline on
-    /// the right — [`ToastStack::push_action_line`].
+    /// the right, [`ToastStack::push_action_line`].
     Line,
 }
 
 /// Reported by [`toast_overlay`] when a toast's action button is clicked
-/// this frame — see [`ToastStack::push_with_action`].
+/// this frame, see [`ToastStack::push_with_action`].
 #[derive(Debug, Clone)]
 pub struct ToastActionClick {
     /// The id of the toast whose button was clicked, as returned when it was pushed.
@@ -163,11 +163,11 @@ pub struct ToastStack {
 }
 
 impl ToastStack {
-    /// Default visible time per non-sticky toast — currently 4 seconds.
+    /// Default visible time per non-sticky toast, currently 4 seconds.
     pub const DEFAULT_TTL: std::time::Duration = crate::tokens::Feedback::TOAST_DURATION;
 
     /// Visible time for a non-sticky toast carrying an action button
-    /// ([`Self::push_with_action`]) — long enough to read the message and
+    /// ([`Self::push_with_action`]), long enough to read the message and
     /// reach the button (an "Undo" gone in 4 s is barely an undo).
     pub const ACTION_TTL: std::time::Duration = crate::tokens::Feedback::ACTION_TOAST_DURATION;
 
@@ -179,7 +179,7 @@ impl ToastStack {
     /// `push_error`/`push_warning` (sticky, never auto-expiring) can't grow
     /// `items` without bound over a long-running session. The currently
     /// *visible* window (the newest [`Self::MAX_VISIBLE`] toasts, including
-    /// sticky errors) is never evicted — only older, already-invisible
+    /// sticky errors) is never evicted, only older, already-invisible
     /// entries are dropped, oldest/already-expired first.
     pub const MAX_RETAINED: usize = 100;
 
@@ -227,7 +227,7 @@ impl ToastStack {
     /// Push a toast with a one-click action button (e.g. "Undo"). The
     /// `action_tag` is returned verbatim by `toast_overlay` through
     /// [`ToastActionClick`] when the button is clicked, so the caller can
-    /// carry whatever state it needs to act on it — `toast_overlay` never
+    /// carry whatever state it needs to act on it, `toast_overlay` never
     /// interprets it. The action button dismisses the toast when clicked.
     /// A non-sticky action toast lives [`Self::ACTION_TTL`].
     /// Returns the new toast's id.
@@ -254,14 +254,14 @@ impl ToastStack {
         id
     }
 
-    /// Push a **compact, keyed** action toast: one ~38 px row — a small
+    /// Push a **compact, keyed** action toast: one ~38 pt row, a small
     /// kind icon, `message` on a single line (ellipsised if long) and the
     /// action button inline on the right; no title row, no ✕. For a quick
     /// "did X · Undo" confirmation that shouldn't cover half the window.
     ///
     /// If a live toast with `key` is already showing, it is **replaced in
-    /// place** — new message, kind, label and tag, and its timer reset to
-    /// the full [`Self::ACTION_TTL`] — instead of stacking another. To carry
+    /// place**, new message, kind, label and tag, and its timer reset to
+    /// the full [`Self::ACTION_TTL`], instead of stacking another. To carry
     /// state across replacements (an undo that should restore the value
     /// from before the *first* change), read the showing toast's tag with
     /// [`Self::live_action_tag`] before pushing. The tag is reported back
@@ -309,7 +309,7 @@ impl ToastStack {
         id
     }
 
-    /// The action tag of the toast with `key`, if one is still showing —
+    /// The action tag of the toast with `key`, if one is still showing:
     /// `None` once it expired, was dismissed, or its action was clicked.
     /// Lets a caller of [`Self::push_action_line`] merge a new event into
     /// the payload of the run already on screen.
@@ -429,7 +429,7 @@ impl ToastStack {
         self.items.len()
     }
 
-    /// How many retained toasts have a key starting with `prefix` — e.g.
+    /// How many retained toasts have a key starting with `prefix`, e.g.
     /// `count_for_prefix("sync:")` for a test asserting that sync code
     /// raised none.
     pub fn count_for_prefix(&self, prefix: &str) -> usize {
@@ -470,13 +470,13 @@ impl ToastStack {
     /// Bound `items` to [`Self::MAX_RETAINED`] after an insert.
     ///
     /// `items` is oldest-first (pushes append), and [`toast_overlay`] renders
-    /// the newest [`Self::MAX_VISIBLE`] — that tail is the "currently
+    /// the newest [`Self::MAX_VISIBLE`], that tail is the "currently
     /// visible" window and is never touched here, so a live sticky error on
     /// screen can never be evicted out from under the user. Already-expired
     /// entries are dropped first (mirrors [`Self::prune`], since `push` can
     /// run several times between overlay frames); if that alone isn't enough,
     /// the oldest remaining invisible entries are dropped next, regardless of
-    /// kind — an off-screen sticky error the user will never scroll back to
+    /// kind, an off-screen sticky error the user will never scroll back to
     /// is retained no better than a duplicate one further down the queue.
     fn enforce_capacity(&mut self) {
         if self.items.len() <= Self::MAX_RETAINED {
@@ -489,7 +489,7 @@ impl ToastStack {
         while self.items.len() > Self::MAX_RETAINED {
             let evictable = self.items.len() - visible;
             if evictable == 0 {
-                // Nothing left outside the visible window to evict — the cap
+                // Nothing left outside the visible window to evict, the cap
                 // is smaller than MAX_VISIBLE (misconfiguration); stop rather
                 // than evict something on screen.
                 break;

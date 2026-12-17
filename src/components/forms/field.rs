@@ -18,12 +18,12 @@ use egui::{Id, InnerResponse, Response, Role, Ui};
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldSize {
-    /// A compact control, `sizes.control_sm` (30 px by default).
+    /// A compact control, `sizes.control_sm` (30 pt by default).
     Small,
-    /// The standard control, `sizes.control_md` (34 px by default).
+    /// The standard control, `sizes.control_md` (34 pt by default).
     #[default]
     Default,
-    /// A roomy control, `sizes.control_lg` (40 px by default).
+    /// A roomy control, `sizes.control_lg` (40 pt by default).
     Large,
 }
 impl FieldSize {
@@ -127,7 +127,7 @@ pub struct Control<'a> {
     /// Replaces the message shown when a slider or tier field has a bad
     /// bound, step, value or stop list.
     pub configuration_error: Option<&'a str>,
-    /// The preferred width in px, capped at the width available. `None` uses
+    /// The preferred width in points, capped at the width available. `None` uses
     /// all of the width available.
     pub width: Option<f32>,
     pub(super) grouped: bool,
@@ -188,7 +188,7 @@ impl<'a> Control<'a> {
         self.configuration_error = Some(message);
         self
     }
-    /// Sets the preferred width in px.
+    /// Sets the preferred width in points.
     pub fn width(mut self, value: f32) -> Self {
         self.width = Some(value);
         self

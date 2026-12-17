@@ -23,7 +23,8 @@ pub enum BannerKind {
     Danger,
     /// A caution, in the `warning` colour.
     Warning,
-    /// Neutral information, in the `subtle_foreground` grey.
+    /// Information, in the `info` colour on a banner and the `subtle_foreground`
+    /// grey on a chip, pill, status dot or status badge.
     Info,
     /// Brand emphasis, in the `primary` colour (a healthy or best-choice state
     /// in a data table, such as plenty of stock).
@@ -54,13 +55,7 @@ pub fn banner(
     title: &str,
     body: &str,
 ) -> Response {
-    let accent = match kind {
-        BannerKind::Success => t.colors.success,
-        BannerKind::Danger => t.colors.destructive,
-        BannerKind::Warning => t.colors.warning,
-        BannerKind::Info => t.colors.subtle_foreground,
-        BannerKind::Accent => t.colors.primary,
-    };
+    let accent = banner_accent(t, kind);
     let pad = t.spacing.s3;
     let icon_box = t.spacing.s5 - t.spacing.half;
     let width = ui.available_width();
@@ -226,7 +221,7 @@ fn banner_actions(ui: &mut Ui, t: &Tokens, actions: BannerActions<'_>) -> Banner
 // action banner, empty panel
 // ---------------------------------------------------------------------------
 
-/// The accent colour a [`BannerKind`] maps to — shared by the tone-aware
+/// The accent colour a [`BannerKind`] maps to, shared by the tone-aware
 /// data-display primitives below.
 pub(crate) fn kind_accent(t: &Tokens, kind: BannerKind) -> Color32 {
     match kind {
@@ -238,9 +233,18 @@ pub(crate) fn kind_accent(t: &Tokens, kind: BannerKind) -> Color32 {
     }
 }
 
+/// The accent colour of a banner of `kind`: [`kind_accent`], except that an
+/// info banner takes the `info` colour instead of the neutral grey.
+fn banner_accent(t: &Tokens, kind: BannerKind) -> Color32 {
+    match kind {
+        BannerKind::Info => t.colors.info,
+        _ => kind_accent(t, kind),
+    }
+}
+
 /// A full-width, tone-tinted callout with an optional trailing action
-/// button: leading icon, bold `title`, a muted `body`, and — when
-/// `action` is `Some((icon, label))` — a primary [`icon_text_button`] on the
+/// button: leading icon, bold `title`, a muted `body`, and, when
+/// `action` is `Some((icon, label))`, a primary [`icon_text_button`] on the
 /// right. For one concise page-level state ("Sign in to see live prices")
 /// that has a single fix; per-item states belong next to their item.
 ///
@@ -349,7 +353,7 @@ pub fn action_banner_with(
     body: &str,
     actions: BannerActions<'_>,
 ) -> BannerResponse {
-    let accent = kind_accent(t, kind);
+    let accent = banner_accent(t, kind);
     let mut out = BannerResponse::default();
     let frame = egui::Frame::new()
         .fill(accent.gamma_multiply(t.opacity.notice))

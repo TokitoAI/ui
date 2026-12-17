@@ -70,3 +70,42 @@ mod notifications;
 mod surfaces;
 #[path = "feedback/toast_stack.rs"]
 mod toast_stack;
+
+#[test]
+fn info_banners_take_the_info_colour() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([470.0, 200.0])
+            .build_ui(move |ui| {
+                banner(
+                    ui,
+                    &t,
+                    BannerKind::Info,
+                    ph::INFO,
+                    "Offline",
+                    "Changes are saved locally.",
+                );
+                let mut actions = BannerActions::default();
+                actions.primary = Some((ph::ARROW_CLOCKWISE, "Retry"));
+                let _ = action_banner_with(
+                    ui,
+                    &t,
+                    BannerKind::Info,
+                    ph::CLOUD_SLASH,
+                    "Sync paused",
+                    "Reconnect to upload.",
+                    actions,
+                );
+            });
+        h.run_steps(3);
+        for glyph in [ph::INFO, ph::CLOUD_SLASH] {
+            assert_eq!(
+                testing::painted_text_colour(&h, glyph),
+                Some(t.colors.info),
+                "the icon of the info banner with {glyph:?} is painted in `colors.info`"
+            );
+        }
+        case.snapshot(&mut h, "feedback/banner-info");
+    });
+}

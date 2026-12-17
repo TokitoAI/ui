@@ -586,7 +586,6 @@ fn attachments_states_sizes_orientations_and_actions() {
     testing::steps(|case| {
         case.render("studio/attachment-states", [640.0, 460.0], |ui, t| {
             for (n, state) in [
-                AttachmentState::Idle,
                 AttachmentState::Uploading,
                 AttachmentState::Processing,
                 AttachmentState::Error,

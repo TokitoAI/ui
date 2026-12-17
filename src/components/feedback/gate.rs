@@ -14,19 +14,19 @@ use crate::tokens::Tokens;
 use egui::{Align, Layout, RichText, Sense, TextStyle, Ui, UiBuilder, Vec2};
 
 /// A full-bleed gated / locked state: a heavy tinted scrim filling `ui`'s
-/// current available rect, with a centred vertical stack — a rounded
+/// current available rect, with a centred vertical stack, a rounded
 /// brand-tile visual carrying a small corner badge glyph, a display-weight
 /// heading, one muted subline, and a primary CTA with a leading icon.
 ///
 /// egui has no real backdrop blur, so the scrim is approximated with a
 /// high-opacity base fill plus a soft two-layer accent glow behind the
-/// card for depth, rather than a translucent wash over live content —
+/// card for depth, rather than a translucent wash over live content:
 /// give this its own `Ui` scoped to exactly the region that should read as
 /// gated (e.g. a `CentralPanel` spanning a message list *and* its
 /// composer), not a thin strip over just part of it.
 ///
 /// Generalized on purpose: only the icon, heading, body copy, and button
-/// icon/label are baked in here — what the button *does* is entirely the
+/// icon/label are baked in here, what the button *does* is entirely the
 /// caller's concern. Today's only consumer is the chat panel's Tokito
 /// Cloud sign-in gate, but any future gated/empty chrome state (a locked
 /// feature, an unconfigured integration, …) can reuse this unchanged.
@@ -165,8 +165,8 @@ pub fn gate_overlay_with(
     let id = ui.make_persistent_id(id);
     let rect = ui.available_rect_before_wrap();
     // Claim the whole area as click-and-drag so nothing behind it is
-    // clickable while gated — `Sense::hover()` alone does not intercept
-    // clicks under egui 0.35's hit-testing (a hover-only rect never blocks
+    // clickable while gated: `Sense::hover()` alone does not intercept
+    // clicks under egui's hit-testing (a hover-only rect never blocks
     // a click from reaching whatever egui would otherwise hit at that
     // position), so it would silently fail to actually gate the area.
     // Intercept the pointer without adding an empty tab stop before the action.
@@ -178,7 +178,7 @@ pub fn gate_overlay_with(
     crate::a11y::node(&shield, |n| n.set_description(body));
     crate::a11y::describe(&shield, egui::Role::Region, heading);
 
-    // Layer 1: a near-opaque base — the closest egui gets to a heavy
+    // Layer 1: a near-opaque base, the closest egui gets to a heavy
     // backdrop scrim without real blur support.
     let scrim = t.colors.scrim;
     ui.painter().rect_filled(rect, 0.0, scrim);

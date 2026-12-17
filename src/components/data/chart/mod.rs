@@ -108,7 +108,8 @@ pub enum LabelMode {
     Value,
     /// Every visible sample is listed below the chart as category and value.
     List,
-    /// Like `Value`; pair it with [`ChartOptions::label_format`] to choose the text.
+    /// Every sample's label is painted by [`ChartOptions::paint_label`]. Without a
+    /// painter it prints like `Value`, using [`ChartOptions::label_format`] for the text.
     Custom,
 }
 
@@ -146,11 +147,11 @@ pub enum LegendPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChartSize {
-    /// `sizes.menu_width` tall (256 px with the default tokens).
+    /// `sizes.menu_width` tall (256 pt with the default tokens).
     Compact,
-    /// `sizes.panel_width` tall (420 px with the default tokens).
+    /// `sizes.panel_width` tall (420 pt with the default tokens).
     Default,
-    /// `sizes.panel_width + sizes.header_height` tall (472 px with the default tokens).
+    /// `sizes.panel_width + sizes.header_height` tall (472 pt with the default tokens).
     Large,
     /// All the height the parent has left, but never less than `sizes.menu_min_width`.
     Fit,
@@ -322,6 +323,7 @@ pub struct ChartOptions<'a> {
     status: DataStatus<'a>,
     label_format: Option<FormatValue<'a>>,
     paint_mark: Option<Paint<'a>>,
+    paint_label: Option<Paint<'a>>,
     paint_grid: Option<PaintGrid<'a>>,
     paint_shape: Option<Paint<'a>>,
 }
@@ -361,6 +363,7 @@ impl<'a> ChartOptions<'a> {
             status: DataStatus::Ready,
             label_format: None,
             paint_mark: None,
+            paint_label: None,
             paint_grid: None,
             paint_shape: None,
         }
@@ -418,6 +421,13 @@ impl<'a> ChartOptions<'a> {
     /// square centred on the sample.
     pub fn paint_mark(mut self, f: Paint<'a>) -> Self {
         self.paint_mark = Some(f);
+        self
+    }
+    /// Set the painter used for each sample's label when the label mode is [`LabelMode::Custom`].
+    /// It gets a square of `sizes.target_size` centred where the label would print, and the
+    /// sample's key. The painter replaces the default label, so draw the text yourself.
+    pub fn paint_label(mut self, f: Paint<'a>) -> Self {
+        self.paint_label = Some(f);
         self
     }
     /// Set a painter for a grid of your own, given the whole chart area. It runs after the
@@ -1053,13 +1063,22 @@ fn explore(
             let pos = rect
                 .shrink(t.spacing.s3)
                 .clamp(s.at - vec2(0., t.spacing.s3));
-            painter.text(
-                pos,
-                Align2::CENTER_CENTER,
-                v.label(s),
-                FontId::proportional(t.typography.small),
-                t.colors.foreground,
-            );
+            let custom = opts
+                .paint_label
+                .filter(|_| opts.labels == LabelMode::Custom);
+            if let Some(paint) = custom {
+                let slot =
+                    Rect::from_center_size(pos, vec2(t.sizes.target_size, t.sizes.target_size));
+                paint(&painter, slot, s.key, t);
+            } else {
+                painter.text(
+                    pos,
+                    Align2::CENTER_CENTER,
+                    v.label(s),
+                    FontId::proportional(t.typography.small),
+                    t.colors.foreground,
+                );
+            }
         }
     }
     (hover, activated)

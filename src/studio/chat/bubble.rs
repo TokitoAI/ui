@@ -59,7 +59,7 @@ pub fn chat_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
 /// The avatar disc with no accessibility node: [`message`](super::message)
 /// names the whole row instead.
 pub(super) fn paint_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Response {
-    let side = t.sizes.control_compact;
+    let side = t.studio.kit.avatar_sm;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
     let (fill, ink, glyph_size, glyph) = match kind {
         BubbleKind::User => (

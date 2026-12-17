@@ -36,9 +36,12 @@ pub(super) enum StartAt {
 /// Which keys a host hands to the list.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NavKeys {
-    /// Home, End, PageUp and PageDown move the highlight (a text field keeps
-    /// them for its caret).
+    /// Home and End move the highlight to the first and last option (a text
+    /// field keeps them for its caret).
     pub home_end: bool,
+    /// PageUp and PageDown move the highlight by a page. A text field has no
+    /// use for them, so a combobox can take these without taking Home and End.
+    pub page: bool,
     /// Ctrl+N, Ctrl+P, Ctrl+J and Ctrl+K move it too (cmdk `vimBindings`).
     pub vim: bool,
 }
@@ -63,9 +66,9 @@ pub(super) fn take_nav(ctx: &Context, keys: NavKeys) -> Option<Nav> {
             Some(Nav::First)
         } else if keys.home_end && take(Modifiers::NONE, Key::End) {
             Some(Nav::Last)
-        } else if keys.home_end && take(Modifiers::NONE, Key::PageUp) {
+        } else if keys.page && take(Modifiers::NONE, Key::PageUp) {
             Some(Nav::PageUp)
-        } else if keys.home_end && take(Modifiers::NONE, Key::PageDown) {
+        } else if keys.page && take(Modifiers::NONE, Key::PageDown) {
             Some(Nav::PageDown)
         } else {
             None

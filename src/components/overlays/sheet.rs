@@ -101,7 +101,6 @@ pub struct SheetResponse<R> {
 /// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::components::{Sheet, SheetSide, SheetSize};
 /// let t = tokito_ui::Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// let out = Sheet::new("filters", SheetSide::End)
 ///     .title("Filters")

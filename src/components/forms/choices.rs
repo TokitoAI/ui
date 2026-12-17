@@ -271,8 +271,10 @@ impl<'a, K> Choice<'a, K> {
 /// response; `.changed()` is true on the frame the pick changes.
 ///
 /// `axis` only sets the layout: `Horizontal` lays the choices in a row and
-/// anything else stacks them. Arrow keys move on both axes either way. With
-/// `read_only` the buttons can be focused but the pick cannot change.
+/// anything else stacks them. Arrow keys move on both axes either way, as the
+/// WAI-ARIA Authoring Practices radio group pattern asks: Right and Down move
+/// to the next choice, Left and Up to the previous one. With `read_only` the
+/// buttons can be focused but the pick cannot change.
 ///
 /// # Keyboard
 ///

@@ -13,8 +13,7 @@ use egui::{
 ///
 /// ```
 /// # use tokito_ui::{icons, studio::{Leading, SettingsRow}};
-/// let mut row = SettingsRow::default();
-/// row.label = "Language";
+/// let mut row = SettingsRow::new("Language");
 /// row.leading = Some(Leading::Glyph(icons::ph::GEAR_SIX));
 /// ```
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +34,7 @@ pub enum Leading<'a> {
         /// The person's decoded picture, shown in place of the initials.
         picture: Option<crate::components::actions::avatar::AvatarPicture>,
     },
-    /// A 32 pt tile (radius 8, `background` fill, 1 px `border`) holding a 16 pt
+    /// A 32 pt tile (radius 8, `background` fill, 1 pt `border`) holding a 16 pt
     /// Phosphor glyph in `subtle_foreground`.
     Glyph(&'a str),
     /// A 32 pt tile holding a sign-in provider's mark.
@@ -104,13 +103,13 @@ impl<'a> RowBadge<'a> {
     }
 }
 
-/// What a [`settings_row`] shows on its left. It is `#[non_exhaustive]` with a
-/// `Default`: start from `SettingsRow::default()` and set the fields you need.
+/// What a [`settings_row`] shows on its left. It is `#[non_exhaustive]`: start
+/// from [`SettingsRow::new`] with the row's label and set the other fields you
+/// need.
 ///
 /// ```
 /// # use tokito_ui::studio::SettingsRow;
-/// let mut row = SettingsRow::default();
-/// row.label = "Display name";
+/// let mut row = SettingsRow::new("Display name");
 /// row.description = Some("Shown to your teammates.");
 /// ```
 #[derive(Clone, Copy, Debug, Default)]
@@ -151,6 +150,18 @@ pub struct SettingsRow<'a> {
     pub control_at_rest: bool,
 }
 
+impl<'a> SettingsRow<'a> {
+    /// Start a row named `label`: no description, not clickable, no leading
+    /// visual and no badge. The label is the row's accessible name, so a row
+    /// always needs one. Set the other fields on the result.
+    pub fn new(label: &'a str) -> Self {
+        Self {
+            label,
+            ..Self::default()
+        }
+    }
+}
+
 /// One row of a [`settings_card`]: leading visual, label and description on
 /// the left, the control `add_control` lays out right-aligned and vertically
 /// centred. At least 56 pt tall; a hairline above every row but the first.
@@ -168,8 +179,7 @@ pub struct SettingsRow<'a> {
 /// let t = Tokens::dark();
 /// let mut notify = true;
 /// settings_card(ui, &t, |ui| {
-///     let mut row = SettingsRow::default();
-///     row.label = "Notifications";
+///     let mut row = SettingsRow::new("Notifications");
 ///     row.description = Some("Tell me when a run finishes.");
 ///     settings_row(ui, &t, row, |ui| {
 ///         switch(ui, &t, &mut notify, "Notifications");

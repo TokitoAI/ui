@@ -25,8 +25,7 @@ fn settings_rows_are_56_tall_and_only_clickable_rows_click() {
                             ui,
                             &t,
                             {
-                                let mut options = SettingsRow::default();
-                                options.label = "Plain row";
+                                let options = SettingsRow::new("Plain row");
                                 options
                             },
                             |_| {},
@@ -36,8 +35,7 @@ fn settings_rows_are_56_tall_and_only_clickable_rows_click() {
                             ui,
                             &t,
                             {
-                                let mut options = SettingsRow::default();
-                                options.label = "Link row";
+                                let mut options = SettingsRow::new("Link row");
                                 options.description = Some("Opens something");
                                 options.clickable = true;
                                 options.leading =
@@ -236,13 +234,13 @@ fn two_cards_do_not_share_row_state_and_the_page_settles() {
                     settings_row(
                         ui,
                         &t,
-                        {let mut options=SettingsRow::default(); options.label="A0"; options.prominent=true; options},
+                        {let mut options=SettingsRow::new("A0"); options.prominent=true; options},
                         |_| {},
                     );
                     settings_row(
                         ui,
                         &t,
-                        {let mut options=SettingsRow::default(); options.label="A1"; options.description=Some(
+                        {let mut options=SettingsRow::new("A1"); options.description=Some(
                                 "A description long enough to wrap onto a second and a third line \
                                  inside the card, so this row needs more than 56 points. A description \
                                  long enough to wrap onto a second and a third line inside the card.",
@@ -255,13 +253,13 @@ fn two_cards_do_not_share_row_state_and_the_page_settles() {
                     settings_row(
                         ui,
                         &t,
-                        {let mut options=SettingsRow::default(); options.label="B0"; options},
+                        {let options=SettingsRow::new("B0"); options},
                         |_| {},
                     );
                     settings_row(
                         ui,
                         &t,
-                        {let mut options=SettingsRow::default(); options.label="B1"; options},
+                        {let options=SettingsRow::new("B1"); options},
                         |_| {},
                     );
                 });
@@ -302,8 +300,7 @@ fn a_field_in_a_row_is_centred_on_the_row() {
                         ui,
                         &t,
                         {
-                            let mut options = SettingsRow::default();
-                            options.label = "Display name";
+                            let mut options = SettingsRow::new("Display name");
                             options.description =
                                 Some("Shown in Tokito and to people you share projects with.");
                             options.error = Some("Use up to 64 characters with no line breaks.");
@@ -364,8 +361,7 @@ fn field_with(
                     ui,
                     &t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Display name";
+                        let mut options = SettingsRow::new("Display name");
                         options.error = status
                             .message()
                             .filter(|_| matches!(status, FieldStatus::Invalid(_)));
@@ -470,8 +466,7 @@ fn facts_label_top(palette: Tokens, with_row_above: bool) -> f32 {
                         ui,
                         &t,
                         {
-                            let mut options = SettingsRow::default();
-                            options.label = "Above";
+                            let options = SettingsRow::new("Above");
                             options
                         },
                         |_| {},
@@ -482,8 +477,7 @@ fn facts_label_top(palette: Tokens, with_row_above: bool) -> f32 {
                     ui,
                     &t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Below";
+                        let options = SettingsRow::new("Below");
                         options
                     },
                     |_| {},
@@ -565,8 +559,7 @@ fn a_rows_description_is_named() {
                     ui,
                     &t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Label";
+                        let mut options = SettingsRow::new("Label");
                         options.description = Some("A long description");
                         options
                     },

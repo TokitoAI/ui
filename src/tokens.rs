@@ -179,10 +179,6 @@ impl Elevation {
 /// ```
 pub struct Layers;
 impl Layers {
-    /// The page itself: egui's background layer. No TokitoUI component paints here.
-    pub const BASE: egui::Order = egui::Order::Background;
-    /// Ordinary surfaces: egui's middle layer. No TokitoUI component asks for it by name.
-    pub const SURFACE: egui::Order = egui::Order::Middle;
     /// Floating surfaces such as popovers and menus: egui's foreground layer.
     pub const OVERLAY: egui::Order = egui::Order::Foreground;
     /// Modal dialogs and sheets together with their backdrop: egui's tooltip layer.
@@ -297,14 +293,8 @@ pub struct Colors {
     pub info_soft: Color32,
     /// Text and icons drawn on a `destructive` fill, such as the destructive button.
     pub destructive_foreground: Color32,
-    /// Text meant for a `success` fill. No library component reads it; only the contrast test in `tests/visual/foundation.rs` does.
-    pub success_foreground: Color32,
-    /// Text meant for a `warning` fill. No library component reads it; only the contrast test in `tests/visual/foundation.rs` does.
-    pub warning_foreground: Color32,
-    /// Info colour: the type colour in syntax-highlighted code. The info banner and toast do not use it.
+    /// Info colour: the accent of an info banner and the type colour in syntax-highlighted code.
     pub info: Color32,
-    /// Text meant for an `info` fill. No library component reads it; only the contrast test in `tests/visual/foundation.rs` does.
-    pub info_foreground: Color32,
     /// Default hairline colour: card, input and table borders, and egui's border for inactive and non-interactive widgets.
     pub border: Color32,
     /// Colour of the keyboard focus ring.
@@ -394,10 +384,7 @@ impl Default for Colors {
             success_soft: Color32::from_rgb(0x0b, 0x31, 0x24),
             info_soft: Color32::from_rgb(0x12, 0x28, 0x40),
             destructive_foreground: Color32::from_rgb(0x19, 0x04, 0x08),
-            success_foreground: Color32::from_rgb(0x04, 0x1f, 0x13),
-            warning_foreground: Color32::from_rgb(0x25, 0x17, 0x05),
             info: Color32::from_rgb(0x83, 0xbc, 0xff),
-            info_foreground: Color32::from_rgb(0x06, 0x18, 0x29),
             border: Color32::from_rgb(0x71, 0x76, 0x80),
             ring: Color32::from_rgb(0x49, 0xdb, 0xc7),
             chart_1: Color32::from_rgb(0x49, 0xdb, 0xc7),
@@ -455,10 +442,7 @@ impl Colors {
             success_soft: Color32::from_rgb(0xe0, 0xf7, 0xed),
             info_soft: Color32::from_rgb(0xe6, 0xf2, 0xff),
             destructive_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
-            success_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
-            warning_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
             info: Color32::from_rgb(0x15, 0x4f, 0x9e),
-            info_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
             border: Color32::from_rgb(0x77, 0x7f, 0x8b),
             ring: Color32::from_rgb(0x00, 0x5f, 0x9e),
             chart_1: Color32::from_rgb(0x00, 0x6e, 0x5d),
@@ -531,7 +515,7 @@ pub struct Sizes {
     pub menu_max_width: f32,
     /// Side of the icon disc in empty states, empty panels and alert dialogs (64 pt).
     pub empty_icon: f32,
-    /// Default height of a data table header row (38 pt). `DataTable::new` reads `Sizes::default()` rather than the active theme, so call `DataTable::header_height` to change it.
+    /// Height of a data table header row (38 pt), unless `DataTable::header_height` sets one. A table reads it from the tokens it is drawn with.
     pub table_header_height: f32,
     /// Stroke width of a spinner of `icon_sm` or smaller (1.8 pt); larger spinners use `stroke_heavy`.
     pub spinner_stroke: f32,
@@ -745,8 +729,6 @@ impl Default for Spacing {
 pub struct Radius {
     /// Radius that makes a rectangle fully round (255 pt): progress tracks and slider thumbs, and some studio chat pills and bars.
     pub full: f32,
-    /// Extra-large radius (24 pt). Nothing in the crate reads it and there is no `rounding_xl` helper.
-    pub xl: f32,
     /// Extra-small radius (4 pt): badges, keyboard keys, small chips and skeleton bars.
     pub xs: f32,
     /// Small radius (7 pt): buttons, inputs and egui's widget and menu corners.
@@ -760,7 +742,6 @@ impl Default for Radius {
     fn default() -> Self {
         Self {
             full: 255.0,
-            xl: 24.0,
             xs: 4.0,
             sm: 7.0,
             md: 12.0,

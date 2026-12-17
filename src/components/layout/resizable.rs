@@ -27,7 +27,7 @@ pub enum ResizableDirection {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum HandleStyle {
-    /// Clean 1 px border hairline that highlights on hover, drag, or focus.
+    /// Clean 1 pt border hairline that highlights on hover, drag, or focus.
     #[default]
     Line,
     /// Hairline plus a centred grip pill (shadcn `withHandle`).

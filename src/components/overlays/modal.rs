@@ -16,7 +16,7 @@ use egui::Ui;
 /// presses Escape, clicks the backdrop, or clicks the close button. Escape is
 /// consumed so later workspace handlers cannot act on the same dismissal
 /// (except while an `inline_text_field` has focus: it owns Escape, to revert
-/// its text). `add_contents` runs inside the dialog body (16 px inset,
+/// its text). `add_contents` runs inside the dialog body (16 pt inset,
 /// `width` wide).
 ///
 /// Call this at the top level of a frame (like a context-menu / overlay), not
@@ -40,7 +40,6 @@ use egui::Ui;
 /// # use tokito_ui::{components::overlays::modal, Tokens};
 /// # egui::__run_test_ctx(|ctx| {
 /// let t = Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// modal(ctx, &t, &mut open, "Rename project", 420.0, |ui| {
 ///     ui.label("Pick a name.");
@@ -71,7 +70,6 @@ pub fn modal(
 /// # use tokito_ui::{components::overlays::modal_closable, Tokens};
 /// # egui::__run_test_ctx(|ctx| {
 /// let t = Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// let importing = true;
 /// modal_closable(ctx, &t, &mut open, "Importing", 420.0, !importing, |ui| {
@@ -129,7 +127,6 @@ pub enum ModalChrome {
 /// # use tokito_ui::Tokens;
 /// # egui::__run_test_ctx(|ctx| {
 /// let t = Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// modal_with(ctx, &t, &mut open, "Settings", 640.0, true, ModalChrome::Bar, |ui| {
 ///     ui.label("Sidebar and pages go here.");
