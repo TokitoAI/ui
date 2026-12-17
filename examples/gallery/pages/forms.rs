@@ -306,6 +306,7 @@ fn classic_inputs(ui: &mut egui::Ui, t: &Tokens) {
         ui,
         t,
         "classic-boards",
+        "Boards",
         s.boards,
         1,
         100,
