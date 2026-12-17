@@ -674,12 +674,8 @@ fn draw_tabs_trigger(
         ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     }
     if let Some(st) = stroke {
-        ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
-            t.radius.rounding_sm(),
-            st,
-            egui::StrokeKind::Outside,
-        );
+        ui.painter()
+            .rect_stroke(rect, t.radius.rounding_sm(), st, egui::StrokeKind::Inside);
     }
     if variant == TabsVariant::Line && selected && enabled {
         let bar = Stroke::new(t.sizes.stroke_heavy, t.colors.primary);
@@ -1038,10 +1034,10 @@ fn tab_pill(
     ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     if selected && enabled {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             t.radius.rounding_sm(),
             Stroke::new(t.sizes.stroke, t.colors.primary),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 

@@ -30,10 +30,10 @@ pub fn badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.painter()
         .rect_filled(rect, t.radius.rounding_sm(), t.colors.card);
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_sm(),
         Stroke::new(t.sizes.stroke, t.colors.border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     ui.painter().galley(
         rect.center() - galley.size() / 2.0,
@@ -175,10 +175,10 @@ impl<'a> Badge<'a> {
         ui.painter().rect_filled(rect, radius, fill);
         if let Some(color) = border {
             ui.painter().rect_stroke(
-                rect.shrink(t.sizes.stroke * 0.5),
+                rect,
                 radius,
                 Stroke::new(t.sizes.stroke, color),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
         }
         let rtl = crate::theme::is_rtl(ui.ctx());

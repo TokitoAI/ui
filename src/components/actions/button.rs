@@ -67,10 +67,10 @@ pub(crate) fn paint_button_chrome(
     ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     if let Some(b) = border {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             t.radius.rounding_sm(),
             Stroke::new(t.sizes.stroke, b),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 }

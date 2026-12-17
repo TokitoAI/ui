@@ -36,10 +36,10 @@ pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
         t.colors.row_hover,
     );
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         CornerRadius::same((t.radius.md - t.sizes.stroke) as u8),
         Stroke::new(t.sizes.stroke, t.colors.border),
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
     ui.painter().galley(
         rect.center() - g.size() / 2.0,

@@ -1,5 +1,5 @@
 //! Drawer: a modal panel from a screen edge that you drag between snap points.
-use super::dialog::{body_and_footer, header, Body, DialogLabels};
+use super::dialog::{body_and_footer, header, Body, CloseSlot, DialogLabels, FooterAlign};
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{surface_frame, Dismiss, DismissReason, InitialFocus, Open, Surface};
 use super::overlay_tokens;
@@ -296,7 +296,7 @@ impl<'a> Drawer<'a> {
                             t,
                             title.as_deref().unwrap_or(""),
                             description.as_deref(),
-                            false,
+                            CloseSlot::Absent,
                         )
                     });
                     if let Some(d) = head.and_then(|h| h.description) {
@@ -308,6 +308,7 @@ impl<'a> Drawer<'a> {
                         fill: true,
                         narrow,
                         inset: Margin::ZERO,
+                        footer_align: FooterAlign::End,
                     };
                     body_and_footer(ui, t, &spec, add, None)
                 });
