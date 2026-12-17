@@ -12,6 +12,10 @@ export RUST_BACKTRACE := "1"
 # The oldest Rust the crate supports, read from Cargo.toml so the two cannot drift.
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
+# Where cargo writes. CI sets CARGO_TARGET_DIR; the site recipes put their output under it.
+target := env_var_or_default("CARGO_TARGET_DIR", "target")
+site_out := target + "/site-out"
+
 _default:
     @just --list --unsorted
 
@@ -19,7 +23,7 @@ _default:
 # separate build fingerprints, so running both type-checks the crate twice, and
 # `clippy --all-targets` already covers everything check does.
 # Everything CI runs.
-ci: fmt-check docs-check scripts-test gallery-coverage clippy test doc msrv wasm wasm-time package
+ci: fmt-check docs-check scripts-test gallery-coverage clippy test doc msrv wasm wasm-time site package
 
 # The fast inner loop: what you want before pushing.
 pre-push: fmt-check clippy test
@@ -39,6 +43,8 @@ fmt:
 clippy:
     cargo clippy --locked --all-targets -- -D warnings
     cargo clippy --locked --all-targets --all-features -- -D warnings
+    cargo clippy --locked -p tokito_ui_site --all-targets -- -D warnings
+    cargo clippy --locked -p tokito_ui_site --lib --target wasm32-unknown-unknown -- -D warnings
 
 # Runs the whole suite, screenshot tests included, on software Vulkan when ~/.local/lavapipe/env.sh exists.
 # Test suite.
@@ -124,3 +130,56 @@ package:
         exit 1
     fi
     cargo package --locked --allow-dirty
+
+# The landing site (site/): built with TokitoUI, compiled to WebAssembly, plus its HTML text layer and SEO files.
+site: site-dist site-check site-test
+
+# wasm-bindgen-cli at the version in Cargo.lock and binaryen's wasm-opt, installed under the target directory.
+site-tools:
+    bash scripts/site-tools.sh
+
+# Builds the site's wasm with the `site` profile, then wasm-bindgen and wasm-opt.
+site-wasm: site-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rustup target add wasm32-unknown-unknown
+    bin="{{target}}/site-tools/bin"
+    cargo build --locked -p tokito_ui_site --lib --target wasm32-unknown-unknown --profile site
+    rm -rf "{{site_out}}/pkg"
+    "$bin/wasm-bindgen" --target web --no-typescript --out-dir "{{site_out}}/pkg" "{{target}}/wasm32-unknown-unknown/site/tokito_ui_site.wasm"
+    "$bin/wasm-opt" -Oz --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals --enable-reference-types --enable-multivalue "{{site_out}}/pkg/tokito_ui_site_bg.wasm" -o "{{site_out}}/pkg/tokito_ui_site_bg.opt.wasm"
+    mv "{{site_out}}/pkg/tokito_ui_site_bg.opt.wasm" "{{site_out}}/pkg/tokito_ui_site_bg.wasm"
+
+# Writes the deployable directory: pages, hashed assets, gzip copies, llms.txt, sitemap, release.json.
+site-dist: site-wasm
+    cargo run --locked -p tokito_ui_site --bin site-gen -- --pkg "{{site_out}}/pkg" --out "{{site_out}}/dist" --tag "${SITE_TAG:-dev}" --lastmod "$(git log -1 --format=%cs)"
+
+# The built site follows the rules: HTML, meta, structured data, links, contrast, size budgets.
+site-check:
+    python3 scripts/check-site.py "{{site_out}}/dist"
+
+# The site's own tests: content, generator and screenshots, on software Vulkan when lavapipe is installed.
+site-test:
+    #!/usr/bin/env bash
+    set -eo pipefail
+    if [[ -f "$HOME/.local/lavapipe/env.sh" ]]; then
+        source "$HOME/.local/lavapipe/env.sh"
+    fi
+    export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
+    cargo test --locked -p tokito_ui_site
+
+# Review the changed PNGs in site/tests/snapshots and site/assets before committing them.
+site-snapshots:
+    UPDATE_SNAPSHOTS=1 just site-test
+
+# Builds the site and serves it at http://127.0.0.1:8080/.
+site-serve: site-dist
+    python3 scripts/serve-site.py "{{site_out}}/dist"
+
+# The browser audit: axe, keyboard and screenshots. Needs node and Playwright's browsers; Buildkite runs it in the Playwright image.
+site-audit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dist="$(realpath "{{site_out}}/dist")"
+    out="$PWD/ci-out/site-audit"
+    cd site/audit && npm ci && node audit.mjs "$dist" "$out"
