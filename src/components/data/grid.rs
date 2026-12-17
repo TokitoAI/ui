@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::{Select, SelectPosition};
 use crate::{
     a11y,
     components::{checkbox, search_field, text_button, ButtonKind},
@@ -184,25 +185,35 @@ fn pager(ui: &mut Ui, t: &Tokens, state: &mut GridState, sizes: &[NonZeroUsize])
             total
         ));
         if !sizes.is_empty() {
-            egui::ComboBox::from_id_salt("size")
-                .selected_text(
-                    state
-                        .page_size
-                        .map_or_else(|| "All rows".into(), |n| format!("{n} rows")),
-                )
-                .show_ui(ui, |ui| {
-                    for size in sizes.iter().copied().map(Some).chain([None]) {
-                        let r = ui.selectable_value(
-                            &mut state.page_size,
-                            size,
-                            size.map_or_else(|| "All rows".into(), |n| format!("{n} rows")),
-                        );
-                        crate::focus::ring(ui, &r);
-                        if r.changed() {
-                            state.page = 0;
-                        }
+            let label = |size: Option<NonZeroUsize>| {
+                size.map_or_else(|| "All rows".to_owned(), |n| format!("{n} rows"))
+            };
+            let labels: Vec<String> = sizes
+                .iter()
+                .copied()
+                .map(Some)
+                .chain([None])
+                .map(label)
+                .collect();
+            let mut picked = Some(state.page_size);
+            let r = Select::new(ui.scope_id().with("page_size"), &mut picked)
+                .width(crate::components::overlays::trigger_width_for(
+                    ui,
+                    t,
+                    labels.iter().map(String::as_str),
+                ))
+                .position(SelectPosition::Popper)
+                .show(ui, t, |s| {
+                    for (size, text) in sizes.iter().copied().map(Some).chain([None]).zip(&labels) {
+                        s.option(size, text);
                     }
                 });
+            if r.changed {
+                if let Some(size) = picked {
+                    state.page_size = size;
+                    state.page = 0;
+                }
+            }
         }
         if state.page_size.is_some() {
             ui.label(format!("{} / {pages}", state.page + 1));

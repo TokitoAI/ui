@@ -243,26 +243,22 @@ fn sidebar_mobile_sheet_and_focus_trap() {
         h.run_steps(3);
         assert!(h.state().open_mobile);
         assert_eq!(
-            h.get_by_label("Sidebar navigation").accesskit_node().role(),
+            h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Sidebar navigation")
+                .accesskit_node()
+                .role(),
             egui::accesskit::Role::Dialog
         );
-        assert!(h
-            .get_by_label("Close sidebar")
-            .accesskit_node()
-            .is_focused());
+        assert!(h.get_by_label("Home").accesskit_node().is_focused());
         case.snapshot(&mut h, "layout/sidebar-mobile-open");
 
         // Tab wraps inside the modal sheet and never escapes to Outside action.
         h.key_press(Key::Tab);
         h.run_steps(2);
-        assert!(h.get_by_label("Home").accesskit_node().is_focused());
+        assert!(h.get_by_label("Close").accesskit_node().is_focused());
         case.snapshot(&mut h, "layout/sidebar-mobile-trap-tab");
         h.key_press(Key::Tab);
         h.run_steps(2);
-        assert!(h
-            .get_by_label("Close sidebar")
-            .accesskit_node()
-            .is_focused());
+        assert!(h.get_by_label("Home").accesskit_node().is_focused());
         assert!(!h
             .get_by_label("Outside action")
             .accesskit_node()

@@ -213,3 +213,6 @@ fn number_input_commits_once_after_the_configured_pause() {
 
 #[path = "forms/family.rs"]
 mod family;
+
+#[path = "forms/native_select_engine.rs"]
+mod native_select_engine;
