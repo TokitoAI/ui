@@ -254,7 +254,10 @@ fn sidebar_mobile_sheet_and_focus_trap() {
         // Tab wraps inside the modal sheet and never escapes to Outside action.
         h.key_press(Key::Tab);
         h.run_steps(2);
-        assert!(h.get_by_label("Close").accesskit_node().is_focused());
+        assert!(h
+            .get_by_label("Close sidebar")
+            .accesskit_node()
+            .is_focused());
         case.snapshot(&mut h, "layout/sidebar-mobile-trap-tab");
         h.key_press(Key::Tab);
         h.run_steps(2);

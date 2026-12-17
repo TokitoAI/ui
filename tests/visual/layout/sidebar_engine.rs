@@ -31,23 +31,30 @@ fn sidebar_mobile_sheet_runs_on_the_overlay_engine() {
                         .open(open)
                         .show(ui.ctx(), &t, |ui| {
                             ui.set_height(120.0);
-                            let r = Sidebar::new(ui, "dlg_sb").mobile_breakpoint(600.0).show(
-                                ui,
-                                &t,
-                                sidebar,
-                                |s| {
-                                    s.content(|c| {
-                                        c.group(Some("Menu"), |g| {
-                                            g.menu(|m| {
-                                                let _ = m.item(SidebarMenuItem::new("Home"));
+                            let r = Sidebar::new(ui, "dlg_sb")
+                                .mobile_breakpoint(600.0)
+                                .sheet_labels({
+                                    let mut labels = DialogLabels::default();
+                                    labels.close = "Fermer le menu".to_owned();
+                                    labels
+                                })
+                                .show(
+                                    ui,
+                                    &t,
+                                    sidebar,
+                                    |s| {
+                                        s.content(|c| {
+                                            c.group(Some("Menu"), |g| {
+                                                g.menu(|m| {
+                                                    let _ = m.item(SidebarMenuItem::new("Home"));
+                                                });
                                             });
                                         });
-                                    });
-                                },
-                                |ui, state| {
-                                    let _ = sidebar_trigger(ui, &t, state);
-                                },
-                            );
+                                    },
+                                    |ui, state| {
+                                        let _ = sidebar_trigger(ui, &t, state);
+                                    },
+                                );
                             *sheet = r.sidebar_response.map(|r| r.rect);
                         });
                     *dialog = out.rect;
@@ -68,6 +75,11 @@ fn sidebar_mobile_sheet_runs_on_the_overlay_engine() {
 
         h.get_by_label("Toggle sidebar").click();
         h.run_steps(5);
+        assert!(
+            h.query_by_role_and_label(Role::Button, "Fermer le menu")
+                .is_some(),
+            "the caller's label names the sheet's close button"
+        );
         assert!(h.state().sidebar.open_mobile);
         assert!(sheet_open(&h), "the sheet shows its menu");
         assert!(
