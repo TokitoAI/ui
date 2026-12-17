@@ -592,9 +592,15 @@ fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
     ui.data_mut(|d| d.insert_temp(selected_id, selected));
 
     c::section_header(ui, t, "Classic panels", None);
-    c::collapsing(ui, t, "gallery-classic-collapsing", "Revision notes", |ui| {
-        ui.label("Rev C raises the switching frequency to 600 kHz.");
-    });
+    c::collapsing(
+        ui,
+        t,
+        "gallery-classic-collapsing",
+        "Revision notes",
+        |ui| {
+            ui.label("Rev C raises the switching frequency to 600 kHz.");
+        },
+    );
     let _ = c::card(
         ui,
         t,
