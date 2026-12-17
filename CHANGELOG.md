@@ -1,20 +1,34 @@
 # Changelog
 
-All notable changes to TokitoUI are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to TokitoUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [Unreleased]
+
+## [1.0.0] - 2026-12-17
+
+The first public release. It has the controls most egui desktop apps need, in one theme, with keyboard and screen reader support. From here on, the public API changes only in a major version.
 
 ### Added
 
-- The studio account menu switches organizations.
+- The first public release of TokitoUI, built in these parts:
+  - Foundation ([#89](https://github.com/TokitoAI/ui/pull/89)): egui, eframe and egui_kittest 0.38 with egui-phosphor 0.15. The `Tokens` theme with four presets (`dark`, `light`, `high_contrast_dark` and `high_contrast_light`), `theme::apply`, `theme::follow_system` and `theme::set_direction`. The shared focus ring, keyboard and accessibility helpers, the `testing` harness and the `studio` feature.
+  - Actions ([#90](https://github.com/TokitoAI/ui/pull/90)): builders for `Button` with its variants and sizes, `ButtonGroup`, `ToggleButton`, `ToggleGroup`, `Kbd`, `Badge`, `Separator`, `TypeText`, `Progress`, `LoadingSpinner`, `SkeletonView` and `AspectRatio`. The existing free functions stay.
+  - Forms ([#91](https://github.com/TokitoAI/ui/pull/91)): `form`, `field` with validation messages that screen readers announce, `input`, `textarea`, `input_group`, `input_otp`, `checkbox` with a mixed state, `switch`, `radio_group`, `number_field`, `slider_field`, `range_slider` and `native_select`.
+  - Layout and navigation ([#94](https://github.com/TokitoAI/ui/pull/94)): `Sidebar`, `AppHeader`, `Breadcrumb`, `Tabs`, `Card`, `Accordion`, `Carousel`, `Pagination`, `ResizableGroup`, `Toolbar` and `Empty`.
+  - Data and feedback ([#95](https://github.com/TokitoAI/ui/pull/95)): `data_grid`, `tree_view`, `chart` in seven kinds (area, bar, line, pie, donut, radar and radial), `StatTile`, `toaster` with `ToastStack`, `Alert` and `banner`.
+  - Studio kit ([#96](https://github.com/TokitoAI/ui/pull/96)): the chat parts `message`, `bubble`, `attachment`, `MessageScroller`, `Questionnaire`, `trace` and `marker`, a keyboard path for dragging files with `drag_source_named` and `drop_zone`, and `StudioLabels` for the words the parts write themselves.
+  - Overlays on one engine ([#98](https://github.com/TokitoAI/ui/pull/98)): popovers, menus, selects, comboboxes, the command palette, date pickers, dialogs, sheets and drawers share one stack. See Changed below.
+  - Blocks and full gallery coverage ([#100](https://github.com/TokitoAI/ui/pull/100)): twelve example screens, a gallery page for every public component, and a right-to-left layout that every component and every studio control follows.
+  - Complete API docs ([#101](https://github.com/TokitoAI/ui/pull/101)): every public item is documented and the crate denies `missing_docs`. `just ci` also builds the library on the oldest supported Rust, builds it for `wasm32-unknown-unknown`, and checks the crates.io package.
+  - The README, contributor guide and images for the documentation ([#102](https://github.com/TokitoAI/ui/pull/102)): a rewritten README, `docs/blocks.md`, generated screenshots in `docs/images/`, the licence, the code of conduct, a security policy, issue and pull request templates, and `just docs-check`, which checks links, naming and style in every Markdown file.
+- The studio account menu switches organisations.
   - Each `AccountOrg` row shows a caption under its name (`.caption()`).
   - A click on another row, or Control+1 to Control+9 while the menu is
     open, returns `AccountAction::SelectOrg(id)`.
   - The active row is checked for screen readers.
   - A row marked `.switching(true)` reads "Switching…", shows a spinner and
     takes no input. `StudioLabels::switching` replaces the text.
-  - With two or more organizations, rows and the header show shortcut hints
+  - With two or more organisations, rows and the header show shortcut hints
     (`org_row_shortcut_hint`, `org_menu_shortcut_hint`). The hints are
     platform-specific: ⌃n and ⌘⇧O on macOS, Ctrl+n and Ctrl+Shift+O
     elsewhere.
@@ -50,13 +64,83 @@ All notable changes to TokitoUI are listed here. The format follows
 - `Sizes::column_narrow`, `column_medium` and `column_wide` for table column
   widths.
 
+### Changed
+
+- Overlays run on one engine. Popovers, menus, selects, comboboxes, the
+  command palette, date pickers, dialogs, sheets and drawers share one stack
+  for Escape, outside presses, focus and layering.
+  - An overlay opened inside a dialog draws above it.
+  - Escape and an outside press reach only the topmost overlay.
+  - A dialog opened from a popover or menu keeps that popover open beneath it.
+  - A dialog belongs to the overlay whose control opened it, by a click or
+    from keyboard focus. A dialog opened from code belongs to no overlay,
+    wherever the pointer rests.
+- The breadcrumb ellipsis menu, the native select list, the data grid
+  page-size picker and the mobile sidebar sheet now use the overlay engine.
+  They draw above a dialog that contains them, and Escape closes only them.
+- The mobile sidebar sheet shows its `accessible_label` as a title and
+  focuses its first item on open. `Sidebar::sheet_labels` replaces the text of
+  its controls; the close button is still named "Close sidebar".
+- `modal`, `modal_with` and `modal_closable` still move no focus on open, as
+  before. A `Dialog` focuses its first control on open.
+
+- Info banners, action banners and info status cards use the `info` colour
+  instead of grey. Status chips, pills and dots stay grey.
+- The default `StudioLabels::status_stale` text is "Stale: schematic changed"
+  (it was `Stale — schematic changed`).
+- The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the
+  arrow keys on both axes move the selection.
+- The `stat_tile` docs name the real colours of its caption and value.
+- **Upgrading from a pre-1.0 revision:**
+  - Studio widgets are behind the `studio` feature and live in `tokito_ui::studio`.
+  - Public enums and option structs are `#[non_exhaustive]`. Build options with a constructor or `Default`, then set their public fields, and add a fallback arm to a `match` on an enum.
+  - `colors.accent` and `colors.accent_soft` are now `colors.primary` and `colors.primary_soft`. The purple is `colors.violet`.
+  - Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`,
+    `egui::Popup::is_id_open` and `egui::Popup::open_id` no longer see them. Use
+    `tokito_ui::components::overlays::any_open`, `is_open` and `set_open`
+    instead. `close_all` closes every uncontrolled overlay. A controlled overlay
+    closes through its caller's flag.
+  - An open popover's accessible name now comes from its trigger, so look it up
+    by the trigger's label.
+  - Overlay text that TokitoUI writes on its own can now be replaced:
+    `DialogLabels` for dialogs, sheets and drawers, `PickerLabels` for
+    comboboxes and the command palette, and `MenuLabels` for menus. Each has a
+    `.labels(...)` setter. The defaults are the previous English strings.
+  - `AccountAction` and `AccountOrg` are no longer `Copy`, because
+    `AccountAction::SelectOrg` carries the organisation id. Clone them where you
+    copied them before.
+  - `Pagination::labels(prev, next)` becomes
+    `Pagination::labels(PaginationLabels { previous, next, .. })`. Start from
+    `PaginationLabels::english()` and set the fields you want.
+  - `number_input(ui, t, id, value, ...)` becomes
+    `number_input(ui, t, id, label, value, ...)`. The accessible name is no
+    longer a fixed "Quantity".
+  - `Typeahead::push(text, now)` becomes `Typeahead::push(ctx, text, now)`.
+  - `DataTable::header_height` is now `Option<f32>`. Read it as
+    `table.header_height.unwrap_or(t.sizes.table_header_height)`. The setter call
+    is unchanged.
+  - `AttachmentState::Idle` is removed. It drew exactly like `Done`. Use `Done`.
+  - Removed token fields that nothing read: `colors.success_foreground`,
+    `colors.warning_foreground`, `colors.info_foreground`, `Radius::xl`,
+    `Layers::BASE`, `Layers::SURFACE`, `KitMetrics::avatar_lg` and
+    `KitMetrics::scroller_row_estimate`. Saved themes that name the colour
+    fields still load. Use `egui::Order::Background` or `egui::Order::Middle`
+    in place of the two layers.
+  - `KitMetrics::avatar_sm` defaults to 28 (was an unread 24), and the chat
+    avatar now reads it.
+  - `ToggleGroupItem` gains a public `icon_only` field. It is
+    `#[non_exhaustive]`, so only code that builds it with a literal is affected.
+  - `column_widths` and `header_min_widths` are no longer public. They stay
+    reachable through `testing::inspect`.
+
 ### Fixed
 
 - After the toaster's hotkey takes focus to a notification, a click elsewhere
   on the page forgets where focus came from. A later Tab past the end of a
   notification that was entered the ordinary way moves on in the page's Tab
   order instead of jumping back to that place.
-- In a right-to-left layout `Card`, `field`, `field_set`, `field_separator`,
+- Every component, the studio controls included, follows the layout direction set with
+  `theme::set_direction`. These were wrong in a right-to-left layout: `Card`, `field`, `field_set`, `field_separator`,
   `radio_group`, `search_field`, `text_input`, `status_badge`, `TabHeader`,
   `PageHeader::show_with_actions`, `action_banner`, a vertical `ButtonGroup`
   and `Toolbar`, the notices list, `settings_facts`, `action_row`, the chat
@@ -133,70 +217,5 @@ All notable changes to TokitoUI are listed here. The format follows
 - `drag_source` draws the lifted body at `kit.drag_grab_alpha` (0.5 by
   default). It was fully opaque.
 
-### Changed
-
-- Overlays run on one engine. Popovers, menus, selects, comboboxes, the
-  command palette, date pickers, dialogs, sheets and drawers share one stack
-  for Escape, outside presses, focus and layering.
-  - An overlay opened inside a dialog draws above it.
-  - Escape and an outside press reach only the topmost overlay.
-  - A dialog opened from a popover or menu keeps that popover open beneath it.
-  - A dialog belongs to the overlay whose control opened it, by a click or
-    from keyboard focus. A dialog opened from code belongs to no overlay,
-    wherever the pointer rests.
-- The breadcrumb ellipsis menu, the native select list, the data grid
-  page-size picker and the mobile sidebar sheet now use the overlay engine.
-  They draw above a dialog that contains them, and Escape closes only them.
-- The mobile sidebar sheet shows its `accessible_label` as a title and
-  focuses its first item on open. `Sidebar::sheet_labels` replaces the text of
-  its controls; the close button is still named "Close sidebar".
-- `modal`, `modal_with` and `modal_closable` still move no focus on open, as
-  before. A `Dialog` focuses its first control on open.
-
-- Info banners, action banners and info status cards use the `info` colour
-  instead of grey. Status chips, pills and dots stay grey.
-- The default `StudioLabels::status_stale` text is "Stale: schematic changed"
-  (it was "Stale — schematic changed").
-- The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the
-  arrow keys on both axes move the selection.
-- The `stat_tile` docs name the real colours of its caption and value.
-
-### Migration
-
-- Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`,
-  `egui::Popup::is_id_open` and `egui::Popup::open_id` no longer see them. Use
-  `tokito_ui::components::overlays::any_open`, `is_open` and `set_open`
-  instead. `close_all` closes every uncontrolled overlay. A controlled overlay
-  closes through its caller's flag.
-- An open popover's accessible name now comes from its trigger, so look it up
-  by the trigger's label.
-- Overlay text that TokitoUI writes on its own can now be replaced:
-  `DialogLabels` for dialogs, sheets and drawers, `PickerLabels` for
-  comboboxes and the command palette, and `MenuLabels` for menus. Each has a
-  `.labels(...)` setter. The defaults are the previous English strings.
-- `AccountAction` and `AccountOrg` are no longer `Copy`, because
-  `AccountAction::SelectOrg` carries the organization id. Clone them where you
-  copied them before.
-- `Pagination::labels(prev, next)` becomes
-  `Pagination::labels(PaginationLabels { previous, next, .. })`. Start from
-  `PaginationLabels::english()` and set the fields you want.
-- `number_input(ui, t, id, value, ...)` becomes
-  `number_input(ui, t, id, label, value, ...)`. The accessible name is no
-  longer a fixed "Quantity".
-- `Typeahead::push(text, now)` becomes `Typeahead::push(ctx, text, now)`.
-- `DataTable::header_height` is now `Option<f32>`. Read it as
-  `table.header_height.unwrap_or(t.sizes.table_header_height)`. The setter call
-  is unchanged.
-- `AttachmentState::Idle` is removed. It drew exactly like `Done`. Use `Done`.
-- Removed token fields that nothing read: `colors.success_foreground`,
-  `colors.warning_foreground`, `colors.info_foreground`, `Radius::xl`,
-  `Layers::BASE`, `Layers::SURFACE`, `KitMetrics::avatar_lg` and
-  `KitMetrics::scroller_row_estimate`. Saved themes that name the colour
-  fields still load. Use `egui::Order::Background` or `egui::Order::Middle`
-  in place of the two layers.
-- `KitMetrics::avatar_sm` defaults to 28 (was an unread 24), and the chat
-  avatar now reads it.
-- `ToggleGroupItem` gains a public `icon_only` field. It is
-  `#[non_exhaustive]`, so only code that builds it with a literal is affected.
-- `column_widths` and `header_min_widths` are no longer public. They stay
-  reachable through `testing::inspect`.
+[Unreleased]: https://github.com/TokitoAI/ui/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/TokitoAI/ui/releases/tag/v1.0.0
