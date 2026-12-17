@@ -21,10 +21,6 @@ eframe, immediate-mode UI, design system, dark mode.
 
 ## Gallery
 
-| Dark | Light |
-|---|---|
-| ![tokito_ui — dark](docs/gallery-dark.png) | ![tokito_ui — light](docs/gallery-light.png) |
-
 Run `cargo run --example gallery` to browse the generic families. Add
 `--features studio` for the product page. Product widgets such as
 `chat_activity`, the account controls and the save indicator are exported

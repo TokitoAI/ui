@@ -240,7 +240,25 @@ fn avatars(ui: &mut egui::Ui, t: &Tokens) {
             t.sizes.control_md,
         );
         let _ = c::icon_avatar(ui, t, icons::ph::CIRCUITRY, t.sizes.control_md);
+        let _ = c::Avatar::new("lee@example.test")
+            .initials("LK")
+            .diameter(t.sizes.control_lg)
+            .show(ui, t);
     });
+    let members = ["Jane Lee", "Avery Diaz", "Sam Park"].map(c::AvatarMember::new);
+    let _ = c::AvatarGroup::new("Reviewers", &members)
+        .max_visible(2)
+        .diameter(t.sizes.control_md)
+        .show(ui, t);
+    let chip_id = egui::Id::unique("gallery-actions-chip");
+    let mut chosen = ui.data(|d| d.get_temp::<bool>(chip_id)).unwrap_or(false);
+    ui.horizontal(|ui| {
+        if c::chip(ui, t, "Rev C only", chosen) {
+            chosen = !chosen;
+        }
+        let _ = c::chip(ui, t, "All revisions", !chosen);
+    });
+    ui.data_mut(|d| d.insert_temp(chip_id, chosen));
 }
 
 fn typography(ui: &mut egui::Ui, t: &Tokens) {
