@@ -27,6 +27,8 @@ All notable changes to TokitoUI are listed here. The format follows
 - With reduced motion on, popovers, menus, pickers, tooltips, dialogs, sheets
   and drawers appear at full opacity at once. egui's own area fade-in, which
   ignored the preference, is off.
+- Sheet and drawer bodies show under their header. They had no room, so
+  their content was clipped away.
 - The account chip draws its open state while its menu is open. It now reads
   the overlay engine instead of egui popup memory.
 
@@ -41,6 +43,9 @@ All notable changes to TokitoUI are listed here. The format follows
 - The breadcrumb ellipsis menu, the native select list, the data grid
   page-size picker and the mobile sidebar sheet now use the overlay engine.
   They draw above a dialog that contains them, and Escape closes only them.
+- The mobile sidebar sheet shows its `accessible_label` as a title and
+  focuses its first item on open. `Sidebar::sheet_labels` replaces the text of
+  its controls; the close button is still named "Close sidebar".
 - `modal`, `modal_with` and `modal_closable` still move no focus on open, as
   before. A `Dialog` focuses its first control on open.
 
