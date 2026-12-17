@@ -509,6 +509,28 @@ fn toolbar_actions(slot: &mut c::ToolbarSlot<'_>, t: &Tokens) {
 
 fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
     c::section_header(ui, t, "Classic headers", None);
+    c::page_header(ui, t, "Classic page header", "Title and subtitle in one call");
+    let _ = c::app_header(
+        ui,
+        t,
+        "gallery-classic-app-header",
+        "Classic workspace header",
+        |ui| {
+            ui.label("Files");
+        },
+        |ui| {
+            ui.label("Projects");
+        },
+        |ui| {
+            let _ = c::Button::new("Share").show(ui, t);
+        },
+    );
+    let _ = c::breadcrumb(
+        ui,
+        t,
+        "gallery-classic-breadcrumb",
+        &["Projects", "Hardware", "Buck rev C"],
+    );
     c::tab_header(ui, t, "Schematic", "12 sheets", |ui| {
         let _ = c::Button::new("Add sheet").show(ui, t);
     });
@@ -548,9 +570,26 @@ fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
     {
         selected = 3;
     }
+    if c::nav_item_icon(ui, t, icons::ph::GEAR, "Settings", selected == 4).clicked() {
+        selected = 4;
+    }
     ui.data_mut(|d| d.insert_temp(selected_id, selected));
 
     c::section_header(ui, t, "Classic panels", None);
+    let empty_height = t.sizes.panel_width;
+    ui.allocate_ui(egui::vec2(ui.available_width(), empty_height), |ui| {
+        c::empty_panel(
+            ui,
+            t,
+            "gallery-classic-empty-panel",
+            icons::ph::SHOPPING_CART,
+            "No parts in BOM",
+            "Place components on the schematic to populate the bill of materials.",
+            |ui| {
+                let _ = c::Button::new("Open schematic").show(ui, t);
+            },
+        );
+    });
     c::flush_card(ui, t, |ui| {
         ui.label("A card without padding");
     });
