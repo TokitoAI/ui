@@ -6,6 +6,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- A focused command palette or combobox search field no longer shows a second line under its focus ring. The row's hairline stuck out past the ring's rounded corners; it is now drawn only while the ring is not.
 - The library no longer panics in the browser. It read the clock through `std::time::Instant`, which panics on `wasm32-unknown-unknown`, so the first toast or settings status crashed a web app. It now uses `web_time::Instant`, which is std's type on native, so no signature changes there. `just ci` fails when `src/` names std's `Instant` or `SystemTime::now`.
 
 ## [1.0.0] - 2026-12-17
