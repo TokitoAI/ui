@@ -1,4 +1,11 @@
-//! Resolve sparse, self-describing theme documents before decoding typed groups.
+//! Loading of sparse theme documents into [`Tokens`].
+//!
+//! A saved theme names a `base` [`Preset`] and lists only the fields that
+//! differ. The `Deserialize` impl for [`Tokens`] starts from that preset and
+//! overlays each group, one key at a time, so omitted groups and fields keep
+//! the preset's values. Colours, palettes and other arrays replace the whole
+//! value. The module has no public items of its own: use `serde_json` (or any
+//! serde format) on [`Tokens`] directly. See [`Tokens`] for an example.
 use super::{Preset, Tokens};
 use serde::{de::DeserializeOwned, de::Error, Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
