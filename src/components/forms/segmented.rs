@@ -92,23 +92,19 @@ pub fn segmented(
             vec2(segment, rect.height()),
         );
         let id = group.with(i);
-        let r = child.interact(
-            seg,
-            id,
-            if enabled {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
-        );
+        // Only the selected segment is a Tab stop. The others take clicks without being focusable,
+        // so Tab never hands focus to them: asking egui to ignore focus afterwards drops it.
+        let sense = match (enabled, i == (*selected).min(n - 1)) {
+            (false, _) => Sense::hover(),
+            (true, true) => Sense::click(),
+            (true, false) => Sense::CLICK,
+        };
+        let r = child.interact(seg, id, sense);
         if enabled && r.clicked() && i != *selected {
             *selected = i;
             response.mark_changed();
         }
         let active = i == *selected;
-        if i != (*selected).min(n - 1) {
-            child.memory_mut(|m| m.ignore_focus(id));
-        }
         crate::a11y::radio(&r, label, active);
         let fill = if active {
             t.colors.primary.gamma_multiply(opacity)

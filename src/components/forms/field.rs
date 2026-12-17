@@ -489,7 +489,7 @@ pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
         rect,
         c.id.with("label"),
         if enabled {
-            egui::Sense::click()
+            egui::Sense::CLICK
         } else {
             egui::Sense::hover()
         },
@@ -504,15 +504,37 @@ pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
         galley,
         color,
     );
-    ui.memory_mut(|m| m.ignore_focus(r.id));
+    // `Sense::CLICK` is not focusable, so egui does not fill the node's bounds
+    // or its Click action; set them here.
     a11y::node(&r, |node| {
         node.set_role(Role::Label);
         node.set_value(c.name);
-        if !enabled {
+        node.set_bounds(egui::accesskit::Rect {
+            x0: r.rect.min.x.into(),
+            y0: r.rect.min.y.into(),
+            x1: r.rect.max.x.into(),
+            y1: r.rect.max.y.into(),
+        });
+        if enabled {
+            node.add_action(egui::accesskit::Action::Click);
+        } else {
             node.set_disabled();
         }
     });
+    // Focus the control on the frame after the click. On the click frame egui
+    // takes focus back from any widget the pointer is not over, which would
+    // undo a request made then.
+    let focus_pending = c.id.with("label-focus-pending");
     if enabled && r.clicked() {
+        ui.data_mut(|d| d.insert_temp(focus_pending, true));
+        ui.ctx().request_repaint();
+    }
+    if enabled
+        && !ui.input(|i| i.pointer.any_click())
+        && ui
+            .data_mut(|d| d.remove_temp::<bool>(focus_pending))
+            .unwrap_or(false)
+    {
         let id = c.focus_target(ui);
         ui.memory_mut(|m| m.request_focus(id));
     }
