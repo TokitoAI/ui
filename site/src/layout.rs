@@ -11,9 +11,10 @@ pub const TABLET_FROM: f32 = 640.0;
 pub const DESKTOP_FROM: f32 = 1024.0;
 
 /// The page width from which the header holds the section links. Narrower pages show the menu
-/// button instead: the brand, five links, "Text version", the GitHub button and the theme select
-/// need about this much room, and no width may show neither the links nor the button.
-pub const NAV_INLINE_FROM: f32 = 900.0;
+/// button instead. The brand, five links, "Text version", the GitHub button and the whole theme
+/// select fit from this width: a test measures the select at each width, because below it the
+/// select shrinks until it shows one letter. No width may show neither the links nor the button.
+pub const NAV_INLINE_FROM: f32 = 1080.0;
 
 /// A width class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

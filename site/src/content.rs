@@ -17,7 +17,7 @@ pub use faq::Faq;
 pub use rich::{blob, tree, Inline, Rich};
 
 use crate::catalog::BlockId;
-use crate::config::{BASE_URL, LIB_VERSION, REPO};
+use crate::config::{BASE_URL, REPO};
 
 /// How many theme presets `Tokens` has.
 pub const PRESET_COUNT: usize = 4;
@@ -366,7 +366,7 @@ impl Content {
         Content {
             description: format!("TokitoUI is an MIT-licensed component library for egui 0.38: {components} themeable components and {blocks} screens with keyboard and screen reader support."),
             hero: Hero {
-                badges: vec![format!("version {LIB_VERSION}"), "egui 0.38".to_owned(), "MIT licence".to_owned()],
+                badges: vec!["egui 0.38".to_owned(), "MIT licence".to_owned()],
                 h1: "Accessible components for egui",
                 lead: r("TokitoUI is a component library for Rust apps built with egui. It gives you buttons, forms, menus, dialogs, tables, charts and date pickers. They share one theme, work with the keyboard and tell screen readers what they are."),
                 second: r("Your app stays one native binary: no webview, no Electron and no JavaScript runtime."),
@@ -424,12 +424,12 @@ impl Content {
             accessibility: Accessibility {
                 heading: heading("Accessibility", "Built for keyboards and screen readers", Some("Accessibility is part of each component. On the desktop, egui passes it to the operating system through AccessKit.")),
                 cards: vec![
-                    Card { title: "Roles, names and states", body: r("Each interactive component reports an AccessKit role, a name and its state: checked, expanded, selected, disabled, invalid or busy.") },
+                    Card { title: "Roles, names and states", body: r("Components report an AccessKit role, a name and their state: checked, expanded, selected, disabled, invalid or busy.") },
                     Card { title: "Keyboard patterns", body: r("Menus, tabs, lists, grids and dialogs follow the WAI-ARIA Authoring Practices keyboard patterns, and our tests press those keys. Arrow keys move through menus, lists and grids. Escape closes the topmost overlay, and focus goes back to the control that opened it.") },
-                    Card { title: "One focus ring", body: r("Every interactive component draws the same focus ring, so keyboard users can see where they are.") },
-                    Card { title: "24 point targets", body: r("Every interactive component keeps a hit target of at least 24 by 24 points, the minimum WCAG 2.2 sets.") },
+                    Card { title: "One focus ring", body: r("Components share one focus ring, drawn by one function, so keyboard users can see where they are.") },
+                    Card { title: "24 point targets", body: r("Buttons and form controls keep a hit target of at least 24 by 24 points, the minimum WCAG 2.2 sets, and our tests check it.") },
                     Card { title: "Reduced motion", body: r("Set `tokens.motion.reduced` and every transition jumps to its end.") },
-                    Card { title: "Direction and contrast", body: r("`theme::set_direction` mirrors every component for right-to-left languages. The two high-contrast presets raise the contrast of text, borders and focus rings.") },
+                    Card { title: "Direction and contrast", body: r("`theme::set_direction` switches the components to right-to-left layouts. The two high-contrast presets raise the contrast of text, borders and focus rings.") },
                 ],
                 line: "Our tests check roles, names and keyboard behaviour in the accessibility tree, not only in pixels.",
                 notice: r("About this page: in a browser, egui draws to a canvas, and eframe 0.38 does not pass the accessibility tree to the browser yet. Screen readers can't read the live version, so the same content is also on a text version that aims to meet WCAG 2.2 AA."),
@@ -450,7 +450,7 @@ impl Content {
                 adds: vec![
                     r(&format!("{components} components in six families, and {blocks} whole screens to copy.")),
                     r("One `Tokens` value for every colour and size, with four presets and JSON save and load."),
-                    r("AccessKit roles, names and states, keyboard patterns and a shared focus ring in every interactive component."),
+                    r("AccessKit roles, names and states, keyboard patterns and a shared focus ring."),
                     r("Right-to-left mirroring and reduced motion."),
                     r("A screenshot test harness for your own screens."),
                 ],

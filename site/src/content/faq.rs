@@ -28,7 +28,7 @@ pub fn faq() -> Vec<Faq> {
     vec![
         qa(
             "What is TokitoUI?",
-            format!("TokitoUI is a component library for egui 0.38, the immediate-mode GUI library for Rust. It has {components} components, {blocks} example screens and one theme type, and every interactive component supports the keyboard and screen readers. The crate is `tokito_ui`."),
+            format!("TokitoUI is a component library for egui 0.38, the immediate-mode GUI library for Rust. It has {components} components, {blocks} example screens and one theme type, and its components support the keyboard and screen readers. The crate is `tokito_ui`."),
         ),
         qa(
             "Does TokitoUI use a webview, Electron or JavaScript?",
@@ -44,7 +44,7 @@ pub fn faq() -> Vec<Faq> {
         ),
         qa(
             "Is TokitoUI accessible?",
-            "Yes, on the desktop. Each interactive component reports an AccessKit role, name and state. Menus, tabs, lists, grids and dialogs follow the WAI-ARIA Authoring Practices keyboard patterns, and our tests press those keys. Each interactive component also draws a shared focus ring and keeps a 24 by 24 point hit target. In browsers, eframe 0.38 does not pass the accessibility tree to the page yet.".to_owned(),
+            "Yes, on the desktop. Components report an AccessKit role, name and state. Menus, tabs, lists, grids and dialogs follow the WAI-ARIA Authoring Practices keyboard patterns, and our tests press those keys. Buttons and form controls keep a 24 by 24 point hit target, and components share one focus ring. In browsers, eframe 0.38 does not pass the accessibility tree to the page yet.".to_owned(),
         ),
         qa(
             "Can I change how it looks?",
@@ -52,7 +52,7 @@ pub fn faq() -> Vec<Faq> {
         ),
         qa(
             "Does it support right-to-left languages?",
-            "Yes. `theme::set_direction(&ctx, theme::Direction::Rtl)` mirrors the layout of every component. `theme::horizontal` and `theme::vertical` give your own screens layouts that follow the same direction.".to_owned(),
+            "Yes. `theme::set_direction(&ctx, theme::Direction::Rtl)` mirrors the layout of the components. `theme::horizontal` and `theme::vertical` give your own screens layouts that follow the same direction.".to_owned(),
         ),
         qa(
             "Which platforms does it run on?",

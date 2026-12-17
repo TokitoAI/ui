@@ -6,10 +6,12 @@ use egui::{vec2, Vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use std::path::PathBuf;
 use tokito_ui::theme;
+use tokito_ui::Tokens;
 use tokito_ui_site::app::SiteApp;
 use tokito_ui_site::catalog::BlockId;
 use tokito_ui_site::content::{Content, FAMILIES, NAV};
 use tokito_ui_site::host;
+use tokito_ui_site::layout::{Layout, Measures, NAV_INLINE_FROM};
 
 use common::site;
 
@@ -271,8 +273,19 @@ fn shift_tab_from_the_first_control_leaves_at_the_start() {
 
 #[test]
 fn no_width_leaves_the_header_without_links_or_a_menu_button() {
-    let mut width = 320.0;
-    while width <= 1600.0 {
+    let tokens = Tokens::dark();
+    let mut widths: Vec<f32> = (0..=32).map(|i| 320.0 + 40.0 * i as f32).collect();
+    // The widths either side of each breakpoint and of the point where the links start.
+    widths.extend([
+        319.0,
+        639.0,
+        640.0,
+        1023.0,
+        1024.0,
+        NAV_INLINE_FROM - 1.0,
+        NAV_INLINE_FROM,
+    ]);
+    for width in widths {
         let h = site(vec2(width, 800.0), DARK, "");
         let links = NAV.iter().all(|item| {
             h.query_by_role_and_label(Role::Button, item.label)
@@ -281,16 +294,15 @@ fn no_width_leaves_the_header_without_links_or_a_menu_button() {
         let menu = h.query_by_label("Open menu").is_some();
         assert!(links || menu, "the header has neither at {width} points");
         assert!(!(links && menu), "the header has both at {width} points");
-        width += 20.0;
-    }
-    // The widths either side of each breakpoint and of the point where the links start.
-    for width in [319.0, 639.0, 640.0, 899.0, 900.0, 1023.0, 1024.0] {
-        let h = site(vec2(width, 800.0), DARK, "");
-        let links = h
-            .query_by_role_and_label(Role::Button, NAV[0].label)
-            .is_some();
-        let menu = h.query_by_label("Open menu").is_some();
-        assert!(links || menu, "the header has neither at {width} points");
+        if links {
+            let layout = Layout::new(&tokens, width);
+            let wanted = Measures::new(&tokens, &layout).select;
+            let select = h.get_by_label("Theme").rect().width();
+            assert!(
+                select >= wanted - 0.5,
+                "the theme select is {select} points wide at {width}, it needs {wanted}"
+            );
+        }
     }
 }
 

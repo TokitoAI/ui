@@ -260,6 +260,16 @@ class Stylesheet(unittest.TestCase):
     def test_a_breakpoint_in_a_media_query_is_allowed(self):
         self.assertEqual(run(self.css("@media (max-width:639px){.a{color:red}}")), [])
 
+    def test_a_custom_property_may_hold_a_length(self):
+        self.assertEqual(run(self.css(":root{--x:4px;--ring-width:2px;--y:0 0 8px rgba(0,0,0,.2)}\n[data-theme=dark]{--z:12px}\n")), [])
+
+    def test_a_rule_beside_a_custom_property_is_still_checked(self):
+        found = run(self.css(".a{--x:4px;margin:4px}\n"))
+        self.assertTrue(any("hard-coded 4px" in p for p in found))
+
+    def test_a_rule_with_a_hard_coded_size_is_reported(self):
+        self.assertTrue(any("hard-coded 4px" in p for p in run(self.css(".a{margin:4px}\n"))))
+
     def test_a_missing_font_face_is_reported(self):
         self.assertTrue(any("no @font-face" in p for p in run(self.css("a{color:red}", face=""))))
 

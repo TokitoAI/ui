@@ -495,9 +495,9 @@ def check_css(dist):
     for css in sorted((dist / "assets").glob("site-*.css")):
         text = css.read_text()
         for number, line in enumerate(text.splitlines(), 1):
-            if line.startswith((":root", "[data-theme", "@font-face", "@media")) and "{" in line and line.count("{") > 1 and "--" in line:
-                continue
-            body = re.sub(r"@media[^{]*", "", line)
+            # A length is allowed as the value of a custom property, which is where the generator
+            # writes the tokens, and in the condition of a media query.
+            body = re.sub(r"--[\w-]+:[^;}]*", "", re.sub(r"@media[^{]*", "", line))
             for found in re.finditer(r"(?<![\w.-])(-?\d+(?:\.\d+)?)px", body):
                 if found.group(1) not in ("1", "-1"):
                     out.append(f"{css.name}:{number}: a hard-coded {found.group(0)}; use a token variable")
