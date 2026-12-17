@@ -1,14 +1,27 @@
 [package]
 name = "tokito_ui"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.95"
-description = "A small, opinionated egui component library — the design layer for Tokito."
+description = "TokitoUI: accessible, themeable egui components and blocks, the interface library behind Tokito."
 license = "MIT"
 repository = "https://github.com/TokitoAI/ui"
+homepage = "https://github.com/TokitoAI/ui"
+documentation = "https://docs.rs/tokito_ui"
 readme = "README.md"
-keywords = ["egui", "eframe", "gui", "components", "design-system"]
-categories = ["gui", "rendering::gui"]
+keywords = ["egui", "gui", "widgets", "components", "design-system"]
+categories = ["gui", "visualization"]
+include = [
+  "/src/**/*",
+  "/licenses/*",
+  "/Cargo.toml",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/LICENSE",
+]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 egui = { version = "0.38", features = ["default_fonts"] }
@@ -35,8 +48,7 @@ jiff = ["dep:jiff"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.38", features = ["eframe", "wgpu", "snapshot"] }
-# default-features off: eframe 0.35 flipped its default renderer from glow to
-# wgpu; the gallery example renders on glow, matching the consuming app.
+# default-features off: eframe defaults to the wgpu renderer; the gallery and blocks examples render on glow, like the desktop app.
 eframe = { version = "0.38", default-features = false, features = [
   "accesskit",
   "default_fonts",

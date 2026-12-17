@@ -10,6 +10,9 @@
 export CARGO_TERM_COLOR := "always"
 export RUST_BACKTRACE := "1"
 
+# The oldest Rust the crate supports, read from Cargo.toml so the two cannot drift.
+rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
+
 _default:
     @just --list --unsorted
 
@@ -17,7 +20,7 @@ _default:
 # separate build fingerprints, so running both type-checks the crate twice, and
 # `clippy --all-targets` already covers everything check does.
 # Everything CI runs.
-ci: fmt-check clippy test doc
+ci: fmt-check clippy test doc msrv wasm package
 
 # The fast inner loop: what you want before pushing.
 pre-push: fmt-check clippy test
@@ -38,8 +41,7 @@ clippy:
     cargo clippy --locked --all-targets -- -D warnings
     cargo clippy --locked --all-targets --all-features -- -D warnings
 
-# Replaces the workflow's bare `cargo build`: this compiles the same code and
-# then actually runs something with it.
+# Runs the whole suite, screenshot tests included, on software Vulkan when ~/.local/lavapipe/env.sh exists.
 # Test suite.
 test:
     #!/usr/bin/env bash
@@ -63,3 +65,27 @@ doc:
 # Crate resolves without changing the lockfile. Fast local inner loop only.
 check:
     cargo check --locked
+
+# The oldest Rust the crate supports is `rust-version` in Cargo.toml. This builds
+# the library on it, with and without every feature.
+msrv:
+    rustup toolchain install {{rust_version}} --profile minimal --no-self-update
+    cargo +{{rust_version}} check --locked --lib
+    cargo +{{rust_version}} check --locked --lib --all-features
+
+# The library builds for the web, with every optional feature except the test harness.
+wasm:
+    rustup target add wasm32-unknown-unknown
+    cargo build --locked --lib --target wasm32-unknown-unknown
+    cargo build --locked --lib --target wasm32-unknown-unknown --features studio,serde,chrono,jiff
+
+# The crates.io package holds only the library, its licences and its docs, and builds on its own.
+package:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    listing="$(cargo package --locked --allow-dirty --list)"
+    if grep -v -E '^(src/|licenses/|Cargo\.toml(\.orig)?$|Cargo\.lock$|README\.md$|CHANGELOG\.md$|LICENSE$|\.cargo_vcs_info\.json$)' <<<"$listing"; then
+        echo "error: the files listed above do not belong in the crates.io package" >&2
+        exit 1
+    fi
+    cargo package --locked --allow-dirty
