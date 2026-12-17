@@ -209,22 +209,18 @@ pub(crate) fn owner_of(ctx: &Context, layer: LayerId) -> Option<Id> {
     live(ctx).iter().find(|e| e.layer == layer).map(|e| e.id)
 }
 
-/// The overlay a surface opens from: the one that drew the focused widget
-/// (a keyboard open), else the one under the pointer. egui doesn't focus a
-/// clicked button, and a click takes focus away from other widgets, so
-/// after a click only the pointer says where it came from. Ask before the
-/// new surface draws its first frame, so its own layer isn't under the
-/// pointer yet.
+/// The overlay a modal opens from: the one that drew the widget clicked
+/// this pass, else the one that drew the focused widget. A click clears
+/// focus, so after a click only egui's record of the clicked widget says
+/// where the modal came from. A modal's `show` runs at the top level of a
+/// frame, outside any overlay, so with neither the modal has no parent.
+/// Where the pointer rests never decides it. Ask before the modal draws its
+/// first frame and takes focus.
 pub(crate) fn opener(ctx: &Context) -> Option<Id> {
-    let focused = ctx
-        .memory(|m| m.focused())
-        .and_then(|f| ctx.read_response(f))
-        .map(|r| r.layer_id);
-    let layer = focused.or_else(|| {
-        ctx.input(|i| i.pointer.latest_pos())
-            .and_then(|pos| ctx.layer_id_at(pos))
-    })?;
-    owner_of(ctx, layer)
+    let source = ctx
+        .viewport(|v| v.interact_widgets.clicked)
+        .or_else(|| ctx.memory(|m| m.focused()))?;
+    owner_of(ctx, ctx.read_response(source)?.layer_id)
 }
 
 /// `id` and every overlay opened from it, directly or through children.
