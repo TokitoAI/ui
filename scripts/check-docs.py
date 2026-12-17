@@ -56,7 +56,7 @@ LEAKS = [
     (r"TokitoAI/(?!ui(?![\w-]))[\w.-]+", "links a repository other than TokitoAI/ui"),
     (r"tokito#\d+", "cites an issue in a private repository"),
 ]
-MODEL_NAME_RE = re.compile(r"(?<![\w-])(?:Claude|Sonnet|Opus|Haiku|GPT|Codex|Gemini|ChatGPT)(?![\w-])")
+MODEL_NAME_RE = re.compile(r"(?<![\w-])(?:Claude|Sonnet|Opus|Haiku|GPT|Codex|Gemini|ChatGPT)(?!\w)")
 LEAK_HOME = (r"/home/", "contains a home directory path")
 BRAIN_ALLOWED_IN = {"AGENTS.md"}
 

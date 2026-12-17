@@ -155,6 +155,10 @@ class Leaks(unittest.TestCase):
             found = run({"README.md": doc(f"Written with {name} today.")})
             self.assertEqual(found, [f"README.md:3: {name} names an AI model; public files do not"], name)
         self.assertEqual(len(run({".github/PULL_REQUEST_TEMPLATE.md": "# T\n\nAsk Claude.\n"})), 1)
+        for text in ("GPT-4o", "Claude-3", "Gemini-Pro"):
+            name = text.split("-")[0]
+            found = run({"README.md": doc(f"We tried {text} once.")})
+            self.assertEqual(found, [f"README.md:3: {name} names an AI model; public files do not"], text)
         self.assertEqual(run({"README.md": doc("The Opusculum and gptx are fine.")}), [])
         self.assertEqual(run({"CODE_OF_CONDUCT.md": "# Code\n\nClaude is named here.\n"}), [])
 

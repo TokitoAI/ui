@@ -33,7 +33,7 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - `ChartOptions::paint_label` paints each label of a chart set to `LabelMode::Custom`. Without a painter, `Custom` prints like `Value`, using `label_format`.
 - `PaginationLabels` holds every word of a `Pagination`, including the accessible names of its buttons and the "Page n of m" summary. The defaults are the previous English text.
 - `status_card_with_id` takes an explicit id, so two docked status cards in one parent can share a title. `status_card` keeps using the title as the id.
-- Each block's `show` returns `Some(Action)` when a button is pressed, and the blocks example shows each one as a toast. Ctrl+K in the app shell opens the command palette, and the settings theme switch changes the theme at once.
+- Each block's `show` returns `Some(Action)` when a button is pressed, and the blocks example shows each one as a toast. Ctrl+K in the app shell opens the command palette, and the settings theme picker changes the theme at once.
 - `Separator::label` draws its text in the middle of the line. The line is decorative only when it has no label.
 - `theme::vertical`, a column layout that follows the text direction, and `testing::text_span`, which measures the width of painted text.
 - `Sizes::column_narrow`, `column_medium` and `column_wide` for table column widths.
