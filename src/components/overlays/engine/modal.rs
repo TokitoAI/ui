@@ -254,7 +254,10 @@ impl ModalSurface {
             .order(crate::tokens::Layers::MODAL)
             .constrain(false)
             .interactable(is_open)
-            .kind(UiKind::Modal);
+            .kind(UiKind::Modal)
+            // The engine fades through `crate::motion`; egui's own fade-in
+            // would add a second one that ignores reduced motion.
+            .fade_in(false);
         let fade = matches!(self.placement, ModalPlacement::Center { .. });
         let role = self.role;
         let name = self.name.as_str();
