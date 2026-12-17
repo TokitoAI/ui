@@ -1,12 +1,35 @@
 //! Deterministic visual fixtures. Run `just snapshots` to write baselines.
 //! The comparison permits zero differing pixels at zero YIQ distance.
 //! Each step advances egui input time by [`STEP_SECONDS`], without sleeping.
+//!
+//! Available with the `testing` feature. [`snapshot_both`] renders a view in
+//! the dark and light presets and compares it with the stored baseline.
+//! [`steps`] and [`Steps`] cover a sequence of interactions, and [`builder`]
+//! gives you the underlying kittest harness. The remaining helpers read what a
+//! frame painted ([`painted_text`], [`stroke_colours`], [`painted_text_colour`],
+//! [`visit_shapes`]) or measure it ([`measure`], [`contrast`]).
+//!
+//! The examples here are compiled but not run, because they render images and
+//! compare them with baselines on disk.
 use crate::{theme, Tokens};
 use egui_kittest::{Harness, HarnessBuilder, SnapshotOptions};
 
+/// The input time, in seconds, that each harness step advances (1/60 s).
+///
+/// ```no_run
+/// use tokito_ui::testing::STEP_SECONDS;
+/// assert!(STEP_SECONDS > 0.0);
+/// ```
 pub const STEP_SECONDS: f32 = 1.0 / 60.0;
 
-/// Inter Variable is embedded so CI never consults OS fonts.
+/// Returns font definitions with the embedded Inter Variable first in the
+/// proportional family, plus the Phosphor icon font. Inter is embedded so CI
+/// never consults OS fonts.
+///
+/// ```no_run
+/// # let ctx = egui::Context::default();
+/// ctx.set_fonts(tokito_ui::testing::fonts());
+/// ```
 pub fn fonts() -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
@@ -22,9 +45,24 @@ pub fn fonts() -> egui::FontDefinitions {
     fonts
 }
 
+/// Returns a kittest harness builder for the palette `t`: the matching egui
+/// theme, [`fonts`], [`crate::theme::apply`] with `t`, a fixed step of
+/// [`STEP_SECONDS`] and no cursor in rendered images.
+///
 /// Override the clock with `with_step_dt(seconds)` and advance it with
 /// `Harness::run_steps`. Kittest sets the style's animation time to zero
 /// after setup. Call [`enable_motion`] to sample a transition.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::dark();
+/// let mut harness = testing::builder(t)
+///     .with_size(egui::vec2(240.0, 80.0))
+///     .build_ui(|ui| {
+///         ui.button("Save");
+///     });
+/// harness.run_steps(3);
+/// ```
 pub fn builder<S>(t: Tokens) -> HarnessBuilder<S> {
     Harness::builder()
         .with_theme(if t.colors.dark {
@@ -40,8 +78,19 @@ pub fn builder<S>(t: Tokens) -> HarnessBuilder<S> {
         })
 }
 
-/// Opt into transitions on a built harness. Kittest disables the host animation
-/// clock after context setup, so enabling just the theme would leave it paused.
+/// Turns transitions on for a built harness: clears `motion.reduced` in its
+/// active tokens and sets egui's animation time to `motion.base`. Kittest
+/// disables the host animation clock after context setup, so enabling just the
+/// theme would leave it paused.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
+///     ui.button("Hover me");
+/// });
+/// testing::enable_motion(&harness);
+/// harness.run_steps(10);
+/// ```
 pub fn enable_motion<S>(h: &Harness<'_, S>) {
     let mut t = theme::tokens(&h.ctx);
     t.motion.reduced = false;
@@ -50,6 +99,23 @@ pub fn enable_motion<S>(h: &Harness<'_, S>) {
         .global_style_mut(|style| style.animation_time = t.motion.base);
 }
 
+/// Renders the harness and compares it with the baseline `{name}-dark` or
+/// `{name}-light`, chosen by `t.colors.dark`. Zero differing pixels are
+/// allowed at zero colour distance. The image is first cropped to the painted
+/// content plus a margin of `spacing.s2`, keeping its top-left origin.
+///
+/// # Panics
+/// Panics if rendering fails or the image differs from the baseline.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::dark();
+/// let mut harness = testing::builder(t).build_ui(|ui| {
+///     ui.button("Save");
+/// });
+/// harness.run_steps(3);
+/// testing::assert_snapshot(&mut harness, "button-default", &t);
+/// ```
 #[track_caller]
 pub fn assert_snapshot<S>(h: &mut Harness<'_, S>, name: &str, t: &Tokens) {
     let variant = if t.colors.dark { "dark" } else { "light" };
@@ -89,12 +155,36 @@ fn fit_contents(image: image::RgbaImage, margin: u32) -> image::RgbaImage {
     }
 }
 
-/// Capture a static view in both presets with animations settled.
+/// Draws a static view in the dark and light presets, with motion reduced,
+/// and compares each with its baseline. `size` is the viewport in points and
+/// `draw` receives the UI and the palette.
+///
+/// ```no_run
+/// use tokito_ui::testing;
+/// testing::snapshot_both("badge", egui::vec2(160.0, 40.0), |ui, t| {
+///     tokito_ui::components::badge(ui, t, "New");
+/// });
+/// ```
 pub fn snapshot_both(name: &str, size: egui::Vec2, draw: impl FnMut(&mut egui::Ui, &Tokens)) {
     snapshot(name, size, draw, |_, _| {});
 }
 
-/// Render both themes and assert behavior before comparing the resulting state.
+/// Like [`snapshot_both`], and runs `check` on the harness after three steps
+/// and before the comparison, so a test can assert behaviour first.
+///
+/// ```no_run
+/// use tokito_ui::testing;
+/// testing::snapshot(
+///     "badge-text",
+///     egui::vec2(160.0, 40.0),
+///     |ui, t| {
+///         tokito_ui::components::badge(ui, t, "New");
+///     },
+///     |harness, _t| {
+///         assert!(testing::painted_text(harness).iter().any(|(text, ..)| text == "New"));
+///     },
+/// );
+/// ```
 pub fn snapshot(
     name: &str,
     size: egui::Vec2,
@@ -111,7 +201,19 @@ pub fn snapshot(
 }
 
 /// A sequence of frames rendered with one palette and one fixed input clock.
+/// [`steps`] hands one to your closure for the dark preset and then for the
+/// light preset.
+///
+/// ```no_run
+/// use tokito_ui::testing;
+/// testing::steps(|case| {
+///     case.render("badge-grid", [200.0, 60.0], |ui, t| {
+///         tokito_ui::components::badge(ui, t, "New");
+///     });
+/// });
+/// ```
 pub struct Steps {
+    /// The palette for this run, with `motion.reduced` set.
     pub tokens: Tokens,
     recorded: std::collections::HashSet<String>,
 }
@@ -142,10 +244,26 @@ impl Steps {
     }
 }
 
-/// Exercise a sequence in both themes. Use [builder] with the case's tokens
-/// to drive a stateful UI or an eframe app. Call [Steps::snapshot] separately
+/// Runs `run` once with the dark preset and once with the light preset, each
+/// with motion reduced. Use [`builder`] with the case's tokens
+/// to drive a stateful UI or an eframe app. Call [`Steps::snapshot`] separately
 /// for each interaction (hover, focus, pressed, open, invalid or a key press).
 /// A grid can cover several static variants if all combinations are visible.
+///
+/// # Panics
+/// Panics if `run` records no snapshot, or records two with the same name.
+///
+/// ```no_run
+/// use tokito_ui::testing;
+/// testing::steps(|case| {
+///     let mut open = false;
+///     let mut harness = testing::builder(case.tokens).build_ui(move |ui| {
+///         ui.checkbox(&mut open, "Open");
+///     });
+///     harness.run_steps(3);
+///     case.snapshot(&mut harness, "checkbox-closed");
+/// });
+/// ```
 #[track_caller]
 pub fn steps(mut run: impl FnMut(&mut Steps)) {
     for mut tokens in [Tokens::dark(), Tokens::light()] {
@@ -159,7 +277,16 @@ pub fn steps(mut run: impl FnMut(&mut Steps)) {
     }
 }
 
-/// A geometry-only pass has no renderer to consume its texture changes.
+/// Runs one egui pass with `input` and returns its output with the texture
+/// changes dropped. A geometry-only pass has no renderer to consume them.
+///
+/// ```no_run
+/// let ctx = egui::Context::default();
+/// let output = tokito_ui::testing::measure(&ctx, egui::RawInput::default(), |ui| {
+///     ui.label("Hello");
+/// });
+/// assert!(output.textures_delta.is_empty());
+/// ```
 pub fn measure(
     ctx: &egui::Context,
     input: egui::RawInput,
@@ -183,13 +310,35 @@ fn luminance(c: Color32) -> f64 {
     0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
 }
 
-/// WCAG contrast ratio of two opaque sRGB colours.
+/// Returns the WCAG contrast ratio of two opaque sRGB colours, from 1.0 (the
+/// same colour) up to 21.0 (black on white). The order of the arguments does
+/// not matter.
+///
+/// ```no_run
+/// use egui::Color32;
+/// let ratio = tokito_ui::testing::contrast(Color32::BLACK, Color32::WHITE);
+/// assert!((ratio - 21.0).abs() < 1e-9);
+/// ```
 pub fn contrast(fg: Color32, bg: Color32) -> f64 {
     let (a, b) = (luminance(fg), luminance(bg));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// Visit leaf shapes in paint order, including nested shape vectors.
+/// Calls `visit` for each leaf shape of `output` in paint order, descending
+/// into nested shape vectors.
+///
+/// ```no_run
+/// # let ctx = egui::Context::default();
+/// let output = tokito_ui::testing::measure(&ctx, egui::RawInput::default(), |ui| {
+///     ui.label("Hello");
+/// });
+/// let mut texts = 0;
+/// tokito_ui::testing::visit_shapes(&output, |shape| {
+///     if matches!(shape, egui::Shape::Text(_)) {
+///         texts += 1;
+///     }
+/// });
+/// ```
 pub fn visit_shapes(output: &egui::FullOutput, mut visit: impl FnMut(&egui::Shape)) {
     fn walk(shape: &egui::Shape, visit: &mut impl FnMut(&egui::Shape)) {
         if let egui::Shape::Vec(parts) = shape {
@@ -205,7 +354,19 @@ pub fn visit_shapes(output: &egui::FullOutput, mut visit: impl FnMut(&egui::Shap
     }
 }
 
-/// Text content, origin and laid-out width in points.
+/// Returns the text shapes of the harness's last frame in paint order, as
+/// (text, origin, laid-out width in points).
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
+///     ui.label("Hello");
+/// });
+/// harness.run();
+/// let (text, _pos, width) = &testing::painted_text(&harness)[0];
+/// assert_eq!(text, "Hello");
+/// assert!(*width > 0.0);
+/// ```
 pub fn painted_text<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Pos2, f32)> {
     let mut out = Vec::new();
     visit_shapes(h.output(), |shape| {
@@ -216,7 +377,18 @@ pub fn painted_text<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Pos2, f32)> {
     out
 }
 
-/// All rectangle stroke colours in paint order.
+/// Returns the stroke colour of every rectangle in the harness's last frame,
+/// in paint order.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::dark();
+/// let mut harness = testing::builder(t).build_ui(|ui| {
+///     ui.button("Save");
+/// });
+/// harness.run();
+/// let _colours = testing::stroke_colours(&harness);
+/// ```
 pub fn stroke_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
     let mut out = Vec::new();
     visit_shapes(h.output(), |shape| {
@@ -227,7 +399,18 @@ pub fn stroke_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
     out
 }
 
-/// First text colour in the last matching galley.
+/// Returns the colour of the first section of the last painted text shape
+/// whose whole text equals `text`, or `None` if nothing painted that text.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::dark();
+/// let mut harness = testing::builder(t).build_ui(|ui| {
+///     ui.label("Hello");
+/// });
+/// harness.run();
+/// assert!(testing::painted_text_colour(&harness, "Hello").is_some());
+/// ```
 pub fn painted_text_colour<S>(h: &Harness<'_, S>, text: &str) -> Option<Color32> {
     let mut out = None;
     visit_shapes(h.output(), |shape| {

@@ -1,8 +1,41 @@
 //! Keyboard focus and minimum interactive dimensions.
+//!
+//! Reach for this module when you build a control or a layer of your own.
+//! [`target`] raises a size to the minimum hit target. [`ring`] paints the
+//! shared focus ring, and it paints only when the focus came from the keyboard
+//! or assistive technology (see [`is_focus_visible`]). [`FocusTrap`] keeps Tab
+//! inside an open dialog or sheet, and [`FocusReturn`] sends focus back to the
+//! control that opened it.
+//!
+//! ```
+//! # use tokito_ui::{focus, Tokens};
+//! # egui::__run_test_ui(|ui| {
+//! let t = Tokens::dark();
+//! // Never smaller than the minimum target (24 px by default).
+//! let size = focus::target(&t, egui::vec2(16.0, 16.0));
+//! let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+//! // Paints the ring only while the control has keyboard focus.
+//! focus::ring(ui, &response);
+//! # let _ = rect;
+//!
+//! // Remember where focus was, open a layer, then put it back.
+//! let back = focus::FocusReturn::capture(ui.ctx());
+//! back.restore(ui.ctx());
+//! # });
+//! ```
 use crate::Tokens;
 use egui::{Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 
-/// Clamp both axes. An application can increase the minimum for touch use.
+/// Returns `size` with each axis raised to at least the minimum target size.
+///
+/// The minimum is `t.sizes.target_size`, but never below [`Tokens::MIN_TARGET`]
+/// (24 px). An application can raise `target_size` for touch use.
+///
+/// ```
+/// # use tokito_ui::{focus, Tokens};
+/// let t = Tokens::dark();
+/// assert_eq!(focus::target(&t, egui::vec2(16.0, 40.0)), egui::vec2(24.0, 40.0));
+/// ```
 #[must_use]
 pub fn target(t: &Tokens, size: Vec2) -> Vec2 {
     size.max(Vec2::splat(t.sizes.target_size.max(Tokens::MIN_TARGET)))
@@ -23,12 +56,24 @@ pub(crate) fn notice_tab_stop(ui: &Ui) -> bool {
         .is_some_and(|r| r.layer_id == ui.layer_id())
 }
 
-/// Paint the shared focus indicator around a control's interactive bounds.
+/// Paints the shared focus ring around `response.rect`, but only when
+/// [`is_focus_visible`] says so.
+///
+/// The ring is `sizes.ring_width` wide in `colors.ring`, drawn
+/// `sizes.ring_offset` outside the rectangle with the small corner radius.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let response = ui.allocate_response(egui::vec2(80.0, 32.0), egui::Sense::click());
+/// tokito_ui::focus::ring(ui, &response);
+/// # });
+/// ```
 pub fn ring(ui: &Ui, response: &Response) {
     ring_at(ui, response, response.rect);
 }
 
-/// For composite fields with a smaller, inset editor.
+/// Like [`ring`], but around `rect` instead of `response.rect`. Use it for a
+/// composite field whose focusable editor is smaller than the field.
 pub fn ring_at(ui: &Ui, response: &Response, rect: Rect) {
     if is_focus_visible(ui, response) {
         paint_ring(
@@ -39,8 +84,22 @@ pub fn ring_at(ui: &Ui, response: &Response, rect: Rect) {
     }
 }
 
-/// A mouse press hides the ring until the next keyboard or assistive
-/// navigation event. An explicit focus request defaults to visible.
+/// Returns whether the focus ring should show for `response`.
+///
+/// False when the response is disabled or does not have focus. Otherwise the
+/// newest input event this frame decides: a pointer press hides the ring, and a
+/// key press or an AccessKit action request shows it. The choice is
+/// remembered, so a click keeps the ring hidden until the next key press or
+/// assistive action. With no such event yet, it is true, so a focus request
+/// from code shows the ring.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let response = ui.allocate_response(egui::vec2(80.0, 32.0), egui::Sense::click());
+/// // No focus yet, so no ring.
+/// assert!(!tokito_ui::focus::is_focus_visible(ui, &response));
+/// # });
+/// ```
 pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
     if !response.enabled() || !response.has_focus() {
         return false;
@@ -63,7 +122,16 @@ pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
     })
 }
 
-/// Paint a visible ring at an arbitrary corner radius.
+/// Paints the focus ring around `rect` with `radius`, whether or not the
+/// control has focus. Prefer [`ring`] unless you already decided the ring shows
+/// or need a corner radius other than the small one.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(60.0, 24.0));
+/// tokito_ui::focus::paint_ring(ui, rect, egui::CornerRadius::same(12));
+/// # });
+/// ```
 pub fn paint_ring(ui: &Ui, rect: Rect, radius: egui::CornerRadius) {
     let t = crate::theme::tokens(ui.ctx());
     ui.painter().rect_stroke(
@@ -74,15 +142,30 @@ pub fn paint_ring(ui: &Ui, rect: Rect, radius: egui::CornerRadius) {
     );
 }
 
-/// A return point captured before opening a sheet, dialog or popup.
+/// A saved focus position to return to when a sheet, dialog or popup closes.
+///
+/// Capture it before the layer opens and restore it when the layer closes.
+/// [`FocusTrap`] does this for you.
+///
+/// ```
+/// # use tokito_ui::focus::FocusReturn;
+/// # egui::__run_test_ctx(|ctx| {
+/// let back = FocusReturn::capture(ctx);
+/// // ... the layer opens, the user works, the layer closes ...
+/// back.restore(ctx);
+/// # });
+/// ```
 #[derive(Clone, Copy, Debug, Default)]
 #[must_use]
 pub struct FocusReturn(Option<egui::Id>);
 
 impl FocusReturn {
+    /// Records which widget has keyboard focus now, or that none has.
     pub fn capture(ctx: &egui::Context) -> Self {
         Self(ctx.memory(|m| m.focused()))
     }
+    /// Moves focus back to the recorded widget. If none was recorded, it gives
+    /// up whatever widget has focus now.
     pub fn restore(self, ctx: &egui::Context) {
         ctx.memory_mut(|m| {
             if let Some(id) = self.0 {
@@ -94,8 +177,31 @@ impl FocusReturn {
     }
 }
 
-/// Keep one of these per open layer. Only the topmost layer should call
-/// [`Self::contain`]. Pass its enabled controls in logical tab order.
+/// A Tab trap for one open layer, such as a dialog or a sheet.
+///
+/// Keep one per open layer, and let only the topmost layer call
+/// [`contain`](Self::contain), each frame, before it draws its controls. It
+/// moves focus to the first control (or the one named at [`open`](Self::open)),
+/// then keeps Tab and Shift+Tab cycling through the controls you list, wrapping
+/// at both ends. [`close`](Self::close) returns focus to where it was when the
+/// layer opened.
+///
+/// ```
+/// use tokito_ui::focus::FocusTrap;
+/// # egui::__run_test_ctx(|ctx| {
+/// let (name, ok, cancel) = (
+///     egui::Id::unique("name"),
+///     egui::Id::unique("ok"),
+///     egui::Id::unique("cancel"),
+/// );
+/// // On open: remember the current focus and pick the first control.
+/// let mut trap = FocusTrap::open(ctx, name);
+/// // Every frame while open, before drawing: controls in tab order.
+/// trap.contain(ctx, &[name, ok, cancel]);
+/// // On close: focus goes back to the control that opened the layer.
+/// trap.close(ctx);
+/// # });
+/// ```
 #[derive(Debug)]
 #[must_use]
 pub struct FocusTrap {
@@ -105,6 +211,9 @@ pub struct FocusTrap {
 }
 
 impl FocusTrap {
+    /// Starts a trap and records the control that has focus now, so
+    /// [`close`](Self::close) can return to it. `initial` is the control that
+    /// takes focus first.
     pub fn open(ctx: &egui::Context, initial: egui::Id) -> Self {
         Self {
             trigger: FocusReturn::capture(ctx),
@@ -113,7 +222,14 @@ impl FocusTrap {
         }
     }
 
-    /// Call before drawing the controls so egui cannot also advance Tab.
+    /// Keeps keyboard focus on the controls in `order`, which must be the
+    /// layer's enabled controls in tab order. Does nothing if `order` is empty.
+    ///
+    /// Call it before drawing the controls, so egui cannot also advance Tab.
+    /// It consumes Tab and Shift+Tab. On the first call, and whenever focus is
+    /// outside `order`, it moves focus to the `initial` control if it is in
+    /// `order` and to the first control otherwise. After that, Tab moves to the
+    /// next control and Shift+Tab to the previous one, wrapping at both ends.
     pub fn contain(&mut self, ctx: &egui::Context, order: &[egui::Id]) {
         if order.is_empty() {
             return;
@@ -144,6 +260,8 @@ impl FocusTrap {
         });
     }
 
+    /// Ends the trap and gives focus back to the control that had it at
+    /// [`open`](Self::open).
     pub fn close(self, ctx: &egui::Context) {
         self.trigger.restore(ctx);
     }
