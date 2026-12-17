@@ -1,5 +1,5 @@
 //! Alert dialog: a modal that interrupts for one decision.
-use super::dialog::{footer_block, Body};
+use super::dialog::{footer_block, Body, FooterAlign};
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{
     frame_inset, surface_frame, Dismiss, DismissReason, InitialFocus, Open, Surface,
@@ -246,6 +246,11 @@ impl<'a> AlertDialog<'a> {
                 fill: false,
                 narrow,
                 inset: Margin::ZERO,
+                footer_align: if centred {
+                    FooterAlign::Center
+                } else {
+                    FooterAlign::End
+                },
             };
             footer_block(
                 ui,

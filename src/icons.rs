@@ -73,9 +73,9 @@ pub fn icon(glyph: &str, size: f32, color: Color32) -> RichText {
 /// Returns an icon followed by a text label as a [`LayoutJob`], both in
 /// `color`.
 ///
-/// The icon section renders from the icon family at `icon_size` points; the
-/// text section from the default proportional family at `text_size`, 8 points
-/// after the icon. Pass the result to [`egui::Button::new`],
+/// The icon section renders from the icon family at `icon_size` points,
+/// centred on the line; the text section from the default proportional family at
+/// `text_size`, 8 points after the icon. Pass the result to [`egui::Button::new`],
 /// [`egui::Ui::label`], [`egui::Ui::button`], [`crate::components::list_row`],
 /// etc.
 ///
@@ -100,6 +100,7 @@ pub fn icon_text(
         TextFormat {
             font_id: font(icon_size),
             color,
+            valign: egui::Align::Center,
             ..Default::default()
         },
     );

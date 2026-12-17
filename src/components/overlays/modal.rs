@@ -106,9 +106,8 @@ pub enum ModalChrome {
     /// then the content inside a 16 pt inset.
     Padded,
     /// A 48 pt title bar (title 14 / 600 inset 20, a 28 pt ghost close button
-    /// inset 12) over a `border_soft` hairline, then a body with **no**
-    /// padding, so a sidebar can run the full height. The content places
-    /// its own margins.
+    /// inset 12) over a `border_soft` hairline, then the body inset by `s4_5`
+    /// across and `s3` down, the same margins as the bar's description.
     Bar,
 }
 

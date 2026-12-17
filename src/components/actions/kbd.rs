@@ -85,10 +85,10 @@ fn keycap(ui: &mut Ui, t: &Tokens, label: &str, hidden: bool) -> Response {
     ui.painter()
         .rect_filled(rect, t.radius.rounding_xs(), t.colors.popover);
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_xs(),
         Stroke::new(t.sizes.stroke, t.colors.border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     ui.painter().galley(
         rect.center() - galley.size() * 0.5,

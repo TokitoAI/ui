@@ -153,10 +153,10 @@ impl<'a> ToggleButton<'a> {
         ui.painter().rect_filled(rect, radius, fill);
         if let Some(color) = border {
             ui.painter().rect_stroke(
-                rect.shrink(t.sizes.stroke * 0.5),
+                rect,
                 radius,
                 Stroke::new(t.sizes.stroke, color),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
         }
         if square {

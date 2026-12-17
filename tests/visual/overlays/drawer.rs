@@ -357,3 +357,18 @@ fn dialog_labels_name_an_untitled_drawer_and_its_handle() {
         case.snapshot(&mut h, "overlays/drawer-labels");
     });
 }
+
+/// V6: a drawer's header is its title and description alone: it has no close button, and its
+/// title row keeps the title's own height (`each_snap_point_is_a_resting_size` holds the size).
+#[test]
+fn a_drawer_header_has_no_close_button() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = harness(t, base(SheetSide::Bottom));
+        assert!(
+            h.query_by_label("Close").is_none(),
+            "the drawer has no close button"
+        );
+        h.get_by_label("Message details");
+        h.get_by_label("From the project team.");
+    }
+}

@@ -63,6 +63,16 @@ fn grid_page_size_picker_runs_on_the_overlay_engine() {
             );
         h.run_steps(4);
         assert!(overlays::any_open(&h.ctx), "the dialog is open");
+        // V10: the close button sits on the dialog's end edge, though the body made the
+        // dialog wider than the header row was first laid out.
+        let dialog = h.state().dialog.expect("the dialog is open");
+        let close = h.get_by_label("Close").rect();
+        let inner = dialog.right() - t.sizes.stroke - t.spacing.s5;
+        assert!(
+            (inner - close.right()).abs() <= 0.5,
+            "the dialog's inner edge is {inner}, the close button ends at {}",
+            close.right()
+        );
         let rows =
             |h: &egui_kittest::Harness<'_, S>| h.query_all_by_role(Role::ListBoxOption).count();
         assert_eq!(rows(&h), 0);

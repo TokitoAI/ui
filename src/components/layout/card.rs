@@ -622,10 +622,10 @@ pub fn card(
     let painter = ui.painter();
     painter.rect_filled(rect, t.radius.rounding_md(), fill);
     painter.rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_md(),
         Stroke::new(t.sizes.stroke, border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let align = if crate::theme::is_rtl(ui.ctx()) {

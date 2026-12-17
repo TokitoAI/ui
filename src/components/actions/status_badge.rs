@@ -56,10 +56,10 @@ pub fn status_badge(
     ui.painter().rect_filled(rect, rect.height() * 0.5, fill);
     if kind == BannerKind::Info {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             rect.height() * 0.5,
             Stroke::new(t.sizes.stroke, t.colors.border),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
     let rtl = crate::theme::is_rtl(ui.ctx());

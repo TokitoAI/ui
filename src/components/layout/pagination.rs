@@ -615,10 +615,10 @@ fn draw_page_button(
             t.colors.border.gamma_multiply(t.opacity.disabled)
         };
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             t.radius.rounding_sm(),
             Stroke::new(t.sizes.stroke, border),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 

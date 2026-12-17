@@ -462,10 +462,10 @@ fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
                 t.colors.background,
             );
             ui.painter().rect_stroke(
-                rect.shrink(t.sizes.stroke * 0.5),
+                rect,
                 CornerRadius::same((t.spacing.s2) as u8),
                 Stroke::new(t.sizes.stroke, t.colors.border),
-                StrokeKind::Outside,
+                StrokeKind::Inside,
             );
             match lead {
                 Leading::Glyph(glyph) => {

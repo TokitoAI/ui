@@ -8,6 +8,7 @@ use super::overlay_tokens;
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
+use egui::scroll_area::ScrollBarVisibility;
 use egui::{
     pos2, vec2, Align, Context, FontFamily, FontId, Frame, Id, Layout, Margin, Rect, RichText,
     Sense, Stroke, Ui, UiBuilder, Vec2,
@@ -41,9 +42,8 @@ pub enum DialogChrome {
     /// frame's padding. The default.
     #[default]
     Padded,
-    /// A title bar over a hairline, then a body with no padding, so content
-    /// such as a sidebar can run the full height. The content places its own
-    /// margins.
+    /// A title bar over a hairline, then the body inset by `s4_5` across and `s3` down, the
+    /// same margins as the bar's description.
     Bar,
 }
 
@@ -326,7 +326,17 @@ impl<'a> Dialog<'a> {
             let node = ui.unique_id();
             let result = match chrome {
                 DialogChrome::Padded => {
-                    let head = header(ui, t, &title, description.as_deref(), show_x);
+                    let head = header(
+                        ui,
+                        t,
+                        &title,
+                        description.as_deref(),
+                        if show_x {
+                            CloseSlot::Button
+                        } else {
+                            CloseSlot::Reserved
+                        },
+                    );
                     if let Some(d) = head.description {
                         crate::a11y::set_described_by(ui.ctx(), node, d);
                     }
@@ -339,16 +349,18 @@ impl<'a> Dialog<'a> {
                             fill: full,
                             narrow,
                             inset: Margin::ZERO,
+                            footer_align: FooterAlign::End,
                         };
                         body_and_footer(ui, t, &spec, add, footer)
                     };
                     if let Some(slot) = head.x_slot {
+                        let slot = reanchored(ui, slot, head.end);
                         close_button(ui, slot, &labels.close, |ui| {
                             icon_button(
                                 ui,
                                 t,
                                 icons::ph::X,
-                                t.spacing.s5 + t.spacing.half,
+                                close_side(t),
                                 t.colors.subtle_foreground,
                             )
                         });
@@ -357,12 +369,12 @@ impl<'a> Dialog<'a> {
                 }
                 DialogChrome::Bar => {
                     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-                    let x_slot = title_bar(ui, t, &title);
+                    let (x_slot, bar_end) = title_bar(ui, t, &title);
                     ui.spacing_mut().item_spacing.y = gap;
                     if let Some(d) = description.as_deref() {
                         let r = ui.scope(|ui| {
                             ui.add_space(t.spacing.s3);
-                            ui.horizontal(|ui| {
+                            ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Min), |ui| {
                                 ui.add_space(t.spacing.s4_5);
                                 description_label(ui, t, d)
                             })
@@ -370,20 +382,23 @@ impl<'a> Dialog<'a> {
                         });
                         crate::a11y::set_described_by(ui.ctx(), node, r.inner.id);
                     }
+                    let inset = Margin::symmetric(t.spacing.s4_5 as i8, t.spacing.s3 as i8);
                     let r = if legacy {
-                        add(ui)
+                        Frame::new().inner_margin(inset).show(ui, add).inner
                     } else {
                         let spec = Body {
                             id,
                             height: max_h,
                             fill: full,
                             narrow,
-                            inset: Margin::symmetric(t.spacing.s4_5 as i8, t.spacing.s3 as i8),
+                            inset,
+                            footer_align: FooterAlign::End,
                         };
                         body_and_footer(ui, t, &spec, add, footer)
                     };
                     if show_x {
-                        close_button(ui, x_slot, &labels.close, |ui| {
+                        let slot = reanchored(ui, x_slot, bar_end);
+                        close_button(ui, slot, &labels.close, |ui| {
                             ghost_icon_button(
                                 ui,
                                 t,
@@ -430,17 +445,11 @@ pub(crate) struct Header {
     /// Where the close button goes. It is drawn after the content, so it
     /// comes last in Tab order. `None` when there is no button.
     pub x_slot: Option<Rect>,
+    /// The x of the end edge of the header row, which `x_slot` was anchored to.
+    /// See [`reanchored`].
+    pub end: f32,
     /// The description label, for the surface's `described_by`.
     pub description: Option<Id>,
-}
-
-/// The layout for the end of a row: right-to-left in LTR, mirrored in RTL.
-fn end_layout(ctx: &Context) -> Layout {
-    if crate::theme::is_rtl(ctx) {
-        Layout::left_to_right(Align::Center)
-    } else {
-        Layout::right_to_left(Align::Center)
-    }
 }
 
 /// The font of a dialog title: the `subtitle` size of the typography tokens,
@@ -450,59 +459,114 @@ pub(crate) fn title_font(t: &Tokens) -> FontId {
     FontId::new(t.typography.subtitle, FontFamily::Proportional)
 }
 
+/// The side of a dialog's close button: the minimum hit target.
+fn close_side(t: &Tokens) -> f32 {
+    crate::focus::target(t, Vec2::splat(t.spacing.s5 + t.spacing.half)).x
+}
+
+/// `slot` moved to the end edge of `ui`'s content now, when the body made the dialog wider
+/// than the row it was first anchored to, which ended at `end`.
+fn reanchored(ui: &Ui, slot: Rect, end: f32) -> Rect {
+    let content = ui.min_rect();
+    let now = if crate::theme::is_rtl(ui.ctx()) {
+        content.left().min(end)
+    } else {
+        content.right().max(end)
+    };
+    slot.translate(vec2(now - end, 0.0))
+}
+
+/// What a [`header`] reserves for a close button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseSlot {
+    /// A close button is drawn: the title row is as tall as its hit target.
+    Button,
+    /// No button, but the row is as tall as if there were one, so a surface that can be
+    /// opened both ways keeps one title-to-description distance.
+    Reserved,
+    /// A surface that never has a button, like the drawer: the row is the title's height.
+    Absent,
+}
+
 /// The padded header: the title and a reserved close-button slot on one
-/// line, then the description.
+/// row, then the description.
+///
+/// The row is as tall as the close button's hit target with or without a
+/// button, so the title and the description keep one distance. The slot is
+/// centred on the middle of the title's capitals.
 pub(crate) fn header(
     ui: &mut Ui,
     t: &Tokens,
     title: &str,
     description: Option<&str>,
-    close: bool,
+    slot: CloseSlot,
 ) -> Header {
-    let x_size = t.spacing.s5 + t.spacing.half;
+    let close = slot == CloseSlot::Button;
     let rtl = crate::theme::is_rtl(ui.ctx());
-    let draw_title = |ui: &mut Ui| {
-        let r = ui.label(crate::theme::weight(
-            RichText::new(title)
-                .font(title_font(t))
-                .color(t.colors.foreground),
+    let x_side = close_side(t);
+    let title_w = (ui.available_width() - if close { x_side + t.spacing.s2 } else { 0.0 }).max(0.0);
+    let mut job = egui::text::LayoutJob::single_section(
+        title.to_owned(),
+        crate::theme::text_format(
+            t.typography.subtitle,
+            t.colors.foreground,
             t.typography.weight_semibold,
-        ));
-        if !title.is_empty() {
-            crate::a11y::heading(&r, title, 2);
-        }
-    };
-    let reserve = |ui: &mut Ui| {
-        ui.with_layout(end_layout(ui.ctx()), |ui| {
-            ui.allocate_exact_size(Vec2::splat(x_size), Sense::hover())
-                .0
-        })
-        .inner
-    };
-    let x_slot = if rtl {
-        ui.allocate_ui_with_layout(
-            vec2(ui.available_width(), ui.spacing().interact_size.y),
-            Layout::right_to_left(Align::Center),
-            |ui| {
-                draw_title(ui);
-                close.then(|| reserve(ui))
-            },
-        )
-        .inner
+        ),
+    );
+    job.wrap.max_width = title_w;
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let title_h = galley.size().y;
+    let row_h = if slot == CloseSlot::Absent {
+        title_h
     } else {
-        ui.horizontal(|ui| {
-            draw_title(ui);
-            close.then(|| reserve(ui))
-        })
-        .inner
+        title_h.max(x_side)
     };
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::hover());
+    let top_left = pos2(
+        if rtl {
+            row.right() - title_w
+        } else {
+            row.left()
+        },
+        row.top() + (row_h - title_h) / 2.0,
+    );
+    let mut title_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(top_left, vec2(title_w, title_h)))
+            .layout(crate::theme::vertical(ui.ctx())),
+    );
+    let r = title_ui.label(crate::theme::weight(
+        RichText::new(title)
+            .font(title_font(t))
+            .color(t.colors.foreground),
+        t.typography.weight_semibold,
+    ));
+    if !title.is_empty() {
+        crate::a11y::heading(&r, title, 2);
+    }
+    let end = if rtl { row.left() } else { row.right() };
+    let x_slot = close.then(|| {
+        let cx = if rtl {
+            row.left() + x_side / 2.0
+        } else {
+            row.right() - x_side / 2.0
+        };
+        Rect::from_center_size(
+            pos2(cx, crate::theme::cap_center_y(&galley, r.rect.min)),
+            Vec2::splat(x_side),
+        )
+    });
     let description = description.map(|text| {
         ui.add_space(t.spacing.s1);
-        description_label(ui, t, text)
+        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
+            description_label(ui, t, text)
+        })
+        .inner
     });
     ui.add_space(t.spacing.s3);
     Header {
         x_slot,
+        end,
         description: description.map(|r| r.id),
     }
 }
@@ -516,8 +580,9 @@ fn description_label(ui: &mut Ui, t: &Tokens, text: &str) -> egui::Response {
 }
 
 /// The [`DialogChrome::Bar`] title bar. Returns the slot for its close
-/// button, which is drawn after the content so it comes last in Tab order.
-pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> Rect {
+/// button, which is drawn after the content so it comes last in Tab order,
+/// and the x of the bar's end edge the slot is anchored to.
+pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> (Rect, f32) {
     let rtl = crate::theme::is_rtl(ui.ctx());
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), t.spacing.s8), Sense::hover());
@@ -533,11 +598,9 @@ pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> Rect {
     } else {
         rect.left() + t.spacing.s4_5
     };
-    ui.painter().galley(
-        pos2(x, rect.center().y - g.size().y / 2.0),
-        g,
-        t.colors.foreground,
-    );
+    let pos = pos2(x, rect.center().y - g.size().y / 2.0);
+    let cap_y = crate::theme::cap_center_y(&g, pos);
+    ui.painter().galley(pos, g, t.colors.foreground);
     let y = rect.bottom() - 0.5;
     ui.painter().hline(
         rect.left()..=rect.right(),
@@ -550,10 +613,8 @@ pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> Rect {
     } else {
         rect.right() - inset
     };
-    Rect::from_center_size(
-        pos2(cx, rect.center().y),
-        Vec2::splat(t.sizes.control_compact),
-    )
+    let slot = Rect::from_center_size(pos2(cx, cap_y), Vec2::splat(t.sizes.control_compact));
+    (slot, if rtl { rect.left() } else { rect.right() })
 }
 
 /// The close button in `slot`. It is drawn after the content, so opening
@@ -585,6 +646,17 @@ pub(crate) struct Body {
     pub narrow: bool,
     /// Padding around the body and footer (the bar chrome has none of its own).
     pub inset: Margin,
+    /// Where the footer's buttons sit in their row.
+    pub footer_align: FooterAlign,
+}
+
+/// Where a footer's buttons sit in their row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FooterAlign {
+    /// At the end edge. The default of every dialog, sheet and drawer.
+    End,
+    /// Centred, under a centred title: the small alert dialog.
+    Center,
 }
 
 fn footer_key(id: Id) -> Id {
@@ -617,13 +689,20 @@ pub(crate) fn body_and_footer<R>(
     // The scroll area clips to its own rect, which would cut the focus ring
     // of a control at the body's edge. Grow the clip by the ring's reach and
     // pull the frame in by as much, so the layout does not move.
-    let ring = (t.sizes.ring_offset + t.sizes.ring_width).ceil() as i8;
+    let ring = crate::focus::reach(t).ceil() as i8;
+    // With a footer under it the footer pads the bottom. Without one the body does, or a bar
+    // dialog's last control would sit on the frame's edge.
+    let bottom = if footer.is_some() {
+        -ring
+    } else {
+        spec.inset.bottom - ring
+    };
     let result = Frame::new()
         .inner_margin(Margin {
             left: spec.inset.left - ring,
             right: spec.inset.right - ring,
             top: spec.inset.top - ring,
-            bottom: -ring,
+            bottom,
         })
         .show(ui, |ui| {
             // The area's own rectangle is the last frame's content size and
@@ -636,9 +715,10 @@ pub(crate) fn body_and_footer<R>(
                 .max_height(room + 2.0 * f32::from(ring))
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, !spec.fill])
+                .scroll_bar_visibility(ScrollBarVisibility::VisibleWhenNeeded)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    add(ui)
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), add).inner
                 })
                 .inner
         })
@@ -660,7 +740,7 @@ pub(crate) fn footer_block(ui: &mut Ui, t: &Tokens, spec: &Body, add: Slot<'_>) 
             top: 0,
             ..spec.inset
         })
-        .show(ui, |ui| footer_row(ui, t, spec.id, spec.narrow, add))
+        .show(ui, |ui| footer_row(ui, t, spec, add))
         .response
         .rect
         .size();
@@ -672,34 +752,37 @@ pub(crate) fn footer_block(ui: &mut Ui, t: &Tokens, spec: &Body, add: Slot<'_>) 
     }
 }
 
-/// Footer buttons, end-aligned in a row (stacked when `narrow`). The row's
-/// width is measured, so the buttons keep their tab order and their visual
-/// order.
-fn footer_row(ui: &mut Ui, t: &Tokens, id: Id, narrow: bool, add: Slot<'_>) {
+/// Footer buttons in a row (stacked, one width, when `narrow`), at the end edge or centred by
+/// `spec.footer_align`. The row's width is measured, so the buttons keep their tab order and
+/// their visual order.
+fn footer_row(ui: &mut Ui, t: &Tokens, spec: &Body, add: Slot<'_>) {
     ui.spacing_mut().item_spacing = Vec2::splat(t.spacing.s2);
-    if narrow {
-        ui.with_layout(Layout::top_down(Align::Center), |ui| add(ui));
+    if spec.narrow {
+        ui.with_layout(Layout::top_down_justified(Align::Center), |ui| add(ui));
         return;
     }
-    let key = id.with("tokito_ui.footer_width");
-    let known = ui.data(|d| d.get_temp::<f32>(key)).unwrap_or(0.0);
-    let rtl = crate::theme::is_rtl(ui.ctx());
-    let layout = if rtl {
-        Layout::right_to_left(Align::Min)
-    } else {
-        Layout::left_to_right(Align::Min)
-    };
+    let key = spec.id.with("tokito_ui.footer_width");
+    let known = ui.data(|d| d.get_temp::<Vec2>(key)).unwrap_or(Vec2::ZERO);
+    let layout = crate::theme::horizontal(ui.ctx(), Align::Center);
     let width = ui.available_width();
+    let free = (width - known.x).max(0.0);
+    let lead = match spec.footer_align {
+        FooterAlign::End => free,
+        FooterAlign::Center => free / 2.0,
+    };
+    // A centred row spreads over all the room under it, so give it the height its buttons
+    // had last frame.
+    let row = Rect::from_min_size(ui.cursor().min, vec2(width, known.y));
     let used = ui
-        .scope_builder(UiBuilder::new().layout(layout), |ui| {
-            ui.add_space((width - known).max(0.0));
+        .scope_builder(UiBuilder::new().max_rect(row).layout(layout), |ui| {
+            ui.add_space(lead);
             ui.scope_builder(UiBuilder::new().layout(layout), |ui| add(ui))
                 .response
                 .rect
-                .width()
+                .size()
         })
         .inner;
-    if (used - known).abs() > 0.5 {
+    if (used - known).abs().max_elem() > 0.5 {
         ui.data_mut(|d| d.insert_temp(key, used));
         ui.ctx().request_discard("dialog footer width changed");
     }

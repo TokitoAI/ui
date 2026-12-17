@@ -172,10 +172,10 @@ pub(super) fn check_row(
         on,
     );
     ui.painter().rect_stroke(
-        box_rect.shrink(t.sizes.stroke * 0.5),
+        box_rect,
         t.radius.rounding_xs(),
         Stroke::new(t.sizes.stroke, c.validation.border(t, border)),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     if on > 0.01 {
         let c = box_rect.center();

@@ -493,10 +493,10 @@ fn paint_trigger<V: PickerValue>(
         );
     }
     painter.rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         radius,
         egui::Stroke::new(t.sizes.stroke, fade(border)),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     let pad = t.typography.label;
     let (leading, align) = if crate::theme::is_rtl(ui.ctx()) {

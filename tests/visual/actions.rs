@@ -12,7 +12,7 @@ fn button_states_and_icon_names() {
                 ui.horizontal(|ui| {
                     text_button(ui, t, ButtonKind::Primary, "Save", t.sizes.control_md);
                     text_button(ui, t, ButtonKind::Secondary, "Cancel", t.sizes.control_md);
-                    icon_button(ui, t, ph::GEAR_SIX, t.sizes.icon_md, t.colors.foreground);
+                    icon_button(ui, t, ph::GEAR_SIX, t.sizes.control_md, t.colors.foreground);
                 });
                 ui.horizontal(|ui| {
                     text_button_state(
@@ -182,3 +182,41 @@ mod review;
 mod separator;
 
 mod avatar_helpers;
+
+/// V15: an icon-size button that has a label is as wide as its label, and a glyph is never
+/// smaller than `icon_sm`.
+#[test]
+fn a_labelled_icon_size_button_fits_its_label_and_a_small_icon_button_keeps_its_glyph() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(300.0, 100.0))
+            .build_ui(move |ui| {
+                ui.horizontal(|ui| {
+                    let _ = Button::new("Size")
+                        .leading_icon(ph::PLUS)
+                        .size(ActionSize::IconSm)
+                        .show(ui, &t);
+                    icon_button(ui, &t, ph::GEAR_SIX, t.sizes.icon_md, t.colors.foreground);
+                });
+            });
+        h.run_steps(3);
+        let button = h.get_by_label("Size").rect();
+        let text = testing::painted_text(&h)
+            .into_iter()
+            .find(|(text, ..)| text == "Size")
+            .map(|(.., width)| width)
+            .expect("the label is painted");
+        assert!(
+            button.width() >= text + 2.0 * t.spacing.s3,
+            "the button is {} wide, its label {text} and its padding {}",
+            button.width(),
+            t.spacing.s3
+        );
+        let ink = testing::ink_rect(&h, ph::GEAR_SIX);
+        assert!(
+            ink.height() >= t.sizes.icon_sm * 0.8,
+            "the glyph's ink is {} tall",
+            ink.height()
+        );
+    }
+}

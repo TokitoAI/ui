@@ -46,12 +46,8 @@ pub(super) fn paint_row_badge(ui: &Ui, t: &Tokens, b: RowBadge<'_>, rect: Rect) 
     let r = CornerRadius::same((t.studio.row_badge_height / 2.0) as u8);
     ui.painter().rect_filled(rect, r, fill);
     if let Some(s) = stroke {
-        ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
-            r,
-            Stroke::new(t.sizes.stroke, s),
-            StrokeKind::Outside,
-        );
+        ui.painter()
+            .rect_stroke(rect, r, Stroke::new(t.sizes.stroke, s), StrokeKind::Inside);
     }
     let rtl = crate::theme::is_rtl(ui.ctx());
     let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s2);

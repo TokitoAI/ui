@@ -136,18 +136,63 @@ pub fn enable_motion<S>(h: &Harness<'_, S>) {
 /// ```
 #[track_caller]
 pub fn assert_snapshot<S>(h: &mut Harness<'_, S>, name: &str, t: &Tokens) {
+    compare(name, &snapshot_image(h, t), t);
+}
+
+#[track_caller]
+fn compare(name: &str, image: &image::RgbaImage, t: &Tokens) {
     let variant = if t.colors.dark { "dark" } else { "light" };
-    let image = h.render().unwrap_or_else(|error| panic!("{name}: {error}"));
-    let image = fit_contents(
-        image,
-        (t.spacing.s2 * h.ctx.pixels_per_point()).ceil() as u32,
-    );
     egui_kittest::try_image_snapshot_options(
-        &image,
+        image,
         format!("{name}-{variant}"),
         &SnapshotOptions::new().threshold(0.0).max_failed_pixels(0),
     )
     .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// Renders the harness and returns the image [`assert_snapshot`] compares: cropped to the painted
+/// content plus a margin of `spacing.s2`, then laid over `t.colors.background` so every pixel is
+/// opaque. The harness paints its own background only behind the content, and the rest of
+/// the canvas is transparent, which a viewer shows as black.
+///
+/// # Panics
+/// Panics if rendering fails.
+///
+/// The example is `no_run`: it renders with wgpu.
+///
+/// ```no_run
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::light();
+/// let mut harness = testing::builder(t).build_ui(|ui| {
+///     ui.button("Save");
+/// });
+/// harness.run_steps(3);
+/// let image = testing::snapshot_image(&mut harness, &t);
+/// assert!(image.pixels().all(|pixel| pixel[3] == 255));
+/// ```
+#[track_caller]
+pub fn snapshot_image<S>(h: &mut Harness<'_, S>, t: &Tokens) -> image::RgbaImage {
+    let image = h.render().unwrap_or_else(|error| panic!("{error}"));
+    let image = fit_contents(
+        image,
+        (t.spacing.s2 * h.ctx.pixels_per_point()).ceil() as u32,
+    );
+    flatten(image, t.colors.background)
+}
+
+/// Lays every pixel of `image` over the opaque colour `background`. The renderer's
+/// output has premultiplied alpha, so the source colour is added as it is.
+fn flatten(mut image: image::RgbaImage, background: Color32) -> image::RgbaImage {
+    let bg = [background.r(), background.g(), background.b()];
+    for pixel in image.pixels_mut() {
+        let behind = 255 - u32::from(pixel[3]);
+        for (channel, base) in pixel.0[..3].iter_mut().zip(bg) {
+            *channel =
+                (u32::from(*channel) + (u32::from(base) * behind + 127) / 255).min(255) as u8;
+        }
+        pixel[3] = 255;
+    }
+    image
 }
 
 // Harness::fit_contents recalculates layout, advances time and can dismiss a
@@ -243,17 +288,70 @@ pub struct Steps {
     /// The palette for this run, with `motion.reduced` set.
     pub tokens: Tokens,
     recorded: std::collections::HashSet<String>,
+    previous: Alias,
+}
+
+/// The digest of the last image of a [`Steps`] run, so a snapshot that repeats the one before
+/// it, under another name, is caught.
+#[derive(Default)]
+struct Alias(Option<(String, u64)>);
+
+impl Alias {
+    /// Records `image` as `name`. Returns the name of the previous image when it is byte
+    /// for byte the same one.
+    fn repeats(&mut self, name: &str, image: &image::RgbaImage) -> Option<String> {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        image.dimensions().hash(&mut hasher);
+        image.as_raw().hash(&mut hasher);
+        let digest = hasher.finish();
+        let previous = self.0.replace((name.to_owned(), digest));
+        previous.and_then(|(previous, before)| (before == digest).then_some(previous))
+    }
 }
 
 impl Steps {
     /// Record the current frame without advancing input time. Names include the family.
+    ///
+    /// # Panics
+    /// Panics when `name` was recorded before, and when the image is byte for byte the image of
+    /// the previous snapshot: a second name for the same picture proves nothing. Drive the
+    /// state the name promises (hover, press, focus, disable) before recording it, or drop the
+    /// name. Use [`Steps::snapshot_same`] where the two identical frames are the point.
     #[track_caller]
     pub fn snapshot<S>(&mut self, h: &mut Harness<'_, S>, name: &str) {
+        self.record(h, name, None);
+    }
+
+    /// Like [`Steps::snapshot`], for a frame that must equal the one before it. `reason` says why
+    /// ("nothing changes after a disabled click") and may not be empty.
+    ///
+    /// # Panics
+    /// Panics when `reason` is empty.
+    #[track_caller]
+    pub fn snapshot_same<S>(&mut self, h: &mut Harness<'_, S>, name: &str, reason: &str) {
+        assert!(
+            !reason.trim().is_empty(),
+            "snapshot_same {name} needs the reason the frames are the same"
+        );
+        self.record(h, name, Some(reason));
+    }
+
+    #[track_caller]
+    fn record<S>(&mut self, h: &mut Harness<'_, S>, name: &str, same: Option<&str>) {
         assert!(
             self.recorded.insert(name.to_owned()),
             "duplicate snapshot {name}"
         );
-        assert_snapshot(h, name, &self.tokens);
+        let image = snapshot_image(h, &self.tokens);
+        if let Some(previous) = self.previous.repeats(name, &image) {
+            assert!(
+                same.is_some(),
+                "snapshot {name} is byte for byte the same as {previous}: drive the state its name \
+                 promises before recording it, delete the name, or use snapshot_same with a reason"
+            );
+        }
+        compare(name, &image, &self.tokens);
     }
 
     /// Render a static grid as part of this sequence.
@@ -278,7 +376,8 @@ impl Steps {
 /// A grid can cover several static variants if all combinations are visible.
 ///
 /// # Panics
-/// Panics if `run` records no snapshot, or records two with the same name.
+/// Panics if `run` records no snapshot, records two with the same name, or records a snapshot that
+/// is byte for byte the one before it (see [`Steps::snapshot`]).
 ///
 /// The example is `no_run`: it renders with wgpu and compares against
 /// baseline PNGs on disk, so it only compiles here.
@@ -301,6 +400,7 @@ pub fn steps(mut run: impl FnMut(&mut Steps)) {
         let mut case = Steps {
             tokens,
             recorded: Default::default(),
+            previous: Alias::default(),
         };
         run(&mut case);
         assert!(!case.recorded.is_empty(), "no snapshots recorded");
@@ -427,6 +527,136 @@ pub fn text_span<S>(h: &Harness<'_, S>, text: &str) -> (f32, f32) {
     found.unwrap_or_else(|| panic!("`{text}` was not painted"))
 }
 
+/// The ink of `text` in the harness's last frame: the union of the glyph ink boxes of the first
+/// painted text that contains `text`, in screen points. Only the glyphs whose character is in
+/// `text` count, so `ink_rect(h, "H")` finds the capital H of a longer label, and the box of an
+/// icon is `ink_rect(h, ph::X)`. The boxes are the ones the renderer paints, snapped to pixels.
+///
+/// Compare an icon with a label by the centres of their ink, not by the line boxes the layout
+/// reserves: a line box carries room for descenders that the eye does not read as text.
+///
+/// ```
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
+///     ui.label("Hello");
+/// });
+/// harness.run();
+/// let ink = testing::ink_rect(&harness, "H");
+/// assert!(ink.width() > 0.0 && ink.height() > 0.0);
+/// ```
+///
+/// # Panics
+/// Panics when nothing painted contains `text`, or none of its glyphs left ink.
+#[track_caller]
+pub fn ink_rect<S>(h: &Harness<'_, S>, text: &str) -> egui::Rect {
+    let ppp = h.ctx.pixels_per_point();
+    let snap = |v: f32| (v * ppp).round() / ppp;
+    let mut ink: Option<egui::Rect> = None;
+    let mut found = false;
+    visit_shapes(h.output(), |shape| {
+        let egui::Shape::Text(t) = shape else { return };
+        if found || !t.galley.text().contains(text) {
+            return;
+        }
+        found = true;
+        for placed in &t.galley.rows {
+            for glyph in &placed.glyphs {
+                if glyph.uv_rect.is_nothing() || !text.contains(glyph.chr) {
+                    continue;
+                }
+                let min = t.pos + placed.pos.to_vec2() + glyph.pos.to_vec2() + glyph.uv_rect.offset;
+                let min = egui::pos2(snap(min.x), snap(min.y));
+                let rect = egui::Rect::from_min_size(min, glyph.uv_rect.size);
+                ink = Some(ink.map_or(rect, |u| u.union(rect)));
+            }
+        }
+    });
+    ink.unwrap_or_else(|| panic!("`{text}` left no ink"))
+}
+
+/// The rings painted in the harness's last frame: for each stroke in `colors.ring` that is
+/// `sizes.ring_width` wide, the outer edge of the stroke and the clip rectangle it was painted
+/// under. A ring is clipped when its outer rectangle is not inside its clip.
+///
+/// ```
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
+///     ui.label("No focus here");
+/// });
+/// harness.run();
+/// assert!(testing::ring_rects(&harness).is_empty());
+/// ```
+pub fn ring_rects<S>(h: &Harness<'_, S>) -> Vec<(egui::Rect, egui::Rect)> {
+    fn walk(
+        shape: &egui::Shape,
+        clip: egui::Rect,
+        t: &Tokens,
+        out: &mut Vec<(egui::Rect, egui::Rect)>,
+    ) {
+        let ring = |stroke: &egui::Stroke| {
+            stroke.color == t.colors.ring && (stroke.width - t.sizes.ring_width).abs() < 1e-3
+        };
+        match shape {
+            egui::Shape::Vec(parts) => {
+                for part in parts {
+                    walk(part, clip, t, out);
+                }
+            }
+            egui::Shape::Rect(r) if ring(&r.stroke) => {
+                let grow = match r.stroke_kind {
+                    egui::StrokeKind::Inside => 0.0,
+                    egui::StrokeKind::Middle => r.stroke.width / 2.0,
+                    egui::StrokeKind::Outside => r.stroke.width,
+                };
+                out.push((r.rect.expand(grow), clip));
+            }
+            egui::Shape::Circle(c) if ring(&c.stroke) => {
+                let reach = c.radius + c.stroke.width / 2.0;
+                out.push((
+                    egui::Rect::from_center_size(c.center, egui::Vec2::splat(reach * 2.0)),
+                    clip,
+                ));
+            }
+            _ => {}
+        }
+    }
+    let t = theme::tokens(&h.ctx);
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, clipped.clip_rect, &t, &mut out);
+    }
+    out
+}
+
+/// Asserts that the node named by each of `labels` has bounds that lie inside the viewport, so
+/// nothing the test names was pushed off the canvas.
+///
+/// ```
+/// use tokito_ui::{testing, Tokens};
+/// let mut harness = testing::builder(Tokens::dark())
+///     .with_size(egui::vec2(200.0, 80.0))
+///     .build_ui(|ui| {
+///         ui.button("Save");
+///     });
+/// harness.run();
+/// testing::assert_all_visible(&harness, &["Save"]);
+/// ```
+///
+/// # Panics
+/// Panics, naming the label, when a node is missing or reaches outside the viewport.
+#[track_caller]
+pub fn assert_all_visible<S>(h: &Harness<'_, S>, labels: &[&str]) {
+    use egui_kittest::kittest::Queryable;
+    let viewport = h.ctx.content_rect();
+    for label in labels {
+        let rect = h.get_by_label(label).rect();
+        assert!(
+            viewport.expand(0.01).contains_rect(rect),
+            "`{label}` at {rect:?} is outside the viewport {viewport:?}"
+        );
+    }
+}
+
 /// Returns the stroke colour of every rectangle in the harness's last frame,
 /// in paint order.
 ///
@@ -550,5 +780,49 @@ pub mod inspect {
         feather: f32,
     ) -> egui::Mesh {
         crate::components::actions::avatar::picture_mesh(rect, pic, feather)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid(w: u32, h: u32, pixel: [u8; 4]) -> image::RgbaImage {
+        image::RgbaImage::from_pixel(w, h, image::Rgba(pixel))
+    }
+
+    #[test]
+    fn flatten_makes_every_pixel_opaque_over_the_background() {
+        let bg = Color32::from_rgb(10, 20, 30);
+        let mut image = solid(3, 2, [0, 0, 0, 0]);
+        // A premultiplied half-covered white pixel and a fully opaque one.
+        image.put_pixel(1, 0, image::Rgba([128, 128, 128, 128]));
+        image.put_pixel(2, 1, image::Rgba([200, 100, 50, 255]));
+        let flat = flatten(image, bg);
+        assert!(flat.pixels().all(|pixel| pixel[3] == 255));
+        assert_eq!(flat.get_pixel(0, 0).0, [10, 20, 30, 255]);
+        assert_eq!(flat.get_pixel(2, 1).0, [200, 100, 50, 255]);
+        let blended = flat.get_pixel(1, 0).0;
+        assert!(blended[0] > 128 && blended[0] < 255, "{blended:?}");
+        assert_eq!(
+            flat.get_pixel(2, 0),
+            flat.get_pixel(0, 1),
+            "the corner shows the background"
+        );
+    }
+
+    #[test]
+    fn two_identical_consecutive_images_are_caught() {
+        let mut alias = Alias::default();
+        let image = solid(4, 4, [1, 2, 3, 255]);
+        assert_eq!(alias.repeats("a", &image), None);
+        assert_eq!(alias.repeats("b", &image).as_deref(), Some("a"));
+        let other = solid(4, 4, [9, 2, 3, 255]);
+        assert_eq!(alias.repeats("c", &other), None);
+        let same_bytes_other_shape = solid(2, 8, [9, 2, 3, 255]);
+        assert_eq!(alias.repeats("d", &same_bytes_other_shape), None);
+        // Only the previous image counts, so a state that comes back is fine.
+        assert_eq!(alias.repeats("e", &other), None);
+        assert_eq!(alias.repeats("f", &image), None);
     }
 }
