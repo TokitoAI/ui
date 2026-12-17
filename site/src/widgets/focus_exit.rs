@@ -28,7 +28,7 @@ pub fn end_stop(ctx: &egui::Context, menu_open: bool) {
     if menu_open {
         return;
     }
-    let layer = egui::LayerId::new(Layers::NOTICE, Id::new("tokito-ui-site-end-stop"));
+    let layer = egui::LayerId::new(Layers::NOTICE, Id::unique("tokito-ui-site-end-stop"));
     egui::Area::new(layer.id)
         .order(layer.order)
         .fixed_pos(egui::Pos2::ZERO)

@@ -310,16 +310,24 @@ fn the_menu_holds_the_text_version_and_the_repository() {
 #[test]
 fn tab_reaches_a_toast_before_it_leaves_the_page() {
     let mut h = site(DESKTOP, DARK, "components");
-    h.get_by_role_and_label(Role::Tab, "Feedback").click();
+    // A toast closes after a few seconds, so show it once the reader has tabbed to the last
+    // question, a few stops short of the end of the page.
+    let last = Content::build()
+        .faq
+        .last()
+        .expect("a last question")
+        .question;
+    h.get_by_label(last).focus();
     h.run_steps(6);
-    h.get_by_role_and_label(Role::Button, "Show a toast")
-        .click();
-    h.run_steps(6);
-    assert!(h.query_by_label("Dismiss notification").is_some());
-    h.get_by_role_and_label(Role::Button, "Show a toast")
-        .focus();
+    h.state_mut()
+        .as_mut()
+        .expect("the app")
+        .page
+        .toasts
+        .push_info("Saved");
     h.run_steps(2);
-    for _ in 0..400 {
+    assert!(h.query_by_label("Dismiss notification").is_some());
+    for _ in 0..40 {
         h.key_press(egui::Key::Tab);
         h.run_steps(2);
         if h.query_by_label("Dismiss notification")

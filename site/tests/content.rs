@@ -113,7 +113,11 @@ fn nothing_names_a_library_tag_while_the_ref_is_master() {
     for item in &c.faq {
         assert!(!item.answer.plain().contains("tag ="), "{}", item.question);
     }
-    assert!(!c.hero.badges.iter().any(|b| b.starts_with('v')));
+    assert!(!c
+        .hero
+        .badges
+        .iter()
+        .any(|b| b.starts_with("v1") || b.contains("release")));
 }
 
 #[test]

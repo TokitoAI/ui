@@ -94,8 +94,6 @@ pub fn show(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     });
 }
 
-/// The room four preset buttons need side by side.
-
 fn controls(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     let t = cx.t;
     Frame::new()

@@ -3,84 +3,84 @@
     {
       "at": {
         "x": 122.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "App shell"
     },
     {
       "at": {
         "x": 218.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Dashboard"
     },
     {
       "at": {
         "x": 311.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Settings"
     },
     {
       "at": {
         "x": 425.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Command palette"
     },
     {
       "at": {
         "x": 563.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Inspector sheet"
     },
     {
       "at": {
         "x": 697.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Data workspace"
     },
     {
       "at": {
         "x": 812.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Dual pane"
     },
     {
       "at": {
         "x": 902.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "File tree"
     },
     {
       "at": {
         "x": 1017.0,
-        "y": 412.0
+        "y": 434.0
       },
       "name": "Charts dashboard"
     },
     {
       "at": {
         "x": 143.0,
-        "y": 450.0
+        "y": 472.0
       },
       "name": "Date range filter"
     },
     {
       "at": {
         "x": 271.0,
-        "y": 450.0
+        "y": 472.0
       },
       "name": "Sign-in dialog"
     },
     {
       "at": {
         "x": 388.0,
-        "y": 450.0
+        "y": 472.0
       },
       "name": "Empty states"
     }
@@ -90,7 +90,7 @@
       "name": "Actions",
       "tab": {
         "x": 121.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": null
     },
@@ -98,7 +98,7 @@
       "name": "Forms",
       "tab": {
         "x": 194.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": null
     },
@@ -106,7 +106,7 @@
       "name": "Overlays",
       "tab": {
         "x": 272.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": null
     },
@@ -114,7 +114,7 @@
       "name": "Layout",
       "tab": {
         "x": 351.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": null
     },
@@ -122,7 +122,7 @@
       "name": "Data",
       "tab": {
         "x": 417.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": null
     },
@@ -130,11 +130,11 @@
       "name": "Feedback",
       "tab": {
         "x": 493.0,
-        "y": 390.0
+        "y": 412.0
       },
       "toast": {
         "x": 162.0,
-        "y": 538.0
+        "y": 560.0
       }
     }
   ],
