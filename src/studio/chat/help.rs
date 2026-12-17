@@ -37,6 +37,7 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
 
 /// The help button anchored to the bottom end corner of the screen (the
 /// bottom right, mirrored under right-to-left), in its own foreground layer.
+/// It is page chrome, so it stays below modals and a dialog leaves it inert.
 ///
 /// ```
 /// # let t = tokito_ui::Tokens::dark();

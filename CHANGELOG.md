@@ -29,6 +29,10 @@ All notable changes to TokitoUI are listed here. The format follows
   ignored the preference, is off.
 - Sheet and drawer bodies show under their header. They had no room, so
   their content was clipped away.
+- Toasts and the floating status card draw above an open dialog, and their
+  buttons stay clickable. A press on them no longer counts as a press outside
+  the dialog. Tab stays inside the dialog; the toaster's hotkey still focuses
+  a toast.
 - The account chip draws its open state while its menu is open. It now reads
   the overlay engine instead of egui popup memory.
 
@@ -54,7 +58,8 @@ All notable changes to TokitoUI are listed here. The format follows
 - Overlays no longer write egui popup memory, so `egui::Popup::is_any_open`,
   `egui::Popup::is_id_open` and `egui::Popup::open_id` no longer see them. Use
   `tokito_ui::components::overlays::any_open`, `is_open` and `set_open`
-  instead. `close_all` closes every open overlay.
+  instead. `close_all` closes every uncontrolled overlay. A controlled overlay
+  closes through its caller's flag.
 - An open popover's accessible name now comes from its trigger, so look it up
   by the trigger's label.
 - Overlay text that TokitoUI writes on its own can now be replaced:

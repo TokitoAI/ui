@@ -87,7 +87,7 @@ pub fn status_overlay<R>(
     };
     egui::Area::new(egui::Id::unique(id_source))
         .anchor(anchor, offset)
-        .order(crate::tokens::Layers::OVERLAY)
+        .order(crate::tokens::Layers::NOTICE)
         .interactable(true)
         .show(ctx, |ui| {
             ui.set_width(width.min(ctx.content_rect().width()));
@@ -154,13 +154,15 @@ fn status_card_frame<R>(
                             Layout::right_to_left(Align::Center)
                         },
                         |ui| {
-                            let close = icon_button(
-                                ui,
-                                t,
-                                icons::ph::X,
-                                t.spacing.s5 - t.spacing.half,
-                                t.colors.subtle_foreground,
-                            );
+                            let tab_stop = !floating || crate::focus::notice_tab_stop(ui);
+                            let side = t.spacing.s5 - t.spacing.half;
+                            let close = Button::icon(icons::ph::X)
+                                .frame(ButtonFrame::OnHover)
+                                .height(side)
+                                .ink(t.colors.subtle_foreground)
+                                .glyph_size(side * 0.5)
+                                .tab_stop(tab_stop)
+                                .show(ui, t);
                             crate::a11y::button(&close, "Dismiss status");
                             if close.has_focus() {
                                 crate::keyboard::claim_escape(ui.ctx(), owner);
@@ -169,13 +171,11 @@ fn status_card_frame<R>(
                                 dismissed = true;
                             }
                             if let Some(label) = action_label {
-                                let action = text_button(
-                                    ui,
-                                    t,
-                                    ButtonKind::Secondary,
-                                    label,
-                                    t.spacing.s5 - t.spacing.half,
-                                );
+                                let action = Button::new(label)
+                                    .variant(ActionVariant::Secondary)
+                                    .height(side)
+                                    .tab_stop(tab_stop)
+                                    .show(ui, t);
                                 if action.has_focus() {
                                     crate::keyboard::claim_escape(ui.ctx(), owner);
                                 }

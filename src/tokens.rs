@@ -111,6 +111,9 @@ impl Layers {
     pub const SURFACE: egui::Order = egui::Order::Middle;
     pub const OVERLAY: egui::Order = egui::Order::Foreground;
     pub const MODAL: egui::Order = egui::Order::Tooltip;
+    /// Toasts and floating status. They sit above modals, so feedback from
+    /// an action taken inside a dialog stays visible and clickable.
+    pub const NOTICE: egui::Order = egui::Order::Debug;
 }
 
 /// The eight avatar fills. Each carries white initials at 4.5:1 contrast or

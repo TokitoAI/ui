@@ -8,6 +8,20 @@ pub fn target(t: &Tokens, size: Vec2) -> Vec2 {
     size.max(Vec2::splat(t.sizes.target_size.max(Tokens::MIN_TARGET)))
 }
 
+/// Whether a control on a notice layer drawn above a modal (a toast or a
+/// floating status card) joins the Tab order. While a modal is up it does so
+/// only once focus is already on the notice's layer, through its own hotkey
+/// or a click, so Tab stays inside the dialog.
+pub(crate) fn notice_tab_stop(ui: &Ui) -> bool {
+    let ctx = ui.ctx();
+    if ctx.memory(|m| m.top_modal_layer()).is_none() {
+        return true;
+    }
+    ctx.memory(|m| m.focused())
+        .and_then(|id| ctx.read_response(id))
+        .is_some_and(|r| r.layer_id == ui.layer_id())
+}
+
 /// Paint the shared focus indicator around a control's interactive bounds.
 pub fn ring(ui: &Ui, response: &Response) {
     ring_at(ui, response, response.rect);

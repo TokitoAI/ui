@@ -35,6 +35,7 @@ pub struct Button<'a> {
     glyph_px: Option<f32>,
     font: Option<(f32, f32)>,
     gap: Option<f32>,
+    tab_stop: bool,
 }
 
 impl<'a> Button<'a> {
@@ -56,6 +57,7 @@ impl<'a> Button<'a> {
             glyph_px: None,
             font: None,
             gap: None,
+            tab_stop: true,
         }
     }
 
@@ -146,6 +148,21 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Keep the button clickable but out of the Tab order. A notice drawn
+    /// above a modal uses this, so Tab stays inside the dialog.
+    pub(crate) fn tab_stop(mut self, on: bool) -> Self {
+        self.tab_stop = on;
+        self
+    }
+
+    fn sense(&self, sense: Sense) -> Sense {
+        if self.tab_stop {
+            sense
+        } else {
+            sense.difference(Sense::FOCUSABLE)
+        }
+    }
+
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         if self.frame != ButtonFrame::Chrome {
@@ -208,6 +225,7 @@ impl<'a> Button<'a> {
             (content + pad * 2.0).max(self.min_width)
         };
         let sense = if live { Sense::click() } else { Sense::hover() };
+        let sense = self.sense(sense);
         let (rect, mut response) =
             ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
         if self.busy {
@@ -328,7 +346,7 @@ impl<'a> Button<'a> {
         let glyph = self.leading.unwrap_or("");
         let (rect, response) = ui.allocate_exact_size(
             crate::focus::target(t, egui::Vec2::splat(side)),
-            Sense::click(),
+            self.sense(Sense::click()),
         );
         group::ring_above(ui, &response, rect);
         let name = self.name.unwrap_or(icons::accessible_name(glyph));
