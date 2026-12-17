@@ -31,6 +31,13 @@ All notable changes to TokitoUI are listed here. The format follows
   are the previous English text.
 - `status_card_with_id` shows two docked status cards that share a title in
   one parent. `status_card` keeps using the title as the id.
+- Twelve example screens in `examples/blocks` (`cargo run --example blocks
+  [name]`): app shell, dashboard, settings, data workspace, dual pane, charts
+  dashboard, command palette, sign-in dialog, inspector sheet, date range
+  filter, file tree and empty states. The gallery has a Blocks page, and
+  `cargo run --example gallery -- <name>` opens it on one block.
+- The gallery shows every public component. `just ci` runs
+  `scripts/check-gallery-coverage.py`, which fails when one is missing.
 
 ### Fixed
 
@@ -38,6 +45,10 @@ All notable changes to TokitoUI are listed here. The format follows
   on the page forgets where focus came from. A later Tab past the end of a
   notification that was entered the ordinary way moves on in the page's Tab
   order instead of jumping back to that place.
+- A resize handle keeps focus across arrow presses. egui moved focus away
+  after the first press, so a keyboard resize took one step.
+- A `Dialog` body taller than egui's default area size grows to the room the
+  dialog has. It was cut off at that size.
 - With reduced motion on, popovers, menus, pickers, tooltips, dialogs, sheets
   and drawers appear at full opacity at once. egui's own area fade-in, which
   ignored the preference, is off.
