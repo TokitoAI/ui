@@ -121,10 +121,28 @@ fn notices_view_filter_and_direction() {
     testing::steps(|case| {
         let t = case.tokens;
         let notices: &'static [Notice<'static>] = tokito_ui::studio::THIRD_PARTY_NOTICES;
-        case.render("studio/notices-rtl", [560.0, 320.0], |ui, t| {
-            rtl(ui);
-            notices_view(ui, t, notices);
-        });
+        let mut rh = testing::builder(t)
+            .with_size([560.0, 320.0])
+            .build_ui(move |ui| {
+                rtl(ui);
+                notices_view(ui, &t, notices);
+            });
+        rh.run_steps(4);
+        let title = testing::text_span(&rh, "Phosphor Icons");
+        let summary = testing::text_span(&rh, "MIT · Copyright (c) 2020 Phosphor Icons");
+        let caret = testing::text_span(&rh, tokito_ui::icons::ph::CARET_LEFT);
+        assert!(
+            (title.1 - summary.1).abs() < 1.0 && title.1 > 280.0,
+            "RTL notice text shares its right edge: {title:?} {summary:?}"
+        );
+        assert!(
+            title.1 < caret.0 && caret.1 > 500.0,
+            "the caret sits at the right end, before the text: {caret:?} {title:?}"
+        );
+        case.snapshot(&mut rh, "studio/notices-rtl");
+        rh.get_by_label("Phosphor Icons").click();
+        rh.run_steps(4);
+        case.snapshot(&mut rh, "studio/notices-rtl-expanded");
         let mut h = testing::builder(t)
             .with_size([560.0, 320.0])
             .build_ui(move |ui| notices_view(ui, &t, notices));

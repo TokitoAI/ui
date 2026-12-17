@@ -411,6 +411,22 @@ pub fn painted_text<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Pos2, f32)> {
     out
 }
 
+/// Horizontal extent `(left, right)` of the first painted text equal to `text`. Unlike
+/// [painted_text] this accounts for galleys anchored at their right edge.
+#[track_caller]
+pub fn text_span<S>(h: &Harness<'_, S>, text: &str) -> (f32, f32) {
+    let mut found = None;
+    visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Text(t) = shape {
+            if found.is_none() && t.galley.text() == text {
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                found = Some((rect.left(), rect.right()));
+            }
+        }
+    });
+    found.unwrap_or_else(|| panic!("`{text}` was not painted"))
+}
+
 /// Returns the stroke colour of every rectangle in the harness's last frame,
 /// in paint order.
 ///

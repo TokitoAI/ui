@@ -21,16 +21,6 @@ pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.allocate_ui_with_layout(size, layout, add).inner
 }
 
-/// The layout of a column of rows that start at the start edge: left aligned, or right
-/// aligned in a right-to-left layout.
-pub fn start_aligned(ctx: &egui::Context) -> egui::Layout {
-    egui::Layout::top_down(if theme::is_rtl(ctx) {
-        egui::Align::Max
-    } else {
-        egui::Align::Min
-    })
-}
-
 /// The two columns of a page with a side column.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Column {
@@ -47,7 +37,7 @@ pub fn side_and_main(
     mut content: impl FnMut(&mut egui::Ui, Column),
 ) {
     let layout = theme::horizontal(ui.ctx(), egui::Align::Min);
-    let column = start_aligned(ui.ctx());
+    let column = theme::vertical(ui.ctx());
     ui.with_layout(layout, |ui| {
         let height = ui.available_height();
         ui.allocate_ui_with_layout(egui::vec2(side_width, height), column, |ui| {

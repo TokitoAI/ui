@@ -209,6 +209,31 @@ fn a_long_body_scrolls_while_the_header_and_footer_stay_put() {
 }
 
 #[test]
+fn a_body_taller_than_eguis_default_area_grows_to_the_room_the_window_has() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        // The area stops at 400 points unless the body lifts that bound. This window has more room.
+        let window = vec2(640.0, 600.0);
+        let cfg = Cfg {
+            size: DialogSize::Sm,
+            lines: 14,
+            footer: false,
+            ..BASE
+        };
+        let mut h = harness(t, window, cfg, true);
+        h.run_steps(8);
+        let dialog = h.state().rect.expect("the dialog is open");
+        let room = window.y - t.spacing.s4 * 2.0;
+        assert!(
+            dialog.height() >= room - 1.0,
+            "the dialog takes the {room} points the window has to spare, but is {} tall",
+            dialog.height()
+        );
+        case.snapshot(&mut h, "overlays/dialog-tall-body-with-room");
+    });
+}
+
+#[test]
 fn a_dialog_in_a_narrow_zoomed_window_fits_and_stacks_its_footer() {
     testing::steps(|case| {
         let t = case.tokens;

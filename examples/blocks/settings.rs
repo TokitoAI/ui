@@ -4,7 +4,7 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
-use super::{row, side_and_main, start_aligned, Column};
+use super::{row, side_and_main, Column};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -46,7 +46,7 @@ pub enum Action {
     Reset,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     pub section: Section,
     pub workspace: String,
@@ -155,13 +155,7 @@ fn section(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
         .map_or("", |(_, label, _)| label);
     let _ = Card::new().id(ui, title).show(ui, t, |ui, slots| {
         slots.header_simple(ui, title, None, |_| {});
-        slots.content(ui, |ui| {
-            let width = ui.available_width();
-            let layout = start_aligned(ui.ctx());
-            ui.allocate_ui_with_layout(egui::vec2(width, 0.0), layout, |ui| {
-                section_body(ui, t, s, &mut action)
-            });
-        });
+        slots.content(ui, |ui| section_body(ui, t, s, &mut action));
     });
     action
 }

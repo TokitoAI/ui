@@ -45,6 +45,8 @@ All notable changes to TokitoUI are listed here. The format follows
   palette, and the settings theme switch changes the theme at once.
 - `Separator::label` draws its text in the middle of the line. The line is
   decorative only when it has no label.
+- `theme::vertical`, a column layout that starts at the start edge, and
+  `testing::text_span`, the horizontal extent of a painted text.
 - `Sizes::column_narrow`, `column_medium` and `column_wide` for table column
   widths.
 
@@ -54,6 +56,14 @@ All notable changes to TokitoUI are listed here. The format follows
   on the page forgets where focus came from. A later Tab past the end of a
   notification that was entered the ordinary way moves on in the page's Tab
   order instead of jumping back to that place.
+- In a right-to-left layout `Card`, `field`, `field_set`, `field_separator`,
+  `radio_group`, `search_field`, `text_input`, `status_badge`, the notices
+  list of the studio settings, and a chart's title, side legend and label
+  list start at the right edge. Their columns were left aligned and
+  their text, labels, descriptions and error messages stuck to the left. The
+  search icon of `search_field` is on the right, and typing starts beside it.
+  `theme::vertical(ctx)` is the layout of a column that starts at the start
+  edge.
 - A category axis on a bar or line chart labels every category that fits.
   It showed only the first label, or dropped the labels of a bar chart.
 - A resize handle keeps focus across arrow presses. egui moved focus away

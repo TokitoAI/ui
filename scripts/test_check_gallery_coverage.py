@@ -21,7 +21,18 @@ impl Panel {
     pub fn show(self, ui: &mut Ui) { let _ = format!("{}", 1); }
 }
 """
-GALLERY_MAIN = "mod pages {\n    pub mod demo;\n}\n"
+IMPORTS = "use tokito_ui::components as c;\nuse tokito_ui::components::*;\n"
+GALLERY_MAIN = """mod pages {
+    pub mod demo;
+}
+fn ui(&mut self) {
+    let pages = ["Demo"];
+    match self.page {
+        0 => self.demo(ui),
+        _ => unreachable!(),
+    }
+}
+"""
 
 
 class Repository:
@@ -31,7 +42,7 @@ class Repository:
         self.root = tmp
         self.write("src/components/family/mod.rs", LIBRARY)
         self.write("examples/gallery/main.rs", GALLERY_MAIN)
-        self.write("examples/gallery/pages/demo.rs", demo)
+        self.write("examples/gallery/pages/demo.rs", IMPORTS + demo)
 
     def write(self, path, text):
         full = os.path.join(self.root, path)
@@ -95,9 +106,70 @@ class CoverageTests(unittest.TestCase):
         main = "#[path = \"extra/shown.rs\"]\nmod shown;\n"
         extra = {
             "examples/gallery/main.rs": main,
-            "examples/gallery/extra/shown.rs": "fn f(ui: &mut Ui) { c::lonely(ui); Panel::new(); }",
+            "examples/gallery/extra/shown.rs": IMPORTS + "fn f(ui: &mut Ui) { c::lonely(ui); Panel::new(); }",
         }
         self.assertEqual(self.check("fn f() {}", extra), [])
+
+    def test_code_behind_cfg_any_is_not_a_use(self):
+        demo = "#[cfg(any())]\nfn dead(ui: &mut Ui) { c::lonely(ui); Panel::new(); }\nfn f() {}"
+        self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])
+
+    def test_cfg_any_with_a_block_and_following_code(self):
+        demo = (
+            "#[cfg(any())]\nmod dead { fn g(ui: &mut Ui) { c::lonely(ui); } }\n"
+            "fn f(ui: &mut Ui) { let _ = Panel::new().show(ui); }"
+        )
+        self.assertEqual(self.check(demo), ["lonely"])
+
+    def test_macro_rules_body_is_not_a_use(self):
+        demo = "macro_rules! m { () => { c::lonely(ui); Panel::new(); }; }\nfn f() {}"
+        self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])
+
+    def test_a_macro_invocation_outside_the_definition_is_a_use(self):
+        demo = "macro_rules! m { () => { 1 }; }\nfn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new().show(ui); }"
+        self.assertEqual(self.check(demo), [])
+
+    def test_a_path_that_is_not_tokito_ui_is_not_a_use(self):
+        demo = "fn f(ui: &mut Ui) { other::lonely(ui); other::Panel::new(); }"
+        self.assertEqual(sorted(self.check(demo)), ["Panel", "lonely"])
+
+    def test_a_full_tokito_ui_path_is_a_use(self):
+        demo = "fn f(ui: &mut Ui) { tokito_ui::components::lonely(ui); let _ = tokito_ui::components::Panel::new().show(ui); }"
+        self.assertEqual(self.check(demo), [])
+
+    def test_a_local_function_with_the_same_name_is_not_a_use(self):
+        extra = {"examples/gallery/pages/demo.rs": "fn lonely(ui: &mut Ui) {}\nfn f(ui: &mut Ui) { lonely(ui); }"}
+        self.assertEqual(sorted(self.check("fn f() {}", extra)), ["Panel", "lonely"])
+
+    def test_a_bare_call_needs_an_import_from_tokito_ui(self):
+        extra = {"examples/gallery/pages/demo.rs": "fn f(ui: &mut Ui) { lonely(ui); Panel::new(); }"}
+        self.assertEqual(sorted(self.check("fn f() {}", extra)), ["Panel", "lonely"])
+
+    def test_a_named_import_makes_a_bare_call_a_use(self):
+        extra = {
+            "examples/gallery/pages/demo.rs": "use tokito_ui::components::{lonely, Panel};\n"
+            "fn f(ui: &mut Ui) { lonely(ui); let _ = Panel::new().show(ui); }"
+        }
+        self.assertEqual(self.check("fn f() {}", extra), [])
+
+    def test_a_page_declared_but_not_in_the_navigation_fails(self):
+        main = GALLERY_MAIN.replace("pub mod demo;", "pub mod demo;\n    pub mod orphan;")
+        extra = {
+            "examples/gallery/main.rs": main,
+            "examples/gallery/pages/orphan.rs": "fn f() {}",
+        }
+        demo = "fn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new().show(ui); }"
+        self.assertEqual(self.check(demo, extra), ["page-orphan"])
+
+    def test_a_page_in_the_list_but_never_drawn_fails(self):
+        main = GALLERY_MAIN.replace("0 => self.demo(ui),", "")
+        demo = "fn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new().show(ui); }"
+        self.assertEqual(self.check(demo, {"examples/gallery/main.rs": main}), ["page-demo"])
+
+    def test_a_page_drawn_but_missing_from_the_list_fails(self):
+        main = GALLERY_MAIN.replace('["Demo"]', "[]")
+        demo = "fn f(ui: &mut Ui) { c::lonely(ui); let _ = Panel::new().show(ui); }"
+        self.assertEqual(self.check(demo, {"examples/gallery/main.rs": main}), ["page-demo"])
 
     def test_builder_after_nested_braces_is_found(self):
         library = """

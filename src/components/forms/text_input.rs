@@ -7,7 +7,7 @@
 //! [`Control`](super::Control) instead.
 use crate::icons;
 use crate::tokens::Tokens;
-use egui::{pos2, vec2, Align, Layout, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder};
+use egui::{pos2, vec2, Align, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder};
 use std::hash::Hash;
 
 /// A bordered single-line text input.
@@ -162,32 +162,52 @@ pub(super) fn bordered_input(
         Stroke::new(t.sizes.stroke, border),
         egui::StrokeKind::Outside,
     );
-    let text_left = if let Some(glyph) = leading_glyph {
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let start_inset = if leading_glyph.is_some() {
+        t.spacing.s6
+    } else {
+        t.typography.caption
+    };
+    if let Some(glyph) = leading_glyph {
+        let (pos, anchor) = if rtl {
+            (
+                pos2(rect.right() - t.spacing.s3, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+            )
+        } else {
+            (
+                pos2(rect.left() + t.spacing.s3, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+            )
+        };
         ui.painter().text(
-            pos2(rect.left() + t.spacing.s3, rect.center().y),
-            egui::Align2::LEFT_CENTER,
+            pos,
+            anchor,
             glyph,
             icons::font(t.sizes.icon_base),
             t.colors.muted_foreground,
         );
-        rect.left() + t.spacing.s6
+    }
+    let end_inset = t.spacing.s2 + t.sizes.stroke;
+    let (left_inset, right_inset) = if rtl {
+        (end_inset, start_inset)
     } else {
-        rect.left() + t.typography.caption
+        (start_inset, end_inset)
     };
     let edit_rect = Rect::from_min_max(
         pos2(
-            text_left,
+            rect.left() + left_inset,
             rect.top() + if rows > 1 { t.spacing.s3 } else { 0.0 },
         ),
         pos2(
-            rect.right() - (t.spacing.s2 + t.sizes.stroke),
+            rect.right() - right_inset,
             rect.bottom() - if rows > 1 { t.spacing.s3 } else { 0.0 },
         ),
     );
     let mut edit_ui = ui.new_child(UiBuilder::new().max_rect(edit_rect).layout(if rows == 1 {
-        Layout::left_to_right(Align::Center)
+        crate::theme::horizontal(ui.ctx(), Align::Center)
     } else {
-        Layout::top_down(Align::Min)
+        crate::theme::vertical(ui.ctx())
     }));
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
     let edit = if rows == 1 {
@@ -205,6 +225,15 @@ pub(super) fn bordered_input(
         .password(mask)
         .clip_text(rows == 1)
         .desired_width(edit_rect.width());
+    let edit = if rtl {
+        edit.align(if rows == 1 {
+            egui::Align2::RIGHT_CENTER
+        } else {
+            egui::Align2::RIGHT_TOP
+        })
+    } else {
+        edit
+    };
     let response = if rows == 1 {
         edit_ui.add(edit)
     } else {

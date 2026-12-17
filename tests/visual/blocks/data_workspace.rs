@@ -37,6 +37,7 @@ fn filter_select_and_chip() {
             ["R1", "R10", "R11", "R12"]
         );
         let revision = h.state().revision;
+        let first_row = h.get_by_label("R1").rect().top();
         h.key_press_modifiers(Modifiers::COMMAND, Key::A);
         h.event(Event::Text("c1".into()));
         h.run_steps(4);
@@ -50,6 +51,11 @@ fn filter_select_and_chip() {
         assert_eq!(
             top_to_bottom(&h, &["C1", "C10", "C11", "C12"]),
             ["C1", "C10", "C11", "C12"]
+        );
+        assert_eq!(
+            h.get_by_label("C1").rect().top(),
+            first_row,
+            "the new search's first row takes the place of the old one's"
         );
 
         h.get_by_label("Search parts").focus();

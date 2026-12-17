@@ -509,3 +509,66 @@ fn collapsible_and_accordion_keyboard() {
         assert!(*rh.state());
     });
 }
+
+#[test]
+fn card_slots_follow_the_layout_direction() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size([360.0, 230.0])
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    let _ = Card::new()
+                        .id(ui, "slots")
+                        .width(340.0)
+                        .show(ui, &t, |ui, slots| {
+                            slots.header_simple(ui, "Card title", Some("Card description"), |ui| {
+                                let _ = text_button(
+                                    ui,
+                                    &t,
+                                    ButtonKind::Secondary,
+                                    "Action",
+                                    t.sizes.control_sm,
+                                );
+                            });
+                            slots.content(ui, |ui| {
+                                ui.label("Card body");
+                            });
+                            slots.footer(ui, true, |ui| {
+                                ui.label("Footer note");
+                                ui.label("Second note");
+                            });
+                        });
+                });
+            h.run_steps(3);
+
+            let title = testing::text_span(&h, "Card title");
+            let description = testing::text_span(&h, "Card description");
+            let body = testing::text_span(&h, "Card body");
+            let first = testing::text_span(&h, "Footer note");
+            let second = testing::text_span(&h, "Second note");
+            let action = testing::text_span(&h, "Action");
+            let same = |a: f32, b: f32| (a - b).abs() < 1.0;
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    same(title.1, description.1) && same(title.1, body.1) && same(title.1, first.1),
+                    "RTL slots share the right edge: {title:?} {description:?} {body:?} {first:?}"
+                );
+                assert!(second.1 < first.0, "RTL footer items run right to left");
+                assert!(action.1 < title.0, "RTL action sits at the end (left) edge");
+                case.snapshot(&mut h, "layout/card-slots-rtl");
+            } else {
+                assert!(
+                    same(title.0, description.0) && same(title.0, body.0) && same(title.0, first.0),
+                    "LTR slots share the left edge: {title:?} {description:?} {body:?} {first:?}"
+                );
+                assert!(second.0 > first.1, "LTR footer items run left to right");
+                assert!(
+                    action.0 > title.1,
+                    "LTR action sits at the end (right) edge"
+                );
+            }
+        }
+    });
+}

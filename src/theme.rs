@@ -233,6 +233,16 @@ pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
     }
 }
 
+/// A column whose children start at the start edge: left aligned, or right aligned in a
+/// right-to-left layout.
+pub fn vertical(ctx: &Context) -> egui::Layout {
+    egui::Layout::top_down(if is_rtl(ctx) {
+        egui::Align::Max
+    } else {
+        egui::Align::Min
+    })
+}
+
 fn install(ctx: &Context, t: &Tokens) {
     ctx.data_mut(|d| d.insert_temp(palette_id(t.colors.dark), *t));
     let mut visuals = if t.colors.dark {

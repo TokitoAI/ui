@@ -62,19 +62,30 @@ pub fn status_badge(
             egui::StrokeKind::Outside,
         );
     }
-    let mut x = rect.left() + pad.x;
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut inset = pad.x;
     if let Some(glyph) = glyph {
+        let (x, anchor) = if rtl {
+            (rect.right() - inset, egui::Align2::RIGHT_CENTER)
+        } else {
+            (rect.left() + inset, egui::Align2::LEFT_CENTER)
+        };
         ui.painter().text(
             pos2(x, rect.center().y),
-            egui::Align2::LEFT_CENTER,
+            anchor,
             glyph,
             icons::font(t.typography.caption),
             accent,
         );
-        x += icon_w;
+        inset += icon_w;
     }
+    let text_x = if rtl {
+        rect.right() - inset - galley.size().x
+    } else {
+        rect.left() + inset
+    };
     ui.painter().galley(
-        pos2(x, rect.center().y - galley.size().y / 2.0),
+        pos2(text_x, rect.center().y - galley.size().y / 2.0),
         galley,
         accent,
     );

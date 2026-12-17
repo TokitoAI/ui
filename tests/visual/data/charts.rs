@@ -2,7 +2,7 @@
 mod gallery;
 use egui::{vec2, Id, Key, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
-use tokito_ui::{components::*, testing};
+use tokito_ui::{components::*, testing, theme};
 
 #[test]
 fn chart_gallery() {
@@ -310,4 +310,65 @@ fn custom_labels_are_painted_by_the_label_painter() {
             },
         );
     }
+}
+
+#[test]
+fn a_side_legend_starts_at_the_inline_start_edge() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+            let mut h = testing::builder(t)
+                .with_size([480., 300.])
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    let data = [
+                        ChartDatum::new(Id::unique("a"), "A"),
+                        ChartDatum::new(Id::unique("b"), "B"),
+                    ];
+                    let series = [
+                        ChartSeries::new(Id::unique("one"), "One", &[Some(3.), Some(5.)]),
+                        ChartSeries::new(
+                            Id::unique("long"),
+                            "A much longer name",
+                            &[Some(4.), Some(1.)],
+                        ),
+                    ];
+                    let _ = chart(
+                        ui,
+                        &t,
+                        "sides",
+                        &data,
+                        &series,
+                        &mut ChartState::default(),
+                        ChartOptions::new(ChartKind::Bar, "Yield", "Two tests")
+                            .size(ChartSize::Compact)
+                            .legend(LegendPosition::Start),
+                    );
+                });
+            h.run_steps(4);
+            let short = testing::text_span(&h, "One");
+            let long = testing::text_span(&h, "A much longer name");
+            let title = testing::text_span(&h, "Yield");
+            if dir == theme::Direction::Rtl {
+                assert!(
+                    (short.1 - long.1).abs() < 1.0,
+                    "RTL legend entries share the right (start) edge: {short:?} {long:?}"
+                );
+                assert!(
+                    title.1 > 240.0,
+                    "RTL chart title starts at the right edge: {title:?}"
+                );
+                case.snapshot(&mut h, "data/chart-legend-start-rtl");
+            } else {
+                assert!(
+                    (short.0 - long.0).abs() < 1.0,
+                    "LTR legend entries share the left (start) edge: {short:?} {long:?}"
+                );
+                assert!(
+                    title.0 < 240.0,
+                    "LTR chart title starts at the left edge: {title:?}"
+                );
+            }
+        }
+    });
 }
