@@ -1,14 +1,14 @@
-# Buildkite equivalent of .github/workflows/ci.yml.
+# The ui pipeline: one step that runs `just ci` inside the pinned CI image, so
+# CI runs exactly what `just ci` runs locally.
 #
 # Every command is a path to a script in this repository, never an inline
 # command: the agents run with no-command-eval=true, which refuses anything
-# else. See tokito-brain topics/ops/ci/buildkite-agents-and-clusters.md.
+# else.
 
 env:
-  # The pinned CI image, built from tokito-infra/ci/runner/Dockerfile. Its Rust
-  # version must match rust-toolchain.toml — if they drift, rustup honours the
-  # repo's file and downloads a second toolchain at job time, which is the exact
-  # failure the image exists to prevent.
+  # The pinned CI image. Its Rust version must match rust-toolchain.toml, or
+  # rustup downloads a second toolchain at job time. The MSRV toolchain and the
+  # wasm32 target are installed by `just msrv` and `just wasm`.
   CI_IMAGE: "tokito-ci-linux:1.96.0-mesa25.0.7"
 
 agents:

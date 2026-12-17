@@ -1,13 +1,7 @@
-# Pinned deliberately, not set to "stable".
-#
-# rustup honours this file over whatever a CI step installs, so while this said
-# "stable" the version pin in the CI workflow did nothing and every build ran on
-# whatever stable happened to be that day. A new stable release could therefore
-# turn CI red on a pull request that changed nothing, because `clippy -D
-# warnings` picks up new lints.
-#
-# Bumping this is a deliberate, reviewable change. Keep it in step with the
-# Buildkite runner image (tokito-infra) and with the other TokitoAI repos.
+# Pinned on purpose, not "stable": a new stable release can add clippy lints and
+# turn CI red on a change that touched nothing. Bump it together with the
+# Buildkite image in .buildkite/pipeline.yml. The oldest supported Rust is
+# `rust-version` in Cargo.toml, which `just msrv` checks.
 [toolchain]
 channel = "1.96.0"
 components = ["rustfmt", "clippy"]
