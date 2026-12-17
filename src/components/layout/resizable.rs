@@ -438,6 +438,19 @@ impl ResizableGroup {
 
                 // Keyboard control when handle is focused (WAI-ARIA Window Splitter APG).
                 if hresp.has_focus() && !crate::keyboard::composing(ui.ctx()) {
+                    // The arrows resize the pane: without this egui moves focus to the
+                    // next widget after the first press.
+                    let horizontal = matches!(self.direction, ResizableDirection::Horizontal);
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            hresp.id,
+                            egui::EventFilter {
+                                horizontal_arrows: horizontal,
+                                vertical_arrows: !horizontal,
+                                ..Default::default()
+                            },
+                        );
+                    });
                     let (dec_key, inc_key) = match (self.direction, rtl) {
                         (ResizableDirection::Horizontal, true) => (Key::ArrowRight, Key::ArrowLeft),
                         (ResizableDirection::Horizontal, false) => {
