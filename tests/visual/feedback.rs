@@ -62,6 +62,8 @@ mod action_banner;
 #[path = "feedback/keyed_toast.rs"]
 mod keyed_toast;
 
+#[path = "feedback/notice_above_modal.rs"]
+mod notice_above_modal;
 #[path = "feedback/notifications.rs"]
 mod notifications;
 #[path = "feedback/surfaces.rs"]

@@ -259,7 +259,8 @@ pub(crate) fn take_escape(ctx: &Context, id: Id) -> bool {
 /// Only the topmost layer acts on a press. An overlay opened above `id`
 /// that is not one of its children owns the press, and so does a modal
 /// child, whose backdrop covers `id`. A press outside a chain of non-modal
-/// children closes the whole chain.
+/// children closes the whole chain. A press on a layer of a higher order
+/// that is not an overlay, such as a toast, belongs to that layer.
 pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     let Some(pos) = ctx.input(|i| {
         i.pointer
@@ -276,7 +277,11 @@ pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
     let fam = family(&entries, id);
     let in_family = |e: &Entry| fam.iter().any(|f| f.id == e.id);
     let covered = entries[at + 1..].iter().any(|e| e.modal || !in_family(e));
+    let on_notice = ctx.layer_id_at(pos).is_some_and(|hit| {
+        hit.order > entries[at].layer.order && !entries.iter().any(|e| e.layer == hit)
+    });
     !covered
+        && !on_notice
         && !fam
             .iter()
             .any(|e| e.rect.contains(pos) || e.anchor.contains(pos))

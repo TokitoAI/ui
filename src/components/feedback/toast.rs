@@ -856,13 +856,11 @@ fn button(
     controls: &mut Vec<(Id, u64)>,
     events: &mut Vec<ToastActionClick>,
 ) {
-    let r = text_button(
-        ui,
-        t,
-        ButtonKind::Secondary,
-        &action.0,
-        t.feedback.toast_button_height,
-    );
+    let r = Button::new(&action.0)
+        .variant(ActionVariant::Secondary)
+        .height(t.feedback.toast_button_height)
+        .tab_stop(crate::focus::notice_tab_stop(ui))
+        .show(ui, t);
     controls.push((r.id, toast.id));
     if r.clicked() {
         events.push(ToastActionClick {
@@ -1005,13 +1003,14 @@ fn card(
                     );
                 }
                 if close {
-                    let r = icon_button(
-                        ui,
-                        t,
-                        icons::ph::X,
-                        t.sizes.target_size,
-                        t.colors.muted_foreground,
-                    );
+                    let side = t.sizes.target_size;
+                    let r = Button::icon(icons::ph::X)
+                        .frame(ButtonFrame::OnHover)
+                        .height(side)
+                        .ink(t.colors.muted_foreground)
+                        .glyph_size(side * 0.5)
+                        .tab_stop(crate::focus::notice_tab_stop(ui))
+                        .show(ui, t);
                     a11y::button(&r, "Dismiss notification");
                     controls.push((r.id, toast.id));
                     if r.on_hover_text("Dismiss notification").clicked() {
@@ -1171,7 +1170,7 @@ pub fn toaster(
     }
     let area = egui::Area::new(id)
         .anchor(anchor, offset)
-        .order(crate::tokens::Layers::OVERLAY)
+        .order(crate::tokens::Layers::NOTICE)
         .movable(false)
         .sense(egui::Sense::hover())
         .show(ctx, |ui| {
