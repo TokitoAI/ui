@@ -551,6 +551,17 @@ fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
             let _ = c::Button::new("Done").show(ui, t);
         },
     );
+    let _ = c::toolbar(
+        ui,
+        t,
+        t.sizes.control_lg,
+        |ui| {
+            ui.label("Filter");
+        },
+        |ui| {
+            let _ = c::Button::new("Add part").show(ui, t);
+        },
+    );
     let _ = c::Toolbar::new(ui, "gallery-classic-toolbar")
         .accessible_label("History")
         .show(ui, t, |slot| toolbar_actions(slot, t), |_| {});

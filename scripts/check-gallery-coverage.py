@@ -4,8 +4,8 @@
 A component is a public fn that takes `&mut Ui`, `&Context` or a trigger
 `&Response`, or a struct whose impl has a `show` or `ui` method. Pure helpers,
 engine helpers and the utility modules do not count (see SKIP). A component
-counts as shown when its name appears in the code (not a comment) of an example
-source file.
+counts as shown when its name appears in the code (not a comment or a string) of an
+example source file.
 """
 import glob
 import re
@@ -21,9 +21,14 @@ SKIP = set(
     overlay_tokens set_overlay_tokens set_tooltip_provider""".split()
 )
 
+LITERAL_OR_COMMENT = re.compile(
+    r"""\br(#*)".*?"\1|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'|//[^\n]*""", re.S
+)
+
+
 def code_only(text):
-    """Drop `//` comments so a name in prose does not count as a use."""
-    return re.sub(r"//[^\n]*", "", text)
+    """Drop strings, char literals and `//` comments so prose is not a use."""
+    return LITERAL_OR_COMMENT.sub("", text)
 
 
 examples = "".join(
