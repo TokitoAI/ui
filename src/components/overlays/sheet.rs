@@ -271,9 +271,15 @@ impl<'a> Sheet<'a> {
             if let Some(d) = head.as_ref().and_then(|h| h.description) {
                 crate::a11y::set_described_by(ui.ctx(), node, d);
             }
+            // `body_and_footer` takes the content's `min_rect` as the room the
+            // header used, but the engine pads it to the sheet's full extent.
+            // Add that padding back so the body keeps the rest of the sheet.
+            let header_used =
+                (ui.cursor().min.y - ui.spacing().item_spacing.y - ui.min_rect().min.y).max(0.0);
+            let padding = (ui.min_rect().height() - header_used).max(0.0);
             let spec = Body {
                 id,
-                height: ui.max_rect().height(),
+                height: ui.max_rect().height() + padding,
                 fill: true,
                 narrow,
                 inset: Margin::ZERO,
