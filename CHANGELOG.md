@@ -24,6 +24,9 @@ All notable changes to TokitoUI are listed here. The format follows
 
 ### Fixed
 
+- With reduced motion on, popovers, menus, pickers, tooltips, dialogs, sheets
+  and drawers appear at full opacity at once. egui's own area fade-in, which
+  ignored the preference, is off.
 - The account chip draws its open state while its menu is open. It now reads
   the overlay engine instead of egui popup memory.
 
