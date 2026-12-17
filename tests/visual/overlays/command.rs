@@ -355,3 +355,70 @@ fn picker_labels_name_and_paint_the_command_loading_row() {
         case.snapshot(&mut h, "overlays/command-labels");
     });
 }
+
+/// The search field zoomed to two pixels per point, cropped to its row.
+fn zoomed_row(t: Tokens) -> Harness<'static, State> {
+    testing::builder(t)
+        .with_size([320.0, 96.0])
+        .with_pixels_per_point(2.0)
+        .build_ui_state(
+            move |ui, s: &mut State| {
+                let _ = Command::new("palette", &mut s.query)
+                    .placeholder("Type a command or search")
+                    .label("Commands")
+                    .width(300.0)
+                    .show(ui, &t, commands);
+            },
+            State::default(),
+        )
+}
+
+/// The row of device pixels, in column `x`, where the hairline sits: the one that differs
+/// most from the row above it (the first one down the image), below the card's top edge and above the list.
+fn hairline_row(image: &image::RgbaImage, x: u32) -> u32 {
+    (40..100)
+        .rev()
+        .max_by_key(|&y| {
+            let (a, b) = (image.get_pixel(x, y).0, image.get_pixel(x, y - 1).0);
+            (0..3).map(|c| a[c].abs_diff(b[c]) as u32).sum::<u32>()
+        })
+        .expect("an image with rows")
+}
+
+/// The focus ring marks the field's edge itself, so the full-width hairline under the
+/// row gives way to it. Left in place, the hairline showed as a second line just below the
+/// ring and poked out past its rounded corners.
+#[test]
+fn a_focused_search_field_has_the_ring_and_no_hairline() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        // Column 19 is inside the card's left edge and left of the ring's rounded corner.
+        let x = 19;
+        let mut idle = zoomed_row(t);
+        idle.run_steps(3);
+        let idle_image = idle.render().expect("render the idle row");
+        let line = hairline_row(&idle_image, x);
+        assert_ne!(
+            idle_image.get_pixel(x, line),
+            idle_image.get_pixel(x, line.saturating_sub(8)),
+            "the idle field lost its hairline"
+        );
+
+        let mut h = zoomed_row(t);
+        h.run_steps(2);
+        h.get_by_role(Role::ComboBox).focus();
+        h.run_steps(4);
+        let image = h.render().expect("render the focused row");
+        assert_eq!(
+            image.get_pixel(x, line),
+            image.get_pixel(x, line.saturating_sub(8)),
+            "a hairline shows under the focus ring"
+        );
+        // The ring runs under the field, so a column through its middle changes above the hairline row.
+        assert!(
+            (40..line).any(|y| image.get_pixel(300, y) != idle_image.get_pixel(300, y)),
+            "the focus ring is not painted"
+        );
+        case.snapshot(&mut h, "overlays/command-search-focused-row");
+    });
+}

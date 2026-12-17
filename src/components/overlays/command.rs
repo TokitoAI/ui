@@ -705,7 +705,7 @@ pub(super) fn loading_row(ui: &mut Ui, t: &Tokens, label: &str) {
     );
 }
 
-/// The search field: a magnifier, the text and a hairline below.
+/// The search field: a magnifier, the text and a hairline below, which gives way to the focus ring.
 pub(super) fn input_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -727,11 +727,6 @@ pub(super) fn input_row(
         icons::ph::MAGNIFYING_GLASS,
         icons::font(t.sizes.icon_md),
         t.colors.muted_foreground,
-    );
-    ui.painter().hline(
-        rect.x_range(),
-        rect.bottom() - t.sizes.stroke / 2.0,
-        egui::Stroke::new(t.sizes.stroke, t.colors.border),
     );
     let start = t.spacing.s3 + t.sizes.icon_md + t.spacing.s2;
     let (left, right) = if flow.at(0.0) == rect.left() {
@@ -760,6 +755,13 @@ pub(super) fn input_row(
             ui,
             rect.shrink(t.sizes.ring_offset + t.sizes.ring_width),
             t.radius.rounding_sm(),
+        );
+    } else {
+        // The ring marks the edge itself, so a hairline under it would be a second line.
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom() - t.sizes.stroke / 2.0,
+            egui::Stroke::new(t.sizes.stroke, t.colors.border),
         );
     }
     response
