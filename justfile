@@ -64,9 +64,11 @@ doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked --all-features
 
-# Every public component that paints UI appears in the gallery (examples/gallery).
+# Every public component that paints UI is called by the gallery (examples/gallery),
+# and the checker's own tests pass.
 gallery-coverage:
     python3 scripts/check-gallery-coverage.py
+    python3 -W error -m unittest discover -s scripts -p 'test_*.py'
 
 # Crate resolves without changing the lockfile. Fast local inner loop only.
 check:
