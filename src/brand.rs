@@ -1,5 +1,9 @@
 //! The Tokito brand mark and the plan icons derived from it.
 //!
+//! Reach for [`brand_mark`] to paint the mark bare, and [`brand_tile`] to paint
+//! it on the dark app-icon tile used in chrome. With the `studio` feature,
+//! `plan_icon` paints the Free, Pro and Team plan icons.
+//!
 //! The mark ships as a pre-rendered PNG (`assets/tokito-mark.png`), decoded
 //! once per [`egui::Context`] via `ctx.data_mut` and cached as an
 //! [`egui::TextureHandle`].
@@ -41,12 +45,21 @@ fn texture(ctx: &Context) -> TextureHandle {
 
 const FULL_UV: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
 
-/// Paint the bare Tokito brand mark at the given side length (height in
-/// points; width is derived from the mark's native aspect ratio).
+/// Paints the bare Tokito brand mark at the given side length (height in
+/// points; width is derived from the mark's native aspect ratio, 178 by 190).
 ///
 /// Use this when the mark sits directly on the page (e.g. inside a marketing
-/// card). For chrome — sidebars, headers, dock rails — prefer
+/// card). For chrome (sidebars, headers, dock rails) prefer
 /// [`brand_tile`], which wraps the mark in the brand's "App icon" lockup.
+///
+/// The returned response has the AccessKit role `Image` and the accessible
+/// name "Tokito". It senses hover only.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// tokito_ui::brand_mark(ui, 32.0);
+/// # });
+/// ```
 pub fn brand_mark(ui: &mut Ui, side: f32) -> Response {
     let handle = texture(ui.ctx());
     let w = side * MARK_ASPECT;
@@ -57,13 +70,24 @@ pub fn brand_mark(ui: &mut Ui, side: f32) -> Response {
     response
 }
 
-/// Brand "App icon" tile — a dark rounded square with the mark inset.
+/// Paints the brand "App icon" tile: a dark rounded square with the mark
+/// inset. `side` is the square's side in points.
 ///
 /// Matches the App-icon card in the Tokito logo sheet (`#07101E` navy
 /// tile, ~24 % corner radius, mark filling ~70 % of the tile's width).
 /// This is the lockup to use anywhere the mark sits in chrome (header
 /// brand block, sidebar rail, dock icon) — it gives the mark a
-/// container the eye can rest on instead of floating it on the page.
+/// container the eye can rest on instead of floating it on the page. The tile
+/// colour is `colors.brand_tile` in the active tokens.
+///
+/// The returned response has the AccessKit role `Image` and the accessible
+/// name "Tokito". It senses hover only.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// tokito_ui::brand_tile(ui, 36.0);
+/// # });
+/// ```
 pub fn brand_tile(ui: &mut Ui, side: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
     crate::a11y::describe(&response, egui::Role::Image, "Tokito");
@@ -113,8 +137,11 @@ pub(crate) mod plans {
         };
     }
 
+    /// The Free plan icon as PNG bytes, one entry per height in [`PLAN_PX`].
     pub const FREE_PNG: [&[u8]; 7] = plan_pngs!("free");
+    /// The Pro plan icon as PNG bytes, one entry per height in [`PLAN_PX`].
     pub const PRO_PNG: [&[u8]; 7] = plan_pngs!("pro");
+    /// The Team plan icon as PNG bytes, one entry per height in [`PLAN_PX`].
     pub const TEAM_PNG: [&[u8]; 7] = plan_pngs!("team");
 
     /// The plan icons' shared box, `viewBox="0 -32 178 222"`: width / height.
@@ -196,6 +223,20 @@ pub(crate) mod plans {
     /// it, never recoloured for a state, and never shown without the plan's name
     /// beside it. Sizes in use: 28 in a plan row, 24 in a plan option and the Team
     /// row, 16 in a menu line, 14 in a pill.
+    ///
+    /// The returned response has the AccessKit role `Image` and the name "Free",
+    /// "Pro" or "Team", or "Tokito" for [`PlanIcon::Mark`]. It senses hover
+    /// only. [`PlanIcon::for_key`] turns a catalog icon key into the icon.
+    ///
+    /// ```
+    /// use tokito_ui::{brand::{plan_icon, Plan, PlanIcon}, Tokens};
+    /// # egui::__run_test_ui(|ui| {
+    /// let t = Tokens::dark();
+    /// plan_icon(ui, &t, PlanIcon::Bundled(Plan::Pro), 24.0);
+    /// // An unknown key falls back to the Tokito mark.
+    /// plan_icon(ui, &t, PlanIcon::for_key("enterprise"), 24.0);
+    /// # });
+    /// ```
     pub fn plan_icon(ui: &mut Ui, t: &Tokens, icon: PlanIcon, size: f32) -> Response {
         let (rect, response) =
             ui.allocate_exact_size(vec2(plan_icon_width(size), size), Sense::hover());
@@ -270,6 +311,10 @@ pub(crate) mod plans {
         handle
     }
 
+    /// Decodes PNG bytes into an RGBA image, such as an entry of [`FREE_PNG`].
+    ///
+    /// # Panics
+    /// Panics if `png` is not a valid PNG.
     pub fn decode(png: &[u8]) -> ColorImage {
         let image = image::load_from_memory(png)
             .expect("tokito_ui: a bundled plan icon is invalid PNG")
