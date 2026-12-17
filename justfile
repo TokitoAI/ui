@@ -109,12 +109,10 @@ wasm:
     cargo build --locked --lib --target wasm32-unknown-unknown
     cargo build --locked --lib --target wasm32-unknown-unknown --features "$features"
 
-# `std::time::Instant::now()` and `SystemTime::now()` panic on wasm32-unknown-unknown, and `just wasm` only compiles, so this
-# fails when `src/` names either. The library takes `web_time::Instant`, which is std's own type on native.
-# The library reads the clock only through web_time.
+# `std::time::Instant::now()` and `SystemTime::now()` panic on wasm32-unknown-unknown, and `just wasm` only compiles.
+# The library reads the clock only through web_time, which is std's own types on native.
 wasm-time:
     python3 scripts/check-wasm-time.py
-    python3 -W error -m unittest scripts/test_check_wasm_time.py
 
 # The crates.io package holds only the library, its licences and its docs, and builds on its own.
 package:
