@@ -1,3 +1,8 @@
+//! The shared look of a small inline pill.
+//!
+//! [`PillStyle`] names the two looks that tables, result rows and the badge
+//! functions share. The painting helpers are crate-private; reach for
+//! [`accent_badge`] or [`status_badge`] to draw one.
 use crate::components::*;
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Rect, Stroke, TextStyle, Ui, Vec2};

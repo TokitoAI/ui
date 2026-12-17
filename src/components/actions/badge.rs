@@ -1,7 +1,23 @@
+//! Small pills for counts, labels and states.
+//!
+//! [`badge`] and [`accent_badge`] are the plain pills, [`Badge`] adds the
+//! shared variants and an icon, and a [`BadgeVariant::Link`](super::BadgeVariant::Link) badge is a link. For a
+//! tone wash that reports a state, use [`status_badge`](super::status_badge).
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
 
 /// A small bordered pill — a count or status chip, e.g. next to a heading.
+///
+/// The pill is static text on a `card` fill with a `border` outline, in
+/// `muted_foreground` ink. It reports as a label named by `text`.
+///
+/// ```
+/// # use tokito_ui::{components, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// components::badge(ui, &t, "12");
+/// # });
+/// ```
 pub fn badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
@@ -29,6 +45,16 @@ pub fn badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
 
 /// A solid accent pill with accent ink — marks the one recommended item in a
 /// list ("Best"). Tone washes for states belong in [`status_badge`](crate::components::status_badge).
+///
+/// The pill is static text, reported as a label named by `text`.
+///
+/// ```
+/// # use tokito_ui::{components, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// components::accent_badge(ui, &t, "Best");
+/// # });
+/// ```
 pub fn accent_badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
@@ -48,15 +74,26 @@ pub fn accent_badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response
 }
 
-/// A badge in one of the shared variants. Link badges are keyboard links.
-/// The others are static text.
+/// A pill in one of the shared [`BadgeVariant`](super::BadgeVariant)s, with an optional leading icon.
+/// Link badges are keyboard links. The others are static text.
+///
+/// # Keyboard
+///
+/// Only a [`BadgeVariant::Link`](super::BadgeVariant::Link) badge takes focus. Enter activates it
+/// (check [`Response::clicked`]); Space does not.
+///
+/// # Accessibility
+///
+/// A link badge reports the link role and a static badge reports a label.
+/// Either way the accessible name is the text, without the icon.
 ///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::Badge::new("New")
-///     .variant(tokito_ui::components::BadgeVariant::Secondary)
-///     .show(ui, t);
-/// # }
+/// # use tokito_ui::{components::{Badge, BadgeVariant}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let response = Badge::new("New").variant(BadgeVariant::Secondary).show(ui, &t);
+/// assert!(!response.clicked());
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -67,6 +104,7 @@ pub struct Badge<'a> {
 }
 
 impl<'a> Badge<'a> {
+    /// Create a [`BadgeVariant::Default`](super::BadgeVariant::Default) badge showing `text`, with no icon.
     pub fn new(text: &'a str) -> Self {
         Self {
             text,
@@ -75,16 +113,20 @@ impl<'a> Badge<'a> {
         }
     }
 
+    /// Choose the fill and ink. The default is [`BadgeVariant::Default`](super::BadgeVariant::Default).
     pub fn variant(mut self, variant: super::BadgeVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Draw `glyph`, a [`crate::icons::ph`] constant, before the text at `sizes.icon_sm` (12 pt).
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = Some(glyph);
         self
     }
 
+    /// Lay out and paint the badge. Its [`Response`] senses clicks only for
+    /// [`BadgeVariant::Link`](super::BadgeVariant::Link), and hover otherwise.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let galley = ui.painter().layout_no_wrap(

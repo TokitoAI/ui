@@ -2,12 +2,31 @@
 use crate::tokens::Tokens;
 use egui::{vec2, Rect, Response, Sense, Ui};
 
+/// A thin progress bar, determinate or indeterminate.
+///
+/// The track is `spacing.s2` (8 pt) tall and fills the available width, but
+/// never less than `sizes.menu_min_width` (120 pt). It is a rounded `muted`
+/// track with a `primary` indicator that grows from the inline start, which
+/// is the right edge when the theme direction is RTL.
+///
+/// A determinate bar fills `value` of the track. An indeterminate bar slides
+/// a 40 pt marker (`sizes.control_lg`) along it, and under reduced motion
+/// shows the marker still at the start.
+///
+/// # Accessibility
+///
+/// The bar reports a progress indicator named by the label ("Loading"
+/// unless [`Progress::label`] says otherwise) with a numeric range of 0 to 1.
+/// A determinate bar reports its clamped value. An indeterminate bar reports
+/// no value and is marked busy. The bar is not focusable.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::Progress::determinate(0.4)
-///     .label("Upload")
-///     .show(ui, t);
-/// # }
+/// # use tokito_ui::{components::Progress, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// Progress::determinate(0.4).label("Upload").show(ui, &t);
+/// Progress::indeterminate("syncing").label("Syncing").show(ui, &t);
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -18,6 +37,7 @@ pub struct Progress<'a> {
 }
 
 impl<'a> Progress<'a> {
+    /// A bar filled to `value`, a fraction from 0.0 to 1.0. A value outside that range is clamped.
     pub fn determinate(value: f32) -> Self {
         Self {
             value: Some(value),
@@ -26,6 +46,8 @@ impl<'a> Progress<'a> {
         }
     }
 
+    /// A bar with no known end. `id` scopes the bar's egui id through
+    /// [`egui::Id::unique`], so give each bar on screen its own.
     pub fn indeterminate(id: impl std::hash::Hash + std::fmt::Debug) -> Self {
         Self {
             value: None,
@@ -34,11 +56,13 @@ impl<'a> Progress<'a> {
         }
     }
 
+    /// Set the accessible name. The default is "Loading".
     pub fn label(mut self, label: &'a str) -> Self {
         self.label = label;
         self
     }
 
+    /// Allocate the bar and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         if let Some(id) = self.id {

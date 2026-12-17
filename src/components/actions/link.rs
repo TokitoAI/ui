@@ -4,10 +4,26 @@ use egui::{vec2, Color32, Key, Response, Sense, Ui};
 
 /// An inline text link in the accent colour.
 ///
+/// The label is drawn at `typography.label` and wraps like any egui label. Hover shows the
+/// pointing-hand cursor. For a link that can be disabled or kept on one line,
+/// use [`Link`].
+///
+/// # Keyboard
+///
+/// The link is a tab stop. Enter activates it; Space does not.
+///
+/// # Accessibility
+///
+/// It reports a link named by `label`.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// if tokito_ui::components::link(ui, t, "History").clicked() {}
-/// # }
+/// # use tokito_ui::{components::link, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if link(ui, &t, "History").clicked() {
+///     // open the history page
+/// }
+/// # });
 /// ```
 #[must_use]
 pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
@@ -30,10 +46,30 @@ pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
     response
 }
 
+/// An inline text link with a disabled state and a choice of wrapping.
+///
+/// The link is `typography.label` text in the accent colour. Its hit area is at least
+/// `sizes.target_size` (24 pt) square. It wraps onto several lines when the
+/// label does not fit the available width; see [`Link::nowrap`].
+///
+/// # Keyboard
+///
+/// An enabled link is a tab stop. Enter activates it; Space does not.
+/// A disabled link is not focusable.
+///
+/// # Accessibility
+///
+/// It reports a link named by the label, plus the disabled state when
+/// [`Link::disabled`] is set or the parent [`Ui`] is disabled.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::Link::new("Docs").show(ui, t);
-/// # }
+/// # use tokito_ui::{components::Link, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if Link::new("Docs").show(ui, &t).clicked() {
+///     // open the docs
+/// }
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -44,6 +80,7 @@ pub struct Link<'a> {
 }
 
 impl<'a> Link<'a> {
+    /// An enabled link showing `label`, wrapping when it is too wide.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -52,18 +89,20 @@ impl<'a> Link<'a> {
         }
     }
 
+    /// Draw the link in `disabled_foreground`, ignore clicks and take it out of the Tab order.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// Keep the label on one line. [`link`] wraps, which is what long desktop
-    /// links in `bom.rs` and `bom_inspector.rs` should keep using.
+    /// Keep the label on one line, however narrow the space is. By default a
+    /// label wider than the available width wraps.
     pub fn nowrap(mut self) -> Self {
         self.wrap = false;
         self
     }
 
+    /// Lay out and paint the link. Check the [`Response`] with `.clicked()`.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let live = ui.is_enabled() && !self.disabled;

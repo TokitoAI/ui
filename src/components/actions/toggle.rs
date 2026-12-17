@@ -4,15 +4,32 @@ use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 
-/// Caller-owned pressed state. `clicked` asks the caller to flip it.
+/// A button that is either pressed or not, such as "Bold" in a text toolbar.
+///
+/// The caller owns the pressed state. Pass it in with [`ToggleButton::pressed`]
+/// and flip it when the [`Response`] reports a click. A pressed button has the
+/// accent fill. An unpressed one has no fill until hover, and an outline
+/// variant adds a border. Inside a [`ButtonGroup`](super::ButtonGroup) it joins its
+/// neighbours like a [`Button`](super::Button).
+///
+/// # Keyboard
+///
+/// An enabled toggle is a tab stop. Enter and Space click it.
+///
+/// # Accessibility
+///
+/// It reports a button named by the label with a pressed (checked) state.
+/// A disabled toggle also reports disabled and is not focusable.
 ///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens, pressed: bool) {
-/// let response = tokito_ui::components::ToggleButton::new("Bold")
-///     .pressed(pressed)
-///     .show(ui, t);
-/// let _ = response.clicked();
-/// # }
+/// # use tokito_ui::{components::ToggleButton, Tokens};
+/// # let mut bold = false;
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if ToggleButton::new("Bold").pressed(bold).show(ui, &t).clicked() {
+///     bold = !bold;
+/// }
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -26,6 +43,7 @@ pub struct ToggleButton<'a> {
 }
 
 impl<'a> ToggleButton<'a> {
+    /// An unpressed text toggle showing `label`, in the default variant and size.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -49,26 +67,32 @@ impl<'a> ToggleButton<'a> {
         }
     }
 
+    /// Say whether the button is pressed (on). The button never changes this itself.
     pub fn pressed(mut self, pressed: bool) -> Self {
         self.pressed = pressed;
         self
     }
 
+    /// Choose the resting chrome. The default is [`ToggleVariant::Default`].
     pub fn variant(mut self, variant: ToggleVariant) -> Self {
         self.variant = variant;
         self
     }
 
+    /// Choose the height and padding. The default is [`ActionSize::Default`].
     pub fn size(mut self, size: ActionSize) -> Self {
         self.size = size;
         self
     }
 
+    /// Draw the disabled look, ignore clicks and take the button out of the Tab order.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
+    /// Lay out and paint the button. A click also marks the response as
+    /// [changed](Response::changed), so either check works.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let live = ui.is_enabled() && !self.disabled;

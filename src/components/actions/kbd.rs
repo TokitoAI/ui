@@ -2,12 +2,17 @@
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 
-/// One key name, such as "Ctrl" or "K".
+/// One key name, such as "Ctrl" or "K", drawn as a keycap.
+///
+/// The cap is monospace text on a `popover` fill with a `border` outline. It
+/// reports a label named by the key.
 ///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::Kbd::new("Esc").show(ui, t);
-/// # }
+/// # use tokito_ui::{components::Kbd, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// Kbd::new("Esc").show(ui, &t);
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -16,10 +21,12 @@ pub struct Kbd<'a> {
 }
 
 impl<'a> Kbd<'a> {
+    /// A keycap showing `label`.
     pub fn new(label: &'a str) -> Self {
         Self { label }
     }
 
+    /// Allocate the keycap and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let response = keycap(ui, t, self.label, false);
@@ -29,6 +36,18 @@ impl<'a> Kbd<'a> {
 }
 
 /// Several keycaps read as one shortcut. The accessible name joins the keys with "+".
+///
+/// The caps sit in a row `spacing.s1` apart, in reading order. The row reports
+/// one label, such as "Ctrl+K", and hides the individual caps from the
+/// accessibility tree.
+///
+/// ```
+/// # use tokito_ui::{components::kbd_row, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// kbd_row(ui, &t, &["Ctrl", "K"]);
+/// # });
+/// ```
 #[must_use]
 pub fn kbd_row(ui: &mut Ui, t: &Tokens, keys: &[&str]) -> Response {
     let name = keys.join("+");

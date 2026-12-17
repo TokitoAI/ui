@@ -1,3 +1,7 @@
+//! Narrow toggleable pills for filters and tags.
+//!
+//! [`chip`] is a plain on/off pill. [`filter_chip`] adds a trailing count and
+//! an optional tone, for a row of filters over a list or table.
 use crate::components::*;
 use crate::lerp_color;
 use crate::tokens::Tokens;
@@ -13,6 +17,27 @@ use egui::{vec2, Color32, Response, RichText, Sense, Stroke, Ui};
 ///
 /// Returns the chip's [`Response`]; the caller switches its filter on
 /// `.clicked()`.
+///
+/// # Keyboard
+///
+/// The chip is a tab stop. Enter and Space click it.
+///
+/// # Accessibility
+///
+/// It reports a button named `label` (the count is not part of the name) with
+/// a pressed state that follows `selected`.
+///
+/// ```
+/// # use tokito_ui::{components::{filter_chip, BannerKind}, Tokens};
+/// # let mut only_warnings = false;
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let chip = filter_chip(ui, &t, "Needs attention", Some(3), only_warnings, Some(BannerKind::Warning), 26.0);
+/// if chip.clicked() {
+///     only_warnings = !only_warnings;
+/// }
+/// # });
+/// ```
 pub fn filter_chip(
     ui: &mut Ui,
     t: &Tokens,
@@ -74,6 +99,25 @@ pub fn filter_chip(
 /// Used for filter chips, tag pills, and any narrow on/off control where a
 /// full [`toggle`] is too heavy. Returns `true` on the frame the chip is
 /// clicked; the caller flips its own `selected` state.
+///
+/// # Keyboard
+///
+/// The chip is a tab stop. Enter and Space click it.
+///
+/// # Accessibility
+///
+/// It reports a button named `label` with a pressed state that follows `selected`.
+///
+/// ```
+/// # use tokito_ui::{components::chip, Tokens};
+/// # let mut urgent = false;
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if chip(ui, &t, "Urgent", urgent) {
+///     urgent = !urgent;
+/// }
+/// # });
+/// ```
 pub fn chip(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
     let (fill, stroke_color, ink) = if selected {
         (t.colors.primary_soft, t.colors.primary, t.colors.foreground)

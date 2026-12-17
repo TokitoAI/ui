@@ -1,3 +1,10 @@
+//! Avatars: initials or a picture on a coloured disc, and overlapping groups.
+//!
+//! [`avatar`] is the shortest path for a person's name or email. [`Avatar`]
+//! and [`AvatarGroup`] are the builder forms, and [`avatar_color`] and
+//! [`initials`] expose the two rules the avatars use, so other surfaces can
+//! match them. The library never loads images: the caller uploads the texture
+//! and hands it over as an [`AvatarPicture`].
 use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::epaint::{Mesh, Vertex};
@@ -15,6 +22,14 @@ use egui::{
 /// word (`"Joel Libni"` → `"JL"`); a single word gives its first letter. An
 /// email uses its local part, split on `.`, `_`, `-`, `+` (`"ada.l@x.dev"` →
 /// `"AL"`). Anything with no letters or digits gives `"?"`.
+///
+/// ```
+/// use tokito_ui::components::initials;
+/// assert_eq!(initials("Joel Libni"), "JL");
+/// assert_eq!(initials("ada.l@x.dev"), "AL");
+/// assert_eq!(initials("Ada"), "A");
+/// assert_eq!(initials("  "), "?");
+/// ```
 pub fn initials(name_or_email: &str) -> String {
     let s = name_or_email.trim();
     let base = if s.contains('@') {
@@ -38,6 +53,16 @@ pub fn initials(name_or_email: &str) -> String {
 /// The fill an [`avatar`] uses for `seed`: one of eight colours picked by a
 /// stable hash, so the same person is the same colour on every launch. The
 /// same palette serves both themes (the initials are white on a disc).
+///
+/// The seed is trimmed and lower-cased first, so `"Ada@X.dev "` and
+/// `"ada@x.dev"` get the same colour. The colour is drawn from
+/// `colors.avatar_palette`.
+///
+/// ```
+/// use tokito_ui::{components::avatar_color, Tokens};
+/// let t = Tokens::dark();
+/// assert_eq!(avatar_color(&t, "Ada@X.dev "), avatar_color(&t, "ada@x.dev"));
+/// ```
 pub fn avatar_color(t: &Tokens, seed: &str) -> Color32 {
     // FNV-1a over the lower-cased seed.
     let mut h: u32 = 0x811c_9dc5;
@@ -51,6 +76,19 @@ pub fn avatar_color(t: &Tokens, seed: &str) -> Color32 {
 /// A round avatar showing the initials of `seed` (a display name or email)
 /// on a colour derived from it. For a person's picture see
 /// [`avatar_with_picture`].
+///
+/// # Accessibility
+///
+/// The avatar is not focusable. It reports an image named by `seed` (the full
+/// name or email, not the initials).
+///
+/// ```
+/// # use tokito_ui::{components::avatar, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// avatar(ui, &t, "Joel Libni", t.sizes.control_md);
+/// # });
+/// ```
 pub fn avatar(ui: &mut Ui, t: &Tokens, seed: &str, diameter: f32) -> Response {
     avatar_named(ui, t, seed, seed, diameter)
 }
@@ -58,6 +96,16 @@ pub fn avatar(ui: &mut Ui, t: &Tokens, seed: &str, diameter: f32) -> Response {
 /// An [`avatar`] whose colour comes from `colour_seed` (an email, which does
 /// not change when the name is edited) and whose initials come from
 /// `initials_of` (a display name, or the email when there is none).
+///
+/// It reports an image named by `initials_of`, or by `colour_seed` when that is blank.
+///
+/// ```
+/// # use tokito_ui::{components::avatar_named, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// avatar_named(ui, &t, "joel@example.com", "Joel Libni", t.sizes.control_md);
+/// # });
+/// ```
 pub fn avatar_named(
     ui: &mut Ui,
     t: &Tokens,
@@ -75,6 +123,21 @@ pub fn avatar_named(
 ///
 /// The library does no fetching: the caller owns loading and decoding and
 /// hands over the uploaded texture.
+///
+/// It reports an image named by `initials_of`, or by `colour_seed` when that
+/// is blank, whether or not a picture is shown.
+///
+/// ```
+/// # use tokito_ui::{components::{avatar_with_picture, AvatarPicture}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// // Upload once and keep the handle; here a 2x2 grey image stands in for a photo.
+/// let image = egui::ColorImage::filled([2, 2], egui::Color32::GRAY);
+/// let texture = ui.ctx().load_texture("joel", image, egui::TextureOptions::LINEAR);
+/// let picture = Some(AvatarPicture::of(&texture));
+/// avatar_with_picture(ui, &t, "joel@example.com", "Joel Libni", picture, t.sizes.control_md);
+/// # });
+/// ```
 pub fn avatar_with_picture(
     ui: &mut Ui,
     t: &Tokens,
@@ -101,6 +164,7 @@ pub fn avatar_with_picture(
 #[non_exhaustive]
 #[must_use]
 pub struct AvatarPicture {
+    /// The uploaded texture to draw, from [`TextureHandle::id`].
     pub id: TextureId,
     /// The texture's size in pixels; its aspect decides the centred square
     /// crop.
@@ -108,6 +172,7 @@ pub struct AvatarPicture {
 }
 
 impl AvatarPicture {
+    /// Describe an uploaded texture, reading its id and pixel size from `texture`.
     pub fn of(texture: &TextureHandle) -> Self {
         let [w, h] = texture.resolution();
         Self {
@@ -214,12 +279,16 @@ pub(crate) fn paint_avatar(
 #[non_exhaustive]
 #[must_use]
 pub struct AvatarMember<'a> {
+    /// The display name: it gives the initials and the accessible name.
     pub name: &'a str,
+    /// The text that picks the disc colour, see [`avatar_color`]. [`AvatarMember::new`] sets it to the name.
     pub colour_seed: &'a str,
+    /// The picture to show instead of the initials, when there is one.
     pub picture: Option<AvatarPicture>,
 }
 
 impl<'a> AvatarMember<'a> {
+    /// A member called `name`, coloured by the name, with no picture.
     pub fn new(name: &'a str) -> Self {
         Self {
             name,
@@ -228,11 +297,14 @@ impl<'a> AvatarMember<'a> {
         }
     }
 
+    /// Colour the disc from `seed` instead of the name, such as an email that
+    /// does not change when the name is edited.
     pub fn seed(mut self, seed: &'a str) -> Self {
         self.colour_seed = seed;
         self
     }
 
+    /// Show `picture` instead of the initials. `None` keeps the initials.
     pub fn picture(mut self, picture: Option<AvatarPicture>) -> Self {
         self.picture = picture;
         self
@@ -242,12 +314,23 @@ impl<'a> AvatarMember<'a> {
 /// Overlapping member pictures or initials, with a named overflow disc.
 /// This is a read-only group, with no extra keyboard stops.
 ///
+/// `max_visible` members are drawn; any others collapse into one "+N" disc.
+/// Each disc is at least `sizes.target_size` wide (24 pt by default) and
+/// overlaps the next by `spacing.s2` (8 pt). An empty list allocates no space.
+///
+/// # Accessibility
+///
+/// The group reports a group named `label`. Each disc inside it is an image
+/// named by the member (by its colour seed when the name is blank),
+/// and the overflow disc is named "N more".
+///
 /// ```
-/// # fn members(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// use tokito_ui::components::{avatar_group, AvatarMember};
+/// # use tokito_ui::{components::{avatar_group, AvatarMember}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
 /// let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
-/// let _ = avatar_group(ui, t, "Authors", &people, 2, t.sizes.control_md);
-/// # }
+/// avatar_group(ui, &t, "Authors", &people, 2, t.sizes.control_md);
+/// # });
 /// ```
 #[must_use]
 pub fn avatar_group(
@@ -313,6 +396,18 @@ pub fn avatar_group(
 }
 
 /// A named picture or initials disc. Wraps [`avatar_named`] and [`avatar_with_picture`].
+///
+/// The disc is `sizes.control_md` wide (34 pt by default) until
+/// [`Avatar::diameter`] says otherwise. It reports an image named by the
+/// initials text, which is the seed unless [`Avatar::initials`] sets it.
+///
+/// ```
+/// # use tokito_ui::{components::Avatar, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// Avatar::new("joel@example.com").initials("Joel Libni").diameter(40.0).show(ui, &t);
+/// # });
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct Avatar<'a> {
@@ -323,6 +418,7 @@ pub struct Avatar<'a> {
 }
 
 impl<'a> Avatar<'a> {
+    /// An avatar whose colour and initials both come from `seed`, with no picture.
     pub fn new(seed: &'a str) -> Self {
         Self {
             seed,
@@ -332,21 +428,26 @@ impl<'a> Avatar<'a> {
         }
     }
 
+    /// Take the initials (and the accessible name) from `initials`, a display
+    /// name, while the colour keeps coming from the seed.
     pub fn initials(mut self, initials: &'a str) -> Self {
         self.initials = initials;
         self
     }
 
+    /// Show `picture` clipped to the disc. `None` shows the initials.
     pub fn picture(mut self, picture: Option<AvatarPicture>) -> Self {
         self.picture = picture;
         self
     }
 
+    /// Set the disc's width and height in points. Zero or less means `sizes.control_md`.
     pub fn diameter(mut self, diameter: f32) -> Self {
         self.diameter = diameter;
         self
     }
 
+    /// Allocate the disc and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let diameter = if self.diameter > 0.0 {
@@ -359,6 +460,15 @@ impl<'a> Avatar<'a> {
 }
 
 /// Overlapping avatars. Wraps [`avatar_group`].
+///
+/// ```
+/// # use tokito_ui::{components::{AvatarGroup, AvatarMember}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let people = ["Alex", "Sam", "Jo", "Kim"].map(AvatarMember::new);
+/// AvatarGroup::new("Reviewers", &people).max_visible(3).show(ui, &t);
+/// # });
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct AvatarGroup<'a> {
@@ -369,6 +479,7 @@ pub struct AvatarGroup<'a> {
 }
 
 impl<'a> AvatarGroup<'a> {
+    /// A group named `label` for assistive technology, showing every member.
     pub fn new(label: &'a str, members: &'a [AvatarMember<'a>]) -> Self {
         Self {
             label,
@@ -378,16 +489,20 @@ impl<'a> AvatarGroup<'a> {
         }
     }
 
+    /// Draw at most this many members; the rest collapse into one "+N" disc.
     pub fn max_visible(mut self, max_visible: usize) -> Self {
         self.max_visible = max_visible;
         self
     }
 
+    /// Set each disc's width and height in points. Zero or less means
+    /// `sizes.control_md`; [`avatar_group`] raises it to the minimum target size.
     pub fn diameter(mut self, diameter: f32) -> Self {
         self.diameter = diameter;
         self
     }
 
+    /// Allocate the group and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let diameter = if self.diameter > 0.0 {

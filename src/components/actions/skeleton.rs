@@ -1,3 +1,7 @@
+//! Pulsing placeholders for content that is still loading.
+//!
+//! [`skeleton`] is the quick rectangle. [`SkeletonView`] adds a shape and an
+//! accessible label.
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Ui, Vec2};
@@ -5,6 +9,19 @@ use egui::{Response, Sense, Ui, Vec2};
 /// A pulsing loading placeholder of `size` — stands in for a value that is
 /// being fetched (a price cell while pricing refreshes). Animates by itself
 /// (schedules its own repaints while visible).
+///
+/// The fill pulses from a base colour towards `border_strong`, with a
+/// sine wave of `motion.pulse_rate` radians per second. Under reduced motion it stays
+/// still and schedules no repaints. It reports a busy progress indicator
+/// named "Loading"; the placeholder is not focusable.
+///
+/// ```
+/// # use tokito_ui::{components::skeleton, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// skeleton(ui, &t, egui::vec2(80.0, 14.0));
+/// # });
+/// ```
 pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     crate::a11y::progress(&response, "Loading", None);
@@ -27,13 +44,18 @@ pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
 
 /// A placeholder with a shape. Without a label it is hidden from the accessibility tree.
 ///
+/// It pulses like [`skeleton`]. With a label it reports a busy progress
+/// indicator named by the label. The placeholder is not focusable.
+///
 /// ```
-/// # fn demo(ui: &mut egui::Ui, t: &tokito_ui::Tokens) {
-/// let _ = tokito_ui::components::SkeletonView::new(egui::vec2(80.0, 12.0))
-///     .shape(tokito_ui::components::SkeletonShape::Text)
+/// # use tokito_ui::{components::{SkeletonShape, SkeletonView}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// SkeletonView::new(egui::vec2(80.0, 12.0))
+///     .shape(SkeletonShape::Text)
 ///     .label("Loading price")
-///     .show(ui, t);
-/// # }
+///     .show(ui, &t);
+/// # });
 /// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -44,6 +66,7 @@ pub struct SkeletonView<'a> {
 }
 
 impl<'a> SkeletonView<'a> {
+    /// A [`SkeletonShape::Rectangle`](super::SkeletonShape::Rectangle) of `size` points, with no label.
     pub fn new(size: Vec2) -> Self {
         Self {
             size,
@@ -52,16 +75,20 @@ impl<'a> SkeletonView<'a> {
         }
     }
 
+    /// Choose the outline. The default is a rectangle.
     pub fn shape(mut self, shape: super::SkeletonShape) -> Self {
         self.shape = shape;
         self
     }
 
+    /// Set the accessible name, such as "Loading price". The placeholder is
+    /// hidden from assistive technology without one.
     pub fn label(mut self, label: &'a str) -> Self {
         self.label = Some(label);
         self
     }
 
+    /// Allocate `size` and paint the placeholder in it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let (rect, response) = ui.allocate_exact_size(self.size, Sense::hover());
