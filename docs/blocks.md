@@ -1,34 +1,19 @@
 # Blocks
 
-Blocks are whole screens built from TokitoUI components. Each is one file that you can copy into your app and change.
-
-To run them:
-
-```sh
-cargo run --example blocks
-cargo run --example blocks -- dashboard
-```
-
-The first command opens a picker. The second opens one block by name.
+Blocks are whole screens built from TokitoUI components. Each is one file that you can copy into your app and change. Each block's `show` returns `Option<Action>`: `Some` when the user presses one of its buttons, and your app decides what happens. Run one with `cargo run --example blocks -- <name>`, or leave out the name to pick from a list.
 
 ## App shell
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/app-shell-dark.png">
-  <img alt="A sidebar and a header above a list of recent designs. The sidebar is open here, with its labels." src="images/blocks/app-shell-light.png">
+  <img alt="A sidebar and a header above a list of recent designs" src="images/blocks/app-shell-light.png">
 </picture>
 
 A sidebar that collapses to an icon rail, a header with a breadcrumb and a page of items.
 
 Actions: `Navigate(Route)`, `Command(Command)`.
 
-[Source](../examples/blocks/app_shell.rs) and [tests](../tests/visual/blocks/app_shell.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- app-shell
-```
+[Source](../examples/blocks/app_shell.rs), [tests](../tests/visual/blocks/app_shell.rs) and `cargo run --example blocks -- app-shell`.
 
 ## Dashboard
 
@@ -41,51 +26,33 @@ Key figures, an alert to act on and a sortable table of recent builds.
 
 Actions: `NewDesign`, `ReviewParts`.
 
-[Source](../examples/blocks/dashboard.rs) and [tests](../tests/visual/blocks/dashboard.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- dashboard
-```
+[Source](../examples/blocks/dashboard.rs), [tests](../tests/visual/blocks/dashboard.rs) and `cargo run --example blocks -- dashboard`.
 
 ## Settings
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/settings-dark.png">
-  <img alt="Settings: a section list beside an Appearance card with a theme switch, a toggle and a density select" src="images/blocks/settings-light.png">
+  <img alt="Settings: a section list beside an Appearance card with a System, Light and Dark picker, a Reduce motion switch and a Density select" src="images/blocks/settings-light.png">
 </picture>
 
 A section list on one side, cards of controls on the other.
 
 Actions: `Theme(Theme)`, `Save`, `Reset`.
 
-[Source](../examples/blocks/settings.rs) and [tests](../tests/visual/blocks/settings.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- settings
-```
+[Source](../examples/blocks/settings.rs), [tests](../tests/visual/blocks/settings.rs) and `cargo run --example blocks -- settings`.
 
 ## Command palette
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/command-palette-dark.png">
-  <img alt="Command palette: a searchable list of actions over a dimmed page" src="images/blocks/command-palette-light.png">
+  <img alt="Command palette: the query "export" narrows the list to two actions, over a dimmed page" src="images/blocks/command-palette-light.png">
 </picture>
 
 Ctrl+K or a button opens a searchable list of actions.
 
 Actions: `Run(Command)`.
 
-[Source](../examples/blocks/command_palette.rs) and [tests](../tests/visual/blocks/command_palette.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- command-palette
-```
+[Source](../examples/blocks/command_palette.rs), [tests](../tests/visual/blocks/command_palette.rs) and `cargo run --example blocks -- command-palette`.
 
 ## Inspector sheet
 
@@ -98,13 +65,7 @@ A parts list whose rows open a side sheet with that part's details.
 
 Actions: `Apply { part, details }`, `Cancel { part }`.
 
-[Source](../examples/blocks/inspector_sheet.rs) and [tests](../tests/visual/blocks/inspector_sheet.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- inspector-sheet
-```
+[Source](../examples/blocks/inspector_sheet.rs), [tests](../tests/visual/blocks/inspector_sheet.rs) and `cargo run --example blocks -- inspector-sheet`.
 
 ## Data workspace
 
@@ -117,13 +78,7 @@ A filterable parts table: search, stock chips, row selection and a result count.
 
 Actions: `AddPart`.
 
-[Source](../examples/blocks/data_workspace.rs) and [tests](../tests/visual/blocks/data_workspace.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- data-workspace
-```
+[Source](../examples/blocks/data_workspace.rs), [tests](../tests/visual/blocks/data_workspace.rs) and `cargo run --example blocks -- data-workspace`.
 
 ## Dual pane
 
@@ -136,13 +91,7 @@ A resizable two-pane view: a list of nets and the selected net's details.
 
 Actions: `Select { net }`.
 
-[Source](../examples/blocks/dual_pane.rs) and [tests](../tests/visual/blocks/dual_pane.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- dual-pane
-```
+[Source](../examples/blocks/dual_pane.rs), [tests](../tests/visual/blocks/dual_pane.rs) and `cargo run --example blocks -- dual-pane`.
 
 ## File tree
 
@@ -155,13 +104,7 @@ A project file tree with keyboard navigation and a details card for the opened f
 
 Actions: `Open { file }`.
 
-[Source](../examples/blocks/file_tree.rs) and [tests](../tests/visual/blocks/file_tree.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- file-tree
-```
+[Source](../examples/blocks/file_tree.rs), [tests](../tests/visual/blocks/file_tree.rs) and `cargo run --example blocks -- file-tree`.
 
 ## Charts dashboard
 
@@ -174,13 +117,7 @@ Four charts, each explorable with the keyboard, with legends that hide a series.
 
 Actions: `Activate { chart, point }`.
 
-[Source](../examples/blocks/charts_dashboard.rs) and [tests](../tests/visual/blocks/charts_dashboard.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- charts-dashboard
-```
+[Source](../examples/blocks/charts_dashboard.rs), [tests](../tests/visual/blocks/charts_dashboard.rs) and `cargo run --example blocks -- charts-dashboard`.
 
 ## Date range filter
 
@@ -193,13 +130,7 @@ Presets and a two-month calendar above a table, with a result count.
 
 Actions: `Range(Option<DateRange>)`.
 
-[Source](../examples/blocks/date_range_filter.rs) and [tests](../tests/visual/blocks/date_range_filter.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- date-range-filter
-```
+[Source](../examples/blocks/date_range_filter.rs), [tests](../tests/visual/blocks/date_range_filter.rs) and `cargo run --example blocks -- date-range-filter`.
 
 ## Sign-in dialog
 
@@ -212,13 +143,7 @@ A sign-in dialog with inline validation. It stops at the busy state, where your 
 
 Actions: `SignIn { email, password, remember }`, `ContinueWithGitHub`, `ForgotPassword`.
 
-[Source](../examples/blocks/sign_in_dialog.rs) and [tests](../tests/visual/blocks/sign_in_dialog.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- sign-in-dialog
-```
+[Source](../examples/blocks/sign_in_dialog.rs), [tests](../tests/visual/blocks/sign_in_dialog.rs) and `cargo run --example blocks -- sign-in-dialog`.
 
 ## Empty states
 
@@ -231,10 +156,4 @@ A setup checklist, and screens for no projects, no search results and being offl
 
 Actions: `NewProject`, `ImportProject`, `ClearSearch`, `TryAgain`.
 
-[Source](../examples/blocks/empty_states.rs) and [tests](../tests/visual/blocks/empty_states.rs).
-
-Run it:
-
-```sh
-cargo run --example blocks -- empty-states
-```
+[Source](../examples/blocks/empty_states.rs), [tests](../tests/visual/blocks/empty_states.rs) and `cargo run --example blocks -- empty-states`.

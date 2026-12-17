@@ -13,7 +13,7 @@ Please don't open a public issue. Email hello@tokito.dev with "Security report" 
 - what someone could do with it,
 - a fix, if you have one in mind.
 
-We confirm receipt of your report. We tell you when a fix ships. We'll credit you in the release notes unless you ask us not to.
+We'll reply, keep you posted until the fix ships, and credit you in the release notes unless you ask us not to.
 
 ## Scope
 
