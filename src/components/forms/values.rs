@@ -303,8 +303,7 @@ fn rail(
                 rect.center()
             }
         };
-        let track = ui.interact(rect, c.id.with("rail"), Sense::click_and_drag());
-        ui.memory_mut(|m| m.ignore_focus(track.id));
+        let track = ui.interact(rect, c.id.with("rail"), Sense::CLICK | Sense::DRAG);
         let mut responses = Vec::with_capacity(thumbs.len());
         for (i, thumb) in thumbs.iter().enumerate() {
             let id = if many { c.id.with(i) } else { c.id };
