@@ -1,3 +1,12 @@
+//! A structured list row: media, title, description, actions and footer.
+//!
+//! [`Item`] is a flexible row for a list of things, such as devices, members or
+//! settings. [`ItemVariant`], [`ItemSize`] and [`ItemMediaVariant`] set its look.
+//! Put several in an [`item_group`], with [`item_separator`] between them when
+//! wanted. Reach for it when a row carries more than one line of text or a trailing
+//! control. For a plain one-line row use a list row, and for a navigation entry
+//! use a nav item.
+
 use crate::icons;
 use crate::lerp_color;
 use crate::tokens::Tokens;
@@ -68,6 +77,18 @@ pub enum ItemMediaVariant {
 /// actions, optional footer, `Default` / `Outline` / `Muted` variants,
 /// `Xs` / `Sm` / `Default` sizes, interactive/selected/disabled states, and RTL.
 ///
+/// # Keyboard
+///
+/// A row that is not [`interactive`](Item::interactive) takes no focus. An
+/// interactive, enabled row is a focus stop with a focus ring, and Enter or
+/// Space on it counts as a click on the returned [`Response`].
+///
+/// # Accessibility
+///
+/// Each row is a `Role::ListItem`. An interactive row is also a `Role::Button`
+/// named "title, description" (or the title alone), reporting selected when
+/// [`selected`](Item::selected) is set and disabled when it is not enabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -105,7 +126,7 @@ pub struct ItemResponse<A> {
 }
 
 impl<'a> Item<'a> {
-    /// Create an item headed by `title`.
+    /// Creates an item headed by `title`. It uses [`ItemVariant::Default`] and [`ItemSize::Default`], is not interactive, selected or disabled, and has no description or media.
     pub fn new(title: &'a str) -> Self {
         Self {
             id_source: None,
@@ -170,12 +191,14 @@ impl<'a> Item<'a> {
         self
     }
 
-    /// Render the item without custom slot closures.
+    /// Draws the item without custom slots and returns the row's response. Check `clicked()` on it for an [`interactive`](Item::interactive) row.
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         self.show_with_slots(ui, t, |_| {}, |_| {}, |_| {}).response
     }
 
-    /// Render the item with optional custom media, trailing actions, and footer slots.
+    /// Draws the item with closures for custom media, trailing actions and a footer.
+    ///
+    /// The value `add_actions` returns comes back in [`ItemResponse::actions`].
     pub fn show_with_slots<A>(
         self,
         ui: &mut Ui,
@@ -421,7 +444,10 @@ fn draw_item_media(ui: &mut Ui, t: &Tokens, glyph: &str, variant: ItemMediaVaria
     }
 }
 
-/// Group multiple [`Item`] rows inside a semantic `Role::List`.
+/// Groups multiple [`Item`] rows inside a semantic `Role::List`.
+///
+/// `accessible_label` names the list for assistive tech and falls back to
+/// "Items". Rows are spaced by `spacing.s1`.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -453,7 +479,17 @@ pub fn item_group<R>(
     )
 }
 
-/// Thin hairline divider between items inside [`item_group`].
+/// Draws a thin hairline divider between items inside [`item_group`].
+///
+/// It spans the available width and is one `sizes.stroke` thick, in the `border`
+/// colour.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// tokito_ui::components::item_separator(ui, &t);
+/// # });
+/// ```
 pub fn item_separator(ui: &mut Ui, t: &Tokens) {
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), t.sizes.stroke), Sense::hover());

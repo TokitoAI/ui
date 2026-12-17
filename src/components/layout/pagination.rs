@@ -1,3 +1,11 @@
+//! Page navigation for a list or table split into pages.
+//!
+//! [`Pagination`] draws Previous and Next buttons with numbered page buttons
+//! between them, or a compact "Page X of Y" summary, and edits the current page
+//! number in place. [`pagination_range`] is the pure function that decides which
+//! page numbers and gaps are shown, for callers that draw their own control. Reach
+//! for it under a long table or search result list.
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align, Color32, Response, Sense, Stroke, TextStyle, Ui};
@@ -44,7 +52,20 @@ pub enum PaginationItem {
     Ellipsis,
 }
 
-/// Compute the visible page sequence with ellipsis gaps for `current` in `1..=total`.
+/// Computes the visible page sequence with ellipsis gaps for `current` in `1..=total`.
+///
+/// `siblings` is how many pages show on each side of `current`, and `boundaries`
+/// is how many always show at the start and at the end. When `total` is small
+/// enough to show every page, no gaps are made. Pages are 1-based, `current` is
+/// clamped into range, and a `total` of 0 gives an empty list.
+///
+/// ```
+/// use tokito_ui::components::{pagination_range, PaginationItem::{Ellipsis, Page}};
+/// assert_eq!(
+///     pagination_range(5, 10, 1, 1),
+///     [Page(1), Ellipsis, Page(4), Page(5), Page(6), Ellipsis, Page(10)],
+/// );
+/// ```
 #[must_use]
 pub fn pagination_range(
     current: usize,
@@ -117,6 +138,26 @@ pub fn pagination_range(
 /// compact mode, boundary First/Last buttons, RTL mirroring, and WAI-ARIA
 /// Navigation landmark semantics.
 ///
+/// `page` is 1-based and the control edits it in place. Read the change from
+/// [`PaginationResponse::changed`].
+///
+/// # Keyboard
+///
+/// Each enabled button is a Tab stop with a focus ring, and Enter or Space counts
+/// as a click on it. The button for the first page or the previous page is
+/// disabled on page 1, and the buttons for the next or last page are disabled on
+/// the last page.
+///
+/// # Accessibility
+///
+/// The control is a `Role::Navigation` landmark named by
+/// [`accessible_label`](Pagination::accessible_label) (default "Pagination"). The
+/// buttons are named "First page", "Previous page", "Next page" and "Page n", and
+/// the current page carries `aria-current="page"`. These names are not changed by
+/// [`labels`](Pagination::labels), which only changes the visible text. The
+/// compact summary is a `Role::Status` reading "Page X of Y". Disabled buttons are
+/// reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -153,7 +194,7 @@ pub struct PaginationResponse {
 }
 
 impl<'a> Pagination<'a> {
-    /// Create a pagination control scoped to `ui` with a stable `id_source`.
+    /// Creates a control with a stable `id_source`. It is full-size, shows numbered pages with one sibling and one boundary page, has no edge buttons, and is named "Pagination".
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -181,13 +222,13 @@ impl<'a> Pagination<'a> {
         self
     }
 
-    /// Number of page buttons shown immediately before and after the current page.
+    /// Sets how many page buttons show on each side of the current page. Default `1`.
     pub fn sibling_count(mut self, count: usize) -> Self {
         self.sibling_count = count;
         self
     }
 
-    /// Number of page buttons always shown at the start and end.
+    /// Sets how many page buttons always show at the start and at the end. Default `1`.
     pub fn boundary_count(mut self, count: usize) -> Self {
         self.boundary_count = count;
         self
@@ -205,7 +246,7 @@ impl<'a> Pagination<'a> {
         self
     }
 
-    /// Override Previous and Next button labels.
+    /// Sets the visible text of the Previous and Next buttons (defaults "Previous" and "Next").
     pub fn labels(mut self, prev: &'a str, next: &'a str) -> Self {
         self.prev_label = prev;
         self.next_label = next;
@@ -218,7 +259,7 @@ impl<'a> Pagination<'a> {
         self
     }
 
-    /// Render the pagination bar. `page` is 1-based and clamped to `1..=total_pages.max(1)`.
+    /// Draws the pagination bar. `page` is 1-based and clamped to `1..=total_pages.max(1)`, and is updated when the user picks another page.
     pub fn show(
         self,
         ui: &mut Ui,

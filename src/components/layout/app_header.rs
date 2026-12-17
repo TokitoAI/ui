@@ -1,3 +1,11 @@
+//! The bar across the top of an application window.
+//!
+//! [`AppHeader`] and [`app_header`] draw a bar with a leading, a centre and a
+//! trailing slot, each filled by a closure. [`editable_title`] is a document
+//! title that turns into a text field on click, for the centre slot. Reach for
+//! them for the top bar of a page or tool, with a logo or menu at the start,
+//! the document name in the middle and actions at the end.
+
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{
@@ -7,6 +15,16 @@ use std::hash::Hash;
 
 /// Configurable product-neutral application header bar (`Role::Banner`) with
 /// leading, centre, and trailing slots, optional bottom divider, and RTL mirroring.
+///
+/// The bar is `sizes.header_height` tall unless [`height`](AppHeader::height) says
+/// otherwise, fills the available width on a `popover` background, and puts the
+/// trailing slot against the end edge.
+///
+/// # Accessibility
+///
+/// The bar is a group with `Role::Banner`, named by the `accessible_label` given
+/// to [`AppHeader::new`]. It adds no key handling: the controls in the slots
+/// keep their own.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -45,7 +63,7 @@ pub struct AppHeaderResponse<L, C, R> {
 }
 
 impl<'a> AppHeader<'a> {
-    /// Create a generic application header scoped to `ui`.
+    /// Creates a header with a stable `id_source` and the accessible name of its banner. By default it is `sizes.header_height` tall and has no divider.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug, accessible_label: &'a str) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -67,7 +85,7 @@ impl<'a> AppHeader<'a> {
         self
     }
 
-    /// Render the three header slots in logical order (leading → centre → trailing).
+    /// Draws the three slots in logical order (leading, centre, trailing) and returns what each closure returned.
     pub fn show<L, C, R>(
         self,
         ui: &mut Ui,
@@ -131,6 +149,27 @@ pub struct EditableTitleResponse {
 /// Inline-editable header title: renders as a focusable button at rest and
 /// switches to a single-line [`TextEdit`] when activated, restoring focus to
 /// the title button on commit (Enter) or cancel (Escape).
+///
+/// The caller owns both `value` (the title) and `is_editing`: a click on the
+/// title sets `is_editing` to `true`, and the function sets it back to `false`
+/// when editing ends. `max_width` is the widest the title may be: longer text is
+/// elided at rest, and the editor is at least `sizes.menu_min_width` wide.
+/// `accessible_name` names what is being renamed.
+///
+/// # Keyboard
+///
+/// Tab focuses the title button and Enter or Space opens the editor. In the
+/// editor, Enter commits when the trimmed text is not empty (the trimmed text is
+/// stored in `value`) and returns focus to the title button. Escape cancels and
+/// returns focus to where it was before editing began. Losing focus any
+/// other way ends editing and reports neither commit nor cancel. Enter is left to
+/// the input method while text is being composed.
+///
+/// # Accessibility
+///
+/// At rest the title is a button named "Rename {accessible_name}: {value}" and is
+/// reported disabled when the `Ui` is disabled. While editing it is a
+/// `Role::TextInput` named `accessible_name`.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -294,6 +333,8 @@ pub fn editable_title(
 /// Product-neutral header. Draw leading content, the centre contents and
 /// finally the trailing slot against the opposite edge. Each slot receives
 /// the remaining space so applications can budget for their own controls.
+///
+/// A shorthand for [`AppHeader`] with the default height and a divider off.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

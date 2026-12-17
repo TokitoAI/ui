@@ -1,9 +1,22 @@
+//! The heading of a section inside a page.
+//!
+//! [`SectionHeader`] draws a title with an optional description and a trailing
+//! action link. [`section_header`] is the short form for a title and an action.
+//! Reach for it to name a group of settings or content on a page. For the top of a
+//! page use a page header.
+
 use crate::components::*;
 use crate::tokens::Tokens;
 use egui::{Align, Layout, Response, RichText, TextStyle, Ui};
 
 /// Builder for a section heading (`Role::Heading`, default level 2) with
 /// optional description and trailing action link.
+///
+/// # Accessibility
+///
+/// The title is a heading at the level set by
+/// [`heading_level`](SectionHeader::heading_level), level 2 by default. The action
+/// is a link with its own focus and keys.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -25,7 +38,7 @@ pub struct SectionHeader<'a> {
 }
 
 impl<'a> SectionHeader<'a> {
-    /// Create a section header with `title`.
+    /// Creates a section header with `title`, no description or action and heading level 2.
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -35,7 +48,7 @@ impl<'a> SectionHeader<'a> {
         }
     }
 
-    /// Add a muted description below the section title.
+    /// Adds a muted description below the title. An empty string adds none.
     pub fn description(mut self, description: &'a str) -> Self {
         if !description.is_empty() {
             self.description = Some(description);
@@ -43,7 +56,7 @@ impl<'a> SectionHeader<'a> {
         self
     }
 
-    /// Add a trailing action link label.
+    /// Adds a link with this label at the opposite edge of the title. Read its click from the response of [`show`](SectionHeader::show).
     pub fn action(mut self, label: &'a str) -> Self {
         self.action = Some(label);
         self
@@ -55,7 +68,7 @@ impl<'a> SectionHeader<'a> {
         self
     }
 
-    /// Render the section header and return the action link's [`Response`], if any.
+    /// Draws the header and returns the action link's [`Response`], or `None` when there is no action.
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Option<Response> {
         let rtl = crate::theme::is_rtl(ui.ctx());
         let mut action_resp = None;

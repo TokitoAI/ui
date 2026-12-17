@@ -1,3 +1,13 @@
+//! An application sidebar with groups, menus and a collapsing rail.
+//!
+//! [`Sidebar`] lays out a side panel next to the main content. Fill the panel with
+//! the [`SidebarUi`] builder: a header, a scrolling content area of groups
+//! ([`SidebarGroupUi`]) holding menus ([`SidebarMenuUi`]) of [`SidebarMenuItem`]s,
+//! and a footer. The caller keeps open and collapsed state in a [`SidebarState`],
+//! and [`sidebar_trigger`] is the button that toggles it. On a narrow window the
+//! sidebar becomes a modal sheet. Reach for it for the main navigation of an app.
+//! For a plain list of destinations in a dialog use a nav item.
+
 use crate::components::layout::collapsing::draw_animated_body;
 use crate::components::{is_open, set_open, DialogLabels, Sheet, SheetSide, SheetSize};
 use crate::tokens::Tokens;
@@ -118,6 +128,33 @@ impl SidebarState {
 /// `Sidebar`/`Floating`/`Inset` variants, RTL mirroring, and narrow-viewport
 /// modal sheet.
 ///
+/// The sidebar is a panel on the chosen [`side`](Sidebar::side) with the main
+/// content in the remaining space. How it collapses is set by
+/// [`collapsible`](Sidebar::collapsible). Below the mobile breakpoint
+/// ([`mobile_breakpoint`](Sidebar::mobile_breakpoint)) the panel is not drawn
+/// and the sidebar opens as a modal sheet when `state.open_mobile` is set.
+///
+/// # Keyboard
+///
+/// Ctrl+B, or Cmd+B on macOS, toggles the sidebar unless a text field has focus or
+/// [`shortcut`](Sidebar::shortcut) is turned off. It does nothing on a desktop
+/// sidebar that is not collapsible. Each enabled menu item, group action, group
+/// toggle and the rail is a Tab stop, and Enter or Space counts as a click. In the
+/// mobile sheet Tab stays inside the sheet, and Escape or its close button closes
+/// it.
+///
+/// # Accessibility
+///
+/// The panel contents are a `Role::Navigation` landmark named by
+/// [`accessible_label`](Sidebar::accessible_label) (default "Sidebar navigation").
+/// A menu is a `Role::List`. Each menu item is a `Role::Button` named by its label,
+/// and the active one carries `aria-current="page"`. A badge becomes the item's
+/// description, and an item with a sub-menu reports expanded or collapsed. Group
+/// titles are level 3 headings, and a collapsible group's toggle is a
+/// `Role::DisclosureTriangle` that reports expanded. Sub-menu items are
+/// `Role::Link`s. The rail is a button named "Toggle sidebar" that reports
+/// expanded. Disabled items are reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -179,7 +216,7 @@ pub struct SidebarResponse<R> {
 }
 
 impl<'a> Sidebar<'a> {
-    /// Create a sidebar layout scoped to `ui` with a stable `id_source`.
+    /// Creates a sidebar with a stable `id_source`. It is on the inline-start side, uses the [`SidebarVariant::Sidebar`] frame and [`SidebarCollapsible::Offcanvas`], is not resizable, has the Ctrl+B shortcut and is named "Sidebar navigation".
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -262,7 +299,9 @@ impl<'a> Sidebar<'a> {
         self
     }
 
-    /// Render the sidebar and main content together.
+    /// Draws the sidebar and the main content together.
+    ///
+    /// `add_sidebar` fills the panel through a [`SidebarUi`], and `add_main` draws the main area and receives the state so it can place a [`sidebar_trigger`]. The value of `add_main` comes back in [`SidebarResponse::main_response`].
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -1518,6 +1557,20 @@ impl<'a> SidebarSubMenuUi<'a> {
 }
 
 /// Standard toolbar/header button that toggles [`SidebarState`].
+///
+/// A click flips `state.open`, or `state.open_mobile` when the sidebar is in its
+/// narrow mode.
+///
+/// # Keyboard
+///
+/// When enabled the button is a Tab stop with a focus ring, and Enter or Space
+/// counts as a click. It advertises the Ctrl+B shortcut.
+///
+/// # Accessibility
+///
+/// The button is named "Toggle sidebar", reports whether the sidebar is expanded
+/// and exposes the keyboard shortcut "Ctrl+B". It is reported disabled when the
+/// `Ui` is disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

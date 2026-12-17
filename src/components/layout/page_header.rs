@@ -1,8 +1,21 @@
+//! The heading at the top of a page.
+//!
+//! [`PageHeader`] draws a large title with an optional muted subtitle and, with
+//! [`PageHeader::show_with_actions`], buttons on the opposite edge. [`page_header`]
+//! is the short form for a title and a subtitle. Reach for it once at the top of a
+//! page. For a heading inside a page use a section header, and for a studio tab use
+//! a tab header.
+
 use crate::tokens::Tokens;
 use egui::{Align, InnerResponse, Layout, Response, RichText, TextStyle, Ui};
 
 /// Builder for a structured page heading with optional subtitle, configurable
 /// heading level, RTL support, and optional trailing actions.
+///
+/// # Accessibility
+///
+/// The title is a heading at the level set by
+/// [`heading_level`](PageHeader::heading_level), level 1 by default.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -21,7 +34,7 @@ pub struct PageHeader<'a> {
 }
 
 impl<'a> PageHeader<'a> {
-    /// Create a page header with `title` (default heading level 1).
+    /// Creates a page header with `title`, no subtitle and heading level 1.
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -30,7 +43,7 @@ impl<'a> PageHeader<'a> {
         }
     }
 
-    /// Add a muted subtitle below the title.
+    /// Adds a muted subtitle below the title. An empty string adds none.
     pub fn subtitle(mut self, subtitle: &'a str) -> Self {
         if !subtitle.is_empty() {
             self.subtitle = Some(subtitle);
@@ -44,7 +57,7 @@ impl<'a> PageHeader<'a> {
         self
     }
 
-    /// Render the page header without trailing actions.
+    /// Draws the title and subtitle and returns the response of the whole header.
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let align = if crate::theme::is_rtl(ui.ctx()) {
             Align::Max
@@ -74,7 +87,9 @@ impl<'a> PageHeader<'a> {
         .response
     }
 
-    /// Render the page header with trailing actions aligned to the opposite inline edge.
+    /// Draws the header with `add_actions` laid out against the opposite inline edge, `sizes.control_md` tall.
+    ///
+    /// The value `add_actions` returns comes back in the [`InnerResponse`].
     pub fn show_with_actions<R>(
         self,
         ui: &mut Ui,
@@ -125,6 +140,9 @@ impl<'a> PageHeader<'a> {
 }
 
 /// A page header: a large title over a muted subtitle.
+///
+/// The title is a level 1 heading. For another level, or for actions beside the
+/// title, use [`PageHeader`].
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

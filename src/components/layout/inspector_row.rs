@@ -1,3 +1,9 @@
+//! A label and value row for property panels.
+//!
+//! [`inspector_row`] draws a muted label on one side and its value on the other.
+//! Reach for it to list the facts about a selected object, such as a part's
+//! package, value and footprint.
+
 use crate::tokens::Tokens;
 use egui::{Align, Layout, RichText, Ui};
 

@@ -1,3 +1,12 @@
+//! Empty states: what to show when there is nothing to show.
+//!
+//! [`Empty`] is the composable version, with an icon or custom media, a heading, a
+//! description and an actions slot, in three framings ([`EmptyVariant`]) and two
+//! densities ([`EmptySize`]). [`empty_state`] is a quiet one-line placeholder for
+//! inside a list or card. For a full page with icon and buttons you can also use
+//! [`empty_panel`](crate::components::empty_panel). Reach for these when a list,
+//! table or page has no content yet, and say what to do next.
+
 use crate::components::layout::new_tile::paint_dashed_rect;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -46,6 +55,13 @@ pub enum EmptySize {
 /// heading, wrapping description, action content slot, and `Role::Region` /
 /// `Role::Heading` semantics.
 ///
+/// # Accessibility
+///
+/// The empty state is a `Role::Region` named by the title, and the title is a
+/// heading at the level set by [`heading_level`](Empty::heading_level), level 2 by
+/// default. The actions passed to [`show_with_content`](Empty::show_with_content)
+/// keep their own roles and keys.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -74,7 +90,7 @@ pub struct Empty<'a> {
 }
 
 impl<'a> Empty<'a> {
-    /// Create an empty state scoped to `ui` with a stable `id_source` and `title`.
+    /// Creates an empty state with a stable `id_source` and `title`. It uses [`EmptyVariant::Default`] and [`EmptySize::Default`], with no description or media and heading level 2.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug, title: &'a str) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -119,12 +135,14 @@ impl<'a> Empty<'a> {
         self
     }
 
-    /// Render the empty state without actions.
+    /// Draws the empty state with no actions and returns the response of the whole region.
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         self.show_with_content(ui, t, |_| {}).response
     }
 
-    /// Render the empty state with a centred action/content slot below the description.
+    /// Draws the empty state with `add_content` centred below the description, for buttons or other content.
+    ///
+    /// The value `add_content` returns comes back in the [`InnerResponse`].
     pub fn show_with_content<R>(
         self,
         ui: &mut Ui,
@@ -145,7 +163,9 @@ impl<'a> Empty<'a> {
         )
     }
 
-    /// Render with fully custom media and action/content closures.
+    /// Draws the empty state with `add_media` in place of the built-in icon and `add_content` below the description.
+    ///
+    /// Use it when [`media_icon`](Empty::media_icon) is not enough, for example for an illustration.
     pub fn show_custom<M, R>(
         self,
         ui: &mut Ui,

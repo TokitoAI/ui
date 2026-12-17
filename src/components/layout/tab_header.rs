@@ -1,9 +1,21 @@
+//! The heading at the top of a studio tab.
+//!
+//! [`TabHeader`] draws a prominent title, an optional line of muted metadata and
+//! a row of actions at the opposite edge. [`tab_header`] is the short form. Reach
+//! for it at the top of a tab's content, such as a table with its export button.
+//! For a page heading use a page header.
+
 use crate::tokens::Tokens;
 use egui::{Align, InnerResponse, Layout, RichText, Ui};
 
 /// Builder for a studio-tab heading (`Role::Heading`, default level 1) with an
 /// optional muted metadata line and trailing actions aligned to the opposite
 /// inline edge.
+///
+/// # Accessibility
+///
+/// The title is a heading at the level set by
+/// [`heading_level`](TabHeader::heading_level), level 1 by default.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -24,7 +36,7 @@ pub struct TabHeader<'a> {
 }
 
 impl<'a> TabHeader<'a> {
-    /// Create a tab header with `title`.
+    /// Creates a tab header with `title`, no metadata and heading level 1.
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -33,7 +45,7 @@ impl<'a> TabHeader<'a> {
         }
     }
 
-    /// Add a muted metadata summary line below the title.
+    /// Adds a muted summary line below the title. An empty string adds none.
     pub fn meta(mut self, meta: &'a str) -> Self {
         if !meta.is_empty() {
             self.meta = Some(meta);
@@ -47,7 +59,9 @@ impl<'a> TabHeader<'a> {
         self
     }
 
-    /// Render the tab header and its trailing actions.
+    /// Draws the title, the metadata and `add_actions` on the opposite inline edge, `sizes.control_md` tall.
+    ///
+    /// The value `add_actions` returns comes back in the [`InnerResponse`].
     pub fn show<R>(
         self,
         ui: &mut Ui,

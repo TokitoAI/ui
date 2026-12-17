@@ -1,3 +1,9 @@
+//! A small square tile that carries a short caption or an icon.
+//!
+//! [`label_tile`] draws a rounded tile with centred text or, when the text is
+//! empty, a glyph. Reach for it as the visual anchor at the head of a detail
+//! view, such as a package name beside a part's title.
+
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -6,6 +12,14 @@ use egui::{Response, Sense, Stroke, Ui, Vec2};
 /// A rounded square tile with a short centred caption (a package name,
 /// `"LQFP-48"`) or, when `text` is empty, a centred Phosphor `glyph` — the
 /// visual anchor at the head of a detail view.
+///
+/// The tile is `side` points square and is not interactive. Text wider than the
+/// tile is elided.
+///
+/// # Accessibility
+///
+/// With text the tile is a `Role::Label` named by the text. With a glyph it is a
+/// `Role::Image` named after the glyph.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

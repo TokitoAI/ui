@@ -1,3 +1,13 @@
+//! A row or column of actions with one Tab stop and arrow-key navigation.
+//!
+//! [`Toolbar`] is the full widget: a start slot and an end slot, optional
+//! border, horizontal or vertical layout, and WAI-ARIA toolbar keyboard
+//! behaviour across the controls registered through [`ToolbarSlot`].
+//! [`toolbar`] and [`toolbar_labeled`] are the lighter functions for a single
+//! row with a left and a right closure and no roving focus. Reach for a toolbar
+//! when several related buttons or toggles sit together, such as the actions
+//! above a table.
+
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Layout, Rect, Response, Sense, Stroke, Ui, UiBuilder};
 use std::hash::Hash;
@@ -17,6 +27,31 @@ pub enum ToolbarOrientation {
 
 /// Slot builder passed to [`Toolbar::show`] closures so focusable controls
 /// participate in the toolbar's single-Tab-stop WAI-ARIA roving keyboard order.
+///
+/// Make one with [`Toolbar::show`], which hands it to each slot closure. Add a
+/// control with [`ToolbarSlot::add`], register one drawn elsewhere with
+/// [`ToolbarSlot::item`], and reach the plain [`Ui`] with [`ToolbarSlot::ui`].
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::components::Toolbar;
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = Toolbar::new(ui, "editor_tools").show(
+///     ui,
+///     &t,
+///     |slot| {
+///         // A label is chrome, not a control: draw it on the plain `Ui`.
+///         slot.ui().label("Tools");
+///         // A button joins the roving focus order.
+///         let _ = slot.add(|ui| ui.button("Bold"));
+///         // A control drawn elsewhere can be registered by its response.
+///         let r = slot.ui().button("Italic");
+///         let _ = slot.item(r);
+///     },
+///     |_slot| {},
+/// );
+/// # });
+/// ```
 pub struct ToolbarSlot<'a> {
     ui: &'a mut Ui,
     items: &'a mut Vec<(egui::Id, bool, bool)>,
@@ -89,6 +124,21 @@ impl<'a> ToolbarSlot<'a> {
 /// sizing, RTL mirroring, and WAI-ARIA Toolbar APG single-Tab-stop roving
 /// keyboard navigation (`ArrowLeft`/`ArrowRight` in horizontal mode, mirrored
 /// in RTL; `ArrowUp`/`ArrowDown` in vertical mode; plus `Home`/`End`).
+///
+/// # Keyboard
+///
+/// Tab enters the toolbar on its active control and leaves it on the next Tab,
+/// so the whole toolbar is one Tab stop. The arrow keys for the orientation
+/// move to the previous or next enabled control and wrap at the ends. Home and
+/// End jump to the first and last, and PageUp and PageDown move by the
+/// `keyboard.page_size` token. Clicking a control makes it the active one. The
+/// keys do nothing while a text field has focus.
+///
+/// # Accessibility
+///
+/// The toolbar is a group with `Role::Toolbar`, named by
+/// [`accessible_label`](Toolbar::accessible_label) (default "Toolbar"), and it
+/// reports its orientation.
 ///
 /// # Migration (`TokitoAI/tokito#1477`)
 ///
@@ -408,6 +458,10 @@ impl<'a> Toolbar<'a> {
 /// name (`None` falls back to `"Toolbar"`): `add_left` lays out from the
 /// inline-start edge and is visited **first** in Tab order; `add_right` lays
 /// out against the opposite edge and is visited **second**.
+///
+/// The row is a group with `Role::Toolbar` and horizontal orientation. It has no
+/// roving focus: every control keeps its own Tab stop. Use [`Toolbar`] for the
+/// single-Tab-stop arrow-key behaviour.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

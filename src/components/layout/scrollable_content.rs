@@ -1,3 +1,11 @@
+//! Scrollable regions styled from the design tokens.
+//!
+//! [`ScrollArea`] wraps egui's scroll area with token-sized scrollbars, a choice
+//! of axes and scrollbar visibility, reduced-motion handling and an accessible
+//! name. [`scrollable_content`] is the one-call vertical form that fills the space
+//! left in a panel. Reach for them for a log, a list or an inspector body taller
+//! than its panel.
+
 use crate::tokens::Tokens;
 use egui::{Rect, Ui, UiBuilder, Vec2};
 use std::hash::Hash;
@@ -30,6 +38,11 @@ pub enum ScrollbarMode {
 
 /// Token-styled scroll container wrapping `egui::ScrollArea` with multi-axis
 /// support, reduced-motion handling, offset control, and `Role::ScrollView`.
+///
+/// Scrolling uses egui's own wheel, drag and scrollbar handling. The scroll area
+/// is a group with `Role::ScrollView`, named by
+/// [`accessible_label`](ScrollArea::accessible_label) when one is set. Smooth
+/// scrolling animation is turned off when reduced motion is on.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -72,7 +85,7 @@ pub struct ScrollAreaResponse<R> {
 }
 
 impl<'a> ScrollArea<'a> {
-    /// Create a scroll area scoped to `ui` with a stable `id_source`.
+    /// Creates a scroll area with a stable `id_source`. It scrolls vertically, hides its scrollbar until it is needed, has no size limit and fills the available space.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -128,7 +141,7 @@ impl<'a> ScrollArea<'a> {
         self
     }
 
-    /// Render the scroll area.
+    /// Draws the scroll area and runs `add_contents` inside it. The closure's value, the scroll offset and the content size come back in the [`ScrollAreaResponse`].
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -198,6 +211,10 @@ impl<'a> ScrollArea<'a> {
 /// A vertically scrollable body bounded by its allocated viewport. Compose
 /// after [`docked_footer`](crate::components::docked_footer) so content cannot
 /// push persistent actions off-screen.
+///
+/// It is a [`ScrollArea`] with a vertical axis, limited to the height still
+/// available, that does not shrink to its content. `id_source` must be stable.
+/// Returns what `add_contents` returned.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

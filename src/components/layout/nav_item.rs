@@ -1,3 +1,11 @@
+//! Rows for vertical navigation.
+//!
+//! [`NavItem`] is the configurable row, with an icon, badge, status dot, size and
+//! selection style. [`nav_item`], [`nav_item_icon`] and [`nav_item_icon_dot`] are
+//! short forms. Reach for them for the list of destinations in a settings dialog,
+//! a wizard or a side panel. For a full sidebar with groups and a collapsing rail
+//! use a [`Sidebar`](crate::components::Sidebar).
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
@@ -39,6 +47,18 @@ impl NavItemSize {
 /// Configurable vertical navigation item with icon, badge, attention dot,
 /// disabled state, `AriaCurrent::Page` semantics, and RTL mirroring.
 ///
+/// # Keyboard
+///
+/// An enabled row is a Tab stop with a focus ring, and Enter or Space counts as a
+/// click on the returned response.
+///
+/// # Accessibility
+///
+/// The row is a `Role::Link` named by its label, reporting whether it is selected.
+/// The selected row also carries `aria-current="page"`. The badge text and the
+/// dot's accessible hint, when given, are joined with a comma into the node's
+/// description. A disabled row is reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -65,7 +85,7 @@ pub struct NavItem<'a> {
 }
 
 impl<'a> NavItem<'a> {
-    /// Create a navigation row with `label`.
+    /// Creates a navigation row with `label`. It has no icon, badge or dot, is not selected or disabled, and uses [`NavItemVariant::Quiet`] and [`NavItemSize::Default`].
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -116,14 +136,14 @@ impl<'a> NavItem<'a> {
         self
     }
 
-    /// Add a trailing status dot with an optional accessible hint (for example `"Payment issue"`).
+    /// Adds a trailing status dot in `color`. `accessible_hint`, for example `"Payment issue"`, is added to the row's accessible description so the dot is not colour-only.
     pub fn dot(mut self, color: Color32, accessible_hint: Option<&'a str>) -> Self {
         self.dot = Some(color);
         self.dot_label = accessible_hint;
         self
     }
 
-    /// Paint and interact with the navigation row.
+    /// Draws the row, which fills the available width, and returns its response. Check `clicked()` on it.
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         nav_item_render(
             ui,

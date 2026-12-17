@@ -1,3 +1,10 @@
+//! A footer pinned to the bottom of a panel.
+//!
+//! [`docked_footer`] reserves a fixed-height strip at the bottom edge of a panel
+//! so persistent actions stay in reach while the content above scrolls. Reach for
+//! it in an inspector or side panel that has a long body and a few actions
+//! such as Save and Cancel.
+
 use crate::tokens::Tokens;
 use egui::Ui;
 use std::hash::Hash;
@@ -6,6 +13,14 @@ use std::hash::Hash;
 /// Call this before [`scrollable_content`](crate::components::scrollable_content);
 /// the footer stays reachable while long inspector content scrolls independently
 /// above it.
+///
+/// `height` is clamped to the available height. If the contents are taller than
+/// the footer they scroll inside it. The footer is on the `background` colour and
+/// has no divider line.
+///
+/// # Accessibility
+///
+/// The footer is a group with `Role::ContentInfo` named "Footer".
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
