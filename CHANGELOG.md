@@ -110,8 +110,10 @@ All notable changes to TokitoUI are listed here. The format follows
 - `modal`, `modal_with` and `modal_closable` still move no focus on open, as
   before. A `Dialog` focuses its first control on open.
 
-- Info banners and action banners use the `info` colour instead of grey.
-  Status chips, pills and dots stay grey.
+- Info banners, action banners and info status cards use the `info` colour
+  instead of grey. Status chips, pills and dots stay grey.
+- The default `StudioLabels::status_stale` text is "Stale: schematic changed"
+  (it was "Stale — schematic changed").
 - The `radio_group` docs say it follows the WAI-ARIA radio group pattern: the
   arrow keys on both axes move the selection.
 - The `stat_tile` docs name the real colours of its caption and value.

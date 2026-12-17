@@ -235,7 +235,7 @@ pub(crate) fn kind_accent(t: &Tokens, kind: BannerKind) -> Color32 {
 
 /// The accent colour of a banner of `kind`: [`kind_accent`], except that an
 /// info banner takes the `info` colour instead of the neutral grey.
-fn banner_accent(t: &Tokens, kind: BannerKind) -> Color32 {
+pub(crate) fn banner_accent(t: &Tokens, kind: BannerKind) -> Color32 {
     match kind {
         BannerKind::Info => t.colors.info,
         _ => kind_accent(t, kind),

@@ -18,7 +18,8 @@ use egui::Color32;
 /// pins. TokitoUI draws no canvas, so no widget in it reads these colours: a
 /// host that draws its own canvas takes them from `t.studio.schematic`, and
 /// the palette then follows the same theme switch and serialisation as the
-/// rest of the tokens. [`Default`] is the dark palette and [`Schematic::light`]
+/// rest of the tokens. It is the studio theming contract for such hosts, so
+/// it stays part of the public tokens. [`Default`] is the dark palette and [`Schematic::light`]
 /// the light one.
 #[cfg_attr(
     feature = "serde",

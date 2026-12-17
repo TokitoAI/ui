@@ -203,7 +203,7 @@ labels! {
     /// Card status badge: some applied. `{n}` of `{total}`.
     status_applied_fraction: "Applied {n}/{total}",
     /// Card status: the schematic changed under the suggestion.
-    status_stale: "Stale — schematic changed",
+    status_stale: "Stale: schematic changed",
     /// Card status: discarded.
     status_discarded: "Discarded",
     /// Card status: the host could not apply it.

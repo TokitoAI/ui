@@ -201,13 +201,7 @@ fn status_card_frame<R>(
     floating: bool,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> StatusOverlayResponse<R> {
-    let accent = match kind {
-        BannerKind::Success => t.colors.success,
-        BannerKind::Danger => t.colors.destructive,
-        BannerKind::Warning => t.colors.warning,
-        BannerKind::Info => t.colors.subtle_foreground,
-        BannerKind::Accent => t.colors.primary,
-    };
+    let accent = super::banner::banner_accent(t, kind);
     // Escape reaches the card only while one of its buttons has focus.
     let escaped = crate::keyboard::take_escape(ui.ctx(), owner);
     let mut dismissed = escaped;

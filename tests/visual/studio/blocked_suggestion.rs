@@ -30,9 +30,7 @@ fn blocked_application_is_read_only_without_claiming_document_drift() {
         harness.get_by_label("Connect verified pins");
         assert!(harness.query_by_label("Apply selected").is_none());
         assert!(harness.query_by_label("Discard all").is_none());
-        assert!(harness
-            .query_by_label("Stale — schematic changed")
-            .is_none());
+        assert!(harness.query_by_label("Stale: schematic changed").is_none());
         assert!(painted_text(&harness)
             .iter()
             .any(|(label, ..)| label == "Apply blocked"));
