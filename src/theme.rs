@@ -1,8 +1,28 @@
 //! Apply [`Tokens`] to an egui [`Context`].
 //!
 //! [`apply`] sets the visuals, a named type scale and spacing. [`add_phosphor`]
-//! wires the Phosphor icon font — call it from the consumer's font setup,
-//! *after* the consumer has registered its own text fonts.
+//! wires the Phosphor icon font: call it from the consumer's font setup,
+//! *after* the consumer has registered its own text fonts. [`tokens`] reads the
+//! active palette back, and [`follow_system`] installs a dark and a light
+//! palette that follow the OS. [`set_direction`] switches between left-to-right
+//! and right-to-left layout, and [`horizontal`] and [`directional_icon`] follow
+//! it.
+//!
+//! ```
+//! use tokito_ui::{theme, Tokens};
+//! let ctx = egui::Context::default();
+//!
+//! // Icon font first, then the palette.
+//! let mut fonts = egui::FontDefinitions::default();
+//! theme::add_phosphor(&mut fonts);
+//! ctx.set_fonts(fonts);
+//! theme::apply(&ctx, &Tokens::dark());
+//! assert!(theme::tokens(&ctx).colors.dark);
+//!
+//! // Right-to-left layout for widgets that honour it.
+//! theme::set_direction(&ctx, theme::Direction::Rtl);
+//! assert!(theme::is_rtl(&ctx));
+//! ```
 
 use crate::tokens::Tokens;
 use egui::{Context, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Visuals};
@@ -35,7 +55,7 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
     );
 }
 
-/// `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
+/// Returns `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
 /// weight; this is how a title is actually bold. A font with no `wght` axis
 /// (egui's built-in fonts) ignores it and draws its regular face; the app
 /// bundles Inter Variable, which has one.
@@ -98,11 +118,20 @@ pub fn apply(ctx: &Context, t: &Tokens) {
     });
 }
 
-/// Install a chosen pair of palettes and follow the OS preference.
-/// Custom fields and high-contrast palettes survive subsequent changes.
+/// Installs a dark and a light palette and follows the OS theme preference.
+///
+/// Each palette is installed for its own theme, so [`tokens`] returns the
+/// one for the theme in effect, including any custom fields or
+/// high-contrast values you set on it.
 ///
 /// # Panics
 /// The first palette must be dark and the second light.
+///
+/// ```
+/// use tokito_ui::{theme, Tokens};
+/// let ctx = egui::Context::default();
+/// theme::follow_system(&ctx, &Tokens::dark(), &Tokens::light());
+/// ```
 pub fn follow_system(ctx: &Context, dark: &Tokens, light: &Tokens) {
     assert!(
         dark.colors.dark && !light.colors.dark,
@@ -117,7 +146,17 @@ fn palette_id(dark: bool) -> egui::Id {
     egui::Id::unique(("tokito_ui.palette", dark))
 }
 
-/// The active palette, including runtime overrides made through [`apply`].
+/// Returns the active palette: the one last installed for the context's
+/// current theme (dark or light), including overrides made through [`apply`]
+/// or [`follow_system`]. Before any install it is [`Tokens::dark`] or
+/// [`Tokens::light`].
+///
+/// ```
+/// use tokito_ui::{theme, Tokens};
+/// let ctx = egui::Context::default();
+/// theme::apply(&ctx, &Tokens::light());
+/// assert!(!theme::tokens(&ctx).colors.dark);
+/// ```
 #[must_use]
 pub fn tokens(ctx: &Context) -> Tokens {
     let dark = ctx.theme() == egui::Theme::Dark;
@@ -131,30 +170,61 @@ pub fn tokens(ctx: &Context) -> Tokens {
         })
 }
 
-/// Logical leading and trailing edges for directional widgets.
+/// The reading direction of the interface, which decides the leading and
+/// trailing edges of directional widgets.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum Direction {
+    /// Left to right. The default.
     #[default]
     Ltr,
+    /// Right to left. Layouts from [`horizontal`] mirror, [`directional_icon`]
+    /// swaps left and right glyphs, and the arrow keys of a horizontal
+    /// [`Roving`](crate::keyboard::Roving) swap.
     Rtl,
 }
 
+/// Sets the reading direction for the context and asks for a repaint.
+/// Switch it when the UI language changes.
+///
+/// ```
+/// # egui::__run_test_ctx(|ctx| {
+/// use tokito_ui::theme::{self, Direction};
+/// theme::set_direction(ctx, Direction::Rtl);
+/// assert_eq!(theme::direction(ctx), Direction::Rtl);
+/// # });
+/// ```
 pub fn set_direction(ctx: &Context, direction: Direction) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("tokito_ui.direction"), direction));
     ctx.request_repaint();
 }
 
+/// Returns the reading direction set by [`set_direction`], [`Direction::Ltr`]
+/// until one is set.
 pub fn direction(ctx: &Context) -> Direction {
     ctx.data(|d| d.get_temp(egui::Id::unique("tokito_ui.direction")))
         .unwrap_or_default()
 }
 
+/// Returns whether the direction is [`Direction::Rtl`].
 pub fn is_rtl(ctx: &Context) -> bool {
     direction(ctx) == Direction::Rtl
 }
 
+/// Returns a horizontal [`egui::Layout`] that flows in the reading direction:
+/// right to left in [`Direction::Rtl`], left to right otherwise. `align` is the
+/// cross-axis (vertical) alignment.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let layout = tokito_ui::theme::horizontal(ui.ctx(), egui::Align::Center);
+/// ui.with_layout(layout, |ui| {
+///     ui.label("Name");
+///     ui.label("Value");
+/// });
+/// # });
+/// ```
 pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
     if is_rtl(ctx) {
         egui::Layout::right_to_left(align)
@@ -257,7 +327,21 @@ fn install(ctx: &Context, t: &Tokens) {
     });
 }
 
-/// Mirror horizontal Phosphor glyphs while preserving non-directional icons.
+/// Returns the mirrored Phosphor glyph in right-to-left layout, and `glyph`
+/// unchanged otherwise.
+///
+/// The pairs swapped are caret left and right, double caret left and right,
+/// arrow left and right, fat arrow left and right, and arrow bend up left and
+/// right. Any other glyph is returned as is.
+///
+/// ```
+/// use tokito_ui::{icons::ph, theme::{self, Direction}};
+/// # egui::__run_test_ctx(|ctx| {
+/// assert_eq!(theme::directional_icon(ctx, ph::CARET_LEFT), ph::CARET_LEFT);
+/// theme::set_direction(ctx, Direction::Rtl);
+/// assert_eq!(theme::directional_icon(ctx, ph::CARET_LEFT), ph::CARET_RIGHT);
+/// # });
+/// ```
 #[must_use]
 pub fn directional_icon<'a>(ctx: &Context, glyph: &'a str) -> &'a str {
     use crate::icons::ph;

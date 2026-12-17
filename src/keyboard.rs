@@ -1,14 +1,55 @@
 //! Keyboard navigation, typeahead and Escape routing for composite widgets.
+//!
+//! Reach for this module when you build a list, a tab strip, a menu or any
+//! control that has one tab stop and moves a highlight with the arrow keys.
+//! [`Roving`] maps keys to a new index when you track the highlight yourself.
+//! [`RovingFocus`] moves real egui focus between several widgets and leaves
+//! exactly one of them in the Tab order. [`Typeahead`] and [`typeahead`] jump
+//! to an item by its first letters. [`claim_escape`], [`escape_owner`] and
+//! [`take_escape`] route Escape to the topmost open layer, and [`composing`]
+//! tells a shortcut handler to stay out of the way while an input method is
+//! composing text.
+//!
+//! ```
+//! # use tokito_ui::keyboard::{Axis, Roving, Typeahead};
+//! # egui::__run_test_ui(|ui| {
+//! let ctx = ui.ctx();
+//! // Arrow keys, Home, End, Page Up and Page Down over 5 items, highlight on 2.
+//! // `None` means no navigation key was pressed this frame.
+//! let next = Roving::new(Axis::Vertical).wrap(false).navigate(ctx, 5, 2);
+//! assert_eq!(next, None);
+//!
+//! // Prefix search: type "b" then "a" within half a second.
+//! let mut search = Typeahead::default();
+//! search.push("b", 0.0);
+//! search.push("a", 0.1);
+//! assert_eq!(search.match_next(&["Apple", "Banana", "Cherry"], 0), Some(1));
+//! # });
+//! ```
 use egui::{Context, Id, Key, Modifiers};
 
-/// Claim Escape while a field or an inner layer is active. The last claim
-/// in drawing order wins. Remember it through the next pass because egui
-/// surrenders keyboard focus before a widget sees Escape.
+/// Claims Escape for `owner` while a field or an inner layer is active.
+///
+/// The last claim in drawing order wins. The claim is kept through the next
+/// pass, because egui surrenders keyboard focus before a widget sees Escape.
+/// Call it each frame the layer is open; read the result with
+/// [`escape_owner`] or [`take_escape`].
+///
+/// ```
+/// # use tokito_ui::keyboard::{claim_escape, escape_owner};
+/// # egui::__run_test_ctx(|ctx| {
+/// let dialog = egui::Id::unique("dialog");
+/// claim_escape(ctx, dialog);
+/// assert_eq!(escape_owner(ctx), Some(dialog));
+/// # });
+/// ```
 pub fn claim_escape(ctx: &Context, owner: Id) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| d.insert_temp(Id::unique("tokito_ui.escape"), (pass, owner)));
 }
 
+/// Returns the id that last called [`claim_escape`], if that was in this pass
+/// or the one before. Returns `None` once a claim is older than that.
 pub fn escape_owner(ctx: &Context) -> Option<Id> {
     let now = ctx.cumulative_pass_nr();
     ctx.data(|d| d.get_temp::<(u64, Id)>(Id::unique("tokito_ui.escape")))
@@ -16,22 +57,67 @@ pub fn escape_owner(ctx: &Context) -> Option<Id> {
         .map(|(_, id)| id)
 }
 
-/// Only a registered topmost owner can consume this press.
+/// Consumes an Escape press for `owner` and returns true, but only when
+/// `owner` is the one [`escape_owner`] returns. Any other caller gets false and
+/// the key press stays available.
+///
+/// ```
+/// # use tokito_ui::keyboard::{claim_escape, take_escape};
+/// # egui::__run_test_ctx(|ctx| {
+/// let popup = egui::Id::unique("popup");
+/// claim_escape(ctx, popup);
+/// // No Escape was pressed in this test frame.
+/// assert!(!take_escape(ctx, popup));
+/// # });
+/// ```
 pub fn take_escape(ctx: &Context, owner: Id) -> bool {
     escape_owner(ctx) == Some(owner)
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
 }
 
-/// Composite controls can navigate on one axis or both.
+/// The arrow keys a composite control answers to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Axis {
+    /// Left and Right move to the previous and next item. In a right-to-left
+    /// context (see [`crate::theme::set_direction`]) the two swap.
     Horizontal,
+    /// Up and Down move to the previous and next item.
     Vertical,
+    /// All four arrow keys, with Left and Up going back and Right and Down
+    /// going forward. Left and Right swap in a right-to-left context.
     Both,
 }
 
-/// Index-only roving for widgets with a virtual highlight.
+/// Key handling for a list with a virtual highlight, which tracks the
+/// highlighted index itself and has no real focus on the items.
+///
+/// [`navigate`](Self::navigate) reads this frame's keys and returns the new
+/// index. It consumes these keys, with no modifier held:
+///
+/// - Home goes to the first item and End to the last.
+/// - Page Up and Page Down move by the page size, stopping at the first and
+///   last item without wrapping. The page size is 10 unless
+///   [`page_size`](Self::page_size) or `keyboard.page_size` in the tokens says
+///   otherwise.
+/// - The arrow keys of the [`Axis`] move one item back or forward. They wrap
+///   from the first item to the last and back unless
+///   [`wrap(false)`](Self::wrap) is set, which stops at the ends.
+///
+/// It returns `None` when no such key was pressed, when `current` is out of
+/// range (including an empty list), or while an input method is composing
+/// text (see [`composing`]). When it returns an index it also stops egui from
+/// moving focus with the same key. It can return the current index, for
+/// example on Home while already on the first item.
+///
+/// ```
+/// use tokito_ui::keyboard::{Axis, Roving};
+/// # egui::__run_test_ctx(|ctx| {
+/// let roving = Roving::new(Axis::Vertical).wrap(false).page_size(5);
+/// // Highlight is on item 0 of 3 and no key was pressed.
+/// assert_eq!(roving.navigate(ctx, 3, 0), None);
+/// # });
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct Roving {
@@ -40,6 +126,8 @@ pub struct Roving {
     page: Option<usize>,
 }
 impl Roving {
+    /// Starts a roving handler for `axis`. It wraps at the ends and uses the
+    /// page size from the tokens.
     pub fn new(axis: Axis) -> Self {
         Self {
             axis,
@@ -47,15 +135,21 @@ impl Roving {
             page: None,
         }
     }
+    /// Sets whether an arrow key past either end wraps to the other end
+    /// (true, the default) or stays on the last item (false).
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.wrap = wrap;
         self
     }
+    /// Sets how many items Page Up and Page Down move, at least 1. Without it,
+    /// the count comes from `keyboard.page_size` in the tokens (10 by default).
     pub fn page_size(mut self, page: usize) -> Self {
         self.page = Some(page.max(1));
         self
     }
-    /// Navigate an ordered list of enabled labels, including prefix matching.
+    /// Like [`navigate`](Self::navigate) over `labels`, and when no navigation
+    /// key was pressed it tries [`typeahead`] with the same `id`. Pass only the
+    /// enabled items, in order. Returns the index of the item to highlight.
     pub fn navigate_labels(
         self,
         ctx: &Context,
@@ -66,6 +160,8 @@ impl Roving {
         self.navigate(ctx, labels.len(), current)
             .or_else(|| typeahead(ctx, id, labels, current))
     }
+    /// Returns the new highlighted index for this frame's keys, among `n`
+    /// items with the highlight on `current`. See the type docs for the keys.
     pub fn navigate(self, ctx: &Context, n: usize, current: usize) -> Option<usize> {
         let Self { axis, wrap, page } = self;
         let page = page
@@ -117,7 +213,34 @@ impl Roving {
     }
 }
 
-/// Incremental prefix search driven by input time in seconds.
+/// A prefix search buffer for "type to find" in a list.
+///
+/// [`push`](Self::push) adds a typed character and takes the time in seconds.
+/// A character typed within half a second (`keyboard.typeahead_timeout` for
+/// [`typeahead`]) of the last one, and different from the whole buffer,
+/// extends the buffer: "b" then "a" searches for "ba", starting at the current
+/// item. Otherwise the buffer restarts, so pressing the same letter again, or
+/// pausing, searches from the item after the current one and cycles through
+/// the items that start with that letter. Matching ignores case and icon
+/// glyphs (see [`crate::a11y::name`]).
+///
+/// ```
+/// use tokito_ui::keyboard::Typeahead;
+/// let labels = ["Apple", "Banana", "Bandana", "Cherry"];
+/// let mut search = Typeahead::default();
+///
+/// // "b" jumps past the current item to the next label that starts with "b".
+/// search.push("b", 0.0);
+/// assert_eq!(search.match_next(&labels, 0), Some(1));
+/// // Pressing "b" again restarts and moves on to the next "b" label.
+/// search.push("b", 0.1);
+/// assert_eq!(search.match_next(&labels, 1), Some(2));
+///
+/// // "b" then "a" quickly searches for "ba" from the current item.
+/// search.push("b", 5.0);
+/// search.push("a", 5.1);
+/// assert_eq!(search.match_next(&labels, 1), Some(1));
+/// ```
 #[derive(Clone, Default, Debug)]
 pub struct Typeahead {
     prefix: String,
@@ -126,6 +249,9 @@ pub struct Typeahead {
 }
 
 impl Typeahead {
+    /// Adds `key_text` to the search at time `now` (seconds) and returns the
+    /// lower-case search text. The buffer restarts when the last push was half
+    /// a second or more ago, or when `key_text` equals the whole buffer.
     pub fn push(&mut self, key_text: &str, now: f64) -> &str {
         self.push_with_timeout(
             key_text,
@@ -144,6 +270,11 @@ impl Typeahead {
         self.prefix.push_str(&typed);
         &self.prefix
     }
+    /// Returns the index of the first label whose name starts with the search
+    /// text, or `None` when the buffer is empty, `current` is out of range or
+    /// nothing matches. The search wraps around the list. It starts at
+    /// `current` when the last push extended the buffer and at the item after
+    /// `current` otherwise.
     pub fn match_next(&self, labels: &[&str], current: usize) -> Option<usize> {
         if self.prefix.is_empty() || current >= labels.len() {
             return None;
@@ -159,8 +290,24 @@ impl Typeahead {
     }
 }
 
-/// Match a case-insensitive prefix. Input time comes from egui, including
-/// when the caller drives it with a test clock.
+/// Finds the next item that starts with the text typed this frame, and
+/// returns its index.
+///
+/// It collects this frame's text events (ignoring whitespace-only text and
+/// anything typed with the command key held) and adds them to a [`Typeahead`]
+/// buffer kept per `id`, using the time egui reports for the frame and
+/// `keyboard.typeahead_timeout` from the tokens (0.5 s by default). Matching is
+/// by case-insensitive prefix, from `current`. Returns `None` when nothing was
+/// typed, `current` is out of range, no label matches, or an input method is
+/// composing text.
+///
+/// ```
+/// # egui::__run_test_ctx(|ctx| {
+/// let labels = ["Apple", "Banana", "Cherry"];
+/// let found = tokito_ui::keyboard::typeahead(ctx, egui::Id::unique("fruit"), &labels, 0);
+/// assert_eq!(found, None); // no text was typed in this frame
+/// # });
+/// ```
 pub fn typeahead(ctx: &Context, id: Id, labels: &[&str], current: usize) -> Option<usize> {
     let (now, typed) = ctx.input(|i| {
         (
@@ -188,8 +335,33 @@ pub fn typeahead(ctx: &Context, id: Id, labels: &[&str], current: usize) -> Opti
     })
 }
 
-/// Direction-aware navigation over a composite's enabled items. A caller can
-/// select on movement or wait for an explicit activation with Enter or Space.
+/// Moves real keyboard focus between the widgets of a composite control, such
+/// as a tab strip or a toolbar, and keeps exactly one of them in the Tab order.
+///
+/// Call [`update`](Self::update) each frame, before drawing the items, with
+/// every item's widget id, accessible name and enabled state. Only enabled
+/// items take part. When one of them has focus, the keys of [`Roving`] (arrows
+/// for the [`Axis`], Home, End, Page Up, Page Down) and typeahead on the
+/// names choose the next item, and focus moves to it. Every other item is
+/// removed from the Tab order, so Tab enters the control on one item and
+/// leaves it from there. That item is the one just focused, else the one that
+/// has focus, else `selected` if it is enabled, else the first enabled item.
+///
+/// A caller can select on movement or wait for an explicit activation with
+/// Enter or Space.
+///
+/// ```
+/// use tokito_ui::keyboard::{Axis, RovingFocus};
+/// # egui::__run_test_ctx(|ctx| {
+/// let (a, b, c) = (egui::Id::unique("a"), egui::Id::unique("b"), egui::Id::unique("c"));
+/// // (widget id, accessible name, enabled): "Beta" is skipped.
+/// let items = [(a, "Alpha", true), (b, "Beta", false), (c, "Gamma", true)];
+/// let selected = 0;
+/// let roving = RovingFocus::new(egui::Id::unique("tabs"), Axis::Horizontal);
+/// // Some(index into `items`) when focus moved; None here, as no item has focus.
+/// assert_eq!(roving.update(ctx, &items, selected), None);
+/// # });
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 pub struct RovingFocus {
@@ -199,6 +371,8 @@ pub struct RovingFocus {
 }
 
 impl RovingFocus {
+    /// Starts a handler for `axis`. `id` keeps the typeahead buffer apart from
+    /// other controls, so use one stable id per control. It wraps at the ends.
     pub fn new(id: Id, axis: Axis) -> Self {
         Self {
             id,
@@ -206,13 +380,18 @@ impl RovingFocus {
             wrap: true,
         }
     }
+    /// Sets whether an arrow key past either end wraps to the other end
+    /// (true, the default) or stays on the last enabled item (false).
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.wrap = wrap;
         self
     }
 
-    /// Pass an ordered slice of (widget id, accessible name, enabled).
-    /// Returns the original index of the new focus target on navigation.
+    /// Moves focus for this frame's keys and returns the index in `items` of
+    /// the item that received focus, or `None` when none was pressed or no
+    /// enabled item has focus. `items` is an ordered slice of (widget id,
+    /// accessible name, enabled). `selected` is the index of the current
+    /// selection, which stays the tab stop while focus is elsewhere.
     pub fn update(
         &self,
         ctx: &Context,
@@ -251,9 +430,20 @@ impl RovingFocus {
     }
 }
 
-/// Whether the focused text editor owns Enter for IME composition. Call in
-/// each pass before processing submit or navigation shortcuts. The commit
-/// frame stays guarded even if the platform sends Enter with the final text.
+/// Returns whether the focused text editor owns Enter for IME composition.
+///
+/// Call it in each pass before processing submit or navigation shortcuts, and
+/// skip them while it is true. It is true while a preedit is on screen and
+/// for the frame that commits it, even if the platform sends Enter with the
+/// final text. It resets when focus changes, the window loses focus or the
+/// input method turns off. [`Roving::navigate`] and [`typeahead`] already
+/// check it.
+///
+/// ```
+/// # egui::__run_test_ctx(|ctx| {
+/// assert!(!tokito_ui::keyboard::composing(ctx));
+/// # });
+/// ```
 pub fn composing(ctx: &Context) -> bool {
     #[derive(Clone, Default)]
     struct Composition {
