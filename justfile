@@ -81,7 +81,7 @@ wasm:
     set -euo pipefail
     rustup target add wasm32-unknown-unknown
     # Every feature in Cargo.toml except `default` and `testing` (which pulls in a native test harness), so a new feature cannot drift out of this check.
-    features="$(awk '/^\[features\]/ {in_features=1; next} /^\[/ {in_features=0} in_features && /^[a-z_-]+ *=/ {name=$1; if (name != "default" && name != "testing") {printf "%s%s", sep, name; sep=","}}' Cargo.toml)"
+    features="$(awk '/^\[features\]/ {in_features=1; next} /^\[/ {in_features=0} in_features && /^[A-Za-z0-9_.+-]+[ \t]*=/ {name=$0; sub(/[ \t]*=.*/, "", name); if (name != "default" && name != "testing") {printf "%s%s", sep, name; sep=","}}' Cargo.toml)"
     test -n "$features"
     echo "wasm features: $features"
     cargo build --locked --lib --target wasm32-unknown-unknown

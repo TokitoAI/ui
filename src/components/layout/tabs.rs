@@ -1016,7 +1016,7 @@ fn tab_pill(
         0.0
     };
 
-    // Active tab reads as a *defined* tinted pill (soft accent wash + 1px
+    // Active tab reads as a *defined* tinted pill (soft accent wash + 1 point
     // accent border + accent ink), not a solid-mint slab. Keeps mint as a
     // hierarchy signal instead of flooding it across the chrome, the same
     // "soft tint + border" language the active thread row uses.

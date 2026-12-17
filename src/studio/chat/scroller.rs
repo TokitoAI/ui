@@ -271,20 +271,20 @@ impl<'a> MessageScroller<'a> {
     }
     /// Set how close to either end, in points, still counts as being on it.
     /// The default is `t.studio.kit.scroller_edge_threshold`.
-    pub fn scroll_edge_threshold(mut self, px: f32) -> Self {
-        self.edge_threshold = Some(px);
+    pub fn scroll_edge_threshold(mut self, points: f32) -> Self {
+        self.edge_threshold = Some(points);
         self
     }
     /// Set the extra margin, in points, at the aligned edge of a row the
     /// scroller moves to. The default is `0.0`.
-    pub fn scroll_margin(mut self, px: f32) -> Self {
-        self.margin = px;
+    pub fn scroll_margin(mut self, points: f32) -> Self {
+        self.margin = points;
         self
     }
     /// Set how much of the previous row, in points, stays visible above a new
     /// anchor row. The default is `t.studio.kit.scroller_peek`.
-    pub fn scroll_previous_item_peek(mut self, px: f32) -> Self {
-        self.peek = Some(px);
+    pub fn scroll_previous_item_peek(mut self, points: f32) -> Self {
+        self.peek = Some(points);
         self
     }
     /// Keep the reader's row where it was when history is added above it or a

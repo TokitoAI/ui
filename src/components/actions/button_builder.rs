@@ -171,9 +171,9 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Glyph size for a frameless icon button. `icon_button` uses `side * 0.5`.
-    pub fn glyph_size(mut self, px: f32) -> Self {
-        self.glyph_px = Some(px);
+    /// Glyph size, in points, for a frameless icon button. `icon_button` uses `side * 0.5`.
+    pub fn glyph_size(mut self, points: f32) -> Self {
+        self.glyph_px = Some(points);
         self
     }
 
