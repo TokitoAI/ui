@@ -159,7 +159,7 @@ pub enum SuggestionCardAction {
 ///
 /// **Status semantics.** The Apply and Discard buttons are drawn only while
 /// `status` is [`SuggestionCardStatus::Pending`]. Other states render as
-/// a read-only badge ("Applied", "Applied 2/3", "Discarded", "Stale —
+/// a read-only badge ("Applied", "Applied 2/3", "Discarded", "Stale:
 /// schematic changed", "Apply blocked"). The words come from
 /// [`StudioLabels`].
 ///
