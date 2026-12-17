@@ -83,8 +83,10 @@ fn a_press_on_the_inner_backdrop_closes_only_the_inner_dialog() {
             "a press on the inner body, over the outer one, closes nothing"
         );
 
-        let backdrop = Pos2::new(outer.left() + 4.0, outer.top() + 4.0);
-        assert!(!inner.contains(backdrop));
+        case.snapshot(&mut h, "overlays/nested-dialog-both-open");
+
+        let backdrop = Pos2::new(4.0, 4.0);
+        assert!(!inner.contains(backdrop) && !outer.contains(backdrop));
         press_at(&mut h, backdrop);
         assert!(!h.state().inner, "a press on the inner backdrop closes it");
         assert!(h.state().outer, "the outer dialog stays open");
@@ -169,6 +171,119 @@ fn a_dialog_opened_from_a_popover_keeps_the_popover_open() {
             h.query_by_label("Narrow the list").is_some(),
             "Escape closes only the dialog"
         );
+    });
+}
+
+#[derive(Default)]
+struct CodeOpened {
+    confirm: bool,
+    rect: Option<Rect>,
+}
+
+/// A dialog opened from code belongs to no overlay, even with the pointer
+/// resting on an open popover: where the pointer is never decides who owns
+/// a dialog.
+#[test]
+fn a_dialog_opened_from_code_over_a_popover_does_not_belong_to_it() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(640.0, 480.0))
+            .build_ui_state(
+                move |ui, s: &mut CodeOpened| {
+                    let trigger = ui.button("Filters");
+                    let _ = Popover::new("filters")
+                        .initial_focus(InitialFocus::None)
+                        .show(&trigger, &t, |ui| {
+                            ui.label("Narrow the list");
+                            let _ = ui.button("Apply");
+                        });
+                    let out = Dialog::new("from-code", "Session expired")
+                        .size(DialogSize::Sm)
+                        .open(&mut s.confirm)
+                        .show(ui.ctx(), &t, |ui| {
+                            ui.label("Sign in again to keep working.");
+                        });
+                    s.rect = out.rect;
+                },
+                CodeOpened::default(),
+            );
+        h.run_steps(3);
+        h.get_by_label("Filters").click();
+        h.run_steps(6);
+        let resting = h.get_by_label("Narrow the list").rect().center();
+        h.event(egui::Event::PointerMoved(resting));
+        h.run_steps(2);
+
+        h.state_mut().confirm = true;
+        h.run_steps(6);
+        let dialog = h.state().rect.expect("dialog drawn");
+        assert!(h.query_by_label("Narrow the list").is_some());
+        case.snapshot(&mut h, "overlays/dialog-from-code-over-popover");
+
+        let outside = Pos2::new(630.0, 470.0);
+        assert!(!dialog.contains(outside));
+        press_at(&mut h, outside);
+        assert!(!h.state().confirm, "a press outside both closes the dialog");
+        assert!(
+            h.query_by_label("Narrow the list").is_some(),
+            "the press belongs to the dialog: the popover under it stays"
+        );
+        h.key_press(egui::Key::Tab);
+        h.run_steps(6);
+        assert!(
+            h.query_by_label("Narrow the list").is_some(),
+            "focus in the dialog was never inside the popover, so moving it \
+             on does not close the popover"
+        );
+
+        press_at(&mut h, outside);
+        assert!(
+            h.query_by_label("Narrow the list").is_none(),
+            "with the dialog gone, the popover answers its own outside press"
+        );
+    });
+}
+
+/// A popover focuses its first control when it opens, and a click on one
+/// of its buttons clears that focus. The dialog the click opens still
+/// belongs to the popover, so focus moving into the dialog doesn't close
+/// the popover under it.
+#[test]
+fn a_dialog_clicked_open_from_a_focused_popover_keeps_it_open() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(640.0, 480.0))
+            .build_ui_state(
+                move |ui, confirm: &mut bool| {
+                    let trigger = ui.button("Filters");
+                    let _ = Popover::new("filters").show(&trigger, &t, |ui| {
+                        let _ = ui.button("Apply");
+                        if ui.button("Delete filters…").clicked() {
+                            *confirm = true;
+                        }
+                    });
+                    let _ = Dialog::new("confirm", "Delete these filters?")
+                        .size(DialogSize::Sm)
+                        .open(confirm)
+                        .show(ui.ctx(), &t, |ui| {
+                            ui.label("They can't be restored.");
+                        });
+                },
+                false,
+            );
+        h.run_steps(3);
+        h.get_by_label("Filters").click();
+        h.run_steps(6);
+        h.get_by_label("Delete filters…").click();
+        h.run_steps(8);
+        assert!(*h.state(), "the dialog opened");
+        assert!(
+            h.query_by_label("Apply").is_some(),
+            "the popover stays open under the dialog it opened"
+        );
+        case.snapshot(&mut h, "overlays/dialog-from-focused-popover");
     });
 }
 

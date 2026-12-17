@@ -9,14 +9,15 @@ All notable changes to TokitoUI are listed here. The format follows
 
 - The studio account menu switches organizations.
   - Each `AccountOrg` row shows a caption under its name (`.caption()`).
-  - A click on another row, or Ctrl+1 to Ctrl+9 while the menu is open,
-    returns `AccountAction::SelectOrg(id)`.
+  - A click on another row, or Control+1 to Control+9 while the menu is
+    open, returns `AccountAction::SelectOrg(id)`.
   - The active row is checked for screen readers.
   - A row marked `.switching(true)` reads "Switching…", shows a spinner and
     takes no input. `StudioLabels::switching` replaces the text.
-  - With two or more organizations, rows show their Ctrl+digit hint and the
-    header shows Ctrl+Shift+O (`org_row_shortcut_hint`,
-    `org_menu_shortcut_hint`).
+  - With two or more organizations, rows and the header show shortcut hints
+    (`org_row_shortcut_hint`, `org_menu_shortcut_hint`). The hints are
+    platform-specific: ⌃n and ⌘⇧O on macOS, Ctrl+n and Ctrl+Shift+O
+    elsewhere.
   - `open_account_menu(ctx, id)` opens the menu from code.
 - `MenuRow::caption`, `menu_label_with_hint` and
   `Sizes::menu_row_caption_height` for two-line menu rows, and the studio
@@ -44,6 +45,9 @@ All notable changes to TokitoUI are listed here. The format follows
   - An overlay opened inside a dialog draws above it.
   - Escape and an outside press reach only the topmost overlay.
   - A dialog opened from a popover or menu keeps that popover open beneath it.
+  - A dialog belongs to the overlay whose control opened it, by a click or
+    from keyboard focus. A dialog opened from code belongs to no overlay,
+    wherever the pointer rests.
 - The breadcrumb ellipsis menu, the native select list, the data grid
   page-size picker and the mobile sidebar sheet now use the overlay engine.
   They draw above a dialog that contains them, and Escape closes only them.
