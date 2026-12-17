@@ -1,3 +1,8 @@
+//! Navigation menus: [`NavigationMenu`], a bar of links and triggers that
+//! open panels of links, and [`NavigationOrientation`] for which way it runs.
+//!
+//! Reach for it for a site's main navigation with grouped destinations. For
+//! a list of actions use [`DropdownMenu`](super::DropdownMenu).
 use super::engine::floating::Floating;
 use super::engine::{
     arrow_points, surface_frame, Align, Arrow, Dismiss, InitialFocus, Open, Placed, Placement,
@@ -95,6 +100,8 @@ impl NavigationMenu {
         }
     }
 
+    /// Set which way the bar runs. [`NavigationOrientation::Horizontal`] by
+    /// default.
     pub fn orientation(mut self, orientation: NavigationOrientation) -> Self {
         self.orientation = orientation;
         self

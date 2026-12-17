@@ -1,3 +1,13 @@
+//! A full-region lock screen for gated content.
+//!
+//! [`gate_overlay`] fills the region it is given with a scrim, a brand tile, a
+//! heading, a line of body text and one call-to-action button.
+//! [`gate_overlay_with`] takes a [`Gate`] builder for a badge glyph, an
+//! optional button icon and a busy state. Reach for it in place of content the
+//! user cannot use yet, such as a panel that needs sign-in. Draw the gate
+//! instead of the gated controls, not on top of them, so hidden controls
+//! cannot take focus.
+
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -21,7 +31,10 @@ use egui::{Align, Layout, RichText, Sense, TextStyle, Ui, UiBuilder, Vec2};
 /// Cloud sign-in gate, but any future gated/empty chrome state (a locked
 /// feature, an unconfigured integration, …) can reuse this unchanged.
 ///
-/// Returns `true` on the frame the CTA is clicked.
+/// Returns `true` on the frame the CTA is clicked. For a busy state, a button
+/// without an icon or a response to inspect, use [`gate_overlay_with`].
+///
+/// See [`gate_overlay_with`] for the keyboard and accessibility behaviour.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -50,6 +63,17 @@ pub fn gate_overlay(
     )
     .clicked()
 }
+/// The content of one [`gate_overlay_with`]: heading, body and button label,
+/// plus optional badge, button icon and busy state.
+///
+/// ```
+/// # use tokito_ui::{components::Gate, icons::ph};
+/// let gate = Gate::new("Cloud", "Connect to continue", "Sign in")
+///     .badge(ph::LOCK)
+///     .icon(ph::SIGN_IN)
+///     .busy(false);
+/// # let _ = gate;
+/// ```
 #[non_exhaustive]
 #[must_use]
 pub struct Gate<'a> {
@@ -61,6 +85,7 @@ pub struct Gate<'a> {
     busy: bool,
 }
 impl<'a> Gate<'a> {
+    /// Starts a gate with this heading, body line and button label. It has no badge or button icon and is not busy.
     pub fn new(heading: &'a str, body: &'a str, button_label: &'a str) -> Self {
         Self {
             heading,
@@ -71,27 +96,56 @@ impl<'a> Gate<'a> {
             busy: false,
         }
     }
+    /// Sets the glyph in the small round badge on the tile's lower corner. Empty means no badge.
     pub fn badge(mut self, glyph: &'a str) -> Self {
         self.badge = glyph;
         self
     }
+    /// Sets the glyph before the button label. Empty means a text-only button.
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = glyph;
         self
     }
+    /// Shows the button in its busy state and disables it when `true`. Default `false`.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
     }
 }
-/// Fill the supplied region and return the call-to-action response.
+/// Fills the available region with a gate and returns the call-to-action
+/// response.
+///
 /// Render this in place of gated content so hidden controls cannot take focus.
+/// The gate covers `ui`'s whole available rectangle and swallows pointer clicks
+/// and drags there. `id` keeps its state stable; use a different value for each
+/// gate in the same parent. If the region is too short for the tile
+/// (less than twice `feedback.gate_content_inset`), the tile is left out and
+/// only the text and button show. The content scrolls vertically when it does
+/// not fit.
+///
+/// # Keyboard
+///
+/// The gate adds no key handling of its own. The button is an ordinary button,
+/// so it is reached with Tab and pressed with Enter or Space.
+///
+/// # Accessibility
+///
+/// The gate is a `Role::Region` named by the heading, with the body as its
+/// description. The button is a child of that region. While `busy`, the region
+/// and the button are marked busy and the button is disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// # use tokito_ui::components::*;
-/// let t=tokito_ui::theme::tokens(ui.ctx());
-/// gate_overlay_with(ui,&t,"cloud",Gate::new("Cloud","Connect to continue","Sign in"));
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let cta = gate_overlay_with(
+///     ui,
+///     &t,
+///     "cloud",
+///     Gate::new("Cloud", "Connect to continue", "Sign in"),
+/// )
+/// .clicked();
+/// # let _ = cta;
 /// # });
 /// ```
 pub fn gate_overlay_with(

@@ -56,15 +56,19 @@ pub enum SelectPosition {
 #[non_exhaustive]
 #[must_use]
 pub struct SelectOption<'a> {
+    /// The option's text, which is also its accessible name and what
+    /// typeahead matches.
     pub label: &'a str,
     /// A Phosphor glyph before the label.
     pub icon: Option<&'a str>,
     /// A muted second line.
     pub description: Option<&'a str>,
+    /// Dim the option and make it impossible to choose.
     pub disabled: bool,
 }
 
 impl<'a> SelectOption<'a> {
+    /// An option with only a label.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -73,14 +77,18 @@ impl<'a> SelectOption<'a> {
             disabled: false,
         }
     }
+    /// Set a Phosphor glyph to draw before the label.
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = Some(glyph);
         self
     }
+    /// Set a muted second line under the label. It is also the option's
+    /// accessible description.
     pub fn description(mut self, text: &'a str) -> Self {
         self.description = Some(text);
         self
     }
+    /// Set whether the option is disabled.
     pub fn disabled(mut self, yes: bool) -> Self {
         self.disabled = yes;
         self
@@ -96,6 +104,7 @@ pub struct SelectResponse {
     pub response: Response,
     /// The user picked a different option this pass.
     pub changed: bool,
+    /// Whether the list is open after this pass.
     pub open: bool,
     /// Why the list closed this pass.
     pub closed: Option<DismissReason>,
@@ -113,7 +122,19 @@ pub struct SelectResponse {
 /// character opens it and jumps to the first option starting with it. Open:
 /// Down, Up, Home, End, PageUp and PageDown move the highlight, typing jumps
 /// to a match, Enter or Space picks it, Alt+Up picks it, Tab picks it and
-/// moves on, Escape closes with the value unchanged.
+/// moves on, Escape closes with the value unchanged. Focus stays on the
+/// trigger the whole time; the highlight is virtual.
+///
+/// # Accessibility
+///
+/// The trigger has role `ComboBox`, named by [`Select::label`] or else by
+/// the text it shows, with that text as its value, and the placeholder while
+/// nothing is chosen. It reports a listbox popup, whether it is expanded and
+/// the list it controls, and invalid or disabled when set. The list has role
+/// `ListBox`; each option is a `ListBoxOption` that reports selected, with
+/// its description when it has one. The list reports the highlighted option as
+/// the trigger's active descendant. A [`SelectUi::group`] is a `Group` named by
+/// its label.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -161,10 +182,12 @@ impl<'a, V: PartialEq + Clone> Select<'a, V> {
             open: None,
         }
     }
+    /// Set the text shown while no option is chosen. `"Select"` by default.
     pub fn placeholder(mut self, text: &'a str) -> Self {
         self.placeholder = text;
         self
     }
+    /// Set the trigger height. [`PickerSize::Default`] unless set.
     pub fn size(mut self, size: PickerSize) -> Self {
         self.size = size;
         self
@@ -174,14 +197,18 @@ impl<'a, V: PartialEq + Clone> Select<'a, V> {
         self.width = Some(width);
         self
     }
+    /// Set where the list opens. [`SelectPosition::ItemAligned`] unless set.
     pub fn position(mut self, position: SelectPosition) -> Self {
         self.position = position;
         self
     }
+    /// Mark the value as invalid: a destructive border, and the accessible
+    /// invalid state.
     pub fn invalid(mut self, yes: bool) -> Self {
         self.invalid = yes;
         self
     }
+    /// Dim the trigger and make it unable to open.
     pub fn disabled(mut self, yes: bool) -> Self {
         self.disabled = yes;
         self
@@ -197,6 +224,10 @@ impl<'a, V: PartialEq + Clone> Select<'a, V> {
         self
     }
 
+    /// Draw the trigger and, while open, the list. `add` adds the options
+    /// through the [`SelectUi`] it is given. Writes the chosen value into the
+    /// `value` passed to [`Select::new`] and says so in
+    /// [`SelectResponse::changed`].
     pub fn show(
         self,
         ui: &mut Ui,
@@ -414,8 +445,12 @@ impl<V: PartialEq + Clone> SelectUi<'_, V> {
 /// `id_source` must be stable and unique — the open state is keyed off it
 /// (`set_open(ctx, Id::unique(id_source), true)` opens it from code). `width`
 /// fixes the trigger width. Returns the trigger [`Response`]; the caller learns
-/// of a new choice from the [`select_option`] it builds. For a typed value use
-/// [`Select`].
+/// of a new choice from the [`select_option`] it builds.
+///
+/// This is the legacy API. The [`Select`] builder is the recommended one: it
+/// holds a typed value, and adds groups, descriptions, sizes and an invalid
+/// state. The keyboard and accessibility behaviour is that of [`Select`],
+/// except that the trigger's name is the `current` text.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -473,7 +508,24 @@ pub fn select(
 
 /// One option row inside a [`select`] popup. Shows a tick when `selected`,
 /// and returns `true` on the frame it is chosen, by a click or by the
-/// keyboard (which also closes the list).
+/// keyboard (which also closes the list). Use it only inside the `add_options`
+/// of a [`select`]; [`Select`] adds options through [`SelectUi::option`]. Its
+/// role is `ListBoxOption`, which reports selected.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::components::{select, select_option};
+/// let t = tokito_ui::Tokens::dark();
+/// let mut size = "M";
+/// select(ui, &t, "size", size, 120.0, |ui| {
+///     for label in ["S", "M", "L"] {
+///         if select_option(ui, &t, label, label == size) {
+///             size = label;
+///         }
+///     }
+/// });
+/// # });
+/// ```
 pub fn select_option(ui: &mut Ui, t: &Tokens, label: &str, selected: bool) -> bool {
     match listbox::current(ui.ctx()) {
         Some(list) => {

@@ -1,3 +1,9 @@
+//! Hover cards: [`HoverCard`], a card of preview content that opens when the
+//! pointer rests on a link or the link takes keyboard focus.
+//!
+//! Reach for it to preview what a link points to. For a one-line label use a
+//! [`Tooltip`](super::Tooltip); for a panel opened by a click use a
+//! [`Popover`](super::Popover).
 use super::engine::floating::Floating;
 use super::engine::{surface_frame, Arrow, Dismiss, Open, Placement, Surface};
 use super::overlay_tokens;

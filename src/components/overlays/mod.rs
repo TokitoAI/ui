@@ -1,3 +1,30 @@
+//! Overlays: everything that floats above the page, from a tooltip to a
+//! modal dialog.
+//!
+//! Reach for the builders first. They share one engine ([`engine`]) that
+//! decides where a surface goes, which one is on top, what closes it and
+//! where focus lands, so they nest correctly: a select inside a popover
+//! inside a dialog keeps each parent open.
+//!
+//! - Anchored to a trigger: [`Popover`], [`Tooltip`], [`HoverCard`],
+//!   [`NavigationMenu`], [`DropdownMenu`], [`ContextMenu`], [`Menubar`],
+//!   [`Select`], [`Combobox`], [`Command`] and [`DatePicker`].
+//! - Over the whole window, with a dimmed backdrop and inert background:
+//!   [`Dialog`], [`AlertDialog`], [`Sheet`] and [`Drawer`].
+//! - Building blocks: [`Calendar`] and [`MenuRow`] with the free functions in
+//!   [`menu`].
+//! - Metrics: [`OverlayTokens`], read with [`overlay_tokens`].
+//!
+//! The pre-1.0 functions remain: [`modal`], [`popup_menu`] and
+//! [`popover()`]. They are thin wrappers kept for existing callers.
+//! The builders are the recommended API.
+//!
+//! Escape closes an overlay, and only the topmost one reacts. A press outside
+//! closes one that is not modal. An overlay that took keyboard focus hands it
+//! back to its trigger when it closes, except after a press or focus move
+//! outside. The builders report why they closed as a [`DismissReason`].
+//! Dialogs, alert dialogs, sheets and drawers also keep Tab inside and make
+//! the page inert. Each component documents its own keys.
 pub mod engine;
 pub use engine::{
     any_modal_open, any_open, close_all, is_open, set_open, surface_frame, Dismiss, DismissReason,

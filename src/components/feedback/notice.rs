@@ -1,10 +1,22 @@
+//! A one-line notice for something that did not happen.
+//!
+//! [`inline_notice`] is the quiet counterpart of an alert: a glyph and a short
+//! sentence on a `card` fill, with an optional close button. Reach for it for a
+//! refused action ("Can't move a folder inside itself.") that needs no
+//! decision from the user.
+
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{Stroke, TextStyle, Ui};
 
 /// One calm line about something that didn't happen, such as "Can't move a
-/// folder inside itself.": a glyph and `text_2` copy on a quiet `card` fill,
-/// never red. With `dismissible`, a ✕ closes it: returns true when clicked.
+/// folder inside itself.": a glyph and `subtle_foreground` copy on a quiet
+/// `card` fill, never red. With `dismissible`, a close button is drawn. The
+/// function returns `true` on the frame it is clicked, and the caller then stops
+/// drawing the notice.
+///
+/// The notice is reported as `Role::Status` named by `text`, and the close
+/// button is a button named "Dismiss notice".
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

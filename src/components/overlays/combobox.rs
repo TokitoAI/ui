@@ -26,18 +26,23 @@ use std::hash::Hash;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ComboItem<V> {
+    /// The value the combobox writes when the option is chosen.
     pub value: V,
+    /// The text listed for the option. It is what the query matches and what
+    /// the field shows once the option is chosen.
     pub label: String,
     /// Extra words the query can match.
     pub keywords: Vec<String>,
     /// Options with the same group are listed together under a heading.
     pub group: Option<String>,
+    /// Dim the option and make it impossible to choose.
     pub disabled: bool,
     /// A Phosphor glyph before the label.
     pub icon: Option<String>,
 }
 
 impl<V> ComboItem<V> {
+    /// An option that writes `value` and is listed as `label`.
     pub fn new(value: V, label: impl Into<String>) -> Self {
         Self {
             value,
@@ -48,18 +53,22 @@ impl<V> ComboItem<V> {
             icon: None,
         }
     }
+    /// Set extra words that the query can match besides the label.
     pub fn keywords(mut self, words: &[&str]) -> Self {
         self.keywords = words.iter().map(|w| (*w).to_owned()).collect();
         self
     }
+    /// Set the heading the option is listed under.
     pub fn group(mut self, group: impl Into<String>) -> Self {
         self.group = Some(group.into());
         self
     }
+    /// Set whether the option is disabled.
     pub fn disabled(mut self, yes: bool) -> Self {
         self.disabled = yes;
         self
     }
+    /// Set a Phosphor glyph to draw before the label.
     pub fn icon(mut self, glyph: impl Into<String>) -> Self {
         self.icon = Some(glyph.into());
         self
@@ -91,6 +100,7 @@ pub struct ComboboxResponse<V> {
     pub created: Option<String>,
     /// The value a chip's remove button, Backspace or a second pick took away.
     pub removed: Option<V>,
+    /// Whether the list is open after this pass.
     pub open: bool,
 }
 
@@ -100,6 +110,41 @@ enum Choice<'a, V> {
 }
 
 /// A picker with a text field and a filtered list.
+///
+/// Build it with [`Combobox::single`] or [`Combobox::multiple`], give it
+/// [`Combobox::items`], and call [`Combobox::show`] every frame. Typing
+/// filters the list (see [`Combobox::filter`]). A multiple combobox shows each
+/// chosen value as a chip and keeps the list open after a pick.
+///
+/// # Keyboard
+///
+/// Focus stays in the text field and the list highlight is virtual.
+/// With the field focused and the list closed, Down or Alt+Down opens it on
+/// the chosen option and Up opens it on the last; typing opens it on the first
+/// match. With the list open:
+///
+/// - Down, Up, Page Down and Page Up move the highlight.
+/// - Enter picks the highlighted option.
+/// - Escape closes the list and keeps focus in the field. With the list
+///   closed, Escape clears the text.
+/// - Tab or a click elsewhere closes the list.
+/// - In a multiple combobox, Backspace in an empty field removes the last
+///   chip.
+///
+/// With [`ComboTrigger::Button`], a click on the button opens a popover with
+/// a search field that takes focus; Escape and a press outside close it.
+///
+/// # Accessibility
+///
+/// The field (or the button) has role `ComboBox`, named by
+/// [`Combobox::label`] or else by the placeholder. It reports a listbox popup,
+/// whether it is expanded, the list it controls and the highlighted option as
+/// its active descendant, and invalid or disabled when set. A single
+/// combobox's value is the chosen label; a multiple one describes itself with
+/// its chosen labels. The list has role `ListBox`; each option is a
+/// `ListBoxOption` that reports selected. Each chip's remove button is a
+/// `Button` named "Remove" and the label. When nothing matches, the empty text
+/// is announced politely.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -168,6 +213,7 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
     pub fn multiple(id: impl Hash + std::fmt::Debug, values: &'a mut Vec<V>) -> Self {
         Self::new(id, Choice::Multiple(values))
     }
+    /// Set the options to list.
     pub fn items(mut self, items: &'a [ComboItem<V>]) -> Self {
         self.items = items;
         self
@@ -177,6 +223,8 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
         self.query = Some(query);
         self
     }
+    /// Set how the query narrows the items. [`ComboFilter::Contains`] unless
+    /// set.
     pub fn filter(mut self, filter: ComboFilter) -> Self {
         self.filter = filter;
         self
@@ -188,10 +236,12 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
         self.create = Some(on_create);
         self
     }
+    /// Set the text shown in the empty field. `"Search"` by default.
     pub fn placeholder(mut self, text: &'a str) -> Self {
         self.placeholder = text;
         self
     }
+    /// Set the text shown when no option matches. `"No results."` by default.
     pub fn empty_text(mut self, text: &'a str) -> Self {
         self.empty_text = text;
         self
@@ -201,18 +251,23 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
         self.loading = yes;
         self
     }
+    /// Set the field height. [`PickerSize::Default`] unless set.
     pub fn size(mut self, size: PickerSize) -> Self {
         self.size = size;
         self
     }
+    /// Mark the value as invalid: a destructive border, and the accessible
+    /// invalid state.
     pub fn invalid(mut self, yes: bool) -> Self {
         self.invalid = yes;
         self
     }
+    /// Dim the field and make it unable to open.
     pub fn disabled(mut self, yes: bool) -> Self {
         self.disabled = yes;
         self
     }
+    /// Set what opens the list. [`ComboTrigger::Input`] unless set.
     pub fn trigger(mut self, kind: ComboTrigger) -> Self {
         self.trigger = kind;
         self
@@ -243,6 +298,9 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
             .map(|i| i.label.as_str())
     }
 
+    /// Draw the field and, while open, the list. Writes the chosen value or
+    /// values into the state passed to [`Combobox::single`] or
+    /// [`Combobox::multiple`] and says so in [`ComboboxResponse::changed`].
     pub fn show(mut self, ui: &mut Ui, t: &Tokens) -> ComboboxResponse<V> {
         let ctx = ui.ctx().clone();
         let id = self.id;

@@ -201,6 +201,44 @@ pub(super) fn calendar_width(ctx: &Context, t: &Tokens, options: &CalendarOption
 }
 
 /// A calendar. Build it, then call [`Calendar::show`].
+///
+/// # Keyboard
+///
+/// The day grid is one Tab stop: only the day with the roving focus is
+/// reachable by Tab. With it focused:
+///
+/// - Left and Right move a day (swapped in right-to-left text), Up and Down
+///   move a week.
+/// - Home and End move to the first and last day of that week.
+/// - Page Up and Page Down move a month, Shift with them moves a year.
+/// - Enter or Space presses the day, as a click does.
+///
+/// A move clamps to the `min` and `max` dates and scrolls the shown months to
+/// keep the focused day in view. The caption buttons, month and year dropdowns
+/// come before the grid in Tab order.
+///
+/// # Accessibility
+///
+/// The grid has role `Grid`; its weekday headers are `ColumnHeader`s named by
+/// the full weekday, its week numbers `RowHeader`s, and each day a `Cell`
+/// named by its full date ("Wednesday, December 16, 2026"). A day reports
+/// whether it is selected and whether it is disabled, and today's cell
+/// carries [`CalendarLabels::today`](crate::components::overlays::CalendarLabels::today) as its description. The shown month
+/// is announced politely when it changes. An assistive-technology focus
+/// request on a shown day moves the roving focus to it.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::components::overlays::{Calendar, CalendarSelection, CivilDate};
+/// let t = tokito_ui::Tokens::dark();
+/// let today = CivilDate::new(2026, 12, 16).unwrap();
+/// let mut stay = None;
+/// let out = Calendar::new("stay", CalendarSelection::Range(&mut stay), today)
+///     .number_of_months(2)
+///     .show(ui, &t);
+/// assert!(!out.changed);
+/// # });
+/// ```
 #[must_use]
 pub struct Calendar<'a> {
     id: Id,

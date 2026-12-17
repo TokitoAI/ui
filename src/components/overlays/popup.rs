@@ -1,3 +1,10 @@
+//! The pre-1.0 popup menu: [`menu_button`], [`popup_menu`] and
+//! [`popup_menu_w`], with the [`menu_item`] row they were built around.
+//!
+//! These stay for existing callers. [`DropdownMenu`](super::DropdownMenu) is
+//! the recommended API: it adds checkbox and radio items, groups, submenus
+//! and a response that says why the menu closed. The popup draws on the
+//! overlay engine, so it layers correctly inside a dialog or another menu.
 use super::engine::floating::Floating;
 use super::engine::{Align, Open, Placement};
 use super::menu_surface::{self, MenuWidth};
@@ -13,6 +20,22 @@ use std::hash::Hash;
 /// `id_source` must be stable and unique (the popup's open state is keyed off
 /// it — pass e.g. `("design_kebab", design_id)`). The popup closes when an
 /// item is clicked or the user clicks away. Returns the trigger's [`Response`].
+///
+/// This is the legacy API. [`DropdownMenu`](super::DropdownMenu) is the
+/// recommended one. The keyboard and accessibility behaviour is that of
+/// [`popup_menu`].
+///
+/// ```
+/// # use tokito_ui::{components::overlays::{menu_button, menu_item}, icons::ph, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// menu_button(ui, &t, "design_kebab", ph::DOTS_THREE, 28.0, |ui| {
+///     if menu_item(ui, &t, ph::PENCIL, "Rename") {
+///         // rename the design
+///     }
+/// });
+/// # });
+/// ```
 pub fn menu_button(
     ui: &mut Ui,
     t: &Tokens,
@@ -38,6 +61,42 @@ pub fn menu_button(
 /// it from [`menu_row`], [`menu_separator`] and [`menu_label`]. It opens
 /// below the trigger, right-aligned when the trigger is in the right half of
 /// the window. Use [`popup_menu_w`] for a different width.
+///
+/// This is the legacy API. [`DropdownMenu`](super::DropdownMenu) is the
+/// recommended one.
+///
+/// # Keyboard
+///
+/// - Clicking the trigger toggles the menu. Escape closes it and returns
+///   focus to the trigger, as does a click on a row. A press outside closes
+///   it without moving focus.
+/// - With the trigger focused and the menu open, Down focuses the first row
+///   and Up the last.
+/// - Inside, Up and Down move between rows and wrap. Home and End jump to the
+///   first and last row, Page Up and Page Down move by a page.
+/// - Typing a letter focuses the next row whose label starts with what was
+///   typed. A disabled row is skipped.
+///
+/// # Accessibility
+///
+/// The trigger reports a menu popup, whether it is expanded, and the menu it
+/// controls. The menu has role `Menu`. A row has role `MenuItem`, or
+/// `MenuItemRadio` when it is checked (see [`MenuRow`]), named by its label.
+///
+/// ```
+/// # use tokito_ui::{components::overlays::{popup_menu, menu_row, menu_separator, MenuRow}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let trigger = ui.button("Actions");
+/// popup_menu(&trigger, &t, "actions", |ui| {
+///     if menu_row(ui, &t, MenuRow::new("Duplicate").hint("⌘D")).clicked() {
+///         // duplicate
+///     }
+///     menu_separator(ui, &t);
+///     menu_row(ui, &t, MenuRow::new("Delete").destructive(true));
+/// });
+/// # });
+/// ```
 pub fn popup_menu(
     trigger: &Response,
     t: &Tokens,
@@ -52,6 +111,22 @@ pub fn popup_menu(
 /// egui sizes a popup's `Area` at `Spacing::default_area_size` (600 x 400)
 /// unless told otherwise, so every row that fills `available_width()` would
 /// stretch across the window; the width is therefore always set.
+///
+/// The width is the menu's least outer width in px; a row that needs more
+/// widens it, up to `sizes.menu_max_width`. The keyboard and accessibility
+/// behaviour is that of [`popup_menu`].
+///
+/// ```
+/// # use tokito_ui::{components::overlays::{popup_menu_w, menu_row, MenuRow}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let trigger = ui.button("Sort");
+/// popup_menu_w(&trigger, &t, 260.0, "sort", |ui| {
+///     menu_row(ui, &t, MenuRow::new("Newest first").checked(true));
+///     menu_row(ui, &t, MenuRow::new("Oldest first"));
+/// });
+/// # });
+/// ```
 pub fn popup_menu_w(
     trigger: &Response,
     t: &Tokens,
@@ -161,6 +236,20 @@ pub(super) fn toggle_popup(
 /// [`menu_row`].
 ///
 /// Returns `true` on the frame it is clicked (which also closes the menu).
+/// Its keyboard and accessibility behaviour is that of [`menu_row`].
+///
+/// ```
+/// # use tokito_ui::{components::overlays::{popup_menu, menu_item}, icons::ph, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let trigger = ui.button("File");
+/// popup_menu(&trigger, &t, "file", |ui| {
+///     if menu_item(ui, &t, ph::FLOPPY_DISK, "Save") {
+///         // save
+///     }
+/// });
+/// # });
+/// ```
 pub fn menu_item(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str) -> bool {
     menu_row(
         ui,

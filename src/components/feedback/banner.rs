@@ -1,22 +1,32 @@
+//! Full-width callouts for a page-level state.
+//!
+//! [`banner`] draws a tinted panel with an icon, a title and a wrapped body.
+//! [`action_banner`] adds one button, and [`action_banner_with`] adds a
+//! secondary button and a dismiss button, reporting clicks in a
+//! [`BannerResponse`]. [`BannerKind`] picks the accent colour. Reach for a
+//! banner for one state of the whole page ("Offline", "Sign in to see live
+//! prices"). For a message inside a block of content use an
+//! [`alert`](crate::components::alert).
+
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Color32, Layout, Response, RichText, Sense, Stroke, TextStyle, Ui};
 
-/// Visual tone of a [`banner`] — picks its accent colour.
+/// The tone of a [`banner`], which picks its accent colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BannerKind {
-    /// Positive / ready state — the `success` colour.
+    /// A positive or ready state, in the `success` colour.
     Success,
-    /// Error / blocking state — the `danger` colour.
+    /// An error or blocking state, in the `destructive` colour.
     Danger,
-    /// Caution — the `warning` colour.
+    /// A caution, in the `warning` colour.
     Warning,
-    /// Neutral information — a muted grey.
+    /// Neutral information, in the `subtle_foreground` grey.
     Info,
-    /// Brand emphasis — the mint `primary` (a healthy / best-choice state in
-    /// a data table, e.g. plenty of stock).
+    /// Brand emphasis, in the `primary` colour (a healthy or best-choice state
+    /// in a data table, such as plenty of stock).
     Accent,
 }
 
@@ -24,7 +34,10 @@ pub enum BannerKind {
 /// muted `body` line, on a tinted panel.
 ///
 /// `kind` sets the accent colour; `glyph` is the leading [`icons::ph`] icon.
-/// The banner sizes its height to the wrapped body text.
+/// The banner fills the available width and sizes its height to the wrapped
+/// title and body. It has no buttons: use [`action_banner`] for those.
+///
+/// The banner is reported as a group named "title. body".
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -274,8 +287,8 @@ pub struct BannerActions<'a> {
     pub primary: Option<(&'a str, &'a str)>,
     /// A quieter [`text_button`] left of the primary one.
     pub secondary: Option<&'a str>,
-    /// A trailing ✕ that dismisses the banner. The caller remembers the
-    /// dismissal and stops drawing it.
+    /// A trailing close button (named "Dismiss"). The caller remembers the
+    /// dismissal and stops drawing the banner.
     pub dismissible: bool,
 }
 
@@ -283,8 +296,11 @@ pub struct BannerActions<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub struct BannerResponse {
+    /// `true` on the frame the primary button was clicked.
     pub primary: bool,
+    /// `true` on the frame the secondary button was clicked.
     pub secondary: bool,
+    /// `true` on the frame the close button was clicked.
     pub dismissed: bool,
 }
 
@@ -301,11 +317,28 @@ pub struct BannerResponse {
 /// # egui::__run_test_ui(|ui| {
 /// # use tokito_ui::{components::*, icons::ph};
 /// let t = tokito_ui::theme::tokens(ui.ctx());
-/// let mut actions=BannerActions::default();
-/// actions.dismissible=true;
-/// let _=action_banner_with(ui,&t,BannerKind::Warning,ph::WARNING,"Offline","Changes are saved locally.",actions);
+/// let mut actions = BannerActions::default();
+/// actions.primary = Some((ph::ARROW_CLOCKWISE, "Retry"));
+/// actions.dismissible = true;
+/// let out = action_banner_with(
+///     ui,
+///     &t,
+///     BannerKind::Warning,
+///     ph::WARNING,
+///     "Offline",
+///     "Changes are saved locally.",
+///     actions,
+/// );
+/// if out.dismissed {
+///     // stop drawing the banner
+/// }
 /// # });
 /// ```
+///
+/// # Accessibility
+///
+/// The whole banner is a group named "Notification actions". The dismiss button
+/// is a button named "Dismiss"; the other buttons are named by their labels.
 #[allow(clippy::too_many_arguments)]
 pub fn action_banner_with(
     ui: &mut Ui,

@@ -57,6 +57,8 @@ pub struct MenuRow<'a> {
     pub mark: Option<&'a str>,
     /// Leave an empty icon slot, so the label lines up with iconed rows.
     pub indent: bool,
+    /// The row's text. It is also the accessible name and, unless
+    /// [`MenuRow::typeahead`] is set, what typeahead matches.
     pub label: &'a str,
     /// A muted second line under the label ("Admin · Pro"). A row with a
     /// caption is `sizes.menu_row_caption_height` tall. Empty paints nothing.
@@ -217,6 +219,38 @@ impl<'a> MenuRow<'a> {
 /// A row reports its natural width to the popup around it, which is that
 /// wide from the next frame (up to its cap); past the cap a label is cut with
 /// "…" and shown in full on hover.
+///
+/// # Keyboard
+///
+/// Inside a menu a row joins the menu's keyboard order unless it is
+/// [`MenuRow::disabled`], not [`MenuRow::interactive`] or inside a disabled
+/// `Ui`. Up and Down, Home, End, Page Up, Page Down and typeahead move focus
+/// between rows (see [`popup_menu`](crate::components::popup_menu)). A row
+/// that takes focus scrolls into view. A click, or Enter or Space while the
+/// row is focused, activates it and closes the menu unless the row is
+/// [`MenuRow::keep_open`] or a [`MenuRow::submenu`] row.
+///
+/// # Accessibility
+///
+/// The role is `MenuItemCheckBox` for a checkbox toggle, `MenuItemRadio` for a
+/// radio toggle or a [`MenuRow::checked`] row, `Label` for a row that is not
+/// interactive, else `MenuItem`. The name is the label, followed by
+/// `, caption` when there is a caption. Checkbox, radio and checked rows
+/// report their toggled state (`Mixed` for a mixed checkbox). A submenu row
+/// reports a menu popup, a disabled row reports disabled and a row with a
+/// spinner reports busy.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_row, MenuRow};
+/// use tokito_ui::icons::ph;
+/// let t = tokito_ui::Tokens::dark();
+/// let r = menu_row(ui, &t, MenuRow::new("Rename").icon(ph::PENCIL).hint("F2"));
+/// if r.clicked() {
+///     // rename
+/// }
+/// # });
+/// ```
 pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let ctx = ui.ctx().clone();
     let enabled = ui.is_enabled() && !row.disabled;
@@ -620,7 +654,18 @@ fn paint_toggle(ui: &Ui, t: &Tokens, flow: &Flow, lead: f32, toggle: RowToggle, 
 /// A full-bleed 1 px `border` hairline with 4 pt above and below (9 pt in
 /// all). It runs into the menu's 4 pt padding, as a separator does in a
 /// shadcn/ui dropdown, so it spans the whole card. It is a non-focusable
-/// separator to assistive technology.
+/// separator to assistive technology, with a horizontal orientation and the
+/// accessible name "Separator" (`MenuLabels::separator`'s default).
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_row, menu_separator, MenuRow};
+/// let t = tokito_ui::Tokens::dark();
+/// menu_row(ui, &t, MenuRow::new("Copy"));
+/// menu_separator(ui, &t);
+/// menu_row(ui, &t, MenuRow::new("Delete").destructive(true));
+/// # });
+/// ```
 pub fn menu_separator(ui: &mut Ui, t: &Tokens) {
     menu_separator_named(ui, t, &MenuLabels::default().separator);
 }
@@ -643,6 +688,18 @@ pub(super) fn menu_separator_named(ui: &mut Ui, t: &Tokens, name: &str) {
 /// A menu section label: sentence case, 11.5 / 500 in `text_3` (6 above,
 /// 4 below, 8 in from the start). Not [`caption_label`](crate::components::caption_label),
 /// which is the upper-case table-header style.
+///
+/// It is a label to assistive technology and is not focusable, so arrow keys
+/// skip it.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_label, menu_row, MenuRow};
+/// let t = tokito_ui::Tokens::dark();
+/// menu_label(ui, &t, "Workspace");
+/// menu_row(ui, &t, MenuRow::new("Invite people"));
+/// # });
+/// ```
 pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
     label_row(ui, t, text, "", false);
 }
@@ -650,6 +707,15 @@ pub fn menu_label(ui: &mut Ui, t: &Tokens, text: &str) {
 /// A [`menu_label`] with a muted, right-aligned keyboard-shortcut `hint`
 /// (the shortcut that opens the section). Empty paints nothing. The hint
 /// mirrors under RTL.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_label_with_hint, menu_row, MenuRow};
+/// let t = tokito_ui::Tokens::dark();
+/// menu_label_with_hint(ui, &t, "Recent", "⌘R");
+/// menu_row(ui, &t, MenuRow::new("design-v2"));
+/// # });
+/// ```
 pub fn menu_label_with_hint(ui: &mut Ui, t: &Tokens, text: &str, hint: &str) {
     label_row(ui, t, text, hint, false);
 }
@@ -704,7 +770,17 @@ pub(crate) fn label_row(ui: &mut Ui, t: &Tokens, text: &str, hint: &str, inset: 
 
 /// A small rounded square carrying the initial of an organization, `side`
 /// pt wide (18 in a menu row): `accent_2_soft` fill with a lightened
-/// `accent_2` initial. Public so an org switcher can reuse it.
+/// `accent_2` initial. Public so an org switcher can reuse it. The initial is
+/// the first character of `name`, upper-cased, or `?` for an empty name. The
+/// mark is decorative: it has no accessible name of its own.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::org_mark;
+/// let t = tokito_ui::Tokens::dark();
+/// org_mark(ui, &t, "Acme", 18.0);
+/// # });
+/// ```
 pub fn org_mark(ui: &mut Ui, t: &Tokens, name: &str, side: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
     paint_org_mark_sized(ui, t, rect, &initial_of(name), side);
@@ -743,7 +819,17 @@ fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f3
 
 /// A wrapping note inside a menu: 12 in `text_2`, 8 in from the sides, 4 above
 /// and below. For the reason a row is missing or disabled; a [`menu_row`] cuts
-/// a long label instead.
+/// a long label instead. It is a label to assistive technology and is not
+/// focusable.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_note, menu_row, MenuRow};
+/// let t = tokito_ui::Tokens::dark();
+/// menu_row(ui, &t, MenuRow::new("Export").disabled(true));
+/// menu_note(ui, &t, "Export needs a saved design.");
+/// # });
+/// ```
 pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
     let width = (ui.available_width() - t.spacing.s2 * 2.0).max(t.spacing.s7);
     let mut job = egui::text::LayoutJob::single_section(
@@ -772,6 +858,18 @@ pub fn menu_note(ui: &mut Ui, t: &Tokens, text: &str) {
 /// scrollbar shows at rest (egui's floating bar is invisible until the pointer
 /// nears it): a thin `border_strong` handle on the menu's `card`, `text_3` on
 /// hover. `id_source` keys the scroll position.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::menu::{menu_row, menu_scroll, MenuRow};
+/// let t = tokito_ui::Tokens::dark();
+/// menu_scroll(ui, &t, "projects", |ui| {
+///     for name in ["Alpha", "Beta", "Gamma"] {
+///         menu_row(ui, &t, MenuRow::new(name));
+///     }
+/// });
+/// # });
+/// ```
 pub fn menu_scroll<R>(
     ui: &mut Ui,
     t: &Tokens,

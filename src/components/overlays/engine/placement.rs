@@ -11,11 +11,17 @@ use egui::{pos2, vec2, Pos2, Rect, Vec2};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Side {
+    /// Above the anchor.
     Top,
+    /// To the right of the anchor.
     Right,
+    /// Below the anchor.
     Bottom,
+    /// To the left of the anchor.
     Left,
+    /// The leading side: left in left-to-right text, right in right-to-left.
     Start,
+    /// The trailing side: right in left-to-right text, left in right-to-left.
     End,
 }
 
@@ -33,6 +39,8 @@ impl Side {
         }
     }
 
+    /// The side across the anchor: `Top` and `Bottom` swap, `Left` and
+    /// `Right` swap, `Start` and `End` swap.
     #[must_use]
     pub fn opposite(self) -> Self {
         match self {
@@ -55,8 +63,11 @@ impl Side {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Align {
+    /// Line up with the leading edge of the anchor.
     Start,
+    /// Centre on the anchor.
     Center,
+    /// Line up with the trailing edge of the anchor.
     End,
 }
 
@@ -74,8 +85,11 @@ pub enum Sticky {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum MatchWidth {
+    /// Keep the surface's natural width.
     No,
+    /// Widen the surface to the anchor's width if it is narrower.
     AtLeast,
+    /// Make the surface exactly as wide as the anchor.
     Exactly,
 }
 
@@ -93,13 +107,17 @@ pub enum MaxHeight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Arrow {
+    /// Length of the arrow's base along the surface edge, in px.
     pub width: f32,
+    /// How far the arrow tip reaches from the surface edge, in px.
     pub height: f32,
     /// Kept clear between the arrow and a corner of the surface.
     pub padding: f32,
 }
 
 impl Arrow {
+    /// An arrow sized by the overlay tokens, kept clear of corners by the
+    /// theme's `radius.md`.
     #[must_use]
     pub fn new(t: &Tokens, o: &super::super::OverlayTokens) -> Self {
         Self {
@@ -115,7 +133,9 @@ impl Arrow {
 #[non_exhaustive]
 #[must_use]
 pub struct Placement {
+    /// The preferred side. Flipping may choose the opposite one.
     pub side: Side,
+    /// How the surface lines up with the anchor edge.
     pub align: Align,
     /// Gap between the anchor and the surface (the arrow adds its height).
     pub side_offset: f32,
@@ -125,11 +145,15 @@ pub struct Placement {
     pub avoid_collisions: bool,
     /// Kept clear between the surface and the bounds.
     pub collision_padding: f32,
+    /// How far the surface may shift along the edge to stay on screen.
     pub sticky: Sticky,
     /// Hide the surface while the anchor is scrolled out of its clip rect.
     pub hide_when_detached: bool,
+    /// A pointer from the surface to the anchor, or `None` for no arrow.
     pub arrow: Option<Arrow>,
+    /// Whether the surface takes the anchor's width.
     pub match_anchor_width: MatchWidth,
+    /// The cap on the surface's size on the main axis.
     pub max_height: MaxHeight,
 }
 
@@ -150,52 +174,65 @@ impl Placement {
             max_height: MaxHeight::Available,
         }
     }
+    /// A surface below the anchor: [`Placement::new`] with [`Side::Bottom`].
     pub fn below(t: &Tokens) -> Self {
         Self::new(t, Side::Bottom)
     }
+    /// A surface above the anchor: [`Placement::new`] with [`Side::Top`].
     pub fn above(t: &Tokens) -> Self {
         Self::new(t, Side::Top)
     }
+    /// Set the preferred side.
     pub fn side(mut self, side: Side) -> Self {
         self.side = side;
         self
     }
+    /// Set the alignment along the anchor edge.
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
         self
     }
+    /// Set the gap between anchor and surface, in px.
     pub fn side_offset(mut self, offset: f32) -> Self {
         self.side_offset = offset;
         self
     }
+    /// Set the shift along the anchor edge, in px.
     pub fn align_offset(mut self, offset: f32) -> Self {
         self.align_offset = offset;
         self
     }
+    /// Turn flipping and shifting on or off.
     pub fn avoid_collisions(mut self, avoid: bool) -> Self {
         self.avoid_collisions = avoid;
         self
     }
+    /// Set the margin kept clear inside the bounds, in px.
     pub fn collision_padding(mut self, padding: f32) -> Self {
         self.collision_padding = padding;
         self
     }
+    /// Set how far the surface may shift to stay on screen.
     pub fn sticky(mut self, sticky: Sticky) -> Self {
         self.sticky = sticky;
         self
     }
+    /// Hide the surface while its anchor is scrolled out of its clip rect.
     pub fn hide_when_detached(mut self, hide: bool) -> Self {
         self.hide_when_detached = hide;
         self
     }
+    /// Set the arrow, or `None` for no arrow.
     pub fn arrow(mut self, arrow: Option<Arrow>) -> Self {
         self.arrow = arrow;
         self
     }
+    /// Set whether the surface takes the anchor's width.
     pub fn match_anchor_width(mut self, w: MatchWidth) -> Self {
         self.match_anchor_width = w;
         self
     }
+    /// Set the cap on the surface's main-axis size.
     pub fn max_height(mut self, h: MaxHeight) -> Self {
         self.max_height = h;
         self
@@ -214,10 +251,13 @@ pub struct PlaceInput {
     pub size: Vec2,
     /// The region the surface must stay inside (usually the screen).
     pub bounds: Rect,
+    /// The text direction, which resolves `Start` and `End`.
     pub direction: Direction,
 }
 
 impl PlaceInput {
+    /// An input whose clip rect is the bounds, so the anchor never counts as
+    /// detached until [`PlaceInput::clip`] narrows it.
     #[must_use]
     pub fn new(anchor: Rect, size: Vec2, bounds: Rect, direction: Direction) -> Self {
         Self {
@@ -228,6 +268,7 @@ impl PlaceInput {
             direction,
         }
     }
+    /// Set the anchor's visible region.
     #[must_use]
     pub fn clip(mut self, clip: Rect) -> Self {
         self.clip = clip;
@@ -243,6 +284,7 @@ pub struct Placed {
     pub rect: Rect,
     /// The physical side used after flipping.
     pub side: Side,
+    /// The alignment that was requested.
     pub align: Align,
     /// The arrow tip's coordinate along the anchor edge (x on a top or
     /// bottom side, y on a left or right side).
