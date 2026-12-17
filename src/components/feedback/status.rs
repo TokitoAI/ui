@@ -55,6 +55,12 @@ pub fn status_card<R>(
 /// optional action and close affordance. Consumers should remember dismissal
 /// state and provide another discoverable route back to the same information.
 ///
+/// The card draws above an open modal. Its buttons join the Tab order only
+/// while no modal is open; the [`toaster`]'s hotkey reaches the card either
+/// way, after any toasts. With focus on the card, Tab and Shift+Tab move
+/// between its buttons. Past either end, on Escape, or when it is dismissed,
+/// focus goes back to where it was before the hotkey.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// # use tokito_ui::{components::*, icons::ph};
@@ -124,7 +130,9 @@ fn status_card_frame<R>(
         BannerKind::Accent => t.colors.primary,
     };
     let owner = ui.make_persistent_id(("status", title));
-    let mut dismissed = crate::keyboard::take_escape(ui.ctx(), owner);
+    // Escape reaches the card only while one of its buttons has focus.
+    let escaped = crate::keyboard::take_escape(ui.ctx(), owner);
+    let mut dismissed = escaped;
     let mut action_clicked = false;
     let shadow = if floating {
         t.elevation.sm
@@ -154,7 +162,13 @@ fn status_card_frame<R>(
                             Layout::right_to_left(Align::Center)
                         },
                         |ui| {
+                            // A floating card is a notice region: Tab moves
+                            // between its own controls, in the order added.
+                            if floating {
+                                super::regions::tab(ui.ctx(), owner);
+                            }
                             let tab_stop = !floating || crate::focus::notice_tab_stop(ui);
+                            let mut controls = Vec::new();
                             let side = t.spacing.s5 - t.spacing.half;
                             let close = Button::icon(icons::ph::X)
                                 .frame(ButtonFrame::OnHover)
@@ -163,6 +177,7 @@ fn status_card_frame<R>(
                                 .glyph_size(side * 0.5)
                                 .tab_stop(tab_stop)
                                 .show(ui, t);
+                            controls.push(close.id);
                             crate::a11y::button(&close, "Dismiss status");
                             if close.has_focus() {
                                 crate::keyboard::claim_escape(ui.ctx(), owner);
@@ -179,10 +194,28 @@ fn status_card_frame<R>(
                                     .height(side)
                                     .tab_stop(tab_stop)
                                     .show(ui, t);
+                                controls.push(action.id);
                                 if action.has_focus() {
                                     crate::keyboard::claim_escape(ui.ctx(), owner);
                                 }
                                 action_clicked = action.clicked();
+                            }
+                            if floating {
+                                let ctx = ui.ctx();
+                                let inside = escaped
+                                    || ctx
+                                        .memory(|m| m.focused())
+                                        .is_some_and(|f| controls.contains(&f));
+                                if !dismissed {
+                                    super::regions::register(
+                                        ctx,
+                                        owner,
+                                        super::regions::Kind::Status,
+                                        controls,
+                                    );
+                                } else if inside {
+                                    super::regions::give_back(ctx);
+                                }
                             }
                         },
                     );

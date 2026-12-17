@@ -34,13 +34,19 @@ All notable changes to TokitoUI are listed here. The format follows
   buttons stay clickable.
   - A press on a card no longer counts as a press outside the dialog or a
     popover. A press between two cards still does.
-  - Tab stays inside the dialog. The toaster's hotkey still focuses a toast,
-    Tab from there moves into the dialog, and focus goes back to where it
-    was when the toast closes.
+  - Tab stays inside the dialog. The toaster's hotkey (Alt+T by default) is
+    the key for going to notifications, with or without a dialog open: the
+    toasts first, then the floating status card. Pressed again it moves to
+    the next one and wraps after the last. Inside one, Tab and Shift+Tab move
+    between its buttons. Past the last or first button, on Escape, or when it
+    closes, focus goes back to where it was before the hotkey.
   - Their buttons' tooltips are overlay tooltips that draw above the card.
     Like every overlay tooltip, they also open on keyboard focus.
 - A tooltip is as tall as its text. It used to fill the room between its
   trigger and the window edge.
+- A focus ring on a control at the edge of a dialog, sheet or drawer body
+  is drawn whole. The body's scroll area clipped it, along with the bottom
+  row of the controls' borders.
 - The account chip draws its open state while its menu is open. It now reads
   the overlay engine instead of egui popup memory.
 

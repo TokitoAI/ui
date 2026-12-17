@@ -281,12 +281,13 @@ pub(crate) fn pressed_outside(ctx: &Context, id: Id) -> bool {
 }
 
 /// Notice cards drawn in this pass or the last one: the layer each was
-/// drawn in, its rect and the pass.
+/// drawn in, its rect and the pass. Each viewport keeps its own, as each
+/// counts its own passes and a card is pressed only in its own window.
 #[derive(Clone, Default)]
 struct NoticeCards(Vec<(LayerId, Rect, u64)>);
 
-fn notice_cards_key() -> Id {
-    Id::unique("tokito_ui.notice_cards")
+fn notice_cards_key(ctx: &Context) -> Id {
+    Id::unique("tokito_ui.notice_cards").with(ctx.viewport_id())
 }
 
 /// Record a notice card, a toast or the floating status card, drawn at
@@ -294,8 +295,9 @@ fn notice_cards_key() -> Id {
 /// dropped.
 pub(crate) fn notice_card(ctx: &Context, layer: LayerId, rect: Rect) {
     let now = ctx.cumulative_pass_nr();
+    let key = notice_cards_key(ctx);
     ctx.data_mut(|d| {
-        let cards = d.get_temp_mut_or_default::<NoticeCards>(notice_cards_key());
+        let cards = d.get_temp_mut_or_default::<NoticeCards>(key);
         cards.0.retain(|(l, _, seen)| *l != layer || *seen == now);
         cards.0.push((layer, rect, now));
     });
@@ -305,8 +307,9 @@ pub(crate) fn notice_card(ctx: &Context, layer: LayerId, rect: Rect) {
 /// overlay drawn before the notices this pass sees the last pass's cards.
 fn on_notice(ctx: &Context, pos: egui::Pos2) -> bool {
     let now = ctx.cumulative_pass_nr();
+    let key = notice_cards_key(ctx);
     ctx.data_mut(|d| {
-        let cards = d.get_temp_mut_or_default::<NoticeCards>(notice_cards_key());
+        let cards = d.get_temp_mut_or_default::<NoticeCards>(key);
         cards
             .0
             .retain(|(_, _, seen)| now.saturating_sub(*seen) <= 1);
@@ -320,4 +323,39 @@ pub(crate) fn focus_within(ctx: &Context, id: Id) -> Option<bool> {
     let layer = ctx.read_response(focused)?.layer_id;
     let entries = live(ctx);
     Some(family(&entries, id).iter().any(|e| e.layer == layer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{pos2, vec2, Order, RawInput, ViewportId};
+
+    fn pass(ctx: &Context, viewport: ViewportId, f: impl FnMut(&Context)) {
+        let raw = RawInput {
+            viewport_id: viewport,
+            viewports: std::iter::once((viewport, egui::ViewportInfo::default())).collect(),
+            ..Default::default()
+        };
+        ctx.run_pass(raw, f).textures_delta.clear();
+    }
+
+    #[test]
+    fn a_notice_card_exempts_presses_only_in_its_own_viewport() {
+        let ctx = Context::default();
+        let card = Rect::from_min_size(pos2(10.0, 10.0), vec2(80.0, 40.0));
+        let other = ViewportId::from_hash_of("tokito_ui.second_window");
+        pass(&ctx, ViewportId::ROOT, |ctx| {
+            notice_card(ctx, LayerId::new(Order::Debug, Id::unique("toasts")), card);
+        });
+        let mut there = None;
+        pass(&ctx, other, |ctx| {
+            there = Some(on_notice(ctx, card.center()))
+        });
+        assert_eq!(there, Some(false), "another window's card does not count");
+        let mut here = None;
+        pass(&ctx, ViewportId::ROOT, |ctx| {
+            here = Some(on_notice(ctx, card.center()))
+        });
+        assert_eq!(here, Some(true), "the card counts in its own window");
+    }
 }
