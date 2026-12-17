@@ -1,5 +1,5 @@
 //! The twelve blocks and the list that the example, the gallery and the tests share.
-use tokito_ui::Tokens;
+use tokito_ui::{theme, Tokens};
 
 pub mod app_shell;
 pub mod charts_dashboard;
@@ -13,6 +13,51 @@ pub mod file_tree;
 pub mod inspector_sheet;
 pub mod settings;
 pub mod sign_in_dialog;
+
+/// A row that follows the layout direction. `Ui::horizontal` is always left to right.
+pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let layout = theme::horizontal(ui.ctx(), egui::Align::Center);
+    let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(size, layout, add).inner
+}
+
+/// The layout of a column of rows that start at the start edge: left aligned, or right
+/// aligned in a right-to-left layout.
+pub fn start_aligned(ctx: &egui::Context) -> egui::Layout {
+    egui::Layout::top_down(if theme::is_rtl(ctx) {
+        egui::Align::Max
+    } else {
+        egui::Align::Min
+    })
+}
+
+/// The two columns of a page with a side column.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    Side,
+    Main,
+}
+
+/// A fixed-width side column and a main column that takes the rest, top aligned. The side
+/// column is at the start edge, so it moves to the right in a right-to-left layout.
+/// `content` draws one column per call.
+pub fn side_and_main(
+    ui: &mut egui::Ui,
+    side_width: f32,
+    mut content: impl FnMut(&mut egui::Ui, Column),
+) {
+    let layout = theme::horizontal(ui.ctx(), egui::Align::Min);
+    let column = start_aligned(ui.ctx());
+    ui.with_layout(layout, |ui| {
+        let height = ui.available_height();
+        ui.allocate_ui_with_layout(egui::vec2(side_width, height), column, |ui| {
+            content(ui, Column::Side);
+        });
+        ui.allocate_ui_with_layout(ui.available_size(), column, |ui| {
+            content(ui, Column::Main);
+        });
+    });
+}
 
 /// One block of the catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -122,19 +167,108 @@ pub struct States {
     pub empty_states: empty_states::State,
 }
 
-pub fn show(id: BlockId, ui: &mut egui::Ui, t: &Tokens, s: &mut States) {
+/// What a block tells its host app. Each block's own `Action` is its contract.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BlockAction {
+    AppShell(app_shell::Action),
+    Dashboard(dashboard::Action),
+    Settings(settings::Action),
+    CommandPalette(command_palette::Action),
+    InspectorSheet(inspector_sheet::Action),
+    DataWorkspace(data_workspace::Action),
+    DualPane(dual_pane::Action),
+    FileTree(file_tree::Action),
+    ChartsDashboard(charts_dashboard::Action),
+    DateRangeFilter(date_range_filter::Action),
+    SignInDialog(sign_in_dialog::Action),
+    EmptyStates(empty_states::Action),
+}
+
+impl BlockAction {
+    /// A short sentence for a toast or a log line.
+    pub fn describe(&self) -> String {
+        match self {
+            BlockAction::AppShell(app_shell::Action::Navigate(route)) => {
+                format!("Go to {}", route.title())
+            }
+            BlockAction::AppShell(app_shell::Action::Command(command))
+            | BlockAction::CommandPalette(command_palette::Action::Run(command)) => {
+                format!("Run: {}", command.label())
+            }
+            BlockAction::Dashboard(dashboard::Action::NewDesign) => "New design".to_owned(),
+            BlockAction::Dashboard(dashboard::Action::ReviewParts) => {
+                "Review end-of-life parts".to_owned()
+            }
+            BlockAction::Settings(settings::Action::Theme(theme)) => {
+                format!("Theme: {theme:?}")
+            }
+            BlockAction::Settings(settings::Action::Save) => "Save settings".to_owned(),
+            BlockAction::Settings(settings::Action::Reset) => "Reset settings".to_owned(),
+            BlockAction::InspectorSheet(inspector_sheet::Action::Apply { part, .. }) => {
+                format!("Apply changes to part {}", part + 1)
+            }
+            BlockAction::InspectorSheet(inspector_sheet::Action::Cancel { part }) => {
+                format!("Discard changes to part {}", part + 1)
+            }
+            BlockAction::DataWorkspace(data_workspace::Action::AddPart) => "Add part".to_owned(),
+            BlockAction::DualPane(dual_pane::Action::Select { net }) => {
+                format!("Select net {net}")
+            }
+            BlockAction::FileTree(file_tree::Action::Open { file }) => format!("Open {file}"),
+            BlockAction::ChartsDashboard(charts_dashboard::Action::Activate { chart, .. }) => {
+                format!("Open the {chart:?} chart")
+            }
+            BlockAction::DateRangeFilter(date_range_filter::Action::Range(range)) => match range {
+                Some(_) => "Filter orders by date".to_owned(),
+                None => "Show orders from all dates".to_owned(),
+            },
+            BlockAction::SignInDialog(sign_in_dialog::Action::SignIn { email, .. }) => {
+                format!("Sign in as {email}")
+            }
+            BlockAction::SignInDialog(sign_in_dialog::Action::ContinueWithGitHub) => {
+                "Continue with GitHub".to_owned()
+            }
+            BlockAction::SignInDialog(sign_in_dialog::Action::ForgotPassword) => {
+                "Reset password".to_owned()
+            }
+            BlockAction::EmptyStates(empty_states::Action::NewProject) => "New project".to_owned(),
+            BlockAction::EmptyStates(empty_states::Action::ImportProject) => {
+                "Import project".to_owned()
+            }
+            BlockAction::EmptyStates(empty_states::Action::ClearSearch) => {
+                "Clear search".to_owned()
+            }
+            BlockAction::EmptyStates(empty_states::Action::TryAgain) => "Try again".to_owned(),
+        }
+    }
+}
+
+pub fn show(id: BlockId, ui: &mut egui::Ui, t: &Tokens, s: &mut States) -> Option<BlockAction> {
     match id {
-        BlockId::AppShell => app_shell::show(ui, t, &mut s.app_shell),
-        BlockId::Dashboard => dashboard::show(ui, t, &mut s.dashboard),
-        BlockId::Settings => settings::show(ui, t, &mut s.settings),
-        BlockId::CommandPalette => command_palette::show(ui, t, &mut s.command_palette),
-        BlockId::InspectorSheet => inspector_sheet::show(ui, t, &mut s.inspector_sheet),
-        BlockId::DataWorkspace => data_workspace::show(ui, t, &mut s.data_workspace),
-        BlockId::DualPane => dual_pane::show(ui, t, &mut s.dual_pane),
-        BlockId::FileTree => file_tree::show(ui, t, &mut s.file_tree),
-        BlockId::ChartsDashboard => charts_dashboard::show(ui, t, &mut s.charts_dashboard),
-        BlockId::DateRangeFilter => date_range_filter::show(ui, t, &mut s.date_range_filter),
-        BlockId::SignInDialog => sign_in_dialog::show(ui, t, &mut s.sign_in_dialog),
-        BlockId::EmptyStates => empty_states::show(ui, t, &mut s.empty_states),
+        BlockId::AppShell => app_shell::show(ui, t, &mut s.app_shell).map(BlockAction::AppShell),
+        BlockId::Dashboard => dashboard::show(ui, t, &mut s.dashboard).map(BlockAction::Dashboard),
+        BlockId::Settings => settings::show(ui, t, &mut s.settings).map(BlockAction::Settings),
+        BlockId::CommandPalette => {
+            command_palette::show(ui, t, &mut s.command_palette).map(BlockAction::CommandPalette)
+        }
+        BlockId::InspectorSheet => {
+            inspector_sheet::show(ui, t, &mut s.inspector_sheet).map(BlockAction::InspectorSheet)
+        }
+        BlockId::DataWorkspace => {
+            data_workspace::show(ui, t, &mut s.data_workspace).map(BlockAction::DataWorkspace)
+        }
+        BlockId::DualPane => dual_pane::show(ui, t, &mut s.dual_pane).map(BlockAction::DualPane),
+        BlockId::FileTree => file_tree::show(ui, t, &mut s.file_tree).map(BlockAction::FileTree),
+        BlockId::ChartsDashboard => {
+            charts_dashboard::show(ui, t, &mut s.charts_dashboard).map(BlockAction::ChartsDashboard)
+        }
+        BlockId::DateRangeFilter => date_range_filter::show(ui, t, &mut s.date_range_filter)
+            .map(BlockAction::DateRangeFilter),
+        BlockId::SignInDialog => {
+            sign_in_dialog::show(ui, t, &mut s.sign_in_dialog).map(BlockAction::SignInDialog)
+        }
+        BlockId::EmptyStates => {
+            empty_states::show(ui, t, &mut s.empty_states).map(BlockAction::EmptyStates)
+        }
     }
 }

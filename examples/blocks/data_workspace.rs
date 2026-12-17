@@ -34,6 +34,12 @@ impl StockFilter {
 /// Below this many units a part counts as low on stock.
 pub const LOW_BELOW: u32 = 100;
 
+/// What the workspace tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    AddPart,
+}
+
 pub struct State {
     pub grid: GridState,
     pub query: String,
@@ -134,7 +140,8 @@ pub fn count(filter: StockFilter) -> usize {
     PARTS.iter().filter(|p| filter.admits(p.stock)).count()
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -177,8 +184,11 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         }
                     },
                     |slot| {
-                        let _ = slot
+                        let add = slot
                             .add(|ui| Button::new("Add part").leading_icon(ph::PLUS).show(ui, t));
+                        if add.clicked() {
+                            action = Some(Action::AddPart);
+                        }
                     },
                 );
             if before != (s.stock, s.query.clone()) {
@@ -188,29 +198,27 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             let rows: Vec<usize> = (0..PARTS.len())
                 .filter(|&i| s.stock.admits(PARTS[i].stock) && matches(&PARTS[i], &s.query))
                 .collect();
-            ui.label(format!("{} of {} parts", rows.len(), PARTS.len()));
-            ui.add_space(t.spacing.s2);
             let keys: Vec<Id> = rows.iter().map(|&i| Id::unique(("part", i))).collect();
             let columns = [
                 GridColumn::new(
                     Id::unique("reference"),
-                    DataColumn::new("Reference", ColumnWidth::Flex(t.sizes.sidebar_width * 0.6)),
+                    DataColumn::new("Reference", ColumnWidth::Flex(t.sizes.column_medium)),
                 ),
                 GridColumn::new(
                     Id::unique("value"),
-                    DataColumn::new("Value", ColumnWidth::Flex(t.sizes.sidebar_width * 0.8)),
+                    DataColumn::new("Value", ColumnWidth::Flex(t.sizes.column_wide)),
                 ),
                 GridColumn::new(
                     Id::unique("package"),
-                    DataColumn::new("Package", ColumnWidth::Flex(t.sizes.sidebar_width * 0.8)),
+                    DataColumn::new("Package", ColumnWidth::Flex(t.sizes.column_wide)),
                 ),
                 GridColumn::new(
                     Id::unique("category"),
-                    DataColumn::new("Category", ColumnWidth::Flex(t.sizes.sidebar_width * 0.8)),
+                    DataColumn::new("Category", ColumnWidth::Flex(t.sizes.column_wide)),
                 ),
                 GridColumn::new(
                     Id::unique("stock"),
-                    DataColumn::numeric("Stock", ColumnWidth::Fixed(t.sizes.sidebar_width * 0.5)),
+                    DataColumn::numeric("Stock", ColumnWidth::Fixed(t.sizes.column_narrow)),
                 ),
             ];
             let page = [NonZeroUsize::new(PAGE_SIZE).expect("the page size is not zero")];
@@ -237,4 +245,5 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                 },
             );
         });
+    action
 }

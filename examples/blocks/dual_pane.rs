@@ -2,6 +2,13 @@
 use tokito_ui::components::*;
 use tokito_ui::Tokens;
 
+/// What the view tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A net was picked in the list.
+    Select { net: &'static str },
+}
+
 pub struct State {
     /// Each pane's share of the width, in percent.
     pub sizes: [f32; 2],
@@ -84,9 +91,12 @@ const NETS: [Net; 8] = [
     },
 ];
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
-    let caption = ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
-    let size = ui.available_size() - egui::vec2(t.spacing.s4 * 2.0, t.spacing.s4 * 2.0 + caption);
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
+    let size = ui.available_size() - egui::vec2(t.spacing.s4 * 2.0, t.spacing.s4 * 2.0);
+    // The scroll area clips to its own rectangle, which would cut the focus ring of a
+    // row at its edge. Leave room for the ring inside the area.
+    let ring = egui::Margin::same((t.sizes.ring_offset + t.sizes.ring_width).ceil() as i8);
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -104,6 +114,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         section_header(ui, t, "Nets", None);
                         egui::ScrollArea::vertical()
                             .id_salt("nets_scroll")
+                            .content_margin(ring)
                             .auto_shrink(false)
                             .show(ui, |ui| {
                                 for (i, net) in NETS.iter().enumerate() {
@@ -116,6 +127,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                                         .show(ui, t);
                                     if response.clicked() {
                                         *selected = i;
+                                        action = Some(Action::Select { net: net.name });
                                     }
                                 }
                             });
@@ -138,6 +150,6 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         });
                     }
                 });
-            ui.label(format!("Split {:.0}% / {:.0}%", s.sizes[0], s.sizes[1]));
         });
+    action
 }

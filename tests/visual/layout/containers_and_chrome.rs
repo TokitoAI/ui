@@ -1332,3 +1332,59 @@ fn list_row_states_and_rtl() {
         case.snapshot(&mut rh, "layout/list-row-rtl");
     });
 }
+
+/// Arrow presses keep reaching a focused resize handle. Without a focus lock egui moves
+/// focus to the next widget after the first press, so a keyboard resize took one step.
+#[test]
+fn a_resize_handle_keeps_focus_across_arrow_presses() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        struct RState {
+            sizes: [f32; 2],
+        }
+        let mut h = testing::builder(t)
+            .with_size(vec2(520.0, 220.0))
+            .build_ui_state(
+                |ui, st: &mut RState| {
+                    let specs = [
+                        PanelSpec::new(30.0).min_size(10.0),
+                        PanelSpec::new(70.0).min_size(10.0),
+                    ];
+                    let _ = ResizableGroup::new(ui, "keys")
+                        .size(vec2(500.0, 200.0))
+                        .show_controlled(ui, &t, &specs, &mut st.sizes, |ui, idx, _| {
+                            // Widgets beside the handle for egui to move focus to.
+                            let _ = ui.button(format!("Pane {}", idx + 1));
+                        });
+                },
+                RState {
+                    sizes: [30.0, 70.0],
+                },
+            );
+        h.run_steps(2);
+        h.get_by_label("Resize panels 1 and 2").focus();
+        h.run_steps(2);
+        let start = h.state().sizes[0];
+        for _ in 0..5 {
+            h.key_press(Key::ArrowRight);
+            h.run_steps(2);
+        }
+        assert!(
+            (h.state().sizes[0] - (start + 10.0)).abs() < 0.01,
+            "five ArrowRight presses move the handle 2% each: {} -> {}",
+            start,
+            h.state().sizes[0]
+        );
+        assert!(
+            h.get_by_label("Resize panels 1 and 2").is_focused(),
+            "focus stays on the handle"
+        );
+        h.key_press(Key::ArrowLeft);
+        h.run_steps(2);
+        assert!(
+            (h.state().sizes[0] - (start + 8.0)).abs() < 0.01,
+            "ArrowLeft still resizes after five presses"
+        );
+        case.snapshot(&mut h, "layout/resizable-repeated-arrows");
+    });
+}

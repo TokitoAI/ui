@@ -3,58 +3,114 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
-#[derive(Default)]
-pub struct State {
-    pub open: bool,
-    pub query: String,
-    /// The label of the command that ran last.
-    pub last: Option<String>,
+/// What the palette can run. The host decides what each command does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    GoSchematic,
+    GoPcb,
+    GoBom,
+    RunErc,
+    ExportGerbers,
+    ExportBomCsv,
+    Shortcuts,
+    ReportIssue,
 }
 
-struct Command {
-    key: &'static str,
-    label: &'static str,
-    shortcut: &'static str,
-}
+impl Command {
+    pub fn label(self) -> &'static str {
+        match self {
+            Command::GoSchematic => "Schematic",
+            Command::GoPcb => "PCB layout",
+            Command::GoBom => "Bill of materials",
+            Command::RunErc => "Run electrical rules check",
+            Command::ExportGerbers => "Export Gerbers",
+            Command::ExportBomCsv => "Export BOM as CSV",
+            Command::Shortcuts => "Keyboard shortcuts",
+            Command::ReportIssue => "Report an issue",
+        }
+    }
 
-const fn command(key: &'static str, label: &'static str, shortcut: &'static str) -> Command {
-    Command {
-        key,
-        label,
-        shortcut,
+    fn shortcut(self) -> &'static str {
+        match self {
+            Command::RunErc => "Ctrl+E",
+            Command::Shortcuts => "?",
+            _ => "",
+        }
     }
 }
 
 const GROUPS: [(&str, &[Command]); 3] = [
     (
         "Go to",
-        &[
-            command("go-schematic", "Schematic", ""),
-            command("go-pcb", "PCB layout", ""),
-            command("go-bom", "Bill of materials", ""),
-        ],
+        &[Command::GoSchematic, Command::GoPcb, Command::GoBom],
     ),
     (
         "Actions",
         &[
-            command("erc", "Run electrical rules check", "Ctrl+E"),
-            command("gerbers", "Export Gerbers", ""),
-            command("bom-csv", "Export BOM as CSV", ""),
+            Command::RunErc,
+            Command::ExportGerbers,
+            Command::ExportBomCsv,
         ],
     ),
-    (
-        "Help",
-        &[
-            command("shortcuts", "Keyboard shortcuts", "?"),
-            command("issue", "Report an issue", ""),
-        ],
-    ),
+    ("Help", &[Command::Shortcuts, Command::ReportIssue]),
 ];
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
-    if command_shortcut_pressed(ui.ctx()) {
-        s.open = true;
+/// What the block tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Run(Command),
+}
+
+/// The palette's own state, so another block can open the same palette.
+#[derive(Default)]
+pub struct Palette {
+    pub open: bool,
+    pub query: String,
+}
+
+impl Palette {
+    /// Open on Ctrl+K (Cmd+K on macOS).
+    pub fn open_on_shortcut(&mut self, ctx: &egui::Context) {
+        if command_shortcut_pressed(ctx) {
+            self.open = true;
+        }
     }
+
+    /// Show the dialog while it is open. Returns the command the person ran.
+    pub fn show(&mut self, ctx: &egui::Context, t: &Tokens) -> Option<Command> {
+        let response = CommandDialog::new("palette", &mut self.open, &mut self.query)
+            .title("Command palette")
+            .placeholder("Type a command or search")
+            .show(ctx, t, |c| {
+                for (heading, commands) in GROUPS {
+                    c.group(heading, |c| {
+                        for command in commands {
+                            let mut item = CommandItem::new(command.label(), command.label());
+                            if !command.shortcut().is_empty() {
+                                item = item.shortcut(command.shortcut());
+                            }
+                            c.item(item);
+                        }
+                    });
+                }
+            });
+        let key = response.selected?;
+        GROUPS
+            .iter()
+            .flat_map(|(_, commands)| commands.iter().copied())
+            .find(|command| command.label() == key)
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    pub palette: Palette,
+    /// The command that ran last.
+    pub last: Option<Command>,
+}
+
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    s.palette.open_on_shortcut(ui.ctx());
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -76,38 +132,18 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         .show(ui, t)
                         .clicked()
                     {
-                        s.open = true;
+                        s.palette.open = true;
                     }
                     let _ = kbd_row(ui, t, &["Ctrl", "K"]);
                 },
             );
             ui.add_space(t.spacing.s4);
-            match &s.last {
-                Some(label) => ui.label(format!("Last command: {label}")),
+            match s.last {
+                Some(command) => ui.label(format!("Last command: {}", command.label())),
                 None => ui.label("No command run yet"),
             };
         });
-    let response = CommandDialog::new("palette", &mut s.open, &mut s.query)
-        .title("Command palette")
-        .placeholder("Type a command or search")
-        .show(ui.ctx(), t, |c| {
-            for (heading, commands) in GROUPS {
-                c.group(heading, |c| {
-                    for command in commands {
-                        let mut item = CommandItem::new(command.key, command.label);
-                        if !command.shortcut.is_empty() {
-                            item = item.shortcut(command.shortcut);
-                        }
-                        c.item(item);
-                    }
-                });
-            }
-        });
-    if let Some(key) = response.selected {
-        s.last = GROUPS
-            .iter()
-            .flat_map(|(_, commands)| commands.iter())
-            .find(|command| command.key == key)
-            .map(|command| command.label.to_owned());
-    }
+    let ran = s.palette.show(ui.ctx(), t)?;
+    s.last = Some(ran);
+    Some(Action::Run(ran))
 }

@@ -3,12 +3,32 @@ use egui::Id;
 use tokito_ui::components::*;
 use tokito_ui::Tokens;
 
+use super::row;
+
+/// What a person can change about one part.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Details {
+    pub notes: String,
+    pub exclude: bool,
+}
+
+/// What the block tells its host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Apply was pressed: the draft is now the part's saved details.
+    Apply { part: usize, details: Details },
+    /// Cancel or Escape: the draft is dropped.
+    Cancel { part: usize },
+}
+
 #[derive(Default)]
 pub struct State {
     pub open: bool,
     pub selected: usize,
-    pub notes: String,
-    pub exclude: bool,
+    /// The details each part has saved.
+    pub saved: [Details; PARTS.len()],
+    /// The edits in the open sheet. They reach `saved` only through Apply.
+    pub draft: Details,
 }
 
 struct Part {
@@ -55,7 +75,7 @@ const PARTS: [Part; 4] = [
     },
 ];
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -71,6 +91,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         .show(ui, t);
                     if response.clicked() {
                         s.selected = i;
+                        s.draft = s.saved[i].clone();
                         s.open = true;
                     }
                 }
@@ -79,17 +100,19 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
     let part = &PARTS[s.selected];
     let State {
         open,
-        notes,
-        exclude,
-        ..
+        selected,
+        saved,
+        draft,
     } = s;
+    let was_open = *open;
+    let mut applied = false;
     let _ = Sheet::new("inspector", SheetSide::End)
         .title(part.title)
         .description(part.description)
         .size(SheetSize::Md)
         .open(open)
         .footer(|ui| {
-            ui.horizontal(|ui| {
+            row(ui, |ui| {
                 if Button::new("Cancel")
                     .variant(ActionVariant::Outline)
                     .show(ui, t)
@@ -98,6 +121,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     ui.close();
                 }
                 if Button::new("Apply").show(ui, t).clicked() {
+                    applied = true;
                     ui.close();
                 }
             });
@@ -110,11 +134,17 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             inspector_row(ui, t, "In stock", part.stock);
             let control = Control::new(Id::unique("inspector_notes"), "Notes");
             let _ = field(ui, t, FieldOptions::new(control), |ui, control| {
-                textarea(ui, t, TextareaOptions::new(control), notes)
+                textarea(ui, t, TextareaOptions::new(control), &mut draft.notes)
             });
-            ui.horizontal(|ui| {
-                let _ = switch(ui, t, exclude, "Exclude from BOM");
-                ui.label("Exclude from BOM");
-            });
+            let _ = toggle(ui, t, &mut draft.exclude, "Exclude from BOM");
         });
+    if applied {
+        saved[*selected] = draft.clone();
+        return Some(Action::Apply {
+            part: *selected,
+            details: draft.clone(),
+        });
+    }
+    // Cancel, Escape and a click outside all drop the draft.
+    (was_open && !*open).then_some(Action::Cancel { part: *selected })
 }

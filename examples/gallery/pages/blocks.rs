@@ -5,6 +5,8 @@ use catalog::{BlockId, States};
 pub(crate) struct BlocksPage {
     selected: Option<BlockId>,
     states: States,
+    /// What the last block action was.
+    last_action: Option<String>,
 }
 
 impl BlocksPage {
@@ -13,6 +15,7 @@ impl BlocksPage {
         Self {
             selected: start.or(Some(BlockId::Dashboard)),
             states: States::default(),
+            last_action: None,
         }
     }
 }
@@ -36,6 +39,15 @@ impl Gallery {
             &mut page.selected,
         );
         ui.add_space(t.spacing.s2_5);
+        ui.label(
+            egui::RichText::new(match &page.last_action {
+                Some(action) => format!("Last action: {action}"),
+                None => "No block action yet".to_owned(),
+            })
+            .font(egui::FontId::proportional(t.typography.caption))
+            .color(t.colors.muted_foreground),
+        );
+        ui.add_space(t.spacing.s2);
         let Some(id) = page.selected else {
             return;
         };
@@ -49,7 +61,9 @@ impl Gallery {
                         ui.allocate_ui(egui::vec2(width, height), |ui| {
                             ui.set_min_size(egui::vec2(width, height));
                             ui.push_id(id.slug(), |ui| {
-                                catalog::show(id, ui, t, &mut page.states);
+                                if let Some(action) = catalog::show(id, ui, t, &mut page.states) {
+                                    page.last_action = Some(action.describe());
+                                }
                             });
                         });
                     });

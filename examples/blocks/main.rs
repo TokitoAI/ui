@@ -9,7 +9,7 @@ use tokito_ui::{theme, Tokens};
 
 #[path = "mod.rs"]
 mod catalog;
-use catalog::{BlockId, States};
+use catalog::{settings, BlockAction, BlockId, States};
 
 fn main() -> eframe::Result<()> {
     let chosen = match std::env::args().nth(1) {
@@ -28,11 +28,12 @@ fn main() -> eframe::Result<()> {
     };
     let start = chosen.unwrap_or(BlockId::ALL[0]);
     let [width, height] = start.size();
+    let chrome = Tokens::dark().sizes.control_lg + Tokens::dark().spacing.s4;
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
             .with_title("TokitoUI blocks")
-            .with_inner_size([width, height + 48.0]),
+            .with_inner_size([width, height + chrome]),
         ..Default::default()
     };
     eframe::run_native(
@@ -47,6 +48,7 @@ fn main() -> eframe::Result<()> {
                 picker: chosen.is_none(),
                 dark: 0,
                 states: States::default(),
+                toasts: c::ToastStack::default(),
             }))
         }),
     )
@@ -58,6 +60,8 @@ struct Blocks {
     picker: bool,
     dark: usize,
     states: States,
+    /// The host app's reaction to a block's action: it says what the block asked for.
+    toasts: c::ToastStack,
 }
 
 impl eframe::App for Blocks {
@@ -105,12 +109,36 @@ impl eframe::App for Blocks {
                     );
                 });
             });
+        self.toasts.set_durations(&t);
+        let mut action = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(t.colors.background))
             .show(ui, |ui| {
                 if let Some(id) = self.block {
-                    catalog::show(id, ui, &t, &mut self.states);
+                    // A window smaller than the block scrolls instead of clipping it.
+                    egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+                        action = catalog::show(id, ui, &t, &mut self.states);
+                    });
                 }
             });
+        if let Some(action) = action {
+            if let BlockAction::Settings(settings::Action::Theme(theme)) = &action {
+                self.dark = match theme {
+                    settings::Theme::Light => 1,
+                    settings::Theme::Dark => 0,
+                    settings::Theme::System => {
+                        usize::from(ctx.input(|i| i.raw.system_theme) == Some(egui::Theme::Light))
+                    }
+                };
+            }
+            self.toasts.push_info(action.describe());
+        }
+        let _ = c::toaster(
+            &ctx,
+            &t,
+            "blocks-toaster",
+            &mut self.toasts,
+            c::Toaster::new("Block actions"),
+        );
     }
 }

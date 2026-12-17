@@ -1,11 +1,12 @@
-use super::catalog::sign_in_dialog::{show, State};
+use super::catalog::sign_in_dialog::{show, Action};
 use super::catalog::BlockId;
+use super::harness;
 use egui::accesskit::Role;
 use egui::{Event, Key};
 use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::testing;
 
-fn shown(h: &egui_kittest::Harness<'_, State>, text: &str) -> bool {
+fn shown<S>(h: &egui_kittest::Harness<'_, S>, text: &str) -> bool {
     h.query_all_by_label_contains(text).next().is_some()
 }
 
@@ -13,9 +14,7 @@ fn shown(h: &egui_kittest::Harness<'_, State>, text: &str) -> bool {
 fn validate_then_submit() {
     testing::steps(|case| {
         let t = case.tokens;
-        let mut h = testing::builder(t)
-            .with_size(BlockId::SignInDialog.size())
-            .build_ui_state(move |ui, s: &mut State| show(ui, &t, s), State::default());
+        let mut h = harness(t, BlockId::SignInDialog, show);
         h.run_steps(8);
         h.get_by_role_and_label(Role::Dialog, "Sign in");
         assert!(
@@ -26,6 +25,10 @@ fn validate_then_submit() {
         h.get_by_label("Sign in to Workbench").click();
         h.run_steps(4);
         assert!(h.state().submitted && !h.state().busy);
+        assert!(
+            h.state_mut().take().is_empty(),
+            "an invalid form sends nothing"
+        );
         assert!(shown(&h, "Enter an email address like name@example.com"));
         assert!(shown(&h, "Enter your password"));
         let dialog = h.get_by_role(Role::Dialog).rect();
@@ -52,6 +55,14 @@ fn validate_then_submit() {
         h.key_press(Key::Enter);
         h.run_steps(4);
         assert!(h.state().busy, "a valid form starts the request");
+        assert_eq!(
+            h.state_mut().take(),
+            [Action::SignIn {
+                email: "jane@acme.test".into(),
+                password: "correct horse".into(),
+                remember: false,
+            }]
+        );
         case.snapshot(&mut h, "blocks/sign-in-dialog-busy");
 
         for _ in 0..10 {
@@ -68,5 +79,23 @@ fn validate_then_submit() {
         h.run_steps(8);
         assert!(!h.state().open, "Escape closes the dialog");
         assert!(h.query_by_role(Role::Dialog).is_none());
+    });
+}
+
+#[test]
+fn other_ways_in_report_their_actions() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, BlockId::SignInDialog, show);
+        h.run_steps(8);
+        h.get_by_label("Continue with GitHub").click();
+        h.run_steps(3);
+        h.get_by_label("Forgot password?").click();
+        h.run_steps(3);
+        assert_eq!(
+            h.state_mut().take(),
+            [Action::ContinueWithGitHub, Action::ForgotPassword]
+        );
+        case.snapshot(&mut h, "blocks/sign-in-dialog-open");
     });
 }

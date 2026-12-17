@@ -4,6 +4,17 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
+use super::row;
+
+/// What the screens tell their host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    NewProject,
+    ImportProject,
+    ClearSearch,
+    TryAgain,
+}
+
 pub struct State {
     pub screen: usize,
     pub steps: [bool; 4],
@@ -15,7 +26,7 @@ impl Default for State {
         Self {
             screen: 0,
             steps: [true, true, false, false],
-            query: "zzz".to_owned(),
+            query: String::new(),
         }
     }
 }
@@ -36,7 +47,8 @@ const PARTS: [(&str, &str); 6] = [
     ("Flash memory", "W25Q32 · SOIC-8"),
 ];
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -47,11 +59,12 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             ui.add_space(t.spacing.s4);
             match s.screen {
                 0 => welcome(ui, t, s),
-                1 => no_projects(ui, t),
-                2 => no_results(ui, t, s),
-                _ => offline(ui, t),
+                1 => action = no_projects(ui, t),
+                2 => action = no_results(ui, t, s),
+                _ => action = offline(ui, t),
             }
         });
+    action
 }
 
 fn welcome(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
@@ -73,22 +86,31 @@ fn welcome(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
     }
 }
 
-fn no_projects(ui: &mut egui::Ui, t: &Tokens) {
+fn no_projects(ui: &mut egui::Ui, t: &Tokens) -> Option<Action> {
+    let mut action = None;
     let _ = Empty::new(ui, "no_projects", "No projects yet")
         .variant(EmptyVariant::Dashed)
         .media_icon(ph::FOLDER_SIMPLE_PLUS, EmptyMediaVariant::Icon)
         .description("Start from a blank schematic or import a KiCad project.")
         .show_with_content(ui, t, |ui| {
-            ui.horizontal(|ui| {
-                let _ = Button::new("New project").show(ui, t);
-                let _ = Button::new("Import")
+            row(ui, |ui| {
+                if Button::new("New project").show(ui, t).clicked() {
+                    action = Some(Action::NewProject);
+                }
+                if Button::new("Import")
                     .variant(ActionVariant::Outline)
-                    .show(ui, t);
+                    .show(ui, t)
+                    .clicked()
+                {
+                    action = Some(Action::ImportProject);
+                }
             });
         });
+    action
 }
 
-fn no_results(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+fn no_results(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     let control = Control::new(Id::unique("empty_states_search"), "Search parts");
     let _ = input(
         ui,
@@ -122,6 +144,7 @@ fn no_results(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
         );
         if clear {
             s.query.clear();
+            action = Some(Action::ClearSearch);
         }
     } else {
         item_group(ui, t, "empty_states_parts", Some("Parts"), |ui| {
@@ -133,13 +156,18 @@ fn no_results(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             }
         });
     }
+    action
 }
 
-fn offline(ui: &mut egui::Ui, t: &Tokens) {
+fn offline(ui: &mut egui::Ui, t: &Tokens) -> Option<Action> {
+    let mut action = None;
     let _ = Empty::new(ui, "offline", "You're offline")
         .media_icon(ph::WIFI_SLASH, EmptyMediaVariant::Icon)
         .description("Changes stay on this computer and sync when you reconnect.")
         .show_with_content(ui, t, |ui| {
-            let _ = Button::new("Try again").show(ui, t);
+            if Button::new("Try again").show(ui, t).clicked() {
+                action = Some(Action::TryAgain);
+            }
         });
+    action
 }
