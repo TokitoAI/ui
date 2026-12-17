@@ -143,3 +143,6 @@ mod rtl;
 
 #[path = "overlays/scroll_lock.rs"]
 mod scroll_lock;
+
+#[path = "overlays/edge_body.rs"]
+mod edge_body;

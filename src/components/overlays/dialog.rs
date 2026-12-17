@@ -603,7 +603,10 @@ pub(crate) fn body_and_footer<R>(
     } else {
         (0.0, 0.0)
     };
-    let used = ui.min_rect().height();
+    // Measured from the cursor, not `min_rect`: an edge surface sets its
+    // content's minimum height to the whole sheet or drawer, so `min_rect`
+    // already spans it before the body is placed.
+    let used = ui.cursor().min.y - ui.max_rect().min.y;
     let room = (spec.height - used - footer_size.y - gap - spacing - spec.inset.sum().y).max(0.0);
     let result = Frame::new()
         .inner_margin(Margin {
