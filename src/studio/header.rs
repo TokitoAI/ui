@@ -30,7 +30,7 @@ pub struct AppHeaderActions {
     /// The new name is already written into the `project_name` buffer the
     /// caller passed in; this is just the signal to persist.
     pub renamed: bool,
-    /// The [`save_status()`] widget's response when a status was passed —
+    /// The [`save_status()`] widget's response when a status was passed:
     /// `status_response.clicked()` is the "popover requested" signal, and
     /// the response is the trigger to hand to [`popover`].
     pub status_response: Option<Response>,
@@ -71,7 +71,7 @@ struct HeaderBudget {
     account_w: f32,
 }
 
-/// Decide the header's shrink order for `avail` px: the project name is
+/// Decide the header's shrink order for `avail` points: the project name is
 /// elided down to `studio.project_name_min_width`; then the account chip collapses; then the
 /// status label shortens, then goes; then the name shrinks below its minimum
 /// down to hidden; then the status glyph goes. The slot's room is reserved
@@ -139,10 +139,10 @@ fn header_budget(
 /// **Narrow windows.** The row is budgeted before it is drawn and the account
 /// slot's room is reserved first and every other part is clamped to what
 /// remains. Order of giving way: the project name is
-/// elided down to 80 px; then the account chip collapses (its name, then the
+/// elided down to 80 pt; then the account chip collapses (its name, then the
 /// org); then the status label shortens ("Offline, your work is safe" becomes
 /// "Offline") and then goes, leaving the glyph; then the project name shrinks
-/// below 80 px, and is not drawn at all under 24 px; last, the status glyph
+/// below 80 pt, and is not drawn at all under 24 pt; last, the status glyph
 /// goes. The label is cut at fixed steps from settled widths, so resizing
 /// never restarts its fade; the full text stays the accessible label.
 ///

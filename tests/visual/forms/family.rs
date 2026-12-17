@@ -1450,3 +1450,29 @@ fn slider_configuration_errors_use_caller_messages() {
         case.snapshot(&mut h, "forms/localized-slider-errors");
     });
 }
+
+/// The list is named like the trigger: the control's name without icon
+/// glyphs, as `Control::decorate` names the trigger.
+#[test]
+fn native_select_list_is_named_from_the_trigger() {
+    let t = tokito_ui::Tokens::dark();
+    let name = format!("{} Format", tokito_ui::icons::ph::TRASH);
+    let mut h = testing::builder(t)
+        .with_size([320.0, 260.0])
+        .build_ui_state(
+            move |ui, selected: &mut Option<u8>| {
+                native_select(
+                    ui,
+                    &t,
+                    NativeSelectOptions::new(control("format", &name)).placeholder("Choose"),
+                    &options(),
+                    selected,
+                );
+            },
+            None,
+        );
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::ComboBox, "Format").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::ListBox, "Format");
+}

@@ -20,7 +20,9 @@ use std::hash::Hash;
 /// could no longer be clicked open. Here the drag area sits underneath the
 /// body (at the body's rect from the last frame), so egui reports the click
 /// to the body and the drag to this area. The body only lifts off and
-/// follows the pointer once the press has moved far enough to be a drag.
+/// follows the pointer once the press has moved far enough to be a drag; while
+/// it is lifted it is drawn at `studio.kit.drag_grab_alpha` opacity, read from
+/// the tokens applied with [`theme::apply`](crate::theme::apply).
 ///
 /// This is pointer only. Use [`drag_source_named`] to give the same card a
 /// keyboard path. While lifted the body is drawn on the modal layer, so it
@@ -74,7 +76,11 @@ where
     }
     egui::DragAndDrop::set_payload(ui.ctx(), payload);
     let layer = egui::LayerId::new(crate::tokens::Layers::MODAL, id);
-    let inner = ui.scope_builder(egui::UiBuilder::new().layer_id(layer), add_contents);
+    let alpha = crate::theme::tokens(ui.ctx()).studio.kit.drag_grab_alpha;
+    let inner = ui.scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
+        ui.set_opacity(alpha);
+        add_contents(ui)
+    });
     if let Some(pointer) = ui.ctx().pointer_interact_pos() {
         let delta = pointer - inner.response.rect.center();
         ui.ctx()

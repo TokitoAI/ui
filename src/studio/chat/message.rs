@@ -112,7 +112,7 @@ pub struct MessageResponse<R> {
 }
 
 fn gutter(t: &Tokens) -> f32 {
-    t.sizes.control_compact + t.spacing.s3
+    t.studio.kit.avatar_sm + t.spacing.s3
 }
 
 fn inherited_key() -> egui::Id {
@@ -207,7 +207,7 @@ pub fn message<'a, R>(
     } = opts;
     let avatar_seed = name.clone();
     let gutter_w = gutter(t);
-    let side = t.sizes.control_compact;
+    let side = t.studio.kit.avatar_sm;
     let has_gutter = !matches!(avatar, MessageAvatar::None);
     let mut result = None;
     let scoped = crate::a11y::group(ui, id, Role::Article, &name, |ui| {

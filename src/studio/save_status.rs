@@ -21,7 +21,7 @@ pub enum SaveTone {
     #[default]
     Neutral,
     /// Something needs a look: a small `warning` dot leads the glyph. The
-    /// text itself stays calm — it never turns red or amber.
+    /// text itself stays calm, it never turns red or amber.
     Attention,
 }
 
@@ -136,7 +136,7 @@ use animation::SaveStatusAnim;
 /// The header's save status: a glyph, an optional short label and an
 /// optional attention dot, in calm `subtle_foreground` ink.
 ///
-/// A pure view — the app derives a [`SaveStatusView`] from its own state
+/// A pure view, the app derives a [`SaveStatusView`] from its own state
 /// (with whatever debounce it wants) and passes it in each frame; nothing
 /// here times or decides anything. When the label changes it cross-fades
 /// over the `motion.slow` time (0.3 s by default) while the widget's width
@@ -147,7 +147,7 @@ use animation::SaveStatusAnim;
 /// Hover paints a `card_hover` pill. `busy` spins the glyph.
 ///
 /// The returned [`Response`] is the trigger: `response.clicked()` is the
-/// "popover requested" signal — pair it with [`popover`](crate::components::popover). `id_source` must
+/// "popover requested" signal, pair it with [`popover`](crate::components::popover). `id_source` must
 /// be stable and unique (it keys the fade state).
 ///
 /// # Keyboard

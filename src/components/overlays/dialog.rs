@@ -9,8 +9,8 @@ use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{
-    pos2, vec2, Align, Context, Frame, Id, Layout, Margin, Rect, RichText, Sense, Stroke,
-    TextStyle, Ui, UiBuilder, Vec2,
+    pos2, vec2, Align, Context, FontFamily, FontId, Frame, Id, Layout, Margin, Rect, RichText,
+    Sense, Stroke, Ui, UiBuilder, Vec2,
 };
 use std::hash::Hash;
 
@@ -118,7 +118,6 @@ impl Default for DialogLabels {
 /// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::components::{Dialog, DialogSize};
 /// let t = tokito_ui::Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// let out = Dialog::new("rename", "Rename project")
 ///     .description("Pick a name your team will recognise.")
@@ -444,6 +443,13 @@ fn end_layout(ctx: &Context) -> Layout {
     }
 }
 
+/// The font of a dialog title: the `subtitle` size of the typography tokens,
+/// proportional. It reads `t` directly, so a dialog draws without
+/// [`theme::apply`](crate::theme::apply) having registered a named text style.
+pub(crate) fn title_font(t: &Tokens) -> FontId {
+    FontId::new(t.typography.subtitle, FontFamily::Proportional)
+}
+
 /// The padded header: the title and a reserved close-button slot on one
 /// line, then the description.
 pub(crate) fn header(
@@ -458,7 +464,7 @@ pub(crate) fn header(
     let draw_title = |ui: &mut Ui| {
         let r = ui.label(crate::theme::weight(
             RichText::new(title)
-                .text_style(TextStyle::Name("h2".into()))
+                .font(title_font(t))
                 .color(t.colors.foreground),
             t.typography.weight_semibold,
         ));

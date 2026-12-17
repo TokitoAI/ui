@@ -479,25 +479,20 @@ fn rows(ui: &mut egui::Ui, t: &Tokens) {
     settings_page(ui, t, "Account", |ui| {
         settings_section_first(ui, t, "Profile");
         settings_card(ui, t, |ui| {
-            let mut o = SettingsRow::default();
-            o.label = "Plain row";
+            let o = SettingsRow::new("Plain row");
             settings_row(ui, t, o, |_| {});
-            let mut o = SettingsRow::default();
-            o.label = "Link row";
+            let mut o = SettingsRow::new("Link row");
             o.description = Some("Opens something else");
             o.clickable = true;
             o.leading = Some(Leading::Glyph(ph::GEAR_SIX));
             settings_row(ui, t, o, |_| {});
-            let mut o = SettingsRow::default();
-            o.label = "Prominent row";
+            let mut o = SettingsRow::new("Prominent row");
             o.prominent = true;
             settings_row(ui, t, o, |_| {});
-            let mut o = SettingsRow::default();
-            o.label = "A row with a problem";
+            let mut o = SettingsRow::new("A row with a problem");
             o.error = Some("This value was not accepted.");
             settings_row(ui, t, o, |_| {});
-            let mut o = SettingsRow::default();
-            o.label = "A row that did not save";
+            let mut o = SettingsRow::new("A row that did not save");
             o.warning = Some("We could not reach the server.");
             settings_row(ui, t, o, |_| {});
         });

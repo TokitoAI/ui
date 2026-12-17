@@ -12,10 +12,10 @@ use std::hash::Hash;
 
 /// A bordered single-line text input.
 ///
-/// `id_source` must be **stable and unique** across frames — the inner
+/// `id_source` must be **stable and unique** across frames, the inner
 /// `TextEdit`'s identity (focus, cursor, undo history) is keyed off it. Pass
 /// something like `"project_name"`, never a value derived from layout
-/// position. `width` fixes the field width in px; the height is
+/// position. `width` fixes the field width in points; the height is
 /// `sizes.control_md`. `hint` is the placeholder shown while the box is empty.
 /// Returns the `TextEdit` response.
 ///
@@ -197,7 +197,7 @@ pub(super) fn bordered_input(
     };
     let edit = edit
         .id(id)
-        // Explicitly dim — egui's default hint color tracks the theme's
+        // Explicitly dim, egui's default hint color tracks the theme's
         // weak text, which in our dark tokens is nearly full-ink and
         // reads as real content.
         .hint_text(egui::RichText::new(hint).color(t.colors.muted_foreground))

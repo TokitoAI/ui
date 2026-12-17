@@ -10,8 +10,8 @@ use egui::{RichText, Ui};
 /// A small `"Symbols (24)"` style heading (`Role::Heading`, level 3) that
 /// groups items in a list or side panel.
 ///
-/// Smaller and lighter than [`section_header`](crate::components::section_header)
-/// — meant for use within a dense scrollable list, not as a top-of-page heading.
+/// Smaller and lighter than [`section_header`](crate::components::section_header),
+/// meant for use within a dense scrollable list, not as a top-of-page heading.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

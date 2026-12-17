@@ -149,6 +149,46 @@ fn combobox_typing_filters_and_enter_picks() {
 }
 
 #[test]
+fn combobox_page_keys_move_the_highlight_and_home_end_stay_with_the_field() {
+    testing::steps(|case| {
+        let mut h = single(case.tokens, None, false);
+        h.run_steps(3);
+        focus(&mut h);
+        press(&mut h, Key::ArrowDown);
+        assert!(expanded(&h), "Down opens the list");
+        let shown = labels(&h);
+        let first = highlighted(&h).expect("the list opens with a highlight");
+        assert_eq!(first, shown[0], "{shown:?}");
+
+        press(&mut h, Key::PageDown);
+        let last = shown.last().unwrap().clone();
+        assert_eq!(
+            highlighted(&h).as_deref(),
+            Some(last.as_str()),
+            "Page Down moves the highlight a page, to the end of a short list"
+        );
+        case.snapshot(&mut h, "overlays/combobox-page-down");
+
+        press(&mut h, Key::PageUp);
+        assert_eq!(
+            highlighted(&h).as_deref(),
+            Some(first.as_str()),
+            "Page Up moves it back"
+        );
+
+        press(&mut h, Key::ArrowDown);
+        let second = highlighted(&h);
+        press(&mut h, Key::End);
+        press(&mut h, Key::Home);
+        assert_eq!(
+            highlighted(&h),
+            second,
+            "Home and End stay with the text field's caret"
+        );
+    });
+}
+
+#[test]
 fn combobox_keywords_disabled_and_groups() {
     testing::steps(|case| {
         let mut h = single(case.tokens, None, false);

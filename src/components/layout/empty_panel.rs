@@ -13,10 +13,10 @@ use std::hash::Hash;
 
 /// A designed empty state that fills `ui`'s available rect: a round icon
 /// badge, a display-weight `heading`, one muted `body` line, and a centred
-/// row of caller-supplied actions (`add_actions` — typically one primary
+/// row of caller-supplied actions (`add_actions`, typically one primary
 /// and one secondary [`text_button`] / [`icon_text_button`]).
 ///
-/// Unlike [`gate_overlay`] this has no scrim — it is the content of an empty
+/// Unlike [`gate_overlay`] this has no scrim, it is the content of an empty
 /// page, not a lock over live content. `id_source` keys the one-frame
 /// width measurement used to centre the action row.
 ///

@@ -18,7 +18,7 @@ pub struct TierStop {
     /// are ascending and distinct, and every value is at least 1 (the track
     /// is log-scaled).
     pub value: u64,
-    /// Short tick label under the stop — compact digits ("10", "1k"). Labels
+    /// Short tick label under the stop, compact digits ("10", "1k"). Labels
     /// that would overlap a neighbour are skipped at narrow widths; the stop
     /// keeps its tick and still previews on hover.
     pub label: String,
@@ -33,7 +33,7 @@ pub struct TierSliderResponse {
     /// The track's response: focusable and named `caption` for
     /// accessibility (and kittest queries). Attach tooltips here.
     pub response: Response,
-    /// `Some(i)` on the frame the user commits stop `i` — pointer release
+    /// `Some(i)` on the frame the user commits stop `i`, pointer release
     /// after a drag, a click on the track, or an arrow / Home / End key
     /// while focused. Never on an intermediate drag frame, never after
     /// Escape cancelled the drag, and never for a stop whose value equals
@@ -121,7 +121,7 @@ pub fn place_tier_labels(
     out
 }
 
-/// A horizontal, log-scaled slider whose only stops are `stops` — pick a
+/// A horizontal, log-scaled slider whose only stops are `stops`, pick a
 /// tier, not an arbitrary value (a BOM's price breaks over its board
 /// count).
 ///
@@ -134,20 +134,20 @@ pub fn place_tier_labels(
 ///
 /// A caption with the value on show, the full-width track with a tick and
 /// compact label under each stop, then one detail line. At rest the thumb
-/// sits at `current`'s log position — between two stops when `current` is
-/// not a stop value — and the line reads `current_detail`. Dragging snaps
+/// sits at `current`'s log position, between two stops when `current` is
+/// not a stop value, and the line reads `current_detail`. Dragging snaps
 /// the thumb to the nearest stop and previews that stop's value and
 /// [`TierStop::detail`]; hovering previews the nearest stop without moving
 /// the thumb. `marked` rings one stop (the tier in use).
 ///
-/// It commits only on release — never per drag frame — or on a click, or
+/// It commits only on release, never per drag frame, or on a click, or
 /// on ←/→ (also ↓/↑, Home, End, and accessibility increment / decrement)
 /// while focused, which step to the neighbouring stop and commit at once.
 /// Escape during a drag cancels it. See [`TierSliderResponse`].
 ///
 /// `stops` must be ascending and distinct; with none, only the caption and
 /// `current_detail` are drawn and nothing can be committed. `id_source`
-/// must be stable and unique — drag state is keyed off it. The widget is
+/// must be stable and unique, drag state is keyed off it. The widget is
 /// named `caption` with a slider role and its value, so kittest can find it
 /// by label.
 ///
@@ -301,7 +301,7 @@ pub(super) fn tier_control(
         }
         if released {
             // A fake click (Space / Enter / accesskit) carries no pointer
-            // position and commits nothing — keys step instead.
+            // position and commits nothing, keys step instead.
             let real_pointer = pointer_x.is_some() || response.drag_stopped();
             if real_pointer {
                 let at = pointer_x
@@ -324,7 +324,7 @@ pub(super) fn tier_control(
 
         // Focus from the press on, so a host that hands Escape / arrows to
         // whatever is focused (a side sheet that closes on Escape) leaves
-        // them to the slider mid-drag. While held, Escape keeps focus here —
+        // them to the slider mid-drag. While held, Escape keeps focus here:
         // it cancels the drag instead of blurring.
         if held && !response.has_focus() {
             response.request_focus();
@@ -391,7 +391,7 @@ pub(super) fn tier_control(
             committed = target.filter(|&i| values[i] != current);
         }
 
-        // Hover preview — no button held on this or any other widget.
+        // Hover preview, no button held on this or any other widget.
         if !dragging && committed.is_none() && response.hovered() {
             if let Some(p) = ui.input(|i| i.pointer.hover_pos()) {
                 preview = nearest_tier(&xs, p.x);

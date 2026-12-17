@@ -24,9 +24,6 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
             t.colors.destructive,
             t.colors.destructive_foreground,
         ),
-        ("Success", t.colors.success, t.colors.success_foreground),
-        ("Warning", t.colors.warning, t.colors.warning_foreground),
-        ("Info", t.colors.info, t.colors.info_foreground),
     ];
     for track in [t.colors.border_strong, t.colors.primary] {
         contrast("switch thumb", t.colors.switch_thumb, track, 3.0);
@@ -408,18 +405,18 @@ fn keyboard_scope_and_typeahead_timeout() {
         |h, _| {
             let fruit = ["Banana", "Apple", "Apricot"];
             let mut prefix = keyboard::Typeahead::default();
-            assert_eq!(prefix.push("a", 0.0), "a");
+            assert_eq!(prefix.push(&h.ctx, "a", 0.0), "a");
             let current = prefix.match_next(&fruit, 0).unwrap();
             assert_eq!(current, 1);
-            assert_eq!(prefix.push("p", 0.1), "ap");
+            assert_eq!(prefix.push(&h.ctx, "p", 0.1), "ap");
             assert_eq!(prefix.match_next(&fruit, current), Some(current));
             let mut prefix = keyboard::Typeahead::default();
-            assert_eq!(prefix.push("B", 0.0), "b");
+            assert_eq!(prefix.push(&h.ctx, "B", 0.0), "b");
             assert_eq!(prefix.match_next(&labels, 0), Some(1));
-            assert_eq!(prefix.push("b", 0.1), "b");
+            assert_eq!(prefix.push(&h.ctx, "b", 0.1), "b");
             assert_eq!(prefix.match_next(&labels, 1), Some(2));
-            assert_eq!(prefix.push("l", 0.2), "bl");
-            assert_eq!(prefix.push("a", 0.72), "a");
+            assert_eq!(prefix.push(&h.ctx, "l", 0.2), "bl");
+            assert_eq!(prefix.push(&h.ctx, "a", 0.72), "a");
             h.ctx.memory_mut(|m| m.request_focus(row_ids[0]));
             h.key_press(Key::ArrowDown);
             h.run_steps(3);

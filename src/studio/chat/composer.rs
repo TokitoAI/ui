@@ -17,7 +17,7 @@ use egui::{vec2, Align, Layout, Response, Sense, Stroke, TextStyle, Ui, UiBuilde
 pub struct ChatComposerState {
     /// The current draft text.
     pub text: String,
-    /// `true` while the assistant is streaming — flips the send glyph to a
+    /// `true` while the assistant is streaming, flips the send glyph to a
     /// Stop affordance and disables submit on Enter.
     pub streaming: bool,
     /// Sending is held (out of credits): the draft stays editable, but Enter

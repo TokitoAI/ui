@@ -19,8 +19,7 @@ fn facts_count_as_a_row_of_their_card() {
                     ui,
                     &t,
                     {
-                        let mut options = SettingsRow::default();
-                        options.label = "Row";
+                        let options = SettingsRow::new("Row");
                         options
                     },
                     |_| {},

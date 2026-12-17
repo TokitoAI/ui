@@ -123,7 +123,9 @@ enum Choice<'a, V> {
 /// the chosen option and Up opens it on the last; typing opens it on the first
 /// match. With the list open:
 ///
-/// - Down, Up, Page Down and Page Up move the highlight.
+/// - Down and Up move the highlight by one option, Page Down and Page Up by a
+///   page. Home and End stay with the text field's caret, as in the WAI-ARIA
+///   combobox pattern.
 /// - Enter picks the highlighted option.
 /// - Escape closes the list and keeps focus in the field. With the list
 ///   closed, Escape clears the text.
@@ -136,8 +138,9 @@ enum Choice<'a, V> {
 ///
 /// # Accessibility
 ///
-/// The field (or the button) has role `ComboBox`, named by
-/// [`Combobox::label`] or else by the placeholder. It reports a listbox popup,
+/// The field (or the button) has role `ComboBox`. The field is named by
+/// [`Combobox::label`] or else by the placeholder. The trigger button is named
+/// by the label, else by the chosen labels, else by the placeholder. It reports a listbox popup,
 /// whether it is expanded, the list it controls and the highlighted option as
 /// its active descendant, and invalid or disabled when set. A single
 /// combobox's value is the chosen label; a multiple one describes itself with
@@ -331,6 +334,7 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
                 &ctx,
                 NavKeys {
                     home_end: false,
+                    page: true,
                     vim: false,
                 },
             );

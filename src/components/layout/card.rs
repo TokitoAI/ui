@@ -648,7 +648,7 @@ pub fn card(
 }
 
 /// A bordered, rounded card with **no** inner padding, clipping its
-/// children to the rounded rect — for full-bleed content (a caption strip +
+/// children to the rounded rect, for full-bleed content (a caption strip +
 /// a nested unframed [`data_table`](crate::components::data_table)). Padded content belongs in
 /// [`content_card`].
 ///
@@ -673,7 +673,7 @@ pub fn flush_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui)
         .inner
 }
 
-/// A bordered, padded panel for grouping content — the typical "section in a
+/// A bordered, padded panel for grouping content, the typical "section in a
 /// settings page" or "block in a side panel" container.
 ///
 /// Unlike [`card`], `content_card` is **not** click-able and **not** fixed

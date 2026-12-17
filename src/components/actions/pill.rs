@@ -7,12 +7,12 @@ use crate::components::*;
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Rect, Stroke, TextStyle, Ui, Vec2};
 
-/// How a small inline pill is painted — a [`CellText::badge`], a
+/// How a small inline pill is painted, a [`CellText::badge`], a
 /// [`ResultRow::badge`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PillStyle {
-    /// Solid accent fill with accent ink — the one recommended item
+    /// Solid accent fill with accent ink, the one recommended item
     /// ("Best"), as [`accent_badge`].
     Solid,
     /// A soft wash of the tone, inked in it ("Exact", "Obsolete"), as

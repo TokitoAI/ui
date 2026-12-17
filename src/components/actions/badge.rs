@@ -6,7 +6,7 @@
 use crate::tokens::Tokens;
 use egui::{vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
 
-/// A small bordered pill — a count or status chip, e.g. next to a heading.
+/// A small bordered pill, a count or status chip, e.g. next to a heading.
 ///
 /// The pill is static text on a `card` fill with a `border` outline, in
 /// `muted_foreground` ink. It reports as a label named by `text`.
@@ -43,7 +43,7 @@ pub fn badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response
 }
 
-/// A solid accent pill with accent ink — marks the one recommended item in a
+/// A solid accent pill with accent ink, marks the one recommended item in a
 /// list ("Best"). Tone washes for states belong in [`status_badge`](crate::components::status_badge).
 ///
 /// The pill is static text, reported as a label named by `text`.

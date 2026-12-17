@@ -14,7 +14,7 @@ use std::hash::Hash;
 /// Result of a [`number_input`] frame.
 #[must_use]
 pub struct NumberInputResponse {
-    /// The inner text edit's response (focus, hover — attach tooltips here).
+    /// The inner text edit's response (focus and hover; attach tooltips here).
     pub response: Response,
     /// `Some(new)` on the frame the user commits a changed value: Enter,
     /// focus loss, a pause in typing, or (for [`number_field`]) a step key.
@@ -27,12 +27,12 @@ pub struct NumberInputResponse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NumberInputStyle {
-    /// Reads as plain text until hovered / focused — an editable table cell
-    /// (a BOM line quantity). 28 px tall.
+    /// Reads as plain text until hovered / focused: an editable table cell
+    /// (a BOM line quantity). 28 pt tall.
     Inline,
-    /// An always-bordered form field — a toolbar setting ("Boards").
-    /// 34 px tall, the height of [`search_field`](crate::components::search_field) / [`text_input`](crate::components::text_input) and a
-    /// toolbar's 34 px buttons, so it lines up in a [`toolbar`](crate::components::toolbar) row.
+    /// An always-bordered form field: a toolbar setting ("Boards").
+    /// 34 pt tall, the height of [`search_field`](crate::components::search_field) / [`text_input`](crate::components::text_input) and a
+    /// toolbar's 34 pt buttons, so it lines up in a [`toolbar`](crate::components::toolbar) row.
     Field,
 }
 
@@ -40,8 +40,8 @@ pub enum NumberInputStyle {
 /// quantity) or a small toolbar setting, per [`NumberInputStyle`].
 ///
 /// It edits a private text buffer while focused and only reports a value
-/// when the user **commits** — Enter, clicking away, or (new) a short pause
-/// with no further keystrokes — so a caller can persist on commit without
+/// when the user **commits**: Enter, clicking away, or a short pause
+/// with no further keystrokes. A caller can persist on commit without
 /// per-keystroke writes or a separate Save button. Escape reverts.
 /// Non-digits are ignored; the committed value is clamped to `min..=max`.
 ///
@@ -50,14 +50,15 @@ pub enum NumberInputStyle {
 /// from the tab/page it lives on) never produces a `lost_focus` event, so a
 /// typed-but-uncommitted value used to simply vanish. After a short pause
 /// (`t.motion.number_input_debounce`) of no new keystrokes it
-/// commits anyway, while the widget is still being drawn — it cannot fire
+/// commits anyway, while the widget is still being drawn; it cannot fire
 /// once the host stops calling this function, so a switch within the
 /// debounce window can still lose a very recent keystroke, but every other
 /// case now survives.
 ///
 /// `id_source` must be stable and unique per row (e.g. `("bom_qty",
-/// line_id)`): the edit buffer is keyed off it. `width` is in px. The field
-/// takes at most 9 digits.
+/// line_id)`): the edit buffer is keyed off it. `label` is the accessible
+/// name, such as "Quantity" or "Boards". It is not drawn, so name what the
+/// number counts. `width` is in points. The field takes at most 9 digits.
 ///
 /// # Keyboard
 ///
@@ -67,9 +68,9 @@ pub enum NumberInputStyle {
 ///
 /// # Accessibility
 ///
-/// The role is `NumberInput` with the fixed name "Quantity", the range as its
-/// minimum and maximum, and the typed number as its value. To name it
-/// differently use [`number_field`].
+/// The role is `NumberInput`, named by `label`, with the range as its
+/// minimum and maximum, and the typed number as its value. For a visible
+/// label, a description and validation use [`number_field`].
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
@@ -80,6 +81,7 @@ pub enum NumberInputStyle {
 ///     ui,
 ///     &t,
 ///     "boards",
+///     "Boards",
 ///     boards,
 ///     1,
 ///     100,
@@ -95,6 +97,7 @@ pub fn number_input(
     ui: &mut Ui,
     t: &Tokens,
     id_source: impl Hash + std::fmt::Debug,
+    label: &str,
     value: u64,
     min: u64,
     max: u64,
@@ -109,6 +112,7 @@ pub fn number_input(
         ui,
         t,
         egui::Id::unique(id_source),
+        label,
         value,
         min,
         max,
@@ -126,6 +130,7 @@ fn integer_editor(
     ui: &mut Ui,
     t: &Tokens,
     id: egui::Id,
+    name: &str,
     value: u64,
     min: u64,
     max: u64,
@@ -192,7 +197,7 @@ fn integer_editor(
     );
     crate::a11y::node(&response, |node| {
         node.set_role(egui::Role::NumberInput);
-        node.set_label("Quantity");
+        node.set_label(crate::a11y::name(name));
         node.set_min_numeric_value(min as f64);
         node.set_max_numeric_value(max as f64);
         if let Ok(number) = buf.parse::<u64>() {
@@ -301,7 +306,7 @@ fn integer_editor(
             ui.data_mut(|d| d.insert_temp(last_committed_id, buf));
         } else if elapsed < debounce && buf != already_committed {
             // A focused `TextEdit` already repaints for cursor blink, but
-            // don't depend on that happening to land this check — ask
+            // don't depend on that happening to land this check: ask
             // explicitly for a repaint right when the debounce window ends.
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(
@@ -403,6 +408,7 @@ pub fn number_field(
                 ui,
                 t,
                 c.id,
+                c.name,
                 value,
                 min,
                 max.max(min),

@@ -352,7 +352,7 @@ impl<'a> Command<'a> {
         self.max_height = Some(height);
         self
     }
-    /// Set the panel width in px. By default the panel fills the width it is
+    /// Set the panel width in points. By default the panel fills the width it is
     /// given.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
@@ -404,6 +404,7 @@ impl<'a> Command<'a> {
                 &ctx,
                 NavKeys {
                     home_end: true,
+                    page: true,
                     vim: true,
                 },
             );

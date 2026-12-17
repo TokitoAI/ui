@@ -346,7 +346,6 @@ fn chat_kit(ui: &mut egui::Ui, t: &Tokens) {
     ui.label("Attachment: states, sizes");
     ui.horizontal_wrapped(|ui| {
         for (i, state) in [
-            AttachmentState::Idle,
             AttachmentState::Uploading,
             AttachmentState::Processing,
             AttachmentState::Error,

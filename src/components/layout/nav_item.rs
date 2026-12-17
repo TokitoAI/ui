@@ -161,7 +161,7 @@ impl<'a> NavItem<'a> {
     }
 }
 
-/// A vertical-navigation row — a full-width clickable item.
+/// A vertical-navigation row, a full-width clickable item.
 ///
 /// For sidebars: a settings dialog's section list, a wizard's steps. Selection
 /// is *quiet*: a `row_selected` fill and a `foreground` label at medium weight.

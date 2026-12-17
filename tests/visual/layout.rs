@@ -66,3 +66,6 @@ mod containers_and_chrome;
 
 #[path = "layout/sidebar_engine.rs"]
 mod sidebar_engine;
+
+#[path = "layout/oddities.rs"]
+mod oddities;

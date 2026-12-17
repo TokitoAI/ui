@@ -21,7 +21,7 @@ pub struct CellText<'a> {
 }
 
 impl<'a> CellText<'a> {
-    /// A 13 px proportional line in `color`.
+    /// A 13 pt proportional line in `color`.
     pub fn new(text: &'a str, color: Color32) -> Self {
         Self {
             text,
@@ -33,7 +33,7 @@ impl<'a> CellText<'a> {
     }
 
     /// A pill after the text on this line ("Best", "USD only"). The pill is
-    /// never elided — the text gives way first — and it sits on this line
+    /// never elided, the text gives way first, and it sits on this line
     /// only, so it can't squeeze a neighbouring line (a SKU under a
     /// distributor name) into `…`.
     pub fn badge(mut self, t: &Tokens, text: &'a str, style: PillStyle) -> Self {
@@ -56,7 +56,7 @@ impl<'a> CellText<'a> {
 
 /// One or more stacked lines of text as a single block, vertically centred
 /// in the cell / row it is placed in and elided with `…` at the available
-/// width — a table cell's "MPN over manufacturer". Senses hover so callers
+/// width, a table cell's "MPN over manufacturer". Senses hover so callers
 /// can attach a tooltip.
 ///
 /// ```

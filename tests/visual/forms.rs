@@ -179,6 +179,7 @@ fn number_input_commits_once_after_the_configured_pause() {
                         ui,
                         &t,
                         "boards",
+                        "Quantity",
                         value,
                         1,
                         100,
@@ -209,6 +210,83 @@ fn number_input_commits_once_after_the_configured_pause() {
         h.run_steps(10);
         assert_eq!(h.state(), &[7]);
     });
+}
+
+#[test]
+fn number_input_is_named_by_the_caller() {
+    let t = Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size([200.0, 60.0])
+        .build_ui(move |ui| {
+            let _ = number_input(
+                ui,
+                &t,
+                "boards",
+                "Boards",
+                2,
+                1,
+                9,
+                80.0,
+                NumberInputStyle::Field,
+            );
+        });
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::NumberInput, "Boards");
+    assert!(
+        h.query_by_label("Quantity").is_none(),
+        "the old fixed name is gone"
+    );
+}
+
+/// `Typeahead::push` read the default timeout, so a longer
+/// `keyboard.typeahead_timeout` in the live tokens changed nothing.
+#[test]
+fn typeahead_push_follows_the_live_timeout_token() {
+    let buffer_after_pause = |timeout: f64| {
+        let mut t = Tokens::dark();
+        t.keyboard.typeahead_timeout = timeout;
+        let h = testing::builder(t).build_ui(|_| {});
+        let mut search = tokito_ui::keyboard::Typeahead::default();
+        search.push(&h.ctx, "b", 0.0);
+        search.push(&h.ctx, "l", 1.0).to_owned()
+    };
+    assert_eq!(buffer_after_pause(2.0), "bl", "within 2 s \"l\" extends");
+    assert_eq!(buffer_after_pause(0.5), "l", "after 0.5 s \"l\" restarts");
+}
+
+/// `keyboard::typeahead` reads the live timeout token on every frame.
+#[test]
+fn typeahead_follows_the_live_timeout_token() {
+    let labels = ["Apple", "Berry", "Blueberry", "Bread"];
+    let run = |timeout: f64| {
+        let mut t = Tokens::dark();
+        t.keyboard.typeahead_timeout = timeout;
+        let id = egui::Id::unique("fruit");
+        let mut h = testing::builder(t)
+            .with_size([100.0, 40.0])
+            .with_step_dt(0.25)
+            .build_ui_state(
+                move |ui, found: &mut Option<usize>| {
+                    *found = tokito_ui::keyboard::typeahead(ui.ctx(), id, &labels, 0);
+                },
+                None,
+            );
+        h.run_steps(1);
+        h.event(egui::Event::Text("b".into()));
+        h.run_steps(1);
+        assert_eq!(*h.state(), Some(1), "\"b\" finds the next B label");
+        // One second passes, then "l" arrives.
+        h.run_steps(3);
+        h.event(egui::Event::Text("l".into()));
+        h.run_steps(1);
+        *h.state()
+    };
+    assert_eq!(run(2.0), Some(2), "within 2 s \"l\" extends to \"bl\"");
+    assert_eq!(
+        run(0.5),
+        None,
+        "after 0.5 s \"l\" restarts and matches nothing"
+    );
 }
 
 #[path = "forms/family.rs"]

@@ -15,7 +15,7 @@ use egui::{Align, Layout, Response, RichText, Sense, Stroke, Ui};
 // suggestion_card
 // ---------------------------------------------------------------------------
 
-/// Lifecycle of a [`suggestion_card`] — drives status badge styling + which
+/// Lifecycle of a [`suggestion_card`], drives status badge styling + which
 /// footer buttons are enabled.
 ///
 /// The caller owns this state and updates it in response to user interaction
@@ -38,8 +38,7 @@ pub enum SuggestionCardStatus {
     /// User dismissed the proposal without applying any op.
     Discarded,
     /// Apply was attempted but the underlying document had drifted since
-    /// the batch was proposed (see `docs/CHAT_SCHEMATIC_CONTROL.md`
-    /// §Snapshot + staleness). The card is now read-only.
+    /// the batch was proposed. The card is now read-only.
     StaleRejected,
     /// Application was refused without document drift. Recovery belongs to
     /// the host's durable failure card; this proposal must not offer Apply.
@@ -56,7 +55,7 @@ pub struct SuggestionCardState {
     /// One entry per op in the batch. `true` means the op will be applied
     /// when the user clicks "Apply selected".
     pub op_selected: Vec<bool>,
-    /// Last-hovered op index — reported back to the caller via
+    /// Last-hovered op index, reported back to the caller via
     /// [`SuggestionCardAction::HoverOp`] so the host can mirror the hover
     /// state into a canvas highlight without a second pass.
     pub last_hover: Option<usize>,
@@ -75,9 +74,9 @@ impl SuggestionCardState {
 /// One op row inside a [`suggestion_card`].
 ///
 /// `summary` is the human-readable description (e.g. `"Add U3 (LM2596) at
-/// (120, 140)"`) — usually `SchematicEditOp::summary()` upstream.
+/// (120, 140)"`), usually `SchematicEditOp::summary()` upstream.
 /// `provenance_label` is the short chip text (e.g. `"AI model"`, `"BOM"`,
-/// `"ERC fix"`) — typically derived from `EditProvenance` via the host's
+/// `"ERC fix"`), typically derived from `EditProvenance` via the host's
 /// own label function.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
@@ -140,8 +139,7 @@ impl SuggestionCardState {
 #[non_exhaustive]
 pub enum SuggestionCardAction {
     /// Hover landed on a different op row (or left the card). The host
-    /// uses this to highlight the affected element on the canvas — see
-    /// `docs/CHAT_SCHEMATIC_CONTROL.md` §Ghost preview on canvas — deferred.
+    /// uses this to highlight the affected element on the canvas.
     HoverOp(Option<usize>),
     /// "Apply selected" pressed. The host reads `state.op_selected` for
     /// the accepted subset.
@@ -150,13 +148,13 @@ pub enum SuggestionCardAction {
     DiscardAll,
 }
 
-/// The "AI proposes, you approve" surface — one bordered card showing a
+/// The "AI proposes, you approve" surface, one bordered card showing a
 /// proposed batch of typed edit operations with per-op accept/reject
 /// checkboxes and a footer of bulk actions.
 ///
 /// Rendered inline in chat (when the editor agent emits a Suggestion event)
 /// and also in the Build review panel. The card is the single primitive
-/// every AI mutation surface in Tokito routes through — keeping the apply
+/// every AI mutation surface in Tokito routes through, keeping the apply
 /// gate consistent with the spec.
 ///
 /// **Status semantics.** The Apply and Discard buttons are drawn only while
@@ -173,9 +171,8 @@ pub enum SuggestionCardAction {
 /// keyboard-focuses a row, the function
 /// returns [`SuggestionCardAction::HoverOp`] with `Some(i)`; when hover
 /// leaves every row, the variant carries `None`. Host surfaces use this
-/// to flash the affected refdes / net on the canvas (a cheap V1
-/// substitute for full ghost-preview rendering; the desktop's ghost
-/// preview is tokito-brain `topics/product/ai/harness.md` §B).
+/// to flash the affected refdes / net on the canvas, a light substitute for a
+/// full ghost preview.
 ///
 /// See [`suggestion_card_with`] for the keys and the accessibility tree.
 ///
@@ -303,7 +300,7 @@ pub fn suggestion_card_with(
                 // Per-row chips only earn their place when they DIFFER across rows
                 // (e.g. a partial apply: some "Applied", some "Skipped"). When every
                 // row carries the same label it just parrots the header status badge
-                // in a noisy, far-floating column — drop it entirely.
+                // in a noisy, far-floating column, drop it entirely.
                 let distinct_labels: std::collections::HashSet<&str> = ops
                     .iter()
                     .map(|o| o.provenance_label)
@@ -413,7 +410,7 @@ pub fn suggestion_card_with(
     action
 }
 
-/// One op row: checkbox + summary, and — only when `show_badge` is set — a
+/// One op row: checkbox + summary, and, only when `show_badge` is set, a
 /// right-justified provenance/status chip. The chip uses the existing
 /// [`badge`] primitive so it picks up the same border / fill / typography as
 /// elsewhere. `show_badge` is false when every row shares the same label, so
@@ -439,7 +436,7 @@ fn render_op_row(
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ui.horizontal(|ui| {
             ui.add_space(t.spacing.half);
-            // Per-row checkbox (egui's native — cheap; the bespoke
+            // Per-row checkbox (egui's native, cheap; the bespoke
             // tokito_ui::checkbox is heavier-weight than needed here).
             let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
             crate::a11y::node(&cb, |n| {

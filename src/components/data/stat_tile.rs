@@ -32,7 +32,7 @@ pub struct StatTile<'a> {
     description: &'a str,
 }
 impl<'a> StatTile<'a> {
-    /// Create a tile with a muted `caption` above a `value`. Defaults: not
+    /// Create a tile with a subtle `caption` above a `value`. Defaults: not
     /// highlighted, not clickable, as wide as the space available, default
     /// density and no description.
     pub fn new(caption: &'a str, value: &'a str) -> Self {
@@ -60,15 +60,15 @@ impl<'a> StatTile<'a> {
     );
 }
 
-/// A small caption-over-value tile (`caption` muted, `value` in primary
-/// ink), `width` wide — one tier in a row of price breaks, one figure in a
-/// stat strip. `highlighted` marks the one in use with an accent wash and
-/// border.
+/// A small caption-over-value tile (`caption` in the subtle foreground colour,
+/// `value` in the foreground colour), `width` wide: one tier in a row of price
+/// breaks, one figure in a stat strip. `highlighted` marks the one in use with
+/// an accent wash and border.
 ///
 /// `clickable` makes it a button (a price-break tier that jumps to that
 /// quantity): it senses clicks, eases a hover wash and border in, darkens
 /// while pressed and shows a pointing-hand cursor. A plain figure passes
-/// `false` and stays inert — no hover state that promises an action.
+/// `false` and stays inert, with no hover state that promises an action.
 ///
 /// # Accessibility
 ///

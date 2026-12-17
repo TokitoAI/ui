@@ -4,16 +4,23 @@ use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Key, Modifiers, Rect, Response, Sense, Ui};
 
 /// One item in a [`ToggleGroup`]: a label, an optional icon and a disabled flag.
+///
+/// [`ToggleGroupItem::icon_named`] makes an icon-only item: the glyph alone is drawn, and the name
+/// is the accessible name, the tooltip and the typeahead text.
 #[derive(Clone, Copy, Debug)]
 #[must_use]
 #[non_exhaustive]
 pub struct ToggleGroupItem<'a> {
     /// The text drawn in the item. It is also the item's accessible name and its typeahead text.
+    /// An icon-only item (see [`ToggleGroupItem::icon_named`]) does not draw it, but keeps it as
+    /// the accessible name, the tooltip and the typeahead text.
     pub label: &'a str,
     /// Whether the item ignores clicks and is skipped by keyboard navigation.
     pub disabled: bool,
     /// A [`crate::icons::ph`] glyph drawn before the label, when there is one.
     pub icon: Option<&'a str>,
+    /// Whether the item draws only its icon, and shows `label` as a tooltip instead.
+    pub icon_only: bool,
 }
 
 impl<'a> ToggleGroupItem<'a> {
@@ -23,6 +30,7 @@ impl<'a> ToggleGroupItem<'a> {
             label,
             disabled: false,
             icon: None,
+            icon_only: false,
         }
     }
 
@@ -39,13 +47,18 @@ impl<'a> ToggleGroupItem<'a> {
         self
     }
 
-    /// An item that shows `glyph` and is named `name`. `name` is required (an
-    /// empty one trips a debug assertion). The name is also drawn beside the glyph.
+    /// An icon-only item that shows `glyph` and is named `name`. `name` is required (an empty
+    /// one trips a debug assertion).
+    ///
+    /// Only the glyph is drawn, like [`icon_button`](super::icon_button). `name` is the item's
+    /// accessible name and its tooltip, and it is what typing in the group matches: typing the
+    /// start of `name` focuses the item, as for a labelled one.
     pub fn icon_named(glyph: &'a str, name: &'a str) -> Self {
         Self {
             label: name,
             disabled: false,
             icon: Some(glyph),
+            icon_only: true,
         }
     }
 }
@@ -67,7 +80,8 @@ impl<'a> ToggleGroupItem<'a> {
 /// pressed one in multiple mode), and the other items are skipped. Left and
 /// Right move focus in a horizontal group, Up and Down in a vertical one
 /// (Left and Right swap in a right-to-left theme). Home, End, PageUp and
-/// PageDown jump, and typing the start of a label focuses the next match.
+/// PageDown jump, and typing the start of a label focuses the next match (an icon-only item
+/// matches on its name).
 /// Movement wraps at the ends and skips disabled items.
 ///
 /// In single mode, moving focus also selects the item, and Enter or Space
@@ -398,7 +412,7 @@ impl<'a> ToggleGroup<'a> {
             };
             let icon_px = self.size.icon(t);
             let glyph = item.icon.filter(|g| !g.is_empty());
-            let text = if item.label.is_empty() {
+            let text = if item.label.is_empty() || item.icon_only {
                 None
             } else {
                 Some(item.label)
@@ -458,6 +472,13 @@ impl<'a> ToggleGroup<'a> {
                     ink,
                 );
             }
+            if item.icon_only {
+                if item_live {
+                    row.clone().on_hover_text(item.label);
+                } else {
+                    row.clone().on_disabled_hover_text(item.label);
+                }
+            }
             rings.push((row, seg));
         }
         for (row, seg) in rings {
@@ -471,8 +492,9 @@ impl<'a> ToggleGroup<'a> {
         self.items
             .iter()
             .map(|item| {
+                let label = if item.icon_only { "" } else { item.label };
                 let galley = ui.painter().layout_no_wrap(
-                    item.label.to_owned(),
+                    label.to_owned(),
                     egui::TextStyle::Button.resolve(ui.style()),
                     Color32::PLACEHOLDER,
                 );

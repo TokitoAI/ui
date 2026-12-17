@@ -64,7 +64,6 @@ fn state_key(id: Id) -> Id {
 /// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::components::Drawer;
 /// let t = tokito_ui::Tokens::dark();
-/// tokito_ui::theme::apply(ctx, &t);
 /// let mut open = true;
 /// let out = Drawer::new("details")
 ///     .title("Details")

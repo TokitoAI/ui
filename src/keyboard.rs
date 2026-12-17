@@ -21,8 +21,8 @@
 //!
 //! // Prefix search: type "b" then "a" within half a second.
 //! let mut search = Typeahead::default();
-//! search.push("b", 0.0);
-//! search.push("a", 0.1);
+//! search.push(ctx, "b", 0.0);
+//! search.push(ctx, "a", 0.1);
 //! assert_eq!(search.match_next(&["Apple", "Banana", "Cherry"], 0), Some(1));
 //! # });
 //! ```
@@ -216,8 +216,9 @@ impl Roving {
 /// A prefix search buffer for "type to find" in a list.
 ///
 /// [`push`](Self::push) adds a typed character and takes the time in seconds.
-/// A character typed within half a second (`keyboard.typeahead_timeout` for
-/// [`typeahead`]) of the last one, and different from the whole buffer,
+/// A character typed within `keyboard.typeahead_timeout` of the live tokens
+/// (half a second by default) of the last one, and different from the whole
+/// buffer,
 /// extends the buffer: "b" then "a" searches for "ba", starting at the current
 /// item. Otherwise the buffer restarts, so pressing the same letter again, or
 /// pausing, searches from the item after the current one and cycles through
@@ -225,21 +226,23 @@ impl Roving {
 /// glyphs (see [`crate::a11y::name`]).
 ///
 /// ```
+/// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::keyboard::Typeahead;
 /// let labels = ["Apple", "Banana", "Bandana", "Cherry"];
 /// let mut search = Typeahead::default();
 ///
 /// // "b" jumps past the current item to the next label that starts with "b".
-/// search.push("b", 0.0);
+/// search.push(ctx, "b", 0.0);
 /// assert_eq!(search.match_next(&labels, 0), Some(1));
 /// // Pressing "b" again restarts and moves on to the next "b" label.
-/// search.push("b", 0.1);
+/// search.push(ctx, "b", 0.1);
 /// assert_eq!(search.match_next(&labels, 1), Some(2));
 ///
 /// // "b" then "a" quickly searches for "ba" from the current item.
-/// search.push("b", 5.0);
-/// search.push("a", 5.1);
+/// search.push(ctx, "b", 5.0);
+/// search.push(ctx, "a", 5.1);
 /// assert_eq!(search.match_next(&labels, 1), Some(1));
+/// # });
 /// ```
 #[derive(Clone, Default, Debug)]
 pub struct Typeahead {
@@ -250,16 +253,11 @@ pub struct Typeahead {
 
 impl Typeahead {
     /// Adds `key_text` to the search at time `now` (seconds) and returns the
-    /// lower-case search text. The buffer restarts when the last push was half
-    /// a second or more ago, or when `key_text` equals the whole buffer.
-    pub fn push(&mut self, key_text: &str, now: f64) -> &str {
-        self.push_with_timeout(
-            key_text,
-            now,
-            crate::tokens::Keyboard::default().typeahead_timeout,
-        )
-    }
-    fn push_with_timeout(&mut self, key_text: &str, now: f64, timeout: f64) -> &str {
+    /// lower-case search text. The buffer restarts when the last push was
+    /// `keyboard.typeahead_timeout` or more ago, read from the tokens live in
+    /// `ctx`, or when `key_text` equals the whole buffer.
+    pub fn push(&mut self, ctx: &Context, key_text: &str, now: f64) -> &str {
+        let timeout = crate::theme::tokens(ctx).keyboard.typeahead_timeout;
         let typed = key_text.to_lowercase();
         self.extending =
             !self.prefix.is_empty() && now - self.last < timeout && self.prefix != typed;
@@ -327,12 +325,11 @@ pub fn typeahead(ctx: &Context, id: Id, labels: &[&str], current: usize) -> Opti
         return None;
     }
     let key = id.with("typeahead");
-    let timeout = crate::theme::tokens(ctx).keyboard.typeahead_timeout;
-    ctx.data_mut(|d| {
-        let buffer = d.get_temp_mut_or_default::<Typeahead>(key);
-        buffer.push_with_timeout(&typed, now, timeout);
-        buffer.match_next(labels, current)
-    })
+    let mut buffer = ctx.data_mut(|d| d.get_temp::<Typeahead>(key).unwrap_or_default());
+    buffer.push(ctx, &typed, now);
+    let found = buffer.match_next(labels, current);
+    ctx.data_mut(|d| d.insert_temp(key, buffer));
+    found
 }
 
 /// Moves real keyboard focus between the widgets of a composite control, such

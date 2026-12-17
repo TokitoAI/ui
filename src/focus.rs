@@ -11,7 +11,7 @@
 //! # use tokito_ui::{focus, Tokens};
 //! # egui::__run_test_ui(|ui| {
 //! let t = Tokens::dark();
-//! // Never smaller than the minimum target (24 px by default).
+//! // Never smaller than the minimum target (24 pt by default).
 //! let size = focus::target(&t, egui::vec2(16.0, 16.0));
 //! let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 //! // Paints the ring only while the control has keyboard focus.
@@ -29,7 +29,7 @@ use egui::{Rect, Response, Stroke, StrokeKind, Ui, Vec2};
 /// Returns `size` with each axis raised to at least the minimum target size.
 ///
 /// The minimum is `t.sizes.target_size`, but never below [`Tokens::MIN_TARGET`]
-/// (24 px). An application can raise `target_size` for touch use.
+/// (24 pt). An application can raise `target_size` for touch use.
 ///
 /// ```
 /// # use tokito_ui::{focus, Tokens};

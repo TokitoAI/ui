@@ -31,7 +31,7 @@ pub struct ResultRow<'a> {
 }
 
 impl<'a> ResultRow<'a> {
-    /// A row headed by `title` (13.5 px, primary ink).
+    /// A row headed by `title` (13.5 pt, primary ink).
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -52,7 +52,7 @@ impl<'a> ResultRow<'a> {
         self
     }
 
-    /// A pill after the title (and aside) on the first line — "Exact",
+    /// A pill after the title (and aside) on the first line, "Exact",
     /// "Obsolete". Pills are never elided; the text gives way.
     pub fn badge(mut self, text: &'a str, style: PillStyle) -> Self {
         self.badges.push((text, style));
@@ -85,7 +85,7 @@ impl<'a> ResultRow<'a> {
 }
 
 /// A full-width, two-line, hover-highlighted clickable row for search
-/// results and pickers — see [`ResultRow`] for what it can show. Every text
+/// results and pickers, see [`ResultRow`] for what it can show. Every text
 /// run elides with `…` rather than wrapping, so rows keep a fixed
 /// `sizes.result_row_height` rhythm; pills never elide.
 ///

@@ -11,7 +11,7 @@ use egui::{pos2, vec2, Color32, Response, Sense, Ui};
 /// A full-width, inline-start-aligned, hover-highlighted clickable list row.
 ///
 /// `egui`'s `SelectableLabel` / `Button` centre their text and `add_sized`
-/// centres the widget — both produce floating, centred labels that read as
+/// centres the widget, both produce floating, centred labels that read as
 /// broken in a menu or list. This paints the row manually: a background fill
 /// on hover / selection and the `job` galley pinned to the inline-start edge.
 /// Build `job` with [`icons::icon_text`](crate::icons::icon_text).

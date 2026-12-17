@@ -1,4 +1,6 @@
-//! Shadcn-style button builder. The older free functions stay as they are.
+//! The [`Button`] builder, which draws every button in the actions module. The fixed-kind free
+//! functions ([`text_button`](super::text_button), [`icon_text_button`](super::icon_text_button) and
+//! their sized and stateful forms) are supported thin wrappers over it.
 use super::{group, paint_spinner, ActionSize, ActionVariant};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};

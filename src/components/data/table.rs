@@ -16,12 +16,12 @@ use std::hash::Hash;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SortDir {
-    /// Unsorted — the natural row order.
+    /// Unsorted, the natural row order.
     #[default]
     None,
-    /// Ascending — `A..Z`, `0..9`, oldest-first.
+    /// Ascending, `A..Z`, `0..9`, oldest-first.
     Asc,
-    /// Descending — `Z..A`, `9..0`, newest-first.
+    /// Descending, `Z..A`, `9..0`, newest-first.
     Desc,
 }
 
@@ -132,15 +132,15 @@ pub enum ColumnWidth {
 pub struct DataColumn<'a> {
     /// Header text. Empty for an unlabeled column (a status dot, a row menu).
     pub label: &'a str,
-    /// Width policy — see [`ColumnWidth`].
+    /// Width policy, see [`ColumnWidth`].
     pub width: ColumnWidth,
     /// Right-align the header *and* the cells (price, quantity, age). Cells
     /// in a numeric column are laid out right-to-left automatically.
     pub numeric: bool,
     /// Clicking the header drives the table's [`SortState`].
     pub sortable: bool,
-    /// Cell values the column must fit without eliding (13 px text, the
-    /// cell font) — see [`DataColumn::fit_values`].
+    /// Cell values the column must fit without eliding (13 pt text, the
+    /// cell font), see [`DataColumn::fit_values`].
     pub fit: &'a [String],
 }
 
@@ -170,8 +170,8 @@ impl<'a> DataColumn<'a> {
         self
     }
 
-    /// Never narrower than the widest of `values` (laid out as 13 px cell
-    /// text) plus the cell padding — for a column of amounts whose width
+    /// Never narrower than the widest of `values` (laid out as 13 pt cell
+    /// text) plus the cell padding, for a column of amounts whose width
     /// varies by orders of magnitude ("₹9,50,681.25"), so a large value
     /// widens its column instead of eliding. Like the header caption, this
     /// raises a [`ColumnWidth::Fixed`] width or a [`ColumnWidth::Flex`]
@@ -189,7 +189,7 @@ pub enum RowTone {
     /// The table's own surface.
     #[default]
     Normal,
-    /// A faint warning wash — the row needs the user's attention (no price,
+    /// A faint warning wash, the row needs the user's attention (no price,
     /// no part chosen).
     Attention,
 }
@@ -203,9 +203,11 @@ pub struct DataTable<'a> {
     pub row_count: usize,
     /// Height of every body row (~48 for two-line cells).
     pub row_height: f32,
-    /// Height of the header row.
-    pub header_height: f32,
-    /// The selected row, painted with an accent wash and a 2 px accent bar
+    /// Height of the header row. `None` (the default) reads
+    /// `sizes.table_header_height` from the tokens passed to [`data_table`]
+    /// when the table is drawn, so a custom theme resizes every table.
+    pub header_height: Option<f32>,
+    /// The selected row, painted with an accent wash and a 2 pt accent bar
     /// on its leading edge.
     pub selected: Option<usize>,
     /// Per-row tones, indexed like the rows. Shorter than `row_count` (or
@@ -240,7 +242,7 @@ impl<'a> DataTable<'a> {
         Self {
             row_count,
             row_height,
-            header_height: crate::tokens::Sizes::default().table_header_height,
+            header_height: None,
             selected: None,
             tones: &[],
             reveal_selected: false,
@@ -271,7 +273,7 @@ impl<'a> DataTable<'a> {
 
     /// See [`Self::header_height`](field@Self::header_height).
     pub fn header_height(mut self, h: f32) -> Self {
-        self.header_height = h;
+        self.header_height = Some(h);
         self
     }
 
@@ -324,7 +326,7 @@ impl<'a> DataTable<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 #[must_use]
 pub struct DataTableResponse {
-    /// The row whose background was clicked (not a link / input inside it —
+    /// The row whose background was clicked (not a link / input inside it:
     /// those win the click and report through their own responses).
     pub clicked: Option<usize>,
 }
@@ -417,7 +419,11 @@ fn cell_ui(
 /// width column `i`'s header caption needs (text + cell padding): a column
 /// is never narrower than that, whatever its [`ColumnWidth`] says, so a
 /// header never clips ("PRICED" drawn as "RICED").
-pub fn column_widths(columns: &[DataColumn<'_>], header_min: &[f32], width: f32) -> Vec<f32> {
+pub(crate) fn column_widths(
+    columns: &[DataColumn<'_>],
+    header_min: &[f32],
+    width: f32,
+) -> Vec<f32> {
     let need = |i: usize| header_min.get(i).copied().unwrap_or(0.0).max(0.0);
     let policy: Vec<ColumnWidth> = columns
         .iter()
@@ -463,26 +469,11 @@ pub fn column_widths(columns: &[DataColumn<'_>], header_min: &[f32], width: f32)
         .collect()
 }
 
-/// The width each column needs — its upper-case header caption (the sort
-/// arrow included for a sortable column, so toggling a sort never makes a
-/// header clip either) or its widest [`DataColumn::fit_values`] value,
-/// whichever is wider, plus `cell_padding` on both sides.
-///
-/// ```no_run
-/// # use tokito_ui::{components::*, testing::inspect::*, Tokens};
-/// # egui::__run_test_ui(|ui| {
-/// let t = Tokens::dark();
-/// let columns = [
-///     DataColumn::new("Name", ColumnWidth::Flex(120.)),
-///     DataColumn::numeric("Price", ColumnWidth::Fixed(80.)),
-/// ];
-/// let min = header_min_widths(ui, &t, &columns, t.spacing.s2_5);
-/// // Feed the minimums to `column_widths` to resolve the final widths.
-/// let widths = column_widths(&columns, &min, 400.);
-/// assert_eq!(widths.len(), 2);
-/// # });
-/// ```
-pub fn header_min_widths(
+/// The width each column needs: its upper-case header caption (with the sort
+/// arrow for a sortable column, so toggling a sort never makes a header clip)
+/// or its widest [`DataColumn::fit_values`] value, whichever is wider, plus
+/// `cell_padding` on both sides.
+pub(crate) fn header_min_widths(
     ui: &Ui,
     t: &Tokens,
     columns: &[DataColumn<'_>],
@@ -534,7 +525,7 @@ pub fn header_min_widths(
 /// Rows are clickable: [`DataTableResponse::clicked`] reports a click on a
 /// row's background; interactive widgets inside cells (links, inputs) are
 /// registered after the row and so take their own clicks. Cells are
-/// vertically centred and clipped, numeric columns right-aligned — see
+/// vertically centred and clipped, numeric columns right-aligned, see
 /// [`DataRow::col`]. `id_source` keys the scroll state.
 ///
 /// Callers pre-sort their data by `sort` *before* calling this, then index
@@ -706,7 +697,9 @@ fn paint_table(
     } = table;
     let rtl = theme::is_rtl(ui.ctx());
     let row_height = row_height.max(t.sizes.target_size);
-    let header_height = header_height.max(t.sizes.target_size);
+    let header_height = header_height
+        .unwrap_or(t.sizes.table_header_height)
+        .max(t.sizes.target_size);
     let footer_h = footer.as_ref().map_or(0.0, |(h, _)| *h);
     let width = ui.available_width();
     let height = if scroll {

@@ -140,7 +140,7 @@ impl<'a> ToolbarSlot<'a> {
 /// [`accessible_label`](Toolbar::accessible_label) (default "Toolbar"), and it
 /// reports its orientation.
 ///
-/// # Migration (`TokitoAI/tokito#1477`)
+/// # Migration
 ///
 /// [`Toolbar::show`] passes `&mut `[`ToolbarSlot`] (rather than `&mut Ui`) to
 /// `add_start` and `add_end`. Only controls registered via [`ToolbarSlot::add`]
@@ -226,7 +226,7 @@ impl<'a> Toolbar<'a> {
     /// **Note:** Only controls added through [`ToolbarSlot::add`] or registered
     /// with [`ToolbarSlot::item`] participate in roving focus; widgets drawn
     /// directly onto [`ToolbarSlot::ui`] remain outside the toolbar's single Tab
-    /// stop. See the migration note on [`Toolbar`] for `TokitoAI/tokito#1477`.
+    /// stop. See the migration note on [`Toolbar`].
     pub fn show<S, E>(
         self,
         ui: &mut Ui,

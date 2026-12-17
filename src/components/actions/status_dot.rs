@@ -3,7 +3,7 @@ use crate::components::*;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Ui, Vec2};
 
-/// A small filled status dot (`diameter` px) in a [`BannerKind`] tone — the
+/// A small filled status dot (`diameter` points) in a [`BannerKind`] tone, the
 /// at-a-glance "fine / needs attention" marker leading a table row.
 ///
 /// The dot is not focusable. It reports an image named by the tone:

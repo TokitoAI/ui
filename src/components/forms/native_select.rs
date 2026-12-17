@@ -277,7 +277,7 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     )
     .toggle(false)
     .role(Role::ListBox)
-    .name(Some(c.name.to_owned()))
+    .name(Some(a11y::name(c.name)))
     .width(Some(r.rect.width()))
     .close_reason(crate::components::overlays::engine::DismissReason::ItemSelected)
     .show(&ctx, t, &mut state, |ui, _| {

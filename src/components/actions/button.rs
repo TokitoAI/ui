@@ -5,27 +5,30 @@
 //! [`Button`]: reach for the builder when you need a variant, size or option
 //! they do not offer.
 use super::*;
+#[cfg(feature = "studio")]
 use crate::lerp_color;
 use crate::tokens::Tokens;
-use egui::{Color32, Rect, Response, Stroke, TextStyle, Ui};
+use egui::{Color32, Response, TextStyle, Ui};
+#[cfg(feature = "studio")]
+use egui::{Rect, Stroke};
 
 /// Visual weight of a [`text_button`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
 pub enum ButtonKind {
-    /// Accent fill — the one primary action on a surface.
+    /// Accent fill: the one primary action on a surface.
     Primary,
-    /// Card fill + border — a normal action.
+    /// Card fill + border: a normal action.
     Secondary,
-    /// `danger` fill — the confirming step of an action that moves or removes
+    /// `danger` fill: the confirming step of an action that moves or removes
     /// data ("Uninstall now", "Repair").
     Danger,
 }
 
 /// Fill / ink / border for a [`ButtonKind`] at hover factor `hv`. Shared by
 /// [`text_button`] and [`icon_text_button`] so the two stay visually
-/// identical — only the content laid out inside the rect differs.
-#[cfg_attr(not(feature = "studio"), allow(dead_code))]
+/// identical: only the content laid out inside the rect differs.
+#[cfg(feature = "studio")]
 pub(crate) fn button_visuals(
     t: &Tokens,
     kind: ButtonKind,
@@ -53,7 +56,7 @@ pub(crate) fn button_visuals(
 /// Paint a button's rounded fill + optional border. Shared tail of
 /// [`text_button`] / [`icon_text_button`] after each lays out its own
 /// content (label-only vs. icon-plus-label).
-#[cfg_attr(not(feature = "studio"), allow(dead_code))]
+#[cfg(feature = "studio")]
 pub(crate) fn paint_button_chrome(
     ui: &Ui,
     rect: Rect,
@@ -291,11 +294,11 @@ pub(crate) fn icon_text_button_width(
 
 /// A [`text_button`] with a leading Phosphor glyph (`icon`, an
 /// [`crate::icons::ph`] constant). Same visual weights and hover animation as
-/// [`text_button`] — use this when the action reads better with an icon
+/// [`text_button`]. Use this when the action reads better with an icon
 /// ("Sign in to Tokito Cloud", "Retry"), and plain `text_button` otherwise.
 ///
 /// With an empty `label` it is a square `height × height` button carrying
-/// just the glyph — a toolbar's "⋯" next to same-height text buttons (the
+/// just the glyph, such as a toolbar's "⋯" next to same-height text buttons (the
 /// frameless [`icon_button`] reads as floating text there).
 ///
 /// Keyboard and accessibility behave as for [`text_button`]. An icon-only

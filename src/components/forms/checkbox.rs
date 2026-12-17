@@ -12,7 +12,7 @@ use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
 ///
 /// Clicking anywhere on the row flips `*value`; the box eases an animated tick
 /// in. `description` is muted helper text under the label. Returns the row's
-/// [`Response`] — test `.changed()` to react to a flip. Use this (not
+/// [`Response`], test `.changed()` to react to a flip. Use this (not
 /// [`toggle`](crate::components::toggle)) when the control is one of several settings in a form; reach
 /// for [`toggle`](crate::components::toggle) for a single prominent on/off switch.
 ///
@@ -159,7 +159,7 @@ pub(super) fn check_row(
         ),
         Vec2::splat(box_side),
     );
-    // A checkbox box reads as a square — `radius_sm` on an 18 px box looks
+    // A checkbox box reads as a square, `radius_sm` on an 18 pt box looks
     // like a circle, so use the tighter `radius_xs`.
     ui.painter().rect_filled(
         box_rect,

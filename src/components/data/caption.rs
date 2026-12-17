@@ -5,7 +5,7 @@
 use crate::tokens::Tokens;
 use egui::{Color32, Response, Ui};
 
-/// Upper-case caption text with a little tracking — table headers and card
+/// Upper-case caption text with a little tracking, table headers and card
 /// section labels ("OFFERS · INDIA ₹").
 pub fn caption_job(t: &Tokens, text: &str, color: Color32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
@@ -22,7 +22,7 @@ pub fn caption_job(t: &Tokens, text: &str, color: Color32) -> egui::text::Layout
     job
 }
 
-/// An upper-case, tracked, muted caption — a card's section label
+/// An upper-case, tracked, muted caption, a card's section label
 /// ("PRICE BREAKS · DIGIKEY", "ON THIS BOARD"). Matches [`data_table`](crate::components::data_table)'s
 /// header captions.
 ///
