@@ -41,9 +41,13 @@ fmt:
 # dependency drift lands with nothing failing.
 # Lints, denying warnings.
 clippy:
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo clippy --locked --all-targets -- -D warnings
     cargo clippy --locked --all-targets --all-features -- -D warnings
     cargo clippy --locked -p tokito_ui_site --all-targets -- -D warnings
+    # The site's web build is linted too, so its target has to be there before the `wasm` recipe adds it.
+    rustup target add wasm32-unknown-unknown
     cargo clippy --locked -p tokito_ui_site --lib --target wasm32-unknown-unknown -- -D warnings
 
 # Runs the whole suite, screenshot tests included, on software Vulkan when ~/.local/lavapipe/env.sh exists.

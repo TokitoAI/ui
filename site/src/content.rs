@@ -429,7 +429,7 @@ impl Content {
                     Card { title: "One focus ring", body: r("Every interactive component draws the same focus ring, so keyboard users can see where they are.") },
                     Card { title: "24 point targets", body: r("Every interactive component keeps a hit target of at least 24 by 24 points, the minimum WCAG 2.2 sets.") },
                     Card { title: "Reduced motion", body: r("Set `tokens.motion.reduced` and every transition jumps to its end.") },
-                    Card { title: "Right to left", body: r("`theme::set_direction` mirrors every component for right-to-left languages, and the two high-contrast presets raise the contrast of text, borders and focus rings.") },
+                    Card { title: "Direction and contrast", body: r("`theme::set_direction` mirrors every component for right-to-left languages. The two high-contrast presets raise the contrast of text, borders and focus rings.") },
                 ],
                 line: "Our tests check roles, names and keyboard behaviour in the accessibility tree, not only in pixels.",
                 notice: r("About this page: in a browser, egui draws to a canvas, and eframe 0.38 does not pass the accessibility tree to the browser yet. Screen readers can't read the live version, so the same content is also on a text version that aims to meet WCAG 2.2 AA."),
