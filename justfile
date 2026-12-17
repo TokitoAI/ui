@@ -19,7 +19,7 @@ _default:
 # separate build fingerprints, so running both type-checks the crate twice, and
 # `clippy --all-targets` already covers everything check does.
 # Everything CI runs.
-ci: fmt-check clippy test doc msrv wasm package gallery-coverage
+ci: fmt-check docs-check scripts-test gallery-coverage clippy test doc msrv wasm package
 
 # The fast inner loop: what you want before pushing.
 pre-push: fmt-check clippy test
@@ -53,9 +53,16 @@ test:
     # The doctests again with default features: an example that needs a feature must say so, or this fails to build.
     cargo test --locked --doc
 
-# Review the changed PNGs before committing them.
+# Review the changed PNGs before committing them. Also rewrites docs/images.
 snapshots:
     UPDATE_SNAPSHOTS=1 just test
+
+# Rewrite the README and docs/blocks.md images in docs/images. Look at them before committing.
+screenshots:
+    #!/usr/bin/env bash
+    set -eo pipefail
+    if [[ -f "$HOME/.local/lavapipe/env.sh" ]]; then source "$HOME/.local/lavapipe/env.sh"; fi
+    UPDATE_SNAPSHOTS=1 cargo test --locked --all-features --test blocks docs_images
 
 # Broken intra-doc links are errors here, not warnings.
 # Documentation builds clean.

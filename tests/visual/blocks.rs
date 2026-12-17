@@ -1,4 +1,5 @@
-//! Every block renders, and each block's interaction test lives beside it.
+//! Every block renders, each block's interaction test lives beside it, and the
+//! images under `docs/images` are rendered here from the same blocks.
 #[path = "../../examples/blocks/mod.rs"]
 mod catalog;
 use catalog::{BlockId, States};
@@ -81,6 +82,8 @@ mod empty_states;
 mod file_tree;
 #[path = "blocks/inspector_sheet.rs"]
 mod inspector_sheet;
+#[path = "screenshots.rs"]
+mod screenshots;
 #[path = "blocks/settings.rs"]
 mod settings;
 #[path = "blocks/sign_in_dialog.rs"]

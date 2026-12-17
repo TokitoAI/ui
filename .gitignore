@@ -4,3 +4,4 @@
 /tests/snapshots/**/*.diff.png
 /tests/snapshots/**/*.new.png
 __pycache__/
+/docs/images/**/*.new.png
