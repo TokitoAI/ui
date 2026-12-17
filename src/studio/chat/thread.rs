@@ -236,7 +236,7 @@ pub fn thread_row_with(
         lerp_color(Color32::TRANSPARENT, t.colors.card_hover, hv)
     };
     ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
-    // Active row: 1px accent border turns the soft wash into a defined card
+    // Active row: 1 point accent border turns the soft wash into a defined card
     // instead of a muddy slab (matches the active tab pill).
     if selected {
         ui.painter().rect_stroke(
