@@ -84,7 +84,7 @@ exec docker run "${docker_args[@]}" "$CI_IMAGE" bash -euo pipefail -c '
   BUILD_UID=5000
   useradd -m -u "$BUILD_UID" build 2>/dev/null || true
 
-  # Some repos (ui) deliberately gitignore Cargo.lock, the usual library
+  # Some repos deliberately gitignore Cargo.lock, the usual library
   # convention. Cargo then wants to create one beside Cargo.toml — inside the
   # bind-mounted checkout, which the unprivileged build user cannot write:
   #
