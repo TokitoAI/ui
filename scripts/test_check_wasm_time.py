@@ -36,6 +36,24 @@ class Violations(unittest.TestCase):
         self.fails("use std::time::{Duration, SystemTime};")
         self.fails("use std::time;\nfn f(_: time::Instant) {}")
 
+    def test_a_nested_group_import_fails_wherever_it_is(self):
+        self.fails("use std::{time::{Instant}};")
+        self.fails("use std::{time::{Duration, SystemTime}};")
+        self.fails(WEB + "mod m {\n    use std::{\n        time::{Duration, Instant},\n    };\n}")
+
+    def test_an_alias_of_std_time_fails(self):
+        self.fails("use std::time as t;\nfn f() { let _ = t::Instant::now(); }")
+        self.fails("use std::{time as t};")
+        self.fails("use std::{io, time as t};")
+        self.passes("fn f(time: f64) -> f32 { time as f32 }")
+        self.fails(WEB + "use std::time::{self as t};")
+
+    def test_the_std_epoch_fails_because_elapsed_reads_the_clock(self):
+        self.fails("fn f() { let _ = std::time::UNIX_EPOCH.elapsed(); }")
+        self.fails("use std::time::UNIX_EPOCH;")
+        self.fails("use std::time::{Duration, UNIX_EPOCH};")
+        self.fails(WEB + "use std::{time::{UNIX_EPOCH}};")
+
     def test_a_glob_import_of_std_time_fails(self):
         self.fails("use std::time::*;")
 
@@ -53,9 +71,11 @@ class Violations(unittest.TestCase):
         self.passes("fn f() { let _ = web_time::Instant::now(); }")
         self.passes("fn f(_: web_time::SystemTime) {}")
 
-    def test_durations_and_the_epoch_are_not_clock_reads(self):
+    def test_durations_are_not_clock_reads(self):
         self.passes("use std::time::Duration;\nconst D: Duration = Duration::ZERO;")
-        self.passes("use std::time::{Duration, UNIX_EPOCH};")
+        self.passes("use std::time::{self, Duration};\nfn f(_: time::Duration) {}")
+        self.passes("use web_time::{Duration, UNIX_EPOCH};")
+        self.passes("fn f() { let _ = web_time::UNIX_EPOCH.elapsed(); }")
 
     def test_prose_and_strings_are_not_code(self):
         self.passes("// std::time::Instant::now() panics\nfn f() {}")
