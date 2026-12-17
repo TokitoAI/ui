@@ -11,6 +11,7 @@ What it checks:
   naming      prose says TokitoUI; tokito_ui appears only in code
   structure   one H1 first, no skipped heading levels, closed and tagged fences, clean whitespace
   rust        Rust fences only in README.md, which src/lib.rs compiles as a doctest
+  forms       a comma in an unquoted value of a { } mapping in an issue form would cut the text short
   images      alt text, a dark <source> in every <picture>, no orphan PNG, size budgets
 
 `--online` also loads every external link. It needs the network, so `just ci` does not run it.
@@ -313,6 +314,41 @@ def check_yaml_links(docs, problems, online_urls):
                     online_urls.setdefault(url, (doc.rel, number))
 
 
+FLOW_MAPPING_RE = re.compile(r"\{(.*)\}")
+FLOW_KEY_RE = re.compile(r"\s*[\w-]+\s*:")
+
+
+def split_flow_entries(text):
+    """The entries of a YAML flow mapping body, split at commas outside quotes."""
+    entries, current, quote = [], "", None
+    for char in text:
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "\"'" and (not current.strip() or current.rstrip().endswith(":")):
+            quote = char
+        elif char == ",":
+            entries.append(current)
+            current = ""
+            continue
+        current += char
+    entries.append(current)
+    return entries
+
+
+def check_flow_mappings(docs, problems):
+    """A comma in an unquoted value ends it, so the rest of the text becomes a key with no value."""
+    for doc in docs:
+        if doc.is_markdown:
+            continue
+        for number, line in enumerate(doc.lines, 1):
+            match = FLOW_MAPPING_RE.search(line)
+            if not match:
+                continue
+            for entry in split_flow_entries(match.group(1)):
+                if entry.strip() and not FLOW_KEY_RE.match(entry):
+                    problems.add(doc.rel, number, f'in a {{ }} mapping a comma ends the value; quote the text "{entry.strip()}"')
+
+
 def check_leaks(root, docs, problems):
     for doc in docs:
         for number, line in enumerate(doc.lines, 1):
@@ -541,6 +577,7 @@ def check(root, online=False):
     online_urls = {}
     referenced = check_links(root, prose_docs, problems, online_urls)
     check_yaml_links(prose_docs, problems, online_urls)
+    check_flow_mappings(prose_docs, problems)
     check_leaks(root, docs, problems)
     check_style(prose_docs, problems)
     check_structure(prose_docs, problems)

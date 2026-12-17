@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in TokitoUI draws, behaves or reads wrong.
+description: Something in TokitoUI draws wrong, behaves wrong or announces the wrong thing to screen readers.
 labels: [bug]
 body:
   - type: textarea

@@ -26,7 +26,7 @@ TokitoUI is not on crates.io yet. Add it as a git dependency:
 tokito_ui = { git = "https://github.com/TokitoAI/ui", tag = "v1.0.0" }
 ```
 
-It uses egui 0.38 and egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.
+It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.
 
 | Feature | What it adds |
 |---|---|
@@ -118,8 +118,8 @@ assert_eq!(theme::tokens(&ctx).colors.primary, tokens.colors.primary);
 ![The same panel, with a switch, a checkbox, two buttons and a badge, in the dark, light, high-contrast dark and high-contrast light presets](docs/images/themes.png)
 
 - The four presets are `Tokens::dark()`, `light()`, `high_contrast_dark()` and `high_contrast_light()`. `Tokens::from_name("light")` picks one by name, and an unknown name gives the dark preset.
-- `theme::follow_system(&ctx, &dark, &light)` switches between your two themes when the operating system does.
-- The groups are `colors`, `spacing`, `sizes`, `radius`, `typography`, `elevation`, `opacity`, `motion`, `keyboard` and `feedback`. Components take every colour and size from them, so one change reaches every component that uses that token.
+- `theme::follow_system(&ctx, &dark, &light)` applies your dark or light theme to match the operating system's setting, and switches when that setting changes.
+- A `Tokens` value has these groups: `colors`, `spacing`, `sizes`, `radius`, `typography`, `elevation`, `opacity`, `motion`, `keyboard` and `feedback`, plus `studio` with the `studio` feature. Components take every colour and size from them, so one change reaches every component that uses that token.
 
 With the `serde` feature, a saved theme names a base preset and lists only what differs from it:
 
@@ -142,11 +142,11 @@ Every family except Studio is in the `components` module. Each family links to i
 | Family | Components | Screenshots |
 |---|---|---|
 | [Actions](src/components/actions/) | `Button`, `ButtonGroup`, `ToggleButton`, `ToggleGroup`, `Link`, `Badge`, `status_badge`, `status_dot`, `chip`, `filter_chip`, `Avatar`, `AvatarGroup`, `icon_avatar`, `Kbd`, `kbd_row`, `Separator`, `TypeText`, `Progress`, `LoadingSpinner`, `SkeletonView`, `AspectRatio`, and the fixed-size `text_button`, `icon_button`, `icon_text_button` and `ghost_icon_button` | [actions](tests/snapshots/actions/) |
-| [Forms](src/components/forms/) | `form`, `field`, `field_set`, `input`, `textarea`, `input_group`, `input_otp`, `number_field`, `native_select`, `radio_group`, `checkbox`, `switch`, `toggle`, `segmented`, `slider_field`, `range_slider`, `tier_field` | [forms](tests/snapshots/forms/) |
-| [Overlays](src/components/overlays/) | `Dialog`, `AlertDialog`, `Sheet`, `Drawer`, `Popover`, `HoverCard`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `NavigationMenu`, `Select`, `Combobox`, `Command`, `CommandDialog`, `Calendar`, `DatePicker`, `DateRangePicker` | [overlays](tests/snapshots/overlays/) |
-| [Layout](src/components/layout/) | `Sidebar`, `AppHeader`, `PageHeader`, `SectionHeader`, `Breadcrumb`, `Tabs`, `tab_bar`, `Toolbar`, `Card`, `Item`, `Accordion`, `Collapsible`, `Carousel`, `Pagination`, `ResizableGroup`, `ScrollArea`, `Empty`, `empty_panel`, `docked_footer` | [layout](tests/snapshots/layout/) |
-| [Data](src/components/data/) | `data_grid`, `data_table`, `Table`, `tree_view`, `chart` (area, bar, line, pie, donut, radar and radial), `StatTile`, `ResultRow`, `CodeBlock`, `cell_text` | [data](tests/snapshots/data/) |
-| [Feedback](src/components/feedback/) | `Alert`, `toaster` with `ToastStack`, `banner`, `action_banner_with`, `status_card`, `status_overlay`, `inline_notice`, `Gate` | [feedback](tests/snapshots/feedback/) |
+| [Forms](src/components/forms/) | `form`, `field`, `field_set`, `input`, `textarea`, `input_group`, `input_otp`, `number_field`, `native_select`, `radio_group`, `checkbox`, `switch`, `toggle`, `segmented`, `slider_field`, `range_slider` and `tier_field` | [forms](tests/snapshots/forms/) |
+| [Overlays](src/components/overlays/) | `Dialog`, `AlertDialog`, `Sheet`, `Drawer`, `Popover`, `HoverCard`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `NavigationMenu`, `Select`, `Combobox`, `Command`, `CommandDialog`, `Calendar`, `DatePicker` and `DateRangePicker` | [overlays](tests/snapshots/overlays/) |
+| [Layout](src/components/layout/) | `Sidebar`, `AppHeader`, `PageHeader`, `SectionHeader`, `Breadcrumb`, `Tabs`, `tab_bar`, `Toolbar`, `Card`, `Item`, `Accordion`, `Collapsible`, `Carousel`, `Pagination`, `ResizableGroup`, `ScrollArea`, `Empty`, `empty_panel` and `docked_footer` | [layout](tests/snapshots/layout/) |
+| [Data](src/components/data/) | `data_grid`, `data_table`, `Table`, `tree_view`, `chart` (area, bar, line, pie, donut, radar and radial), `StatTile`, `ResultRow`, `CodeBlock` and `cell_text` | [data](tests/snapshots/data/) |
+| [Feedback](src/components/feedback/) | `Alert`, `toaster` with `ToastStack`, `banner`, `action_banner_with`, `status_card`, `status_overlay`, `inline_notice` and `Gate` | [feedback](tests/snapshots/feedback/) |
 | [Studio](src/studio/) | With the `studio` feature: the chat kit, account and billing controls, settings screens, licence notices, the save status and the Tokito header | [studio](tests/snapshots/studio/) |
 
 ## Blocks
@@ -155,16 +155,16 @@ Blocks are whole screens built only from the components above. They live in [`ex
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/app-shell-dark.png"><img alt="App shell: a sidebar, a header with a breadcrumb, and a list of recent designs" src="docs/images/blocks/app-shell-light.png"></picture><br>App shell</td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/app-shell-dark.png"><img alt="App shell: a sidebar, a header with a breadcrumb and a list of recent designs" src="docs/images/blocks/app-shell-light.png"></picture><br>App shell</td>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/settings-dark.png"><img alt="Settings: a section list beside an Appearance card with a System, Light and Dark picker, a Reduce motion switch and a Density select" src="docs/images/blocks/settings-light.png"></picture><br>Settings</td>
   </tr>
   <tr>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/command-palette-dark.png"><img alt="Command palette: the query "export" narrows the list to two actions, over a dimmed page" src="docs/images/blocks/command-palette-light.png"></picture><br>Command palette</td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/command-palette-dark.png"><img alt="Command palette: with 'export' typed in the search field, the list shows two actions over a dimmed page" src="docs/images/blocks/command-palette-light.png"></picture><br>Command palette</td>
     <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocks/data-workspace-dark.png"><img alt="Data workspace: a parts table with a search field, stock filter chips and paging controls" src="docs/images/blocks/data-workspace-light.png"></picture><br>Data workspace</td>
   </tr>
 </table>
 
-All twelve blocks, in both themes, are in [docs/blocks.md](docs/blocks.md). To run them:
+All twelve blocks are in [docs/blocks.md](docs/blocks.md). To run them:
 
 ```sh
 cargo run --example blocks
@@ -185,7 +185,7 @@ Our tests check roles, names and keyboard behaviour in the accessibility tree, n
 
 ## Testing your own screens
 
-The `testing` feature gives you the harness we use. It renders a screen in the dark and the light theme and compares each picture with a PNG in your repository. You can press keys and click in between:
+The `testing` feature gives you the harness we use. It renders a screen in the dark and the light theme and compares each picture with a PNG in your repository. Between snapshots, you can press keys or click, as this example does with Tab:
 
 ```rust,no_run
 use tokito_ui::{components as c, testing};
@@ -205,7 +205,7 @@ testing::steps(|case| {
 });
 ```
 
-The pictures go to `tests/snapshots/my-app/`, one per theme. Run the tests with `UPDATE_SNAPSHOTS=1` to write new ones. The comparison is exact, so render on the same graphics stack every time. Without a GPU, use Mesa's lavapipe driver. [CONTRIBUTING.md](CONTRIBUTING.md#screenshot-tests) shows how.
+The pictures go to `tests/snapshots/my-app/`, one file for each snapshot in each theme. Run the tests with `UPDATE_SNAPSHOTS=1` to write new ones. The comparison is exact, so render on the same graphics stack every time. Without a GPU, use Mesa's lavapipe driver. [CONTRIBUTING.md](CONTRIBUTING.md#screenshot-tests) shows how.
 
 ## Supported Rust and platforms
 

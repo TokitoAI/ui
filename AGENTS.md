@@ -9,17 +9,17 @@ TokitoUI, a component library for egui 0.38. The crate is `tokito_ui`. Component
 ## Commands
 
 - Run `just ci` before every push. It must pass.
-- `just pre-push` is the quick loop.
-- Screenshot tests need Mesa's lavapipe. `just test` loads `~/.local/lavapipe/env.sh` when it exists. CONTRIBUTING.md explains the setup.
+- `just pre-push` runs formatting, Clippy and the tests. Use it while you work.
+- Screenshot tests match CI only when rendered with lavapipe from Mesa 25.0.7. `just test` loads `~/.local/lavapipe/env.sh` when it exists. CONTRIBUTING.md explains the setup.
 
 ## Rules
 
 - Don't edit PNGs under `tests/snapshots/` or `docs/images/` by hand. Run `just snapshots` or `just screenshots`, then look at every changed image.
 - Only update a snapshot when the visual change is intended, and say why in the commit message.
-- Document every public item with an example. The crate denies `missing_docs`.
+- Document every public item, and add an example where one helps. The crate denies `missing_docs`.
 - When you add or change a component, update its gallery page and its tests in `tests/visual/<family>/` in the same change.
 - Take every colour and size from `Tokens`. Take widget ids from the caller.
-- In Markdown, the library is TokitoUI. Write `tokito_ui` only in code. `just docs-check` enforces this and the other style rules.
+- In Markdown, the library is TokitoUI. Write `tokito_ui` only in code. `just docs-check` enforces this. It also checks links, images and wording.
 - Add a CHANGELOG entry under `Unreleased` for changes a user would notice.
 
 ## TokitoAI maintainers

@@ -4,11 +4,11 @@ labels: [enhancement]
 body:
   - type: textarea
     id: what
-    attributes: { label: What you want to build, description: The screen or control, and what it needs to do. }
+    attributes: { label: What you want to build, description: "The screen or control, and what it needs to do." }
     validations: { required: true }
   - type: input
     id: counterpart
     attributes: { label: shadcn/ui or WAI-ARIA counterpart, placeholder: "https://ui.shadcn.com/docs/components/..." }
   - type: textarea
     id: tried
-    attributes: { label: What you've tried, description: Other components or workarounds, and why they don't fit. }
+    attributes: { label: What you've tried, description: "Other components or workarounds, and why they don't fit." }
