@@ -2,17 +2,17 @@
 use tokito_ui::Tokens;
 
 pub mod app_shell;
-pub mod dashboard;
-pub mod settings;
-pub mod command_palette;
-pub mod inspector_sheet;
-pub mod data_workspace;
-pub mod dual_pane;
-pub mod file_tree;
 pub mod charts_dashboard;
+pub mod command_palette;
+pub mod dashboard;
+pub mod data_workspace;
 pub mod date_range_filter;
-pub mod sign_in_dialog;
+pub mod dual_pane;
 pub mod empty_states;
+pub mod file_tree;
+pub mod inspector_sheet;
+pub mod settings;
+pub mod sign_in_dialog;
 
 /// One block of the catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

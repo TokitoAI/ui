@@ -275,5 +275,34 @@ impl FeedbackDemo {
                 self.stack.push_info("Wait before retrying.");
             }
         }
+        legacy(ui, t);
     }
+}
+
+fn legacy(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Gate", None);
+    let size = egui::vec2(t.sizes.panel_width, t.sizes.menu_width);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        let _ = c::gate_overlay(
+            ui,
+            t,
+            icons::ph::LOCK,
+            "Sign in to continue",
+            "This workspace needs an account.",
+            icons::ph::SIGN_IN,
+            "Sign in",
+        );
+    });
+
+    c::section_header(ui, t, "Legacy toasts", None);
+    let id = egui::Id::unique("gallery-feedback-legacy-toasts");
+    let mut stack = ui
+        .data(|d| d.get_temp::<c::ToastStack>(id))
+        .unwrap_or_default();
+    if c::Button::new("Show a toast").show(ui, t).clicked() {
+        stack.push_success("Design saved");
+    }
+    let _ = c::toast_overlay(ui.ctx(), t, &mut stack);
+    ui.data_mut(|d| d.insert_temp(id, stack));
 }

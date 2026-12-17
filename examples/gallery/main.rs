@@ -1,6 +1,7 @@
 //! TokitoUI component gallery.
 //!
 //! `cargo run --example gallery` browses every component in a window.
+//! `cargo run --example gallery -- <block>` opens the Blocks page on that block.
 
 use eframe::egui;
 use tokito_ui::components as c;
@@ -26,8 +27,12 @@ fn main() -> eframe::Result<()> {
     )
 }
 
+#[path = "../blocks/mod.rs"]
+mod catalog;
+
 mod pages {
     pub mod actions;
+    pub mod blocks;
     pub mod data;
     pub mod feedback;
     pub mod forms;
@@ -36,8 +41,12 @@ mod pages {
     #[cfg(feature = "studio")]
     pub mod studio;
 }
+/// The index of the Blocks page in the family picker.
+const BLOCKS_PAGE: usize = 6;
+
 struct Gallery {
     page: usize,
+    blocks: pages::blocks::BlocksPage,
     preset: usize,
     format: usize,
     dialog: bool,
@@ -65,8 +74,12 @@ struct Gallery {
 
 impl Gallery {
     fn new() -> Self {
+        let start = std::env::args()
+            .nth(1)
+            .and_then(|slug| catalog::BlockId::from_slug(&slug));
         Self {
-            page: 0,
+            page: if start.is_some() { BLOCKS_PAGE } else { 0 },
+            blocks: pages::blocks::BlocksPage::starting_at(start),
             preset: 0,
             format: 0,
             dialog: false,
@@ -109,6 +122,7 @@ impl eframe::App for Gallery {
             "Layout",
             "Data",
             "Feedback",
+            "Blocks",
             #[cfg(feature = "studio")]
             "Studio",
         ];
@@ -174,8 +188,9 @@ impl eframe::App for Gallery {
                             3 => self.layout(ui, &t),
                             4 => self.data(ui, &t),
                             5 => self.feedback(ui, &t),
+                            BLOCKS_PAGE => self.blocks_page(ui, &t),
                             #[cfg(feature = "studio")]
-                            6 => self.studio(ui, &t),
+                            7 => self.studio(ui, &t),
                             _ => unreachable!(),
                         });
                     });

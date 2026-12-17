@@ -61,6 +61,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     alert(ui, t, &mut p);
     sheet(ui, t, &mut p);
     drawer(ui, t, &mut p);
+    classic(ui, t);
     ui.data_mut(|d| d.insert_temp(id, p));
 }
 
@@ -261,4 +262,56 @@ fn drawer(ui: &mut egui::Ui, t: &Tokens, p: &mut Page) {
         .show(ui.ctx(), t, |ui| {
             ui.label("Drag the handle to resize it, or fling it away.");
         });
+}
+
+/// The first-generation modal and side panel.
+fn classic(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Classic modal", None);
+    let id = egui::Id::unique("gallery_classic_modal");
+    let (mut closable, mut bar, mut side) = ui
+        .data(|d| d.get_temp::<(bool, bool, bool)>(id))
+        .unwrap_or_default();
+    ui.horizontal(|ui| {
+        if open_button(ui, t, "Closable modal") {
+            closable = true;
+        }
+        if open_button(ui, t, "Bar modal") {
+            bar = true;
+        }
+        let _ = c::checkbox(ui, t, &mut side, "Side sheet", None);
+    });
+    c::modal_closable(
+        ui.ctx(),
+        t,
+        &mut closable,
+        "Rename design",
+        t.sizes.panel_width,
+        true,
+        |ui| {
+            ui.label("Closing works from the button and from Escape.");
+        },
+    );
+    c::modal_with(
+        ui.ctx(),
+        t,
+        &mut bar,
+        "Design history",
+        t.sizes.panel_width,
+        true,
+        c::ModalChrome::Bar,
+        |ui| {
+            ui.label("Three saved versions.");
+        },
+    );
+    let _ = c::side_sheet(
+        ui,
+        t,
+        "gallery_classic_side_sheet",
+        side,
+        t.sizes.panel_width,
+        |ui| {
+            ui.label("Selected row");
+        },
+    );
+    ui.data_mut(|d| d.insert_temp(id, (closable, bar, side)));
 }
