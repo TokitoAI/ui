@@ -608,15 +608,22 @@ pub(crate) fn body_and_footer<R>(
     // already spans it before the body is placed.
     let used = ui.cursor().min.y - ui.max_rect().min.y;
     let room = (spec.height - used - footer_size.y - gap - spacing - spec.inset.sum().y).max(0.0);
+    // The scroll area clips to its own rect, which would cut the focus ring
+    // of a control at the body's edge. Grow the clip by the ring's reach and
+    // pull the frame in by as much, so the layout does not move.
+    let ring = (t.sizes.ring_offset + t.sizes.ring_width).ceil() as i8;
     let result = Frame::new()
         .inner_margin(Margin {
-            bottom: 0,
-            ..spec.inset
+            left: spec.inset.left - ring,
+            right: spec.inset.right - ring,
+            top: spec.inset.top - ring,
+            bottom: -ring,
         })
         .show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(spec.id.with("tokito_ui.dialog_body"))
-                .max_height(room)
+                .content_margin(Margin::same(ring))
+                .max_height(room + 2.0 * f32::from(ring))
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, !spec.fill])
                 .show(ui, |ui| {

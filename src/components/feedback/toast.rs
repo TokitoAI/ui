@@ -1,7 +1,7 @@
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
-use crate::{a11y, focus::FocusReturn, keyboard, theme};
+use crate::{a11y, focus, keyboard, theme};
 use egui::{vec2, Align, Color32, Layout, RichText, Stroke, Ui};
 use egui::{Align2, Id, Key, KeyboardShortcut, Modifiers, Response, Role, Vec2};
 use std::time::{Duration, Instant};
@@ -123,7 +123,6 @@ pub struct ToastStack {
     paused: Option<Instant>,
     clock: Option<Instant>,
     focused: Option<u64>,
-    restore: Option<FocusReturn>,
     controls: Vec<(Id, u64)>,
     quiet: std::collections::HashMap<String, std::time::Instant>,
 }
@@ -859,7 +858,7 @@ fn button(
     let r = Button::new(&action.0)
         .variant(ActionVariant::Secondary)
         .height(t.feedback.toast_button_height)
-        .tab_stop(crate::focus::notice_tab_stop(ui))
+        .tab_stop(focus::notice_tab_stop(ui))
         .show(ui, t);
     controls.push((r.id, toast.id));
     if r.clicked() {
@@ -1009,7 +1008,7 @@ fn card(
                         .height(side)
                         .ink(t.colors.muted_foreground)
                         .glyph_size(side * 0.5)
-                        .tab_stop(crate::focus::notice_tab_stop(ui))
+                        .tab_stop(focus::notice_tab_stop(ui))
                         .show(ui, t);
                     a11y::button(&r, "Dismiss notification");
                     controls.push((r.id, toast.id));
@@ -1065,8 +1064,17 @@ fn card(
     }
     r
 }
-/// Paint a stack in a bounded overlay. Alt+T focuses a control. Hover,
-/// keyboard focus and window blur pause expiration until all reasons clear.
+/// Paint a stack in a bounded overlay. Hover, keyboard focus and window blur
+/// pause expiration until all reasons clear.
+///
+/// The hotkey ([`Toaster::hotkey`], Alt+T by default) goes to notifications:
+/// the toasts first, then each [`status_overlay`] card. Pressed again while
+/// focus is in one of them, it moves to the next, wrapping after the last.
+/// Inside one, Tab and Shift+Tab move between its own buttons, with or
+/// without a modal open. Past either end, on Escape, or when it closes,
+/// focus goes back to where it was before the hotkey. Draw a toaster
+/// wherever status cards are shown, even with no toasts, so they keep a
+/// keyboard path.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -1088,8 +1096,8 @@ pub fn toaster(
     let id = Id::unique(id);
     let mut out = ToasterResponse::default();
     let hot = !opts.legacy
-        && !stack.is_empty()
         && !keyboard::composing(ctx)
+        && super::regions::any(ctx)
         && ctx.input_mut(|i| i.consume_shortcut(&opts.hotkey));
     let focused = ctx.memory(|m| m.focused());
     let inside = stack
@@ -1097,6 +1105,9 @@ pub fn toaster(
         .iter()
         .find(|(k, _)| Some(*k) == focused)
         .map(|(_, i)| *i);
+    if hot {
+        super::regions::go(ctx);
+    }
     let hover = ctx
         .memory(|m| m.area_rect(id))
         .is_some_and(|rect| ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p))));
@@ -1127,13 +1138,14 @@ pub fn toaster(
         }
     }
     if stack.items.is_empty() {
+        if inside.is_some() {
+            super::regions::give_back(ctx);
+        }
         stack.controls.clear();
         stack.focused = None;
         return out;
     }
-    if hot && inside.is_none() {
-        stack.restore = Some(FocusReturn::capture(ctx));
-    }
+    super::regions::tab(ctx, id);
     let mut controls = Vec::new();
     let anchor = opts.position.anchor();
     let inset = opts.offset.unwrap_or_else(|| Vec2::splat(t.spacing.s4));
@@ -1198,17 +1210,23 @@ pub fn toaster(
         .controls
         .retain(|(_, key)| stack.items.iter().any(|item| item.id == *key));
     let lost = inside.is_some_and(|key| !stack.items.iter().any(|item| item.id == key));
-    if hot || escape || lost {
+    if escape || lost {
         if let Some((target, _)) = stack
             .controls
             .first()
             .filter(|_| !escape || !out.dismissed.is_empty())
         {
             ctx.memory_mut(|m| m.request_focus(*target));
-        } else if let Some(restore) = stack.restore.take() {
-            restore.restore(ctx);
+        } else {
+            super::regions::give_back(ctx);
         }
     }
+    super::regions::register(
+        ctx,
+        id,
+        super::regions::Kind::Toasts,
+        stack.controls.iter().map(|(c, _)| *c).collect(),
+    );
     let focused = ctx.memory(|m| m.focused());
     stack.focused = stack
         .controls

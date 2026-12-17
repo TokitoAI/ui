@@ -10,8 +10,9 @@ pub fn target(t: &Tokens, size: Vec2) -> Vec2 {
 
 /// Whether a control on a notice layer drawn above a modal (a toast or a
 /// floating status card) joins the Tab order. While a modal is up it does so
-/// only once focus is already on the notice's layer, through its own hotkey
-/// or a click, so Tab stays inside the dialog.
+/// only once focus is already on the notice's layer, through the toaster's
+/// hotkey, so Tab stays inside the dialog. The notice then keeps Tab inside
+/// itself.
 pub(crate) fn notice_tab_stop(ui: &Ui) -> bool {
     let ctx = ui.ctx();
     if ctx.memory(|m| m.top_modal_layer()).is_none() {

@@ -439,22 +439,215 @@ fn focus_returns_into_the_dialog_when_a_focused_toast_closes() {
     });
 }
 
+/// A dialog with Cancel focused and a toast showing.
+fn toast_over_dialog_with_cancel_focused<'a>(t: Tokens) -> Harness<'a, State> {
+    let mut h = harness(t, Notice::Toast, Scene::Dialog, ROOMY);
+    focus_cancel(&mut h);
+    h.state_mut()
+        .stack
+        .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
+    h.run_steps(3);
+    h
+}
+
+fn press<S>(h: &mut Harness<'_, S>, modifiers: Modifiers, key: Key) {
+    h.key_press_modifiers(modifiers, key);
+    h.run_steps(3);
+}
+
 #[test]
-fn tab_from_a_focused_toast_moves_into_the_dialog_and_stays_there() {
+fn tab_moves_between_a_toasts_controls_under_a_dialog_and_enter_acts() {
     both_themes(|t| {
-        let mut h = harness(t, Notice::Toast, Scene::Dialog, ROOMY);
+        let mut h = toast_over_dialog_with_cancel_focused(t);
+        focus_toast_by_hotkey(&mut h);
+        assert!(
+            focused(&h, "Dismiss notification"),
+            "Alt+T focuses the first control"
+        );
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Undo"), "Tab reaches the toast's action");
+        press(&mut h, Modifiers::SHIFT, Key::Tab);
+        assert!(focused(&h, "Dismiss notification"), "Shift+Tab goes back");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Undo"), "Tab reaches the action again");
+
+        press(&mut h, Modifiers::NONE, Key::Enter);
+        assert_eq!(h.state().actions, ["undo"], "Enter runs the toast's action");
+        assert!(h.state().open, "the dialog stays open");
+        assert!(h.state().stack.is_empty(), "the action dismissed the toast");
+        assert!(
+            focused(&h, "Cancel"),
+            "focus went back to the dialog control that had it before Alt+T"
+        );
+    });
+}
+
+#[test]
+fn tab_past_a_toasts_controls_returns_focus_to_the_dialog() {
+    both_themes(|t| {
+        let mut h = toast_over_dialog_with_cancel_focused(t);
+        focus_toast_by_hotkey(&mut h);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Undo"), "Tab reaches the toast's action");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            focused(&h, "Cancel"),
+            "Tab past the last control goes back to the dialog control that had focus"
+        );
+        assert!(h.query_by_label("Undo").is_some(), "the toast stays");
+        assert_tab_stays_in_dialog(&mut h, &["Undo", "Dismiss notification"]);
+
+        focus_cancel(&mut h);
+        focus_toast_by_hotkey(&mut h);
+        press(&mut h, Modifiers::SHIFT, Key::Tab);
+        assert!(
+            focused(&h, "Cancel"),
+            "Shift+Tab before the first control goes back to the dialog too"
+        );
+        assert!(focus_in_dialog(&h), "the dialog's focus trap holds");
+    });
+}
+
+#[test]
+fn tab_moves_between_a_toasts_controls_without_a_modal_too() {
+    both_themes(|t| {
+        let mut h = harness(t, Notice::Toast, Scene::Popover, ROOMY);
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        assert!(focused(&h, "Filters"), "Tab reaches the page's button");
         h.state_mut()
             .stack
             .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
         h.run_steps(3);
         focus_toast_by_hotkey(&mut h);
-        h.key_press(Key::Tab);
-        h.run_steps(3);
         assert!(
-            focus_in_dialog(&h),
-            "Tab from the toast moves into the dialog"
+            focused(&h, "Dismiss notification"),
+            "Alt+T focuses the first control"
         );
-        assert_tab_stays_in_dialog(&mut h, &["Undo", "Dismiss notification"]);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Undo"), "Tab reaches the toast's action");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            focused(&h, "Filters"),
+            "Tab past the last control goes back to where Alt+T came from"
+        );
+    });
+}
+
+#[test]
+fn tab_moves_between_a_status_cards_controls_and_then_on() {
+    both_themes(|t| {
+        let mut h = harness(t, Notice::Status, Scene::Popover, ROOMY);
+        h.state_mut().status = true;
+        h.run_steps(3);
+        for _ in 0..6 {
+            if focused(&h, "Dismiss status") {
+                break;
+            }
+            press(&mut h, Modifiers::NONE, Key::Tab);
+        }
+        assert!(focused(&h, "Dismiss status"), "Tab reaches the status card");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Retry"), "Tab reaches the card's action");
+        press(&mut h, Modifiers::SHIFT, Key::Tab);
+        assert!(focused(&h, "Dismiss status"), "Shift+Tab goes back");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        press(&mut h, Modifiers::NONE, Key::Enter);
+        assert_eq!(h.state().status_actions, 1, "Enter runs the card's action");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            !focused(&h, "Retry") && !focused(&h, "Dismiss status"),
+            "Tab past the last control leaves the card, so nothing traps focus"
+        );
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss status"),
+            "with no modal, Alt+T reaches the status card too"
+        );
+    });
+}
+
+/// A dialog with Cancel focused and the status card showing.
+fn status_over_dialog_with_cancel_focused<'a>(t: Tokens) -> Harness<'a, State> {
+    let mut h = harness(t, Notice::Status, Scene::Dialog, ROOMY);
+    focus_cancel(&mut h);
+    h.state_mut().status = true;
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn alt_t_reaches_the_status_card_under_a_dialog_and_tab_cycles_its_buttons() {
+    both_themes(|t| {
+        let mut h = status_over_dialog_with_cancel_focused(t);
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss status"),
+            "with no toasts, Alt+T lands on the status card's first button"
+        );
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Retry"), "Tab reaches the card's action");
+        press(&mut h, Modifiers::SHIFT, Key::Tab);
+        assert!(focused(&h, "Dismiss status"), "Shift+Tab goes back");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        press(&mut h, Modifiers::NONE, Key::Enter);
+        assert_eq!(h.state().status_actions, 1, "Enter runs the card's action");
+        assert!(h.state().open, "the dialog stays open");
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            focused(&h, "Cancel"),
+            "Tab past the last button goes back to the dialog control that had focus"
+        );
+        assert!(h.state().status, "the card stays");
+        assert_tab_stays_in_dialog(&mut h, &["Retry", "Dismiss status"]);
+
+        focus_cancel(&mut h);
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss status"),
+            "Alt+T reaches the card again"
+        );
+        press(&mut h, Modifiers::NONE, Key::Escape);
+        h.run_steps(2);
+        assert!(!h.state().status, "Escape dismissed the card");
+        assert!(h.state().open, "and left the dialog open");
+        assert!(
+            focused(&h, "Cancel"),
+            "focus went back to the dialog control that had it before Alt+T"
+        );
+    });
+}
+
+#[test]
+fn alt_t_moves_from_the_toasts_to_the_status_card_and_wraps() {
+    both_themes(|t| {
+        let mut h = status_over_dialog_with_cancel_focused(t);
+        h.state_mut()
+            .stack
+            .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
+        h.run_steps(3);
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss notification"),
+            "Alt+T goes to the toasts first"
+        );
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss status"),
+            "Alt+T again moves on to the status card"
+        );
+        press(&mut h, Modifiers::ALT, Key::T);
+        assert!(
+            focused(&h, "Dismiss notification"),
+            "after the last region Alt+T wraps to the toasts"
+        );
+        press(&mut h, Modifiers::ALT, Key::T);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            focused(&h, "Cancel"),
+            "Tab past the card's end goes back to where focus was before the first Alt+T"
+        );
         assert!(focus_in_dialog(&h), "the dialog's focus trap holds");
     });
 }
