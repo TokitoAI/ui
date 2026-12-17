@@ -3,11 +3,11 @@ name = "tokito_ui"
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.95"
-description = "TokitoUI: accessible, themeable egui components and blocks, the interface library behind Tokito."
+description = "TokitoUI: accessible, themeable components for egui. The interface library behind Tokito."
 license = "MIT"
 repository = "https://github.com/TokitoAI/ui"
 homepage = "https://github.com/TokitoAI/ui"
-documentation = "https://docs.rs/tokito_ui"
+documentation = "https://github.com/TokitoAI/ui#documentation"
 readme = "README.md"
 keywords = ["egui", "gui", "widgets", "components", "design-system"]
 categories = ["gui", "visualization"]
@@ -58,7 +58,7 @@ eframe = { version = "0.38", default-features = false, features = [
   "x11",
 ] }
 # `winit/default` (Wayland CSD + dlopen) can't be requested through eframe's
-# feature table — `dep/feature` syntax only reaches a *direct* dependency's
+# feature table: `dep/feature` syntax only reaches a *direct* dependency's
 # features, and winit is eframe's dependency, not ours. Cargo unifies
 # features per resolved package version, so declaring winit directly (same
 # version eframe pins, unused in code) with just the two sub-features eframe

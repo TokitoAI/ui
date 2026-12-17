@@ -1,6 +1,6 @@
 # Pinned on purpose, not "stable": a new stable release can add clippy lints and
 # turn CI red on a change that touched nothing. Bump it together with the
-# Buildkite image in .buildkite/pipeline.yml. The oldest supported Rust is
+# CI image in .buildkite/pipeline.yml. The oldest supported Rust is
 # `rust-version` in Cargo.toml, which `just msrv` checks.
 [toolchain]
 channel = "1.96.0"

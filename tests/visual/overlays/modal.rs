@@ -37,7 +37,7 @@ impl eframe::App for ModalApp {
     }
 }
 
-/// TokitoAI/tokito#785: Escape must not leave retained Area ordering in
+/// Escape must not leave retained Area ordering in
 /// a state where the next modal instance is visible but its controls are
 /// covered by the full-screen backdrop.
 #[test]
@@ -152,7 +152,7 @@ fn click_at(harness: &mut Harness<'_, SelectInModalApp>, pos: egui::Pos2) {
     harness.run();
 }
 
-/// TokitoAI/tokito#1026: a select inside a modal must open above the
+/// A select inside a modal must open above the
 /// dialog, so its option labels are visible and clickable across the
 /// whole row instead of being painted over by the modal body.
 #[test]
