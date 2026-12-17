@@ -1,0 +1,267 @@
+//! The page at three widths in both themes, and what a reader can do with it.
+mod common;
+
+use egui::accesskit::Role;
+use egui::{vec2, Vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use std::path::PathBuf;
+use tokito_ui::theme;
+use tokito_ui_site::app::SiteApp;
+use tokito_ui_site::catalog::BlockId;
+use tokito_ui_site::content::{Content, FAMILIES, NAV};
+use tokito_ui_site::host;
+
+use common::site;
+
+const PHONE: Vec2 = vec2(390.0, 844.0);
+const TABLET: Vec2 = vec2(820.0, 1180.0);
+const DESKTOP: Vec2 = vec2(1280.0, 800.0);
+
+const DARK: usize = 1;
+const LIGHT: usize = 2;
+
+fn snapshot_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/snapshots/views")
+        .join(format!("{name}.png"))
+}
+
+#[track_caller]
+fn picture(name: &str, size: Vec2, choice: usize, section: &str) {
+    let mut h = site(size, choice, section);
+    h.run_steps(8);
+    let image = h.render().expect("the harness renders");
+    common::check(&snapshot_path(name), &image);
+}
+
+#[test]
+fn the_top_of_the_page_in_both_themes_at_three_widths() {
+    for (theme_name, choice) in [("dark", DARK), ("light", LIGHT)] {
+        picture(
+            &format!("{theme_name}-phone-390x844-top"),
+            PHONE,
+            choice,
+            "",
+        );
+        picture(
+            &format!("{theme_name}-tablet-820x1180-top"),
+            TABLET,
+            choice,
+            "",
+        );
+        picture(
+            &format!("{theme_name}-desktop-1280x800-top"),
+            DESKTOP,
+            choice,
+            "",
+        );
+    }
+}
+
+#[test]
+fn the_components_and_accessibility_sections_in_both_themes() {
+    for (theme_name, choice) in [("dark", DARK), ("light", LIGHT)] {
+        for (device, size) in [("phone", PHONE), ("desktop", DESKTOP)] {
+            for section in ["components", "accessibility"] {
+                picture(
+                    &format!("{theme_name}-{device}-{section}"),
+                    size,
+                    choice,
+                    section,
+                );
+            }
+        }
+    }
+}
+
+fn top_of(h: &egui_kittest::Harness<'_, Option<SiteApp>>, role: Role, label: &str) -> f32 {
+    h.get_by_role_and_label(role, label).rect().min.y
+}
+
+#[test]
+fn a_nav_click_puts_its_section_at_the_top_of_the_window() {
+    let content = Content::build();
+    let titles = [
+        content.components.heading.title,
+        content.blocks.heading.title,
+        content.theming.heading.title,
+        content.accessibility.heading.title,
+        content.faq_heading.title,
+    ];
+    for (item, title) in NAV.iter().zip(titles) {
+        let mut h = site(DESKTOP, DARK, "");
+        h.get_by_role_and_label(Role::Button, item.label).click();
+        h.run_steps(12);
+        let y = top_of(&h, Role::Heading, title);
+        assert!(
+            (64.0..=64.0 + 200.0).contains(&y),
+            "{} puts its heading at y = {y}",
+            item.label
+        );
+    }
+}
+
+#[test]
+fn the_theme_select_changes_the_theme() {
+    let mut h = site(DESKTOP, DARK, "");
+    let before = theme::tokens(&h.ctx).base;
+    h.get_by_label("Theme").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::ListBoxOption, "Light")
+        .click();
+    h.run_steps(6);
+    assert_ne!(theme::tokens(&h.ctx).base, before);
+    assert!(!theme::tokens(&h.ctx).colors.dark);
+}
+
+#[test]
+fn a_phone_has_a_menu_button_and_a_desktop_has_the_links() {
+    let phone = site(PHONE, DARK, "");
+    assert!(phone.query_by_label("Open menu").is_some());
+    for item in NAV {
+        assert!(
+            phone
+                .query_by_role_and_label(Role::Button, item.label)
+                .is_none(),
+            "{} is in the phone's header",
+            item.label
+        );
+    }
+    let desktop = site(DESKTOP, DARK, "");
+    assert!(desktop.query_by_label("Open menu").is_none());
+    for item in NAV {
+        assert!(
+            desktop
+                .query_by_role_and_label(Role::Button, item.label)
+                .is_some(),
+            "{} is missing from the desktop header",
+            item.label
+        );
+    }
+}
+
+#[test]
+fn the_phone_menu_goes_to_a_section() {
+    let mut h = site(PHONE, DARK, "");
+    h.get_by_label("Open menu").click();
+    h.run_steps(6);
+    h.get_by_role_and_label(Role::Button, "Components").click();
+    h.run_steps(12);
+    let title = Content::build().components.heading.title;
+    assert!(top_of(&h, Role::Heading, title) < 200.0);
+}
+
+#[test]
+fn the_components_section_has_six_tabs() {
+    let h = site(DESKTOP, DARK, "components");
+    assert_eq!(h.get_all_by_role(Role::Tab).count(), FAMILIES.len());
+    assert_eq!(FAMILIES.len(), 6);
+}
+
+#[test]
+fn every_family_opens_and_draws() {
+    let mut h = site(DESKTOP, DARK, "components");
+    for family in FAMILIES {
+        h.get_by_role_and_label(Role::Tab, family.name).click();
+        h.run_steps(6);
+    }
+}
+
+#[test]
+fn the_faq_has_one_item_per_question() {
+    let h = site(DESKTOP, DARK, "faq");
+    let questions = Content::build().faq;
+    for q in &questions {
+        assert!(
+            h.query_by_label_contains(q.question).is_some(),
+            "the FAQ lacks {:?}",
+            q.question
+        );
+    }
+}
+
+#[test]
+fn every_block_renders() {
+    let mut h = site(DESKTOP, DARK, "blocks");
+    for block in BlockId::ALL {
+        h.get_by_role_and_label(Role::Button, block.title()).click();
+        h.run_steps(4);
+    }
+}
+
+#[test]
+fn every_target_is_at_least_24_points_square() {
+    for size in [PHONE, TABLET, DESKTOP] {
+        for section in [
+            "",
+            "components",
+            "blocks",
+            "theming",
+            "accessibility",
+            "faq",
+        ] {
+            let h = site(size, DARK, section);
+            // Links inside a sentence are exempt from the 24 point minimum (WCAG 2.5.8, inline),
+            // so only controls are measured.
+            for role in [Role::Button, Role::Tab, Role::CheckBox, Role::Switch] {
+                for node in h.query_all_by_role(role) {
+                    let r = node.rect();
+                    let visible = r.intersects(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+                    if visible && r.width() > 0.0 {
+                        assert!(
+                            r.width() >= 24.0 && r.height() >= 24.0,
+                            "{:?} {:?} is {}x{} at {}",
+                            role,
+                            node.accesskit_node().label(),
+                            r.width(),
+                            r.height(),
+                            size.x
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_text_version_link_is_there() {
+    let h = site(DESKTOP, DARK, "");
+    assert!(h.query_by_label("Text version").is_some());
+}
+
+#[test]
+fn tab_runs_out_of_the_page_instead_of_getting_stuck() {
+    let mut h = site(DESKTOP, DARK, "");
+    let mut left = None;
+    for _ in 0..400 {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        left = host::take_left(&h.ctx);
+        if left.is_some() {
+            break;
+        }
+    }
+    assert_eq!(left, Some(true), "Tab never left the page through the end");
+}
+
+#[test]
+fn shift_tab_from_the_first_control_leaves_at_the_start() {
+    let mut h = site(DESKTOP, DARK, "");
+    h.key_press(egui::Key::Tab);
+    h.run_steps(2);
+    let mut left = None;
+    for _ in 0..4 {
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+        h.run_steps(2);
+        left = host::take_left(&h.ctx);
+        if left.is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        left,
+        Some(false),
+        "Shift+Tab never left the page through the start"
+    );
+}

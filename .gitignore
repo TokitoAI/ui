@@ -5,3 +5,9 @@
 /tests/snapshots/**/*.new.png
 __pycache__/
 /docs/images/**/*.new.png
+/site/tests/snapshots/**/*.new.png
+/site/tests/snapshots/**/*.old.png
+/site/tests/snapshots/**/*.diff.png
+/site/assets/*.new.png
+/site/audit/node_modules
+/ci-out

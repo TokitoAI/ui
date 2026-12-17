@@ -1,0 +1,161 @@
+//! The six families of components. `tests/content.rs` ties the lists to the README table.
+
+/// One family: its tab, its one-liner and the items it holds.
+#[derive(Clone, Copy, Debug)]
+pub struct Family {
+    /// The tab label and the folder name under `src/components`, capitalised.
+    pub name: &'static str,
+    /// The folder under `src/components`.
+    pub folder: &'static str,
+    /// One sentence on what is in the family.
+    pub blurb: &'static str,
+    /// The README's code spans for the family.
+    pub items: &'static [&'static str],
+}
+
+/// The families in README order.
+pub const FAMILIES: [Family; 6] = [
+    Family {
+        name: "Actions",
+        folder: "actions",
+        blurb: "Buttons, toggles, links, badges, avatars, keyboard keys, progress bars and spinners.",
+        items: &[
+            "Button",
+            "ButtonGroup",
+            "ToggleButton",
+            "ToggleGroup",
+            "Link",
+            "Badge",
+            "status_badge",
+            "status_dot",
+            "chip",
+            "filter_chip",
+            "Avatar",
+            "AvatarGroup",
+            "icon_avatar",
+            "Kbd",
+            "kbd_row",
+            "Separator",
+            "TypeText",
+            "Progress",
+            "LoadingSpinner",
+            "SkeletonView",
+            "AspectRatio",
+            "text_button",
+            "icon_button",
+            "icon_text_button",
+            "ghost_icon_button",
+        ],
+    },
+    Family {
+        name: "Forms",
+        folder: "forms",
+        blurb: "Fields with labels, help and errors; text inputs, one-time codes, numbers, selects, radios, checkboxes, switches and sliders.",
+        items: &[
+            "form",
+            "field",
+            "field_set",
+            "input",
+            "textarea",
+            "input_group",
+            "input_otp",
+            "number_field",
+            "native_select",
+            "radio_group",
+            "checkbox",
+            "switch",
+            "segmented",
+            "slider_field",
+            "range_slider",
+            "tier_field",
+        ],
+    },
+    Family {
+        name: "Overlays",
+        folder: "overlays",
+        blurb: "Dialogs, sheets, drawers, popovers, tooltips, menus, selects, comboboxes, command menus and date pickers.",
+        items: &[
+            "Dialog",
+            "AlertDialog",
+            "Sheet",
+            "Drawer",
+            "Popover",
+            "HoverCard",
+            "Tooltip",
+            "DropdownMenu",
+            "ContextMenu",
+            "Menubar",
+            "NavigationMenu",
+            "Select",
+            "Combobox",
+            "Command",
+            "CommandDialog",
+            "Calendar",
+            "DatePicker",
+            "DateRangePicker",
+        ],
+    },
+    Family {
+        name: "Layout",
+        folder: "layout",
+        blurb: "Sidebars, headers, breadcrumbs, tabs, toolbars, cards, accordions, carousels, pagination and resizable panes.",
+        items: &[
+            "Sidebar",
+            "AppHeader",
+            "PageHeader",
+            "SectionHeader",
+            "Breadcrumb",
+            "Tabs",
+            "tab_bar",
+            "Toolbar",
+            "Card",
+            "Item",
+            "Accordion",
+            "Collapsible",
+            "Carousel",
+            "Pagination",
+            "ResizableGroup",
+            "ScrollArea",
+            "Empty",
+            "empty_panel",
+            "docked_footer",
+        ],
+    },
+    Family {
+        name: "Data",
+        folder: "data",
+        blurb: "Data grids, tables, tree views, seven kinds of chart, stat tiles and code blocks with syntax colours.",
+        items: &[
+            "data_grid",
+            "data_table",
+            "Table",
+            "tree_view",
+            "chart",
+            "StatTile",
+            "ResultRow",
+            "CodeBlock",
+            "cell_text",
+        ],
+    },
+    Family {
+        name: "Feedback",
+        folder: "feedback",
+        blurb: "Alerts, toasts, banners, status cards, inline notices and loading gates.",
+        items: &[
+            "Alert",
+            "toaster",
+            "ToastStack",
+            "banner",
+            "action_banner_with",
+            "status_card",
+            "status_overlay",
+            "inline_notice",
+            "Gate",
+        ],
+    },
+];
+
+/// How many components there are in all.
+pub fn components_total() -> usize {
+    FAMILIES.iter().map(|family| family.items.len()).sum()
+}

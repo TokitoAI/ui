@@ -68,7 +68,7 @@ impl eframe::App for Hello {
         let t = theme::tokens(ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             c::page_header(ui, &t, "New project", "You can rename it later.");
-            let name = c::Control::new(ui.id().with("name"), "Project name");
+            let name = c::Control::new(ui.scope_id().with("name"), "Project name");
             c::field(ui, &t, c::FieldOptions::new(name), |ui, control| {
                 c::input(ui, &t, c::InputOptions::new(control), &mut self.name)
             });

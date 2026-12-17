@@ -1,0 +1,135 @@
+// Chooses between the text version and the live demo, and starts the demo when it is safe to.
+// No dependencies. The generator replaces __GLUE__ with the hashed file name.
+const GLUE = "__GLUE__";
+const VIEW_KEY = "tokito-ui-site-view";
+const THEME_KEY = "tokito-ui-site-theme";
+const THEMES = ["system", "dark", "light", "high-contrast-dark", "high-contrast-light"];
+
+const root = document.documentElement;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
+  remove(key) { try { localStorage.removeItem(key); } catch { /* private mode */ } },
+};
+
+const status = (text, button) => {
+  const box = $("status");
+  box.replaceChildren();
+  if (button) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.addEventListener("click", button);
+    box.append(b);
+  } else if (text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    box.append(p);
+  }
+};
+
+// The picture sources follow an explicit theme choice, and the system setting otherwise.
+const applyTheme = (theme) => {
+  if (theme === "system") root.removeAttribute("data-theme"); else root.dataset.theme = theme;
+  const dark = theme.endsWith("dark");
+  document.querySelectorAll("source[media*='prefers-color-scheme']").forEach((s) => {
+    s.dataset.media ??= s.media;
+    s.media = theme === "system" ? s.dataset.media : dark ? "all" : "not all";
+  });
+};
+const storedTheme = () => (THEMES.includes(store.get(THEME_KEY)) ? store.get(THEME_KEY) : "system");
+
+const select = $("theme-select");
+select.value = storedTheme();
+select.addEventListener("change", () => { store.set(THEME_KEY, select.value); applyTheme(select.value); });
+select.closest("label").hidden = false;
+applyTheme(storedTheme());
+
+const hasWebGl = () => {
+  const c = document.createElement("canvas");
+  return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+};
+const params = new URLSearchParams(location.search);
+if (params.get("view") === "text") store.set(VIEW_KEY, "text");
+
+const openLive = () => {
+  store.remove(VIEW_KEY);
+  location.assign("/" + location.hash);
+};
+document.querySelectorAll("[data-open-live]").forEach((el) => el.addEventListener("click", (e) => { e.preventDefault(); openLive(); }));
+
+const reason =
+  params.get("view") === "text" ? "text"
+  : store.get(VIEW_KEY) === "text" ? "preference"
+  : typeof WebAssembly !== "object" ? "no-wasm"
+  : !hasWebGl() ? "no-webgl"
+  : navigator.connection?.saveData ? "save-data"
+  : null;
+
+if (reason) {
+  if (reason === "preference" || reason === "save-data") {
+    document.querySelectorAll("[data-open-live]").forEach((el) => { el.hidden = false; });
+  }
+} else {
+  document.querySelectorAll("[data-open-live]").forEach((el) => { el.hidden = false; });
+  start();
+}
+
+async function start() {
+  status("Loading the live demo");
+  let touched = false;
+  const touch = () => { touched = true; };
+  const watch = ["keydown", "pointerdown", "wheel", "touchstart", "focusin"];
+  watch.forEach((name) => addEventListener(name, touch, true));
+  document.addEventListener("selectionchange", () => { if (String(getSelection()).length > 0) touch(); });
+
+  let handle;
+  try {
+    const glue = await import(GLUE);
+    await glue.default();
+    handle = new glue.WebHandle();
+    const text = $("text");
+    const hash = decodeURIComponent(location.hash.slice(1));
+    const topmost = [...text.querySelectorAll("main > section[id]")].find((s) => s.getBoundingClientRect().bottom > 64);
+    const section = text.querySelector(`main > section[id="${CSS.escape(hash)}"]`) ? hash : scrollY > 0 && topmost ? topmost.id : "";
+    $("app-root").hidden = false;
+    $("app-root").dataset.state = "loading";
+    const ready = new Promise((resolve) => addEventListener("tokito-ui-site:ready", resolve, { once: true }));
+    await handle.start(
+      $("app"), section, storedTheme(),
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+      matchMedia("(prefers-contrast: more)").matches,
+    );
+    await ready;
+    // eframe adds a text input for mobile keyboards and input methods. It is invisible, so it needs a name.
+    $("app-root").querySelector("input")?.setAttribute("aria-label", "Text entry for the live demo");
+  } catch (error) {
+    console.error(error);
+    $("app-root").hidden = true;
+    handle?.destroy();
+    status("The live demo could not start. This is the text version.");
+    return;
+  }
+  watch.forEach((name) => removeEventListener(name, touch, true));
+
+  const swap = () => {
+    const text = $("text");
+    root.dataset.view = "live";
+    text.hidden = true;
+    text.inert = true;
+    $("app-root").dataset.state = "live";
+    status("The live demo is open. Screen readers can't read it. The Text version link at the start of the page opens the same content as text.");
+  };
+  if (touched) status("The live demo is ready. Open it", swap); else swap();
+
+  setInterval(() => {
+    if (!handle.has_panicked()) return;
+    handle.destroy();
+    $("app-root").hidden = true;
+    $("text").hidden = false;
+    $("text").inert = false;
+    root.dataset.view = "text";
+    status("The live demo stopped because of an error. This is the text version.");
+  }, 1000);
+}

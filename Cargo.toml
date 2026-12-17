@@ -20,6 +20,19 @@ include = [
   "/LICENSE",
 ]
 
+# The landing site is a separate crate. The library alone is the default package, so `cargo test`,
+# `cargo clippy` and `cargo package` run in this folder act on `tokito_ui` only.
+[workspace]
+members = ["site"]
+
+# The site's WebAssembly build. Cargo reads profiles only from the workspace root, so it lives here.
+[profile.site]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
+
 [package.metadata.docs.rs]
 all-features = true
 
