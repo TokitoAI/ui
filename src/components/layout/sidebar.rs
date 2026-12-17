@@ -1,9 +1,10 @@
 use crate::components::layout::collapsing::draw_animated_body;
+use crate::components::{is_open, set_open, Sheet, SheetSide, SheetSize};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
-    pos2, vec2, Align, Align2, Area, Color32, InnerResponse, Key, Layout, Modal, Modifiers, Rect,
-    Response, Sense, Stroke, TextStyle, Ui, UiBuilder,
+    pos2, vec2, Align, Align2, Color32, InnerResponse, Key, Layout, Modifiers, Rect, Response,
+    Sense, Stroke, TextStyle, Ui, UiBuilder,
 };
 use std::hash::Hash;
 
@@ -165,7 +166,8 @@ pub struct Sidebar<'a> {
 /// Result returned by [`Sidebar::show`].
 #[must_use]
 pub struct SidebarResponse<R> {
-    /// Sidebar panel or modal response when visible.
+    /// The sidebar panel, or in mobile mode a hover-only response over the
+    /// sheet's rectangle while the sheet is on screen.
     pub sidebar_response: Option<Response>,
     /// Main content area response.
     pub main_response: InnerResponse<R>,
@@ -241,7 +243,8 @@ impl<'a> Sidebar<'a> {
         self
     }
 
-    /// Accessible name for the sidebar navigation landmark or mobile dialog.
+    /// Accessible name for the sidebar navigation landmark and the mobile
+    /// sheet, which also shows it as its title.
     pub fn accessible_label(mut self, label: &'a str) -> Self {
         self.accessible_label = label;
         self
@@ -292,195 +295,48 @@ impl<'a> Sidebar<'a> {
                     add_main(ui, state)
                 });
 
-            type StoredTrap = std::sync::Arc<std::sync::Mutex<Option<crate::focus::FocusTrap>>>;
             let sheet_id = self.id.with("mobile_sheet");
-            let trap_key = sheet_id.with("trap");
-            let order_key = sheet_id.with("focus_order");
-            let was_open_key = sheet_id.with("was_open");
-            let was_open = ui.data(|d| d.get_temp::<bool>(was_open_key).unwrap_or(false));
-
-            if state.open_mobile {
-                if !was_open {
-                    let close_btn_id = sheet_id.with("close");
-                    let trap = crate::focus::FocusTrap::open(ui.ctx(), close_btn_id);
-                    ui.data_mut(|d| {
-                        d.insert_temp::<StoredTrap>(
-                            trap_key,
-                            std::sync::Arc::new(std::sync::Mutex::new(Some(trap))),
-                        );
-                    });
-                }
-                crate::keyboard::claim_escape(ui.ctx(), sheet_id);
-
-                // Handle Escape BEFORE Modal::show so the closing frame does not
-                // re-arm top_modal_layer and clobber FocusTrap::close focus return.
-                if was_open && crate::keyboard::take_escape(ui.ctx(), sheet_id) {
-                    state.open_mobile = false;
-                    toggled = true;
-                    if let Some(cell) = ui.data(|d| d.get_temp::<StoredTrap>(trap_key)) {
-                        if let Ok(mut guard) = cell.lock() {
-                            if let Some(trap) = guard.take() {
-                                trap.close(ui.ctx());
-                            }
-                        }
-                    }
-                    ui.data_mut(|d| {
-                        d.remove::<StoredTrap>(trap_key);
-                        d.remove::<Vec<egui::Id>>(order_key);
-                        d.insert_temp(was_open_key, false);
-                    });
-                    return SidebarResponse {
-                        sidebar_response: None,
-                        main_response: main_resp,
-                        toggled,
-                        is_mobile: state.is_mobile,
-                    };
-                }
-
-                // Contain Tab BEFORE drawing the sheet so egui cannot also advance Tab.
-                let prev_order: Vec<egui::Id> =
-                    ui.data(|d| d.get_temp(order_key).unwrap_or_default());
-                let mut contained_before_draw = false;
-                if !prev_order.is_empty() {
-                    if let Some(cell) = ui.data(|d| d.get_temp::<StoredTrap>(trap_key)) {
-                        if let Ok(mut guard) = cell.lock() {
-                            if let Some(trap) = guard.as_mut() {
-                                trap.contain(ui.ctx(), &prev_order);
-                                contained_before_draw = true;
-                            }
-                        }
-                    }
-                }
-
-                let sheet_w = expanded_w.min((avail_w - t.spacing.s5).max(t.sizes.menu_min_width));
-                let viewport_h = ui.ctx().content_rect().height();
-                let anchor = if physical_left {
-                    Align2::LEFT_TOP
-                } else {
-                    Align2::RIGHT_TOP
-                };
-                let area = Area::new(sheet_id)
-                    .anchor(anchor, vec2(0.0, 0.0))
-                    .order(crate::tokens::Layers::MODAL);
-
-                let mut focus_order = Vec::new();
-                let mut close_clicked = false;
-                let modal_resp = Modal::new(sheet_id)
-                    .area(area)
-                    .backdrop_color(t.colors.backdrop)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(t.colors.popover)
-                            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
-                            .shadow(t.elevation.lg)
-                            .inner_margin(egui::Margin::same(t.spacing.s2 as i8)),
-                    )
-                    .show(ui.ctx(), |ui| {
-                        ui.set_width(sheet_w);
-                        ui.set_min_height(
-                            (viewport_h - t.spacing.s4).max(t.sizes.menu_scroll_height),
-                        );
-                        crate::a11y::node_by_id(ui.ctx(), sheet_id, |n| {
-                            n.set_role(egui::Role::Dialog);
-                            n.set_modal();
-                            n.set_label(crate::a11y::name(self.accessible_label));
-                        });
-                        // Close button at top inline-end for keyboard accessibility.
-                        let close_id = sheet_id.with("close");
-                        ui.allocate_ui_with_layout(
-                            vec2(ui.available_width(), t.sizes.control_sm),
-                            if rtl {
-                                Layout::left_to_right(Align::Center)
-                            } else {
-                                Layout::right_to_left(Align::Center)
-                            },
-                            |ui| {
-                                let (crect, _) = ui.allocate_exact_size(
-                                    crate::focus::target(
-                                        t,
-                                        vec2(t.sizes.control_sm, t.sizes.control_sm),
-                                    ),
-                                    Sense::hover(),
-                                );
-                                let cresp = ui.interact(crect, close_id, Sense::click());
-                                crate::a11y::button(&cresp, "Close sidebar");
-                                let hv = crate::motion::hover(ui, cresp.id, cresp.hovered());
-                                if hv > 0.0 {
-                                    ui.painter().rect_filled(
-                                        crect,
-                                        t.radius.rounding_xs(),
-                                        t.colors.row_hover.gamma_multiply(hv),
-                                    );
-                                }
-                                ui.painter().text(
-                                    crect.center(),
-                                    Align2::CENTER_CENTER,
-                                    icons::ph::X,
-                                    icons::font(t.sizes.icon_base),
-                                    lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv),
-                                );
-                                crate::focus::ring(ui, &cresp);
-                                focus_order.push(cresp.id);
-                                if cresp.clicked() {
-                                    close_clicked = true;
-                                }
-                            },
-                        );
-
-                        let mut sb = SidebarUi {
-                            ui,
-                            t,
-                            id: self.id.with("inner"),
-                            icon_collapsed: false,
-                            physical_left,
-                            rail_toggled: &mut rail_toggled,
-                            focus_ids: Some(&mut focus_order),
-                        };
-                        add_sidebar(&mut sb);
-                    });
-
-                let stored_trap = ui.data(|d| d.get_temp::<StoredTrap>(trap_key));
-                let should_close = close_clicked
-                    || modal_resp.backdrop_response.clicked()
-                    || crate::keyboard::take_escape(ui.ctx(), sheet_id);
-                if should_close {
-                    state.open_mobile = false;
-                    toggled = true;
-                    if let Some(cell) = stored_trap {
-                        if let Ok(mut guard) = cell.lock() {
-                            if let Some(trap) = guard.take() {
-                                trap.close(ui.ctx());
-                            }
-                        }
-                    }
-                    ui.data_mut(|d| {
-                        d.remove::<StoredTrap>(trap_key);
-                        d.remove::<Vec<egui::Id>>(order_key);
-                    });
-                } else {
-                    if !contained_before_draw {
-                        if let Some(cell) = stored_trap {
-                            if let Ok(mut guard) = cell.lock() {
-                                if let Some(trap) = guard.as_mut() {
-                                    trap.contain(ui.ctx(), &focus_order);
-                                }
-                            }
-                        }
-                    }
-                    ui.data_mut(|d| d.insert_temp(order_key, focus_order));
-                }
-                sidebar_response = Some(modal_resp.response);
-            } else if was_open {
-                if let Some(cell) = ui.data(|d| d.get_temp::<StoredTrap>(trap_key)) {
-                    if let Ok(mut guard) = cell.lock() {
-                        if let Some(trap) = guard.take() {
-                            trap.close(ui.ctx());
-                        }
-                    }
-                }
-                ui.data_mut(|d| d.remove::<StoredTrap>(trap_key));
+            let sheet_w = expanded_w.min((avail_w - t.spacing.s5).max(t.sizes.menu_min_width));
+            let side = if physical_left {
+                SheetSide::Left
+            } else {
+                SheetSide::Right
+            };
+            // The engine owns the open state, so `overlays::close_all` reaches the
+            // sheet. `open_mobile` stays the caller's lever: a change made since
+            // the last pass is pushed to the engine, otherwise the engine's
+            // state is read back into it.
+            let engine_id = egui::Id::unique(sheet_id);
+            let synced_key = sheet_id.with("synced");
+            let synced = ui.data(|d| d.get_temp::<bool>(synced_key));
+            if synced.is_some_and(|was| was != state.open_mobile)
+                || (synced.is_none() && state.open_mobile)
+            {
+                set_open(ui.ctx(), engine_id, state.open_mobile);
             }
-            ui.data_mut(|d| d.insert_temp(was_open_key, state.open_mobile));
+            let shown = Sheet::new(sheet_id, side)
+                .title(self.accessible_label)
+                .size(SheetSize::Px(sheet_w))
+                .show(ui.ctx(), t, |ui| {
+                    let mut sb = SidebarUi {
+                        ui,
+                        t,
+                        id: self.id.with("inner"),
+                        icon_collapsed: false,
+                        physical_left,
+                        rail_toggled: &mut rail_toggled,
+                    };
+                    add_sidebar(&mut sb);
+                });
+            let now_open = is_open(ui.ctx(), engine_id);
+            if shown.closed.is_some() {
+                toggled = true;
+            }
+            state.open_mobile = now_open;
+            ui.data_mut(|d| d.insert_temp(synced_key, now_open));
+            sidebar_response = shown
+                .rect
+                .map(|rect| ui.interact(rect, sheet_id.with("response"), Sense::hover()));
             main_resp
         } else {
             // Desktop mode: side panel + main panel inside a bounded region.
@@ -546,7 +402,6 @@ impl<'a> Sidebar<'a> {
                                     icon_collapsed,
                                     physical_left,
                                     rail_toggled: &mut rail_toggled,
-                                    focus_ids: None,
                                 };
                                 add_sidebar(&mut sb);
                             },
@@ -622,7 +477,6 @@ pub struct SidebarUi<'a> {
     icon_collapsed: bool,
     physical_left: bool,
     rail_toggled: &'a mut bool,
-    focus_ids: Option<&'a mut Vec<egui::Id>>,
 }
 
 impl<'a> SidebarUi<'a> {
@@ -658,7 +512,6 @@ impl<'a> SidebarUi<'a> {
                     t,
                     id,
                     icon_collapsed,
-                    focus_ids: self.focus_ids.as_deref_mut(),
                 };
                 add_content(&mut content_ui);
             });
@@ -722,9 +575,6 @@ impl<'a> SidebarUi<'a> {
         if resp.clicked() {
             *self.rail_toggled = true;
         }
-        if let Some(ids) = self.focus_ids.as_deref_mut() {
-            ids.push(resp.id);
-        }
         resp
     }
 }
@@ -735,7 +585,6 @@ pub struct SidebarContentUi<'a> {
     t: &'a Tokens,
     id: egui::Id,
     icon_collapsed: bool,
-    focus_ids: Option<&'a mut Vec<egui::Id>>,
 }
 
 impl<'a> SidebarContentUi<'a> {
@@ -750,7 +599,6 @@ impl<'a> SidebarContentUi<'a> {
                     icon_collapsed: false,
                     pending_header_title: Some(title),
                     header_drawn: false,
-                    focus_ids: self.focus_ids.as_deref_mut(),
                 };
                 add_group(&mut group_ui);
                 return;
@@ -763,7 +611,6 @@ impl<'a> SidebarContentUi<'a> {
             icon_collapsed: self.icon_collapsed,
             pending_header_title: None,
             header_drawn: true,
-            focus_ids: self.focus_ids.as_deref_mut(),
         };
         add_group(&mut group_ui);
     }
@@ -785,7 +632,6 @@ impl<'a> SidebarContentUi<'a> {
                 icon_collapsed: true,
                 pending_header_title: None,
                 header_drawn: true,
-                focus_ids: self.focus_ids.as_deref_mut(),
             };
             add_group(&mut group_ui);
             return;
@@ -866,11 +712,7 @@ impl<'a> SidebarContentUi<'a> {
                 .ctx()
                 .set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        if let Some(ids) = self.focus_ids.as_deref_mut() {
-            ids.push(resp.id);
-        }
         let body_id = gid.with("body");
-        let focus_ids = &mut self.focus_ids;
         let t = self.t;
         let _ = draw_animated_body(self.ui, t, body_id, resp.id, label, open, |ui| {
             let mut group_ui = SidebarGroupUi {
@@ -880,7 +722,6 @@ impl<'a> SidebarContentUi<'a> {
                 icon_collapsed: false,
                 pending_header_title: None,
                 header_drawn: true,
-                focus_ids: focus_ids.as_deref_mut(),
             };
             add_group(&mut group_ui);
         });
@@ -900,7 +741,6 @@ pub struct SidebarGroupUi<'a> {
     icon_collapsed: bool,
     pending_header_title: Option<&'a str>,
     header_drawn: bool,
-    focus_ids: Option<&'a mut Vec<egui::Id>>,
 }
 
 impl<'a> SidebarGroupUi<'a> {
@@ -963,9 +803,6 @@ impl<'a> SidebarGroupUi<'a> {
                 }
             },
         );
-        if let (Some(r), Some(ids)) = (&action_resp, self.focus_ids.as_deref_mut()) {
-            ids.push(r.id);
-        }
         action_resp
     }
 
@@ -983,7 +820,6 @@ impl<'a> SidebarGroupUi<'a> {
         let t = self.t;
         let id = self.id.with("menu");
         let icon_collapsed = self.icon_collapsed;
-        let focus_ids = &mut self.focus_ids;
         self.ui.scope_builder(
             UiBuilder::new()
                 .id_salt(id)
@@ -996,7 +832,6 @@ impl<'a> SidebarGroupUi<'a> {
                     id,
                     icon_collapsed,
                     next_index: 0,
-                    focus_ids: focus_ids.as_deref_mut(),
                 };
                 add_items(&mut menu_ui);
             },
@@ -1100,7 +935,6 @@ pub struct SidebarMenuUi<'a> {
     id: egui::Id,
     icon_collapsed: bool,
     next_index: usize,
-    focus_ids: Option<&'a mut Vec<egui::Id>>,
 }
 
 impl<'a> SidebarMenuUi<'a> {
@@ -1108,18 +942,7 @@ impl<'a> SidebarMenuUi<'a> {
     pub fn item(&mut self, item: SidebarMenuItem<'_>) -> SidebarMenuItemResponse {
         let idx = self.next_index;
         self.next_index += 1;
-        let resp = self.draw_item_row(self.id.with(("item", idx)), &item, None);
-        if let Some(ids) = self.focus_ids.as_deref_mut() {
-            if resp.response.enabled() {
-                ids.push(resp.response.id);
-            }
-            if let Some(ar) = &resp.action_response {
-                if ar.enabled() {
-                    ids.push(ar.id);
-                }
-            }
-        }
-        resp
+        self.draw_item_row(self.id.with(("item", idx)), &item, None)
     }
 
     /// Render a collapsible parent item with indented nested [`SidebarSubMenuUi`] entries.
@@ -1139,15 +962,9 @@ impl<'a> SidebarMenuUi<'a> {
             save_persisted_bool(self.ui, open_key, open);
         }
         crate::a11y::expanded(&resp.response, open);
-        if let Some(ids) = self.focus_ids.as_deref_mut() {
-            if resp.response.enabled() {
-                ids.push(resp.response.id);
-            }
-        }
         if !self.icon_collapsed {
             let body_id = sid.with("body");
             let t = self.t;
-            let focus_ids = &mut self.focus_ids;
             let _ = draw_animated_body(
                 self.ui,
                 t,
@@ -1176,7 +993,6 @@ impl<'a> SidebarMenuUi<'a> {
                             t,
                             id: sid,
                             next_index: 0,
-                            focus_ids: focus_ids.as_deref_mut(),
                         };
                         add_sub(&mut sub_ui);
                     });
@@ -1603,7 +1419,6 @@ pub struct SidebarSubMenuUi<'a> {
     t: &'a Tokens,
     id: egui::Id,
     next_index: usize,
-    focus_ids: Option<&'a mut Vec<egui::Id>>,
 }
 
 impl<'a> SidebarSubMenuUi<'a> {
@@ -1684,11 +1499,6 @@ impl<'a> SidebarSubMenuUi<'a> {
             self.ui
                 .ctx()
                 .set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if let Some(ids) = self.focus_ids.as_deref_mut() {
-            if enabled {
-                ids.push(resp.id);
-            }
         }
         resp
     }

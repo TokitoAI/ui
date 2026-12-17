@@ -1,5 +1,8 @@
 //! Egui-drawn select-only picker with native keyboard navigation.
 use super::{Choice, Control};
+use crate::components::overlays::engine::floating::Floating;
+use crate::components::overlays::engine::trigger::wire_trigger;
+use crate::components::overlays::engine::{surface_frame, Align, Open, Placement, Surface};
 use crate::{a11y, focus, keyboard, Tokens};
 use egui::{Id, Key, Modifiers, Response, Role, Ui};
 use std::hash::Hash;
@@ -65,10 +68,8 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     let labels: Vec<_> = enabled.iter().map(|v| v.label).collect();
     let selected_pos = enabled.iter().position(|v| Some(v.key) == *selected);
     let writable = r.enabled() && !c.read_only && !enabled.is_empty();
-    let mut open = writable && ui.data(|d| d.get_temp::<bool>(popup_id)).unwrap_or(false);
-    if open {
-        keyboard::claim_escape(ui.ctx(), c.id);
-    }
+    let mut state = Open::Uncontrolled { default: false };
+    let mut open = writable && state.get(ui.ctx(), popup_id);
     let previous_active = ui.data(|d| d.get_temp::<Id>(active_id));
     let mut active = previous_active
         .and_then(|key| enabled.iter().position(|v| c.id.with(v.key) == key))
@@ -105,9 +106,7 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             active = selected_pos.unwrap_or(0);
         }
     } else if focused {
-        if open && keyboard::take_escape(ui.ctx(), c.id) {
-            open = false;
-        } else if open
+        if open
             && ui.input_mut(|i| {
                 i.consume_key(Modifiers::NONE, Key::Enter)
                     || i.consume_key(Modifiers::NONE, Key::Space)
@@ -216,94 +215,80 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
         crate::icons::font(caret_size),
         ink,
     );
-    if open {
-        let list = egui::Popup::from_response(&r)
-            .id(popup_id)
-            .open_bool(&mut open)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .width(r.rect.width())
-            .show(|ui| {
-                a11y::group(ui, popup_id.with("options"), Role::ListBox, c.name, |ui| {
-                    a11y::set_controls(ui.ctx(), r.id, &[ui.unique_id()]);
-                    egui::ScrollArea::vertical()
-                        .max_height(t.sizes.menu_scroll_height)
-                        .show(ui, |ui| {
-                            let mut rows = |ui: &mut Ui, rows: &[Choice<'_, K>]| {
-                                for choice in rows {
-                                    let highlighted =
-                                        enabled.get(active).is_some_and(|v| v.key == choice.key);
-                                    let option = ui
-                                        .push_id(choice.key, |ui| {
-                                            ui.add_enabled(
-                                                choice.enabled,
-                                                egui::Button::selectable(
-                                                    highlighted,
-                                                    if Some(choice.key) == *selected {
-                                                        format!(
-                                                            "{}  {}",
-                                                            crate::icons::ph::CHECK,
-                                                            choice.label
-                                                        )
-                                                    } else {
-                                                        choice.label.to_owned()
-                                                    },
-                                                )
-                                                .min_size(focus::target(
-                                                    t,
-                                                    egui::vec2(
-                                                        ui.available_width(),
-                                                        c.size.height(t),
-                                                    ),
-                                                )),
-                                            )
-                                        })
-                                        .inner;
-                                    ui.memory_mut(|m| m.ignore_focus(option.id));
-                                    a11y::describe(&option, Role::ListBoxOption, choice.label);
-                                    a11y::selected(&option, Some(choice.key) == *selected);
-                                    if highlighted {
-                                        a11y::set_active_descendant(ui.ctx(), r.id, option.id);
-                                        if previous_active != Some(c.id.with(choice.key)) {
-                                            option.scroll_to_me(None);
-                                        }
-                                    }
-                                    if option.clicked() {
-                                        *selected = Some(choice.key);
-                                        ui.close();
-                                        r.request_focus();
-                                    }
-                                }
-                            };
-                            for block in choices.chunk_by(|a, b| a.group == b.group) {
-                                if let Some(title) = block[0].group {
-                                    a11y::group(
-                                        ui,
-                                        popup_id.with(block[0].key),
-                                        Role::Group,
-                                        title,
-                                        |ui| {
-                                            ui.strong(title);
-                                            rows(ui, block);
+    state.set(ui.ctx(), popup_id, open);
+    let ctx = ui.ctx().clone();
+    let list = Floating::from_trigger(
+        popup_id,
+        &r,
+        Placement::below(t).align(Align::Start),
+        surface_frame(t, Surface::Menu),
+    )
+    .toggle(false)
+    .role(Role::ListBox)
+    .name(Some(c.name.to_owned()))
+    .width(Some(r.rect.width()))
+    .close_reason(crate::components::overlays::engine::DismissReason::ItemSelected)
+    .show(&ctx, t, &mut state, |ui, _| {
+        egui::ScrollArea::vertical()
+            .max_height(t.sizes.menu_scroll_height)
+            .show(ui, |ui| {
+                let mut rows = |ui: &mut Ui, rows: &[Choice<'_, K>]| {
+                    for choice in rows {
+                        let highlighted = enabled.get(active).is_some_and(|v| v.key == choice.key);
+                        let option = ui
+                            .push_id(choice.key, |ui| {
+                                ui.add_enabled(
+                                    choice.enabled,
+                                    egui::Button::selectable(
+                                        highlighted,
+                                        if Some(choice.key) == *selected {
+                                            format!("{}  {}", crate::icons::ph::CHECK, choice.label)
+                                        } else {
+                                            choice.label.to_owned()
                                         },
-                                    );
-                                } else {
-                                    rows(ui, block);
-                                }
+                                    )
+                                    .min_size(focus::target(
+                                        t,
+                                        egui::vec2(ui.available_width(), c.size.height(t)),
+                                    )),
+                                )
+                            })
+                            .inner;
+                        ui.memory_mut(|m| m.ignore_focus(option.id));
+                        a11y::describe(&option, Role::ListBoxOption, choice.label);
+                        a11y::selected(&option, Some(choice.key) == *selected);
+                        if highlighted {
+                            a11y::set_active_descendant(ui.ctx(), r.id, option.id);
+                            if previous_active != Some(c.id.with(choice.key)) {
+                                option.scroll_to_me(None);
                             }
+                        }
+                        if option.clicked() {
+                            *selected = Some(choice.key);
+                            ui.close();
+                            r.request_focus();
+                        }
+                    }
+                };
+                for block in choices.chunk_by(|a, b| a.group == b.group) {
+                    if let Some(title) = block[0].group {
+                        a11y::group(ui, popup_id.with(block[0].key), Role::Group, title, |ui| {
+                            ui.strong(title);
+                            rows(ui, block);
                         });
-                });
+                    } else {
+                        rows(ui, block);
+                    }
+                }
             });
-        if list.is_some_and(|x| x.response.should_close()) {
-            open = false;
-        }
-    }
+    });
+    open = list.open;
     if accept {
         if let Some(v) = enabled.get(active) {
             *selected = Some(v.key);
         }
     }
     ui.data_mut(|d| {
-        d.insert_temp(popup_id, open);
         if open {
             if let Some(v) = enabled.get(active) {
                 d.insert_temp(active_id, c.id.with(v.key));
@@ -313,8 +298,7 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
         }
     });
     c.decorate(ui, &r, Role::ComboBox);
-    a11y::expanded(&r, open);
-    a11y::set_has_popup(ui.ctx(), r.id, egui::accesskit::HasPopup::Listbox);
+    wire_trigger(&r, popup_id, egui::accesskit::HasPopup::Listbox, open);
     a11y::node(&r, |n| {
         n.set_value(
             choices

@@ -63,3 +63,6 @@ mod sidebar_and_shell;
 
 #[path = "layout/containers_and_chrome.rs"]
 mod containers_and_chrome;
+
+#[path = "layout/sidebar_engine.rs"]
+mod sidebar_engine;
