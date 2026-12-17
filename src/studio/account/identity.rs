@@ -178,23 +178,37 @@ pub(super) fn paint_identity(
     lines: &[(&str, f32, f32, Color32)],
     line_gap: f32,
 ) {
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let run = crate::theme::Run::new(rtl, rect, pad_x);
     let av = Rect::from_center_size(
-        pos2(rect.left() + pad_x + avatar_d / 2.0, rect.center().y),
+        pos2(run.centre(avatar_d), rect.center().y),
         vec2(avatar_d, avatar_d),
     );
     paint_avatar(ui, t, av, seed, initials_of, picture);
-    paint_identity_text(ui, rect, av.right() + gap, pad_x, lines, line_gap);
+    let text_x = if rtl {
+        av.left() - gap
+    } else {
+        av.right() + gap
+    };
+    paint_identity_text(ui, rect, text_x, pad_x, lines, line_gap);
 }
 
+/// Lines of text that start at `start_x` (their left edge, or their right edge
+/// in a right-to-left layout) and end at most `pad_end` from the end edge of `rect`.
 pub(super) fn paint_identity_text(
     ui: &Ui,
     rect: Rect,
-    x: f32,
-    pad_right: f32,
+    start_x: f32,
+    pad_end: f32,
     lines: &[(&str, f32, f32, Color32)],
     line_gap: f32,
 ) {
-    let max_w = rect.right() - pad_right - x;
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let max_w = if rtl {
+        start_x - rect.left() - pad_end
+    } else {
+        rect.right() - pad_end - start_x
+    };
     let galleys: Vec<_> = lines
         .iter()
         .map(|(text, size, w, color)| (elided_weighted(ui, text, *size, *w, *color, max_w), *color))
@@ -204,6 +218,7 @@ pub(super) fn paint_identity_text(
     let mut y = rect.center().y - total / 2.0;
     for (g, color) in galleys {
         let h = g.size().y;
+        let x = if rtl { start_x - g.size().x } else { start_x };
         ui.painter().galley(pos2(x, y), g, color);
         y += h + line_gap;
     }

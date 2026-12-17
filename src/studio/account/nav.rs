@@ -84,11 +84,11 @@ pub fn nav_account_item(
             1.0,
         ),
         None => {
+            let rtl = crate::theme::is_rtl(ui.ctx());
+            let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s2);
+            run.advance(t.typography.label);
             let disc = Rect::from_center_size(
-                pos2(
-                    rect.left() + t.spacing.s2 + t.typography.label,
-                    rect.center().y,
-                ),
+                pos2(run.x(), rect.center().y),
                 vec2(t.spacing.s5 + t.spacing.half, t.spacing.s5 + t.spacing.half),
             );
             ui.painter()
@@ -103,7 +103,11 @@ pub fn nav_account_item(
             paint_identity_text(
                 ui,
                 rect,
-                disc.right() + (t.spacing.s2 + t.sizes.stroke),
+                if rtl {
+                    disc.left() - (t.spacing.s2 + t.sizes.stroke)
+                } else {
+                    disc.right() + (t.spacing.s2 + t.sizes.stroke)
+                },
                 t.spacing.s2,
                 &[
                     (

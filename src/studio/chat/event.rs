@@ -28,7 +28,7 @@ use egui::{RichText, Sense, Ui, Vec2};
 /// # });
 /// ```
 pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
-    ui.horizontal(|ui| {
+    crate::theme::row(ui, |ui| {
         ui.add_space(t.spacing.s7);
         let (r, _) = ui.allocate_exact_size(Vec2::splat(t.typography.label), Sense::hover());
         ui.painter().text(
@@ -74,7 +74,7 @@ pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
 /// # });
 /// ```
 pub fn chat_live_event(ui: &mut Ui, t: &Tokens, text: &str, elapsed: Option<&str>) {
-    ui.horizontal(|ui| {
+    crate::theme::row(ui, |ui| {
         ui.add_space(t.spacing.s7);
         // Same 13 pt box as chat_event's glyph so live and finished rows
         // share one text column.

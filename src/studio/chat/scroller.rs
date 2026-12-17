@@ -737,11 +737,11 @@ impl MessageScroller<'_> {
                 Stroke::new(t.sizes.stroke, t.colors.border),
                 egui::StrokeKind::Inside,
             );
+            let rtl = crate::theme::is_rtl(ui.ctx());
+            let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s3);
+            run.advance(t.sizes.icon_base * 0.5);
             ui.painter().text(
-                pos2(
-                    rect.left() + t.spacing.s3 + t.sizes.icon_base * 0.5,
-                    rect.center().y,
-                ),
+                pos2(run.x(), rect.center().y),
                 Align2::CENTER_CENTER,
                 icons::ph::ARROW_DOWN,
                 icons::font(t.sizes.icon_base),
@@ -749,7 +749,11 @@ impl MessageScroller<'_> {
             );
             ui.painter().galley(
                 pos2(
-                    rect.left() + t.spacing.s3 * 2.0 + t.sizes.icon_base,
+                    {
+                        let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s3 * 2.0);
+                        run.advance(t.sizes.icon_base);
+                        run.left(galley.size().x)
+                    },
                     rect.center().y - galley.size().y * 0.5,
                 ),
                 galley,

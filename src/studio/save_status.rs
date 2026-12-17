@@ -320,44 +320,51 @@ pub(crate) fn save_status_with(
             );
         }
         let cy = rect.center().y;
-        let mut x = rect.left() + t.spacing.s2;
+        let rtl = crate::theme::is_rtl(ui.ctx());
+        // The items run from the start edge toward the end edge.
+        let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s2);
         if view.tone == SaveTone::Attention {
             painter.circle_filled(
-                pos2(x + t.spacing.s1_5 / 2.0, cy),
+                pos2(run.centre(t.spacing.s1_5), cy),
                 t.spacing.s1_5 / 2.0,
                 t.colors.warning,
             );
-            x += t.spacing.s1_5 + t.spacing.s2;
+            run.advance(t.spacing.s1_5 + t.spacing.s2);
         }
         let glyph =
             painter.layout_no_wrap(view.glyph.to_owned(), icons::font(t.sizes.icon_base), ink);
-        let at = pos2(x + t.sizes.icon_base / 2.0, cy) - glyph.size() / 2.0;
+        let at = pos2(run.centre(t.sizes.icon_base), cy) - glyph.size() / 2.0;
         let mut shape = egui::epaint::TextShape::new(at, glyph, ink);
         if view.busy && !crate::motion::reduced(ui.ctx()) {
             let angle = crate::motion::spin(ui, t.studio.status_spin_rate);
             shape = shape.with_angle_and_anchor(angle, egui::Align2::CENTER_CENTER);
         }
         painter.add(shape);
-        x += t.sizes.icon_base + gap;
+        run.advance(t.sizes.icon_base + gap);
 
         // Label slot, clipped to its eased width; old fades out as new fades in.
-        let slot = Rect::from_min_max(
-            pos2(x, rect.top()),
-            pos2(
-                (x + label_w).min(rect.right() - t.spacing.s2),
-                rect.bottom(),
-            ),
+        let slot_near = run.x();
+        let slot_far = if rtl {
+            (slot_near - label_w).max(rect.left() + t.spacing.s2)
+        } else {
+            (slot_near + label_w).min(rect.right() - t.spacing.s2)
+        };
+        let slot = Rect::from_x_y_ranges(
+            slot_near.min(slot_far)..=slot_near.max(slot_far),
+            rect.top()..=rect.bottom(),
         );
         let clipped = painter.with_clip_rect(slot);
         if let Some(prev) = anim.prev.as_deref() {
             if e < 1.0 {
                 let g = galley_of(prev, anim.prev_alpha * (1.0 - e));
-                clipped.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+                let gx = run.left(g.size().x);
+                clipped.galley(pos2(gx, cy - g.size().y / 2.0), g, ink);
             }
         }
         if let Some(cur) = anim.shown.as_deref() {
             let g = galley_of(cur, e);
-            clipped.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+            let gx = run.left(g.size().x);
+            clipped.galley(pos2(gx, cy - g.size().y / 2.0), g, ink);
         }
     }
 

@@ -88,9 +88,10 @@ pub(super) fn paint_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Respons
 
 /// Draw a single chat message bubble with its avatar.
 ///
-/// The bubble is left-aligned with the assistant avatar for the assistant
-/// kinds, and right-aligned (avatar on the right) for `User`. `body` runs
-/// inside the bubble's content rect, top-down and left-aligned. It can render
+/// The bubble starts at the start edge, with the avatar there, for the assistant
+/// kinds, and ends at the end edge (avatar at the end) for `User`; a
+/// right-to-left layout mirrors both. `body` runs
+/// inside the bubble's content rect, top-down and aligned to the start edge. It can render
 /// plain text or stacked widgets (tool-call cards, mutation cards). The
 /// bubble grows to fit; the caller controls the column width via the
 /// surrounding `Ui`.
@@ -105,9 +106,13 @@ pub(super) fn paint_avatar(ui: &mut Ui, t: &Tokens, kind: BubbleKind) -> Respons
 /// # });
 /// ```
 pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(&mut Ui)) {
-    let layout = match kind {
-        BubbleKind::Assistant | BubbleKind::AssistantPanel => Layout::left_to_right(Align::Min),
-        BubbleKind::User => Layout::right_to_left(Align::Min),
+    // The user's row runs towards the end edge, the assistant's towards the
+    // start edge: `horizontal` flows in the reading direction.
+    let towards_end = kind == BubbleKind::User;
+    let layout = if towards_end != crate::theme::is_rtl(ui.ctx()) {
+        Layout::right_to_left(Align::Min)
+    } else {
+        Layout::left_to_right(Align::Min)
     };
     ui.with_layout(layout, |ui| {
         chat_avatar(ui, t, kind);
@@ -147,10 +152,10 @@ pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(
                 })
                 .inner_margin(margin)
                 .show(ui, |ui| {
-                    // The outer user row is right-to-left only to anchor the
-                    // bubble. Message content itself retains normal
-                    // left-to-right reading order and left alignment.
-                    ui.with_layout(Layout::top_down(Align::Min), body);
+                    // The user row runs towards the end edge only to anchor the
+                    // bubble. Its content starts at the start edge, in the
+                    // reading direction.
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), body);
                 });
         });
     });

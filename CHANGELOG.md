@@ -62,7 +62,16 @@ All notable changes to TokitoUI are listed here. The format follows
   and `Toolbar`, the notices list, `settings_facts`, `action_row`, the chat
   composer and the chat activity line of the studio, and a chart's title,
   side legend and label list start at the right edge. Their columns were left aligned and
-  their text, labels, descriptions and error messages stuck to the left. The
+  their text, labels, descriptions and error messages stuck to the left.
+  The studio settings screen mirrors from end to end: `settings_shell` puts
+  the section list at the right and its hairline on the left of it, rows put
+  the label at the right and the control at the left, and the page title,
+  notes, `SettingsField` state, badges, the licence notices and their filter
+  follow. The account identity, chip and navigation, the billing meter, ring,
+  pill link, note and plan option, `save_status`, the chat bubbles
+  (`chat_bubble`, `chat_user_message`, `message`, `bubble`; the assistant at
+  the start edge, the person at the end edge), the scroller's jump button,
+  chat events, `inline_gate` and the suggestion card mirror too. The
   search icon of `search_field` is on the right, and typing starts beside it.
   `theme::vertical(ctx)` is the layout of a column that starts at the start
   edge.

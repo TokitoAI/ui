@@ -92,7 +92,8 @@ fn activity_dots(ui: &mut Ui, t: &Tokens, time: f32) -> Response {
         ui.allocate_exact_size(vec2(t.sizes.control_md, t.spacing.s3_5), Sense::hover());
     let painter = ui.painter();
     for i in 0..3 {
-        let x = rect.left() + (t.spacing.s2 - t.sizes.stroke) + i as f32 * t.spacing.s2_5;
+        let inset = (t.spacing.s2 - t.sizes.stroke) + i as f32 * t.spacing.s2_5;
+        let x = crate::theme::start_x(crate::theme::is_rtl(ui.ctx()), rect, inset, 0.0);
         let wave = ((time * t.studio.chat_wave_rate + i as f32 * t.studio.chat_wave_phase).sin()
             * 0.5
             + 0.5)

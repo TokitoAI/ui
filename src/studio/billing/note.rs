@@ -57,17 +57,15 @@ pub fn usage_note(
     let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let said = format!("{lead} {rest}");
     response.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, said.trim()));
-    paint_ring(
-        ui,
-        t,
-        pos2(rect.left() + t.spacing.s1 + t.spacing.s1_5, rect.center().y),
-        &ring,
-    );
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s1);
+    run.advance(t.spacing.s1_5);
+    paint_ring(ui, t, pos2(run.x(), rect.center().y), &ring);
+    let mut run = crate::theme::Run::new(rtl, rect, t.spacing.s1);
+    run.advance(t.spacing.s3);
+    run.advance(t.spacing.s1_5);
     ui.painter().galley(
-        pos2(
-            rect.left() + t.spacing.s1 + t.spacing.s3 + t.spacing.s1_5,
-            rect.center().y - g.size().y / 2.0,
-        ),
+        pos2(run.left(g.size().x), rect.center().y - g.size().y / 2.0),
         g,
         ink,
     );

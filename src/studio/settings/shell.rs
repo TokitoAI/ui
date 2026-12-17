@@ -1,7 +1,8 @@
 //! The settings dialog's frame: a sidebar beside a scrolling content area.
+use super::start_of;
 use crate::theme::weighted_galley;
 use crate::Tokens;
-use egui::{pos2, vec2, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder};
+use egui::{pos2, vec2, Rect, Sense, Stroke, Ui, UiBuilder};
 use std::hash::Hash;
 
 /// A group label in a settings sidebar: sentence case, 11.5 / 500 in `muted_foreground`,
@@ -33,11 +34,9 @@ pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
     crate::a11y::heading(&response, text, 3);
-    ui.painter().galley(
-        pos2(rect.left() + t.spacing.s2, rect.top()),
-        g,
-        t.colors.muted_foreground,
-    );
+    let x = start_of(ui, rect, t.spacing.s2, g.size().x);
+    ui.painter()
+        .galley(pos2(x, rect.top()), g, t.colors.muted_foreground);
     ui.add_space(t.spacing.s1_5);
 }
 
@@ -45,7 +44,8 @@ pub fn nav_group_label(ui: &mut Ui, t: &Tokens, text: &str, first: bool) {
 /// the sides and 12 above and below, a `border` hairline on its right edge, 2 pt
 /// between rows)
 /// beside a scrolling content area (24 pt above, 28 at the sides, 28 below),
-/// `body_h` tall in all. `content_id` keys the scroll position, so a new page
+/// `body_h` tall in all. In a right-to-left layout the sidebar is on the right
+/// and its hairline on its left edge. `content_id` keys the scroll position, so a new page
 /// starts at the top.
 ///
 /// Sizes are in points. The sidebar is reported as a navigation landmark and
@@ -76,16 +76,25 @@ pub fn settings_shell(
     add_content: impl FnOnce(&mut Ui),
 ) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), body_h), Sense::hover());
-    let side = Rect::from_min_size(rect.min, vec2(sidebar_w, body_h));
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let side = Rect::from_min_size(
+        pos2(crate::theme::start_x(rtl, rect, 0.0, sidebar_w), rect.top()),
+        vec2(sidebar_w, body_h),
+    );
+    let hairline_x = if rtl {
+        side.left() + 0.5
+    } else {
+        side.right() - 0.5
+    };
     ui.painter().vline(
-        side.right() - 0.5,
+        hairline_x,
         side.top()..=side.bottom(),
         Stroke::new(t.sizes.stroke, t.colors.border),
     );
     let mut side_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(side.shrink2(vec2(t.spacing.s2_5, t.spacing.s3)))
-            .layout(Layout::top_down(Align::Min)),
+            .layout(crate::theme::vertical(ui.ctx())),
     );
     side_ui.spacing_mut().item_spacing.y = t.spacing.half;
     let settings_label = crate::studio::labels::StudioLabels::get(ui.ctx())
@@ -100,7 +109,11 @@ pub fn settings_shell(
         add_sidebar,
     );
 
-    let main = Rect::from_min_max(pos2(side.right(), rect.top()), rect.max);
+    let main = if rtl {
+        Rect::from_min_max(rect.min, pos2(side.left(), rect.bottom()))
+    } else {
+        Rect::from_min_max(pos2(side.right(), rect.top()), rect.max)
+    };
     let mut main_ui = ui.new_child(UiBuilder::new().max_rect(main));
     egui::ScrollArea::vertical()
         .id_salt(egui::Id::unique(content_id))

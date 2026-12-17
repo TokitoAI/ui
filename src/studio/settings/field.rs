@@ -1,9 +1,7 @@
 //! The settings field that saves itself, and the status it reports.
 use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
-use egui::{
-    pos2, vec2, Align, Color32, Layout, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder,
-};
+use egui::{pos2, vec2, Align, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder};
 use std::hash::Hash;
 use std::time::Instant;
 
@@ -127,9 +125,22 @@ pub fn inline_text_field(
     );
 
     let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
-    // Trailing state, inside the field on the right.
-    let mut right = rect.right() - t.spacing.s2_5;
-    let trail = |ui: &mut Ui, right: &mut f32, glyph: Option<&str>, text: &str, ink: Color32| {
+    // Trailing state, inside the field at its end edge, laid out from there
+    // toward the start edge.
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let pad = t.spacing.s2_5;
+    let mut run = crate::theme::Run::new(!rtl, rect, pad);
+    let first = run.x();
+    let glyph_align = if rtl {
+        egui::Align2::LEFT_CENTER
+    } else {
+        egui::Align2::RIGHT_CENTER
+    };
+    let trail = |ui: &mut Ui,
+                 run: &mut crate::theme::Run,
+                 glyph: Option<&str>,
+                 text: &str,
+                 ink: Color32| {
         let g = weighted_galley(
             ui,
             text,
@@ -137,38 +148,44 @@ pub fn inline_text_field(
             t.typography.weight_regular,
             ink,
         );
-        let tx = *right - g.size().x;
-        ui.painter()
-            .galley(pos2(tx, rect.center().y - g.size().y / 2.0), g, ink);
-        *right = tx;
+        let w = g.size().x;
+        ui.painter().galley(
+            pos2(run.left(w), rect.center().y - g.size().y / 2.0),
+            g,
+            ink,
+        );
+        run.advance(w);
         if let Some(glyph) = glyph {
-            *right -= t.spacing.s1;
+            run.advance(t.spacing.s1);
             ui.painter().text(
-                pos2(*right, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
+                pos2(run.x(), rect.center().y),
+                glyph_align,
                 glyph,
                 icons::font(t.sizes.icon_sm),
                 ink,
             );
-            *right -= t.spacing.s3;
+            run.advance(t.spacing.s3);
         }
     };
     match status {
         FieldStatus::Saving => {
             trail(
                 ui,
-                &mut right,
+                &mut run,
                 None,
                 &labels.saving,
                 t.colors.subtle_foreground,
             );
-            right -= t.spacing.s1;
+            run.advance(t.spacing.s1);
             let sp = Rect::from_center_size(
-                pos2(right - t.spacing.s1_5, rect.center().y),
+                pos2(
+                    run.x() + if rtl { t.spacing.s1_5 } else { -t.spacing.s1_5 },
+                    rect.center().y,
+                ),
                 vec2(t.spacing.s3, t.spacing.s3),
             );
             crate::components::paint_spinner(ui, t, sp.center(), t.sizes.icon_sm, t.colors.primary);
-            right -= t.spacing.s3;
+            run.advance(t.spacing.s3);
         }
         FieldStatus::Saved(since) => {
             let age = since.elapsed();
@@ -181,7 +198,7 @@ pub fn inline_text_field(
             if a > 0.0 {
                 trail(
                     ui,
-                    &mut right,
+                    &mut run,
                     Some(icons::ph::CHECK),
                     &labels.saved,
                     t.colors.success.gamma_multiply(a),
@@ -190,35 +207,45 @@ pub fn inline_text_field(
         }
         FieldStatus::Failed(_) => {
             ui.painter().text(
-                pos2(right, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
+                pos2(run.x(), rect.center().y),
+                glyph_align,
                 icons::ph::WARNING_CIRCLE,
                 icons::font(t.sizes.icon_base),
                 t.colors.warning,
             );
-            right -= t.spacing.s3_5;
+            run.advance(t.spacing.s3_5);
         }
         FieldStatus::Idle | FieldStatus::Invalid(_) => {}
     }
 
-    let edit_right = if right < rect.right() - t.spacing.s2_5 {
-        right - t.spacing.s1_5
+    // The text edit takes the rest, from the start edge up to the trailing state.
+    let mut edit_end = run;
+    if edit_end.x() != first {
+        edit_end.advance(t.spacing.s1_5);
+    }
+    let edit_rect = if rtl {
+        Rect::from_min_max(
+            pos2(edit_end.x().min(rect.right() - t.spacing.s7), rect.top()),
+            pos2(rect.right() - pad, rect.bottom()),
+        )
     } else {
-        rect.right() - t.spacing.s2_5
+        Rect::from_min_max(
+            pos2(rect.left() + pad, rect.top()),
+            pos2(edit_end.x().max(rect.left() + t.spacing.s7), rect.bottom()),
+        )
     };
-    let edit_rect = Rect::from_min_max(
-        pos2(rect.left() + t.spacing.s2_5, rect.top()),
-        pos2(edit_right.max(rect.left() + t.spacing.s7), rect.bottom()),
-    );
     let mut edit_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(edit_rect)
-            .layout(Layout::left_to_right(Align::Center)),
+            .layout(crate::theme::horizontal(ui.ctx(), Align::Center)),
     );
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+    let mut edit = crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(value));
+    if rtl {
+        edit = edit.align(egui::Align2::RIGHT_CENTER);
+    }
     let response = edit_ui.add(
-        crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(value))
-            .clip_text(true)
+        edit.clip_text(true)
             .id(id)
             .font(egui::FontId::proportional(t.typography.label))
             .hint_text(

@@ -106,7 +106,10 @@ pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
     );
     let (tr, tresp) = c.allocate_exact_size(vec2(inner.width(), tg.size().y), Sense::hover());
     tresp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, s.title));
-    c.painter().galley(tr.min, tg, t.colors.muted_foreground);
+    let rtl = crate::theme::is_rtl(c.ctx());
+    let tx = crate::theme::start_x(rtl, tr, 0.0, tg.size().x);
+    c.painter()
+        .galley(pos2(tx, tr.top()), tg, t.colors.muted_foreground);
     c.add_space(t.spacing.s1_5);
     let mut job = LayoutJob::default();
     job.append(
@@ -127,7 +130,8 @@ pub fn usage_summary(ui: &mut Ui, t: &Tokens, s: UsageSummary<'_>) {
     let (br, bresp) = c.allocate_exact_size(vec2(inner.width(), bg.size().y), Sense::hover());
     let said = format!("{}{}", s.left, s.of_total);
     bresp.widget_info(|| crate::a11y::labelled(egui::Role::Label, true, &said));
-    c.painter().galley(br.min, bg, count_ink);
+    let bx = crate::theme::start_x(rtl, br, 0.0, bg.size().x);
+    c.painter().galley(pos2(bx, br.top()), bg, count_ink);
     if s.bar {
         c.add_space(t.spacing.s2_5);
         usage_bar(&mut c, t, id.with("bar"), s.used_percent, bar_ink);

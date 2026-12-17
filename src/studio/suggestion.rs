@@ -9,7 +9,7 @@
 use crate::components::*;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
-use egui::{Align, Layout, Response, RichText, Sense, Stroke, Ui};
+use egui::{Align, Response, RichText, Sense, Stroke, Ui};
 
 // ---------------------------------------------------------------------------
 // suggestion_card
@@ -289,11 +289,14 @@ pub fn suggestion_card_with(
                     }
                 });
                 // Header row: title + status badge on the right.
-                ui.horizontal(|ui| {
+                crate::theme::row(ui, |ui| {
                     ui.label(RichText::new(header).strong().color(t.colors.foreground));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        suggestion_status_badge(ui, t, &status, &labels);
-                    });
+                    ui.with_layout(
+                        crate::theme::horizontal_end(ui.ctx(), Align::Center),
+                        |ui| {
+                            suggestion_status_badge(ui, t, &status, &labels);
+                        },
+                    );
                 });
                 ui.add_space(t.spacing.s2);
 
@@ -341,7 +344,7 @@ pub fn suggestion_card_with(
 
                 // Footer: Apply selected / Discard all.
                 if interactive {
-                    ui.horizontal(|ui| {
+                    crate::theme::row(ui, |ui| {
                         let applied_count = state.op_selected.iter().filter(|b| **b).count();
                         let apply_enabled = applied_count > 0;
 
@@ -434,7 +437,7 @@ fn render_op_row(
 
     let mut focused = false;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-        ui.horizontal(|ui| {
+        crate::theme::row(ui, |ui| {
             ui.add_space(t.spacing.half);
             // Per-row checkbox (egui's native, cheap; the bespoke
             // tokito_ui::checkbox is heavier-weight than needed here).
@@ -450,9 +453,12 @@ fn render_op_row(
             ui.add_space(t.spacing.s2);
             ui.label(RichText::new(op.summary).color(t.colors.foreground));
             if show_badge && !op.provenance_label.is_empty() {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    badge(ui, t, op.provenance_label);
-                });
+                ui.with_layout(
+                    crate::theme::horizontal_end(ui.ctx(), Align::Center),
+                    |ui| {
+                        badge(ui, t, op.provenance_label);
+                    },
+                );
             }
         });
     });

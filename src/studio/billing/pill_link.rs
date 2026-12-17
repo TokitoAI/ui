@@ -133,7 +133,8 @@ pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
             StrokeKind::Outside,
         );
     }
-    let mut x = rect.left() + left_pad;
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let mut run = crate::theme::Run::new(rtl, rect, left_pad);
     if let Some(icon) = p.icon {
         let iw = plan_icon_width(t.spacing.s3_5);
         paint_plan_icon(
@@ -141,19 +142,25 @@ pub fn pill_link(ui: &mut Ui, t: &Tokens, p: PillLink<'_>) -> Response {
             t,
             icon,
             Rect::from_center_size(
-                pos2(x + iw / 2.0, rect.center().y),
+                pos2(run.centre(iw), rect.center().y),
                 vec2(iw, t.spacing.s3_5),
             ),
         );
-        x += iw + t.spacing.s1;
+        run.advance(iw + t.spacing.s1);
     }
     let gw = g.size().x;
-    ui.painter()
-        .galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
+    ui.painter().galley(
+        pos2(run.left(gw), rect.center().y - g.size().y / 2.0),
+        g,
+        ink,
+    );
+    run.advance(gw);
+    run.advance(t.spacing.s1);
+    run.advance(t.spacing.s1_5);
     ui.painter().text(
-        pos2(x + gw + t.spacing.s1 + t.spacing.s1_5, rect.center().y),
+        pos2(run.x(), rect.center().y),
         Align2::CENTER_CENTER,
-        icons::ph::CARET_RIGHT,
+        crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_RIGHT),
         icons::font(t.sizes.icon_sm),
         ink,
     );

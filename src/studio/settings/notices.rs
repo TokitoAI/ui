@@ -131,14 +131,18 @@ pub fn notices_view<'a>(
     let w = ui.available_width();
     let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
 
-    crate::components::search_field(
-        ui,
-        t,
-        (id, "filter"),
-        &mut st.filter,
-        &labels.filter_notices,
-        w.min(t.studio.notice_search_width),
-    );
+    // The field is narrower than the page, so it sits at the start edge.
+    let layout = crate::theme::vertical(ui.ctx());
+    ui.with_layout(layout, |ui| {
+        crate::components::search_field(
+            ui,
+            t,
+            (id, "filter"),
+            &mut st.filter,
+            &labels.filter_notices,
+            w.min(t.studio.notice_search_width),
+        );
+    });
     ui.add_space(t.spacing.s3);
     if st.matches.as_ref().map(|(f, _)| f) != Some(&st.filter) {
         st.matches = Some((st.filter.clone(), matching_notices(&notices, &st.filter)));
@@ -161,7 +165,11 @@ pub fn notices_view<'a>(
             1,
         );
         let (rect, _) = ui.allocate_exact_size(vec2(w, g.size().y + t.spacing.s2), Sense::hover());
-        ui.painter().galley(rect.min, g, t.colors.subtle_foreground);
+        ui.painter().galley(
+            pos2(start_edge(ui, rect, 0.0), rect.top()),
+            g,
+            t.colors.subtle_foreground,
+        );
     }
     if shown.is_empty() {
         let g = fit_galley(
@@ -176,7 +184,11 @@ pub fn notices_view<'a>(
             1,
         );
         let (rect, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
-        ui.painter().galley(rect.min, g, t.colors.subtle_foreground);
+        ui.painter().galley(
+            pos2(start_edge(ui, rect, 0.0), rect.top()),
+            g,
+            t.colors.subtle_foreground,
+        );
         ui.data_mut(|d| d.insert_temp(id, st));
         return;
     }
@@ -382,11 +394,11 @@ fn paint_notice(
     let stack = lg.size().y + t.spacing.half + sg.size().y;
     let mut y = rect.center().y - stack / 2.0;
     let lh = lg.size().y;
-    let title_x = crate::theme::start_x(rtl, inner, t.spacing.s5, lg.size().x);
+    let title_x = start_edge(ui, inner, t.spacing.s5);
     ui.painter()
         .galley(pos2(title_x, y), lg, t.colors.foreground);
     y += lh + t.spacing.half;
-    let summary_x = crate::theme::start_x(rtl, inner, t.spacing.s5, sg.size().x);
+    let summary_x = start_edge(ui, inner, t.spacing.s5);
     ui.painter()
         .galley(pos2(summary_x, y), sg, t.colors.subtle_foreground);
 
@@ -424,10 +436,7 @@ fn paint_notice(
     if let Some(g) = rest_g {
         let h = g.size().y;
         ui.painter().galley(
-            pos2(
-                crate::theme::start_x(rtl, brect, t.spacing.s7, g.size().x),
-                y,
-            ),
+            pos2(start_edge(ui, brect, t.spacing.s7), y),
             g,
             t.colors.subtle_foreground,
         );
@@ -444,7 +453,7 @@ fn paint_notice(
         Stroke::new(t.sizes.stroke, t.colors.border),
         StrokeKind::Inside,
     );
-    let text_x = crate::theme::start_x(rtl, panel, t.spacing.s3, tg.size().x);
+    let text_x = start_edge(ui, panel, t.spacing.s3);
     ui.painter().galley(
         pos2(text_x, panel.top() + t.spacing.s3),
         tg,

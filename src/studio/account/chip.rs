@@ -246,11 +246,10 @@ pub fn account_chip_attention(
             t.colors.row_hover.gamma_multiply(hv),
         );
     }
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let av_run = crate::theme::Run::new(rtl, rect, t.studio.chip_padding_left);
     let av_rect = Rect::from_center_size(
-        pos2(
-            rect.left() + t.studio.chip_padding_left + t.studio.chip_avatar_size / 2.0,
-            rect.center().y,
-        ),
+        pos2(av_run.centre(t.studio.chip_avatar_size), rect.center().y),
         vec2(t.studio.chip_avatar_size, t.studio.chip_avatar_size),
     );
     paint_avatar(
@@ -263,7 +262,11 @@ pub fn account_chip_attention(
     );
     if attention {
         let c = pos2(
-            av_rect.right() - t.studio.chip_dot_inset,
+            if rtl {
+                av_rect.left() + t.studio.chip_dot_inset
+            } else {
+                av_rect.right() - t.studio.chip_dot_inset
+            },
             av_rect.top() + t.studio.chip_dot_inset,
         );
         ui.painter().circle_filled(
@@ -274,7 +277,15 @@ pub fn account_chip_attention(
         ui.painter()
             .circle_filled(c, t.studio.chip_dot_radius, t.colors.destructive);
     }
-    let mut x = av_rect.right() + t.studio.chip_gap;
+    // The text runs from the avatar toward the chip's end edge.
+    let mut run = crate::theme::Run::at(
+        rtl,
+        if rtl {
+            av_rect.left() - t.studio.chip_gap
+        } else {
+            av_rect.right() + t.studio.chip_gap
+        },
+    );
     if layout.show_name {
         let g = elided_weighted(
             ui,
@@ -286,17 +297,17 @@ pub fn account_chip_attention(
         );
         let w = g.size().x;
         ui.painter().galley(
-            pos2(x, rect.center().y - g.size().y / 2.0),
+            pos2(run.left(w), rect.center().y - g.size().y / 2.0),
             g,
             t.colors.foreground,
         );
-        x += w;
+        run.advance(w);
     }
     if layout.show_org {
         if let Some(g) = org_g {
-            x += t.studio.chip_org_gap;
+            run.advance(t.studio.chip_org_gap);
             ui.painter().galley(
-                pos2(x, rect.center().y - g.size().y / 2.0),
+                pos2(run.left(g.size().x), rect.center().y - g.size().y / 2.0),
                 g,
                 t.colors.subtle_foreground,
             );
