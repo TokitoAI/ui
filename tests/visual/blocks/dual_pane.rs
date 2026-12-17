@@ -23,7 +23,11 @@ fn keyboard_resize_and_select() {
             h.run_steps(2);
         }
         let grown = h.state().sizes[0];
-        assert!(grown > start, "ArrowRight widens the list pane");
+        assert_eq!(
+            grown,
+            start + 8.0,
+            "each ArrowRight widens the list pane by 2%"
+        );
         assert!((h.state().sizes[0] + h.state().sizes[1] - 100.0).abs() < 0.01);
         assert!(h
             .query_by_label(&format!(
@@ -34,13 +38,17 @@ fn keyboard_resize_and_select() {
             .is_some());
         case.snapshot(&mut h, "blocks/dual-pane-resized");
 
+        h.get_by_role(Role::Splitter).focus();
+        h.run_steps(2);
         for _ in 0..40 {
             h.key_press(Key::ArrowLeft);
+            h.run_steps(2);
         }
         h.run_steps(3);
-        assert!(
-            h.state().sizes[0] >= 20.0,
-            "the list pane keeps its minimum"
+        assert_eq!(
+            h.state().sizes[0],
+            20.0,
+            "forty presses reach the list pane's minimum and stop there"
         );
         assert!(h.state().sizes[0] < grown);
 
