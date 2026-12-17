@@ -3,7 +3,9 @@
 //! The toaster's hotkey is the key for going to notifications. It walks the
 //! regions in order, toasts first, and remembers where focus came from, so
 //! any region can hand focus back on Tab past an end, on Escape, or when it
-//! closes with focus inside.
+//! closes with focus inside. Focus that leaves every region by another route,
+//! such as a click on the page, forgets where it came from, so a later Tab
+//! past an end moves on instead of jumping back to a stale place.
 
 use crate::focus::FocusReturn;
 use egui::{Context, FocusDirection, Id, Key, Modifiers};
@@ -23,7 +25,9 @@ struct Region {
 }
 
 /// One viewport's regions. `drawn` holds those registered in pass `pass`,
-/// `last` those of the pass before it, the last complete list.
+/// `last` those of the pass before it, the last complete list. `origin` is
+/// where the hotkey took focus from, and lasts only while focus stays inside
+/// a region.
 #[derive(Clone, Default)]
 struct Regions {
     pass: u64,
@@ -36,10 +40,18 @@ struct Regions {
 fn with<R>(ctx: &Context, f: impl FnOnce(&mut Regions) -> R) -> R {
     let key = Id::unique("tokito_ui.notice_regions").with(ctx.viewport_id());
     let pass = ctx.cumulative_pass_nr();
+    let focused = ctx.memory(|m| m.focused());
+    let escaped = ctx.input(|i| i.key_pressed(Key::Escape));
     ctx.data_mut(|d| {
         let r = d.get_temp_mut_or_default::<Regions>(key);
         if r.pass != pass {
             let drawn = std::mem::take(&mut r.drawn);
+            let inside = focused.is_some_and(|f| drawn.iter().any(|g| g.controls.contains(&f)));
+            // egui drops focus on Escape before a region can hand it back, so
+            // an Escape pass keeps the origin for that hand-back.
+            if !inside && !escaped {
+                r.origin = None;
+            }
             r.last = if r.pass + 1 == pass {
                 drawn
             } else {

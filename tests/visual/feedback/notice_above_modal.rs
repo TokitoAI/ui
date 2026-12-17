@@ -31,6 +31,9 @@ struct State {
     open: bool,
     stack: ToastStack,
     status: bool,
+    /// A second page button after the popover's trigger, a Tab stop that no
+    /// notice region shares a position with.
+    sort_button: bool,
     actions: Vec<String>,
     status_actions: usize,
     dialog: Option<Rect>,
@@ -54,6 +57,9 @@ fn harness<'a>(t: Tokens, notice: Notice, scene: Scene, size: Vec2) -> Harness<'
                 popover(&trigger, "filters", 200.0, |ui| {
                     ui.label("Narrow the list");
                 });
+                if s.sort_button {
+                    let _ = ui.button("Sort");
+                }
             }
             let out = Dialog::new("rename", "Rename project")
                 .open(&mut s.open)
@@ -120,6 +126,7 @@ fn harness<'a>(t: Tokens, notice: Notice, scene: Scene, size: Vec2) -> Harness<'
             open: scene == Scene::Dialog,
             stack,
             status: false,
+            sort_button: false,
             actions: Vec::new(),
             status_actions: 0,
             dialog: None,
@@ -649,5 +656,121 @@ fn alt_t_moves_from_the_toasts_to_the_status_card_and_wraps() {
             "Tab past the card's end goes back to where focus was before the first Alt+T"
         );
         assert!(focus_in_dialog(&h), "the dialog's focus trap holds");
+    });
+}
+
+/// Focus left the notice by a click on the page, so the place the hotkey took
+/// it from is forgotten. A later Tab past the toast's last control moves on in
+/// the page's Tab order instead of jumping back to that stale place.
+#[test]
+fn tab_past_a_toast_entered_by_tab_moves_on_after_focus_left_by_a_click() {
+    testing::steps(|case| {
+        let mut h = harness(case.tokens, Notice::Toast, Scene::Popover, ROOMY);
+        h.state_mut().sort_button = true;
+        h.run_steps(2);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(focused(&h, "Sort"), "Tab reaches the second page button");
+        h.state_mut()
+            .stack
+            .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
+        h.run_steps(3);
+        focus_toast_by_hotkey(&mut h);
+
+        press_at(&mut h, vec2(8.0, ROOMY.y / 2.0).to_pos2());
+        assert!(
+            !focused(&h, "Dismiss notification") && !focused(&h, "Undo"),
+            "a click on the page took focus out of the toast"
+        );
+
+        for _ in 0..8 {
+            if focused(&h, "Undo") {
+                break;
+            }
+            press(&mut h, Modifiers::NONE, Key::Tab);
+        }
+        assert!(
+            focused(&h, "Undo"),
+            "Tab walks into the toast's last control"
+        );
+        press(&mut h, Modifiers::NONE, Key::Tab);
+        assert!(
+            focused(&h, "Filters"),
+            "Tab past the end wraps to the page's first control"
+        );
+        assert!(
+            !focused(&h, "Sort"),
+            "it does not jump to where an earlier Alt+T came from"
+        );
+        case.snapshot(&mut h, "feedback/notice-tab-moves-on-after-click");
+    });
+}
+
+/// Whether the last node named `label` has focus.
+fn focused_last<S>(h: &Harness<'_, S>, label: &str) -> bool {
+    h.query_all_by_label(label)
+        .last()
+        .is_some_and(|n| n.accesskit_node().is_focused())
+}
+
+/// Two docked status cards that share a title, told apart by their ids.
+fn twin_cards<'a>(t: Tokens) -> Harness<'a, [bool; 2]> {
+    let mut h = testing::builder(t)
+        .with_size([360.0, 220.0])
+        .build_ui_state(
+            move |ui, shown: &mut [bool; 2]| {
+                for (n, key) in ["north", "south"].into_iter().enumerate() {
+                    if !shown[n] {
+                        continue;
+                    }
+                    let card = status_card_with_id(
+                        ui,
+                        &t,
+                        key,
+                        BannerKind::Warning,
+                        ph::WARNING,
+                        "Sync paused",
+                        None,
+                        |ui| ui.label(format!("Project {key}")),
+                    );
+                    if card.dismissed {
+                        shown[n] = false;
+                    }
+                }
+            },
+            [true, true],
+        );
+    h.run_steps(4);
+    h
+}
+
+/// Escape dismisses the card that has focus, not the one drawn first with the
+/// same title.
+#[test]
+fn escape_dismisses_only_the_status_card_with_focus_when_titles_match() {
+    testing::steps(|case| {
+        let mut h = twin_cards(case.tokens);
+        assert_eq!(
+            h.query_all_by_label("Dismiss status").count(),
+            2,
+            "both cards are shown"
+        );
+        case.snapshot(&mut h, "feedback/status-cards-same-title");
+        h.get_all_by_label("Dismiss status")
+            .last()
+            .expect("two dismiss buttons")
+            .focus();
+        h.run_steps(3);
+        assert!(
+            focused_last(&h, "Dismiss status"),
+            "the second card's dismiss button has focus"
+        );
+        press(&mut h, Modifiers::NONE, Key::Escape);
+        assert_eq!(
+            *h.state(),
+            [true, false],
+            "Escape closed only the second card"
+        );
+        case.snapshot(&mut h, "feedback/status-cards-one-dismissed");
     });
 }
