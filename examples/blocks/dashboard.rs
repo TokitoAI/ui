@@ -3,6 +3,13 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
+/// What the dashboard tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    NewDesign,
+    ReviewParts,
+}
+
 #[derive(Default)]
 pub struct State {
     pub reviewed: bool,
@@ -80,7 +87,8 @@ fn ordered(sort: SortState) -> Vec<&'static Build> {
     rows
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -96,10 +104,16 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                 },
                 |_| {},
                 |ui| {
-                    let _ = Button::new("New design").leading_icon(ph::PLUS).show(ui, t);
+                    if Button::new("New design")
+                        .leading_icon(ph::PLUS)
+                        .show(ui, t)
+                        .clicked()
+                    {
+                        action = Some(Action::NewDesign);
+                    }
                 },
             );
-            ui.add_space(t.spacing.s4);
+            ui.add_space(t.spacing.s3);
             let tile_width = (ui.available_width() - t.spacing.s3 * 3.0) / 4.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = t.spacing.s3;
@@ -133,6 +147,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                 );
                 if response.action_clicked {
                     s.reviewed = true;
+                    action = Some(Action::ReviewParts);
                 }
                 ui.add_space(t.spacing.s4);
             }
@@ -142,21 +157,12 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     slots.header_simple(ui, "Recent builds", None, |_| {});
                     slots.content(ui, |ui| {
                         let columns = [
-                            DataColumn::new(
-                                "Build",
-                                ColumnWidth::Fixed(t.sizes.sidebar_width * 0.5),
-                            ),
-                            DataColumn::new(
-                                "Board",
-                                ColumnWidth::Flex(t.sizes.sidebar_width * 0.5),
-                            ),
-                            DataColumn::new(
-                                "Status",
-                                ColumnWidth::Flex(t.sizes.sidebar_width * 0.5),
-                            ),
+                            DataColumn::new("Build", ColumnWidth::Fixed(t.sizes.column_narrow)),
+                            DataColumn::new("Board", ColumnWidth::Flex(t.sizes.column_narrow)),
+                            DataColumn::new("Status", ColumnWidth::Flex(t.sizes.column_narrow)),
                             DataColumn::numeric(
                                 "Duration",
-                                ColumnWidth::Fixed(t.sizes.sidebar_width * 0.6),
+                                ColumnWidth::Fixed(t.sizes.column_medium),
                             ),
                         ];
                         let rows = ordered(s.builds);
@@ -166,7 +172,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                             "builds",
                             &columns,
                             &mut s.builds,
-                            DataTable::new(rows.len(), t.sizes.control_lg)
+                            DataTable::new(rows.len(), t.sizes.control_md)
                                 .name("Recent builds")
                                 .scroll(false)
                                 .framed(false),
@@ -190,4 +196,5 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     });
                 });
         });
+    action
 }

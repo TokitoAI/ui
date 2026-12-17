@@ -3,6 +3,22 @@ use egui::Id;
 use tokito_ui::components::*;
 use tokito_ui::Tokens;
 
+/// The four charts of the block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chart {
+    Orders,
+    Parts,
+    Build,
+    Cost,
+}
+
+/// What the block tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A point was activated with Enter or a click.
+    Activate { chart: Chart, point: ChartPoint },
+}
+
 #[derive(Default)]
 pub struct State {
     pub orders: ChartState,
@@ -46,7 +62,8 @@ fn card(ui: &mut egui::Ui, t: &Tokens, title: &str, draw: impl FnOnce(&mut egui:
     });
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -58,7 +75,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     let days = data(&DAYS);
                     let values = ORDERS.map(Some);
                     let series = [ChartSeries::new(Id::unique("orders"), "Orders", &values)];
-                    let _ = chart(
+                    let response = chart(
                         ui,
                         t,
                         "orders_chart",
@@ -73,13 +90,19 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         .size(ChartSize::Compact)
                         .axes(true, false),
                     );
+                    if let Some(point) = response.activated {
+                        action = Some(Action::Activate {
+                            chart: Chart::Orders,
+                            point,
+                        });
+                    }
                 });
                 card(&mut columns[1], t, "Parts by category", |ui| {
                     let labels = CATEGORIES.map(|(label, _)| label);
                     let categories = data(&labels);
                     let values = CATEGORIES.map(|(_, value)| Some(value));
                     let series = [ChartSeries::new(Id::unique("parts"), "Parts", &values)];
-                    let _ = chart(
+                    let response = chart(
                         ui,
                         t,
                         "parts_chart",
@@ -93,6 +116,12 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         )
                         .size(ChartSize::Compact),
                     );
+                    if let Some(point) = response.activated {
+                        action = Some(Action::Activate {
+                            chart: Chart::Parts,
+                            point,
+                        });
+                    }
                 });
             });
             ui.columns(2, |columns| {
@@ -101,7 +130,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     let builds = data(&labels);
                     let values = BUILD_MINUTES.map(Some);
                     let series = [ChartSeries::new(Id::unique("build"), "Minutes", &values)];
-                    let _ = chart(
+                    let response = chart(
                         ui,
                         t,
                         "build_chart",
@@ -113,15 +142,22 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                             "Build time (minutes)",
                             "Build time fell from 4.2 to 3.6 minutes",
                         )
-                        .size(ChartSize::Compact),
+                        .size(ChartSize::Compact)
+                        .legend(LegendPosition::Bottom),
                     );
+                    if let Some(point) = response.activated {
+                        action = Some(Action::Activate {
+                            chart: Chart::Build,
+                            point,
+                        });
+                    }
                 });
                 card(&mut columns[1], t, "BOM cost", |ui| {
                     let labels = COST.map(|(label, _)| label);
                     let parts = data(&labels);
                     let values = COST.map(|(_, value)| Some(value));
                     let series = [ChartSeries::new(Id::unique("cost"), "Cost", &values)];
-                    let _ = chart(
+                    let response = chart(
                         ui,
                         t,
                         "cost_chart",
@@ -136,7 +172,14 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         .size(ChartSize::Compact)
                         .legend(LegendPosition::Bottom),
                     );
+                    if let Some(point) = response.activated {
+                        action = Some(Action::Activate {
+                            chart: Chart::Cost,
+                            point,
+                        });
+                    }
                 });
             });
         });
+    action
 }

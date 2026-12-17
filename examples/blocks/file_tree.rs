@@ -4,6 +4,15 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
+use super::{side_and_main, Column};
+
+/// What the block tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A file was activated; `file` is its id in the list.
+    Open { file: &'static str },
+}
+
 #[derive(Default)]
 pub struct State {
     pub tree: TreeState,
@@ -71,7 +80,8 @@ fn folder_id(name: &str) -> Id {
     Id::unique(("file_tree_folder", name))
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     let leaf = |id: &'static str| {
         let file = FILES
             .iter()
@@ -106,10 +116,9 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
         .inner_margin(t.spacing.s4)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = t.spacing.s5;
-                ui.vertical(|ui| {
-                    ui.set_width(t.sizes.sidebar_width);
+            ui.spacing_mut().item_spacing.x = t.spacing.s5;
+            side_and_main(ui, t.sizes.sidebar_width, |ui, column| {
+                if column == Column::Side {
                     let response = tree_view(
                         ui,
                         t,
@@ -119,12 +128,12 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                         TreeOptions::new("Project files"),
                     );
                     if let Some(id) = response.activated {
-                        if FILES.iter().any(|f| file_id(f.id) == id) {
+                        if let Some(file) = FILES.iter().find(|f| file_id(f.id) == id) {
                             s.open = Some(id);
+                            action = Some(Action::Open { file: file.id });
                         }
                     }
-                });
-                ui.vertical(|ui| {
+                } else {
                     let file = s
                         .open
                         .and_then(|id| FILES.iter().find(|f| file_id(f.id) == id));
@@ -147,7 +156,8 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                             inspector_row(ui, t, "Size", file.size);
                         });
                     });
-                });
+                }
             });
         });
+    action
 }

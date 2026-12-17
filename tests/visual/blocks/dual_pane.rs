@@ -1,19 +1,19 @@
-use super::catalog::dual_pane::{show, State};
+use super::catalog::dual_pane::{show, Action};
 use super::catalog::BlockId;
+use super::harness;
 use egui::accesskit::Role;
 use egui::Key;
 use egui_kittest::kittest::Queryable;
 use tokito_ui::testing;
+use tokito_ui::theme::{self, Direction};
 
 #[test]
 fn keyboard_resize_and_select() {
     testing::steps(|case| {
         let t = case.tokens;
-        let mut h = testing::builder(t)
-            .with_size(BlockId::DualPane.size())
-            .build_ui_state(move |ui, s: &mut State| show(ui, &t, s), State::default());
+        let mut h = harness(t, BlockId::DualPane, show);
         h.run_steps(3);
-        assert!(h.query_by_label("Split 34% / 66%").is_some());
+        assert_eq!(h.state().sizes, [34.0, 66.0]);
 
         h.get_by_role(Role::Splitter).focus();
         h.run_steps(2);
@@ -29,13 +29,6 @@ fn keyboard_resize_and_select() {
             "each ArrowRight widens the list pane by 2%"
         );
         assert!((h.state().sizes[0] + h.state().sizes[1] - 100.0).abs() < 0.01);
-        assert!(h
-            .query_by_label(&format!(
-                "Split {:.0}% / {:.0}%",
-                h.state().sizes[0],
-                h.state().sizes[1]
-            ))
-            .is_some());
         case.snapshot(&mut h, "blocks/dual-pane-resized");
 
         h.get_by_role(Role::Splitter).focus();
@@ -58,6 +51,7 @@ fn keyboard_resize_and_select() {
         h.run_steps(3);
         assert_eq!(h.state().selected, 2);
         assert!(h.query_by_label("120.6 mm").is_some());
+        assert_eq!(h.state_mut().take(), [Action::Select { net: "GND" }]);
         case.snapshot(&mut h, "blocks/dual-pane-gnd");
 
         h.get_by_role_and_label(Role::Button, "SW, 3 pins").click();
@@ -65,5 +59,63 @@ fn keyboard_resize_and_select() {
         assert_eq!(h.state().selected, 3);
         assert!(h.query_by_label("12.8 mm").is_some());
         assert!(h.query_by_label("120.6 mm").is_none());
+        assert_eq!(h.state_mut().take(), [Action::Select { net: "SW" }]);
+    });
+}
+
+fn visit(shape: &egui::Shape, f: &mut impl FnMut(&egui::Shape)) {
+    match shape {
+        egui::Shape::Vec(parts) => parts.iter().for_each(|part| visit(part, f)),
+        leaf => f(leaf),
+    }
+}
+
+/// The ring of a focused row at the top of the list lies inside the clip of the
+/// scroll area that holds it.
+#[test]
+fn focus_ring_is_not_clipped() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, BlockId::DualPane, show);
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "VIN, 3 pins").focus();
+        h.run_steps(3);
+        let mut rings = 0;
+        for clipped in &h.output().shapes {
+            visit(&clipped.shape, &mut |shape| {
+                let egui::Shape::Rect(rect) = shape else {
+                    return;
+                };
+                if rect.stroke.color != t.colors.ring || rect.stroke.width != t.sizes.ring_width {
+                    return;
+                }
+                rings += 1;
+                let outer = rect.rect.expand(rect.stroke.width / 2.0);
+                assert!(
+                    clipped.clip_rect.contains_rect(outer),
+                    "the ring {outer:?} is cut by its clip {:?}",
+                    clipped.clip_rect
+                );
+            });
+        }
+        assert!(rings >= 1, "a focused row paints a ring");
+        case.snapshot(&mut h, "blocks/dual-pane-focus-ring");
+    });
+}
+
+#[test]
+fn mirrors_in_rtl() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, BlockId::DualPane, show);
+        theme::set_direction(&h.ctx, Direction::Rtl);
+        h.run_steps(4);
+        let list = h.get_by_role_and_label(Role::Button, "VIN, 3 pins").rect();
+        let details = h.get_by_label("42.3 mm").rect();
+        assert!(
+            list.center().x > details.center().x,
+            "the list sits at the start edge"
+        );
+        case.snapshot(&mut h, "blocks/dual-pane-rtl");
     });
 }

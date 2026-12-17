@@ -3,6 +3,8 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
+use super::command_palette::{Command, Palette};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     Home,
@@ -15,7 +17,7 @@ pub enum Route {
 impl Route {
     const WORKSPACE: [Route; 4] = [Route::Home, Route::Designs, Route::Parts, Route::Builds];
 
-    fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Route::Home => "Home",
             Route::Designs => "Designs",
@@ -76,9 +78,18 @@ impl Route {
     }
 }
 
+/// What the shell tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Navigate(Route),
+    Command(Command),
+}
+
 pub struct State {
     pub sidebar: SidebarState,
     pub route: Route,
+    /// Opened by Ctrl+K from anywhere in the shell.
+    pub palette: Palette,
 }
 
 impl Default for State {
@@ -86,12 +97,18 @@ impl Default for State {
         Self {
             sidebar: SidebarState::new(false),
             route: Route::Home,
+            palette: Palette::default(),
         }
     }
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
-    let State { sidebar, route } = s;
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    s.palette.open_on_shortcut(ui.ctx());
+    let State {
+        sidebar,
+        route,
+        palette,
+    } = s;
     let current = *route;
     let mut chosen = None;
     let _ = Sidebar::new(ui, "shell_sidebar")
@@ -189,7 +206,10 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                     });
             },
         );
+    let ran = palette.show(ui.ctx(), t);
     if let Some(target) = chosen {
         *route = target;
+        return Some(Action::Navigate(target));
     }
+    ran.map(Action::Command)
 }

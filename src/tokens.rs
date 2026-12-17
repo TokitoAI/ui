@@ -571,6 +571,12 @@ pub struct Sizes {
     pub row_height_lg: f32,
     /// Width of a panel-sized surface (420 pt): the default chart, navigation menu content, and the limit on empty-state text width; dialog and sheet widths are derived from it.
     pub panel_width: f32,
+    /// Width of a table column that holds a short code or a number (128 pt).
+    pub column_narrow: f32,
+    /// Width of a table column that holds a reference or a date (152 pt).
+    pub column_medium: f32,
+    /// Width of a table column that holds a name or a phrase (200 pt).
+    pub column_wide: f32,
     /// Widest a studio chat message or bubble gets (880 pt); overlay widths for dialogs and drawers are derived from it.
     pub content_width: f32,
     /// Height of small controls (30 pt): small buttons, small fields and nav items.
@@ -638,6 +644,9 @@ impl Default for Sizes {
             row_height: 36.0,
             row_height_lg: 56.0,
             panel_width: 420.0,
+            column_narrow: 128.0,
+            column_medium: 152.0,
+            column_wide: 200.0,
             content_width: 880.0,
             control_sm: 30.0,
             icon_sm: 12.0,

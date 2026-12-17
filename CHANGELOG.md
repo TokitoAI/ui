@@ -37,7 +37,16 @@ All notable changes to TokitoUI are listed here. The format follows
   filter, file tree and empty states. The gallery has a Blocks page, and
   `cargo run --example gallery -- <name>` opens it on one block.
 - The gallery shows every public component. `just ci` runs
-  `scripts/check-gallery-coverage.py`, which fails when one is missing.
+  `scripts/check-gallery-coverage.py`, which fails when one is missing. It
+  counts only calls in files the gallery compiles, ignores comments and
+  strings, and has its own tests.
+- Each block returns a typed `Action` when a button is pressed, and the blocks
+  example shows each one as a toast. Ctrl+K in the app shell opens the command
+  palette, and the settings theme switch changes the theme at once.
+- `Separator::label` draws its text in the middle of the line. The line is
+  decorative only when it has no label.
+- `Sizes::column_narrow`, `column_medium` and `column_wide` for table column
+  widths.
 
 ### Fixed
 
@@ -45,6 +54,8 @@ All notable changes to TokitoUI are listed here. The format follows
   on the page forgets where focus came from. A later Tab past the end of a
   notification that was entered the ordinary way moves on in the page's Tab
   order instead of jumping back to that place.
+- A category axis on a bar or line chart labels every category that fits.
+  It showed only the first label, or dropped the labels of a bar chart.
 - A resize handle keeps focus across arrow presses. egui moved focus away
   after the first press, so a keyboard resize took one step.
 - A `Dialog` body taller than egui's default area size grows to the room the

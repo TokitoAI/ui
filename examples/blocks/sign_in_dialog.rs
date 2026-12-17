@@ -4,6 +4,19 @@ use tokito_ui::components::*;
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
 
+/// What the dialog tells its host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The form is valid and was submitted; the host starts its request.
+    SignIn {
+        email: String,
+        password: String,
+        remember: bool,
+    },
+    ContinueWithGitHub,
+    ForgotPassword,
+}
+
 pub struct State {
     pub open: bool,
     pub email: String,
@@ -32,7 +45,8 @@ fn email_is_valid(email: &str) -> bool {
         .is_some_and(|(name, domain)| !name.is_empty() && domain.contains('.'))
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
+    let mut action = None;
     egui::Frame::new()
         .fill(t.colors.background)
         .inner_margin(t.spacing.s4)
@@ -93,13 +107,27 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             if click || enter {
                 *submitted = true;
                 *busy = email_is_valid(email) && !password.is_empty();
+                if *busy {
+                    action = Some(Action::SignIn {
+                        email: email.clone(),
+                        password: password.clone(),
+                        remember: *remember,
+                    });
+                }
             }
             let _ = Separator::new().label("or").show(ui, t);
-            let _ = Button::new("Continue with GitHub")
+            if Button::new("Continue with GitHub")
                 .variant(ActionVariant::Outline)
                 .leading_icon(ph::GITHUB_LOGO)
                 .min_width(ui.available_width())
-                .show(ui, t);
-            let _ = link(ui, t, "Forgot password?");
+                .show(ui, t)
+                .clicked()
+            {
+                action = Some(Action::ContinueWithGitHub);
+            }
+            if link(ui, t, "Forgot password?").clicked() {
+                action = Some(Action::ForgotPassword);
+            }
         });
+    action
 }

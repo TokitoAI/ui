@@ -11,6 +11,13 @@ pub fn today() -> CivilDate {
     CivilDate::new(2026, 12, 16).expect("2026-12-16 is a real date")
 }
 
+/// What the filter tells its host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The range changed; `None` means all dates.
+    Range(Option<DateRange>),
+}
+
 pub struct State {
     pub range: Option<DateRange>,
     pub sort: SortState,
@@ -50,8 +57,9 @@ fn orders() -> Vec<Order> {
         .collect()
 }
 
-pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
+pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
     let today = today();
+    let before = s.range;
     let presets = [
         ("Last 7 days", DateRange::new(today.add_days(-6), today)),
         ("Last 14 days", DateRange::new(today.add_days(-13), today)),
@@ -103,9 +111,9 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
             ui.label(format!("{} orders, {span}", shown.len()));
             ui.add_space(t.spacing.s2);
             let columns = [
-                DataColumn::new("Order", ColumnWidth::Flex(t.sizes.sidebar_width * 0.6)),
-                DataColumn::new("Date", ColumnWidth::Flex(t.sizes.sidebar_width * 0.8)),
-                DataColumn::numeric("Amount", ColumnWidth::Fixed(t.sizes.sidebar_width * 0.5)),
+                DataColumn::new("Order", ColumnWidth::Flex(t.sizes.column_medium)),
+                DataColumn::new("Date", ColumnWidth::Flex(t.sizes.column_wide)),
+                DataColumn::numeric("Amount", ColumnWidth::Fixed(t.sizes.column_narrow)),
             ];
             let _ = data_table(
                 ui,
@@ -128,4 +136,5 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) {
                 },
             );
         });
+    (s.range != before).then_some(Action::Range(s.range))
 }
