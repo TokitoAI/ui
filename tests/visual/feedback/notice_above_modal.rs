@@ -2,7 +2,7 @@
 //! feedback from an action taken inside the dialog stays visible and its
 //! controls stay clickable. Tab stays inside the dialog, and the notices are
 //! not dismissable overlays, so `any_open` and `close_all` ignore them.
-use egui::{vec2, Key, Modifiers, Pos2};
+use egui::{vec2, Key, Modifiers, Pos2, Rect, Role, Vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use std::time::Instant;
@@ -18,102 +18,147 @@ enum Notice {
     Status,
 }
 
+/// What the notices are drawn over.
+#[derive(Clone, Copy, PartialEq)]
+enum Scene {
+    Dialog,
+    Popover,
+}
+
 struct State {
     notice: Notice,
+    scene: Scene,
     open: bool,
     stack: ToastStack,
     status: bool,
     actions: Vec<String>,
     status_actions: usize,
+    dialog: Option<Rect>,
 }
 
-fn harness<'a>(t: Tokens, notice: Notice) -> Harness<'a, State> {
+/// Small enough that the dialog reaches the toast and status corners, so
+/// the snapshots show a notice drawn over the dialog box.
+const TIGHT: Vec2 = vec2(420.0, 260.0);
+/// Roomy enough that the toasts sit clear of the dialog.
+const ROOMY: Vec2 = vec2(640.0, 420.0);
+
+fn harness<'a>(t: Tokens, notice: Notice, scene: Scene, size: Vec2) -> Harness<'a, State> {
     let mut stack = ToastStack::default();
     stack.set_clock(Instant::now());
-    let mut h = testing::builder(t)
-        .with_size(vec2(640.0, 420.0))
-        .build_ui_state(
-            move |ui, s: &mut State| {
-                ui.label("Page behind");
-                let ctx = ui.ctx().clone();
-                let _ = Dialog::new("rename", "Rename project")
-                    .open(&mut s.open)
-                    .show(&ctx, &t, |ui| {
-                        ui.horizontal(|ui| {
-                            if text_button(ui, &t, ButtonKind::Primary, "Save", t.sizes.control_sm)
-                                .clicked()
-                            {
-                                match s.notice {
-                                    Notice::Toast => {
-                                        s.stack.push_with_action(
-                                            "Project renamed",
-                                            ToastKind::Success,
-                                            "Undo",
-                                            "undo",
-                                        );
-                                    }
-                                    Notice::Status => s.status = true,
+    let mut h = testing::builder(t).with_size(size).build_ui_state(
+        move |ui, s: &mut State| {
+            ui.label("Page behind");
+            let ctx = ui.ctx().clone();
+            if s.scene == Scene::Popover {
+                let trigger = ui.button("Filters");
+                popover(&trigger, "filters", 200.0, |ui| {
+                    ui.label("Narrow the list");
+                });
+            }
+            let out = Dialog::new("rename", "Rename project")
+                .open(&mut s.open)
+                .show(&ctx, &t, |ui| {
+                    ui.horizontal(|ui| {
+                        if text_button(ui, &t, ButtonKind::Primary, "Save", t.sizes.control_sm)
+                            .clicked()
+                        {
+                            match s.notice {
+                                Notice::Toast => {
+                                    s.stack.push_with_action(
+                                        "Project renamed",
+                                        ToastKind::Success,
+                                        "Undo",
+                                        "undo",
+                                    );
                                 }
+                                Notice::Status => s.status = true,
                             }
-                            let _ = text_button(
-                                ui,
-                                &t,
-                                ButtonKind::Secondary,
-                                "Cancel",
-                                t.sizes.control_sm,
-                            );
-                        });
+                        }
+                        let _ = text_button(
+                            ui,
+                            &t,
+                            ButtonKind::Secondary,
+                            "Cancel",
+                            t.sizes.control_sm,
+                        );
                     });
-                let out = toaster(
+                });
+            s.dialog = out.rect;
+            let out = toaster(
+                &ctx,
+                &t,
+                "notices",
+                &mut s.stack,
+                Toaster::new("Notifications"),
+            );
+            s.actions
+                .extend(out.actions.into_iter().map(|a| a.action_tag));
+            if s.status {
+                let r = status_overlay(
                     &ctx,
                     &t,
-                    "notices",
-                    &mut s.stack,
-                    Toaster::new("Notifications"),
+                    "sync",
+                    vec2(-t.spacing.s4, t.spacing.s4),
+                    t.sizes.panel_width,
+                    BannerKind::Warning,
+                    ph::WARNING,
+                    "Sync paused",
+                    Some("Retry"),
+                    |ui| ui.label("Changes are saved locally."),
                 );
-                s.actions
-                    .extend(out.actions.into_iter().map(|a| a.action_tag));
-                if s.status {
-                    let r = status_overlay(
-                        &ctx,
-                        &t,
-                        "sync",
-                        vec2(-t.spacing.s4, t.spacing.s4),
-                        t.sizes.panel_width,
-                        BannerKind::Warning,
-                        ph::WARNING,
-                        "Sync paused",
-                        Some("Retry"),
-                        |ui| ui.label("Changes are saved locally."),
-                    );
-                    if r.action_clicked {
-                        s.status_actions += 1;
-                    }
-                    if r.dismissed {
-                        s.status = false;
-                    }
+                if r.action_clicked {
+                    s.status_actions += 1;
                 }
-            },
-            State {
-                notice,
-                open: true,
-                stack,
-                status: false,
-                actions: Vec::new(),
-                status_actions: 0,
-            },
-        );
+                if r.dismissed {
+                    s.status = false;
+                }
+            }
+        },
+        State {
+            notice,
+            scene,
+            open: scene == Scene::Dialog,
+            stack,
+            status: false,
+            actions: Vec::new(),
+            status_actions: 0,
+            dialog: None,
+        },
+    );
     h.run_steps(4);
     h
+}
+
+/// Run a test without snapshots in both themes, as [`testing::steps`] does.
+fn both_themes(mut run: impl FnMut(Tokens)) {
+    for mut t in [Tokens::dark(), Tokens::light()] {
+        t.motion.reduced = true;
+        run(t);
+    }
 }
 
 fn centre<S>(h: &Harness<'_, S>, label: &str) -> Pos2 {
     h.get_by_label(label).rect().center()
 }
 
+/// Whether the control named `label` has focus. A focused control's
+/// tooltip carries the same name, so look at every node with it.
 fn focused<S>(h: &Harness<'_, S>, label: &str) -> bool {
-    h.query_by_label(label)
-        .is_some_and(|n| n.accesskit_node().is_focused())
+    h.query_all_by_label(label)
+        .any(|n| n.accesskit_node().is_focused())
+}
+
+fn press_at<S>(h: &mut Harness<'_, S>, pos: Pos2) {
+    h.event(egui::Event::PointerMoved(pos));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    h.run_steps(4);
 }
 
 /// The notice's control is the topmost layer at its own position, above the
@@ -140,14 +185,29 @@ fn assert_tab_stays_in_dialog<S>(h: &mut Harness<'_, S>, labels: &[&str]) {
     }
 }
 
+fn focus_in_dialog<S>(h: &Harness<'_, S>) -> bool {
+    ["Save", "Cancel", "Close"]
+        .iter()
+        .any(|label| focused(h, label))
+}
+
+fn toast_card(h: &Harness<'_, State>, message: &str) -> Rect {
+    h.get_by_role_and_label(Role::Group, message).rect()
+}
+
 #[test]
 fn a_toast_fired_from_a_dialog_draws_above_it_and_its_action_works() {
     testing::steps(|case| {
-        let mut h = harness(case.tokens, Notice::Toast);
+        let mut h = harness(case.tokens, Notice::Toast, Scene::Dialog, TIGHT);
         h.get_by_label("Save").click();
         h.run_steps(4);
         assert!(h.query_by_label("Undo").is_some(), "the toast shows");
         assert_above_modal(&h, "Undo");
+        let dialog = h.state().dialog.expect("dialog drawn");
+        assert!(
+            toast_card(&h, "Project renamed").intersects(dialog),
+            "the toast overlaps the dialog box, so the snapshot shows the order"
+        );
         case.snapshot(&mut h, "feedback/toast-above-dialog");
 
         assert_tab_stays_in_dialog(&mut h, &["Undo", "Dismiss notification"]);
@@ -189,11 +249,17 @@ fn a_toast_fired_from_a_dialog_draws_above_it_and_its_action_works() {
 #[test]
 fn a_status_card_shown_over_a_dialog_draws_above_it_and_its_action_works() {
     testing::steps(|case| {
-        let mut h = harness(case.tokens, Notice::Status);
+        let mut h = harness(case.tokens, Notice::Status, Scene::Dialog, TIGHT);
         h.get_by_label("Save").click();
         h.run_steps(4);
         assert!(h.query_by_label("Retry").is_some(), "the status card shows");
         assert_above_modal(&h, "Retry");
+        let dialog = h.state().dialog.expect("dialog drawn");
+        let card = h.get_by_role_and_label(Role::Status, "Sync paused").rect();
+        assert!(
+            card.intersects(dialog),
+            "the card overlaps the dialog box, so the snapshot shows the order"
+        );
         case.snapshot(&mut h, "feedback/status-above-dialog");
 
         assert_tab_stays_in_dialog(&mut h, &["Retry", "Dismiss status"]);
@@ -210,5 +276,185 @@ fn a_status_card_shown_over_a_dialog_draws_above_it_and_its_action_works() {
         h.run_steps(3);
         assert!(!h.state().status, "the status card dismisses");
         assert!(h.state().open, "and the dialog stays open");
+    });
+}
+
+/// A notice control's tooltip belongs to the notice: it draws in the
+/// notice's order, right after the notice, so a card never covers it. The
+/// lower toast's dismiss tooltip opens upward over the upper card.
+#[test]
+fn a_toast_controls_tooltip_draws_above_the_toasts() {
+    testing::steps(|case| {
+        let mut h = harness(case.tokens, Notice::Toast, Scene::Dialog, ROOMY);
+        h.state_mut().stack.push("First saved", ToastKind::Success);
+        h.state_mut().stack.push("Second saved", ToastKind::Success);
+        h.run_steps(4);
+        let (upper, _) = cards(&h);
+        let toast = h
+            .ctx
+            .layer_id_at(upper.left_center() + vec2(4.0, 0.0))
+            .expect("the toasts' layer");
+        let dismiss = h
+            .get_all_by_label("Dismiss notification")
+            .map(|n| n.rect())
+            .max_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("the lower toast's dismiss button");
+        h.event(egui::Event::PointerMoved(dismiss.center()));
+        h.run_steps(60);
+        let tip = h.get_by_role(Role::Tooltip).rect();
+        let overlap = tip.intersect(upper);
+        assert!(
+            overlap.is_positive(),
+            "the tooltip reaches over the upper card: {tip:?} vs {upper:?}"
+        );
+        let layer = h
+            .ctx
+            .layer_id_at(overlap.center())
+            .expect("a layer over the card");
+        assert_ne!(layer, toast, "the card does not cover the tooltip");
+        assert!(
+            layer.order >= Layers::NOTICE,
+            "the tooltip draws in the notice order: {layer:?}"
+        );
+        case.snapshot(&mut h, "feedback/toast-tooltip-above-toasts");
+    });
+}
+
+/// Two stacked toasts over an open dialog or popover, clear of it. A press
+/// on a card leaves the dialog or popover open.
+fn stacked_toasts<'a>(scene: Scene, case: &mut testing::Steps, name: &str) -> Harness<'a, State> {
+    let mut h = harness(case.tokens, Notice::Toast, scene, ROOMY);
+    if scene == Scene::Popover {
+        h.get_by_label("Filters").click();
+        h.run_steps(4);
+    }
+    h.state_mut().stack.push("First saved", ToastKind::Success);
+    h.state_mut().stack.push("Second saved", ToastKind::Success);
+    h.run_steps(4);
+    let (upper, lower) = cards(&h);
+    assert!(
+        lower.top() > upper.bottom(),
+        "the cards have a gap between them"
+    );
+    if let Some(dialog) = h.state().dialog {
+        assert!(
+            !dialog.intersects(upper.union(lower)),
+            "the toasts sit clear of the dialog"
+        );
+    }
+    case.snapshot(&mut h, name);
+    press_at(&mut h, upper.left_center() + vec2(8.0, 0.0));
+    h
+}
+
+/// The two toast cards, upper first.
+fn cards(h: &Harness<'_, State>) -> (Rect, Rect) {
+    let a = toast_card(h, "First saved");
+    let b = toast_card(h, "Second saved");
+    if a.top() < b.top() {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+fn gap_between(h: &Harness<'_, State>) -> Pos2 {
+    let (upper, lower) = cards(h);
+    Pos2::new(upper.center().x, (upper.bottom() + lower.top()) / 2.0)
+}
+
+/// Only a notice card's own rect takes a press. The gap between two
+/// stacked toasts is the page, so a press there reaches the dialog's
+/// backdrop.
+#[test]
+fn a_press_between_toast_cards_is_an_outside_press_for_a_dialog() {
+    testing::steps(|case| {
+        let mut h = stacked_toasts(Scene::Dialog, case, "feedback/toasts-stacked-over-dialog");
+        assert!(h.state().open, "a press on a card leaves the dialog open");
+        let gap = gap_between(&h);
+        press_at(&mut h, gap);
+        assert!(
+            !h.state().open,
+            "a press between the cards reaches the dialog's backdrop"
+        );
+    });
+}
+
+#[test]
+fn a_press_between_toast_cards_is_an_outside_press_for_a_popover() {
+    testing::steps(|case| {
+        let mut h = stacked_toasts(Scene::Popover, case, "feedback/toasts-stacked-over-popover");
+        assert!(
+            h.query_by_label("Narrow the list").is_some(),
+            "a press on a card leaves the popover open"
+        );
+        let gap = gap_between(&h);
+        press_at(&mut h, gap);
+        assert!(
+            h.query_by_label("Narrow the list").is_none(),
+            "a press between the cards closes the popover"
+        );
+    });
+}
+
+/// Move focus to the dialog's Cancel button.
+fn focus_cancel<S>(h: &mut Harness<'_, S>) {
+    for _ in 0..6 {
+        if focused(h, "Cancel") {
+            return;
+        }
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+    }
+    assert!(focused(h, "Cancel"), "Tab reaches Cancel");
+}
+
+fn focus_toast_by_hotkey<S>(h: &mut Harness<'_, S>) {
+    h.key_press_modifiers(Modifiers::ALT, Key::T);
+    h.run_steps(3);
+    assert!(
+        focused(h, "Undo") || focused(h, "Dismiss notification"),
+        "Alt+T focuses a toast control"
+    );
+}
+
+#[test]
+fn focus_returns_into_the_dialog_when_a_focused_toast_closes() {
+    both_themes(|t| {
+        let mut h = harness(t, Notice::Toast, Scene::Dialog, ROOMY);
+        focus_cancel(&mut h);
+        h.state_mut()
+            .stack
+            .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
+        h.run_steps(3);
+        focus_toast_by_hotkey(&mut h);
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        assert!(h.state().stack.is_empty(), "Escape dismissed the toast");
+        assert!(h.state().open, "and left the dialog open");
+        assert!(
+            focused(&h, "Cancel"),
+            "focus went back to the dialog control that had it before Alt+T"
+        );
+    });
+}
+
+#[test]
+fn tab_from_a_focused_toast_moves_into_the_dialog_and_stays_there() {
+    both_themes(|t| {
+        let mut h = harness(t, Notice::Toast, Scene::Dialog, ROOMY);
+        h.state_mut()
+            .stack
+            .push_with_action("Project renamed", ToastKind::Success, "Undo", "undo");
+        h.run_steps(3);
+        focus_toast_by_hotkey(&mut h);
+        h.key_press(Key::Tab);
+        h.run_steps(3);
+        assert!(
+            focus_in_dialog(&h),
+            "Tab from the toast moves into the dialog"
+        );
+        assert_tab_stays_in_dialog(&mut h, &["Undo", "Dismiss notification"]);
+        assert!(focus_in_dialog(&h), "the dialog's focus trap holds");
     });
 }

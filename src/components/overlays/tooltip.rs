@@ -251,7 +251,10 @@ fn content(ui: &mut Ui, t: &Tokens, text: WidgetText, shortcut: Option<&str>) {
     let ink = t.colors.background;
     ui.spacing_mut().item_spacing.x = t.spacing.s2;
     let layout = crate::theme::horizontal(ui.ctx(), egui::Align::Center);
-    ui.with_layout(layout, |ui| {
+    // A centred row spans all the height it is given, and a tooltip is
+    // given the room up to the window edge. Start the row at no height so
+    // it is as tall as its text.
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 0.0), layout, |ui| {
         ui.add(
             egui::Label::new(text.size(t.typography.small).color(ink))
                 .selectable(false)

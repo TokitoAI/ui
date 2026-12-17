@@ -20,6 +20,7 @@ pub use placement::{
     arrow_points, place, Align, Arrow, MatchWidth, MaxHeight, PlaceInput, Placed, Placement, Side,
     Sticky,
 };
+pub(crate) use stack::notice_card;
 pub use stack::{
     any_open, close_all, is_open, set_open, Dismiss, DismissReason, InitialFocus, Open,
 };

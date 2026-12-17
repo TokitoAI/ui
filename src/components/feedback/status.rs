@@ -167,7 +167,10 @@ fn status_card_frame<R>(
                             if close.has_focus() {
                                 crate::keyboard::claim_escape(ui.ctx(), owner);
                             }
-                            if close.on_hover_text("Dismiss").clicked() {
+                            if crate::components::Tooltip::new("Dismiss")
+                                .show(&close, t)
+                                .clicked()
+                            {
                                 dismissed = true;
                             }
                             if let Some(label) = action_label {
@@ -189,6 +192,13 @@ fn status_card_frame<R>(
             add_contents(ui)
         });
 
+    if floating {
+        crate::components::overlays::engine::notice_card(
+            ui.ctx(),
+            ui.layer_id(),
+            response.response.rect,
+        );
+    }
     crate::a11y::describe(&response.response, egui::Role::Status, title);
     StatusOverlayResponse {
         inner: response.inner,
