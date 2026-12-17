@@ -493,5 +493,76 @@ impl Gallery {
         c::empty_state(ui, t, "Inline empty state placeholder");
 
         ui.data_mut(|d| d.insert_temp(state_id, st));
+        legacy_chrome(ui, t);
     }
+}
+
+fn toolbar_actions(slot: &mut c::ToolbarSlot<'_>, t: &Tokens) {
+    for label in ["Undo", "Redo"] {
+        let _ = slot.add(|ui| {
+            c::Button::new(label)
+                .variant(c::ActionVariant::Outline)
+                .show(ui, t)
+        });
+    }
+}
+
+fn legacy_chrome(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Classic headers", None);
+    c::tab_header(ui, t, "Schematic", "12 sheets", |ui| {
+        let _ = c::Button::new("Add sheet").show(ui, t);
+    });
+    let _ = c::toolbar_labeled(
+        ui,
+        t,
+        Some("Editing tools"),
+        t.sizes.control_lg,
+        |ui| {
+            ui.label("Tools");
+        },
+        |ui| {
+            let _ = c::Button::new("Done").show(ui, t);
+        },
+    );
+    let _ = c::Toolbar::new(ui, "gallery-classic-toolbar")
+        .accessible_label("History")
+        .show(ui, t, |slot| toolbar_actions(slot, t), |_| {});
+
+    c::section_header(ui, t, "Classic navigation", None);
+    let selected_id = egui::Id::unique("gallery-layout-nav");
+    let mut selected = ui.data(|d| d.get_temp::<usize>(selected_id)).unwrap_or(0);
+    for (i, label) in ["Overview", "Activity", "Members"].into_iter().enumerate() {
+        if c::nav_item(ui, t, label, selected == i).clicked() {
+            selected = i;
+        }
+    }
+    if c::nav_item_icon_dot(
+        ui,
+        t,
+        icons::ph::BELL,
+        "Inbox",
+        selected == 3,
+        Some(t.colors.destructive),
+    )
+    .clicked()
+    {
+        selected = 3;
+    }
+    ui.data_mut(|d| d.insert_temp(selected_id, selected));
+
+    c::section_header(ui, t, "Classic panels", None);
+    c::flush_card(ui, t, |ui| {
+        ui.label("A card without padding");
+    });
+    let height = t.sizes.panel_width;
+    ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
+        c::docked_footer(ui, t, "gallery-docked-footer", t.sizes.control_lg, |ui| {
+            let _ = c::Button::new("Save").show(ui, t);
+        });
+        c::scrollable_content(ui, t, "gallery-scrollable", |ui| {
+            for line in 0..20 {
+                ui.label(format!("Inspector row {line}"));
+            }
+        });
+    });
 }

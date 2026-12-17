@@ -1,8 +1,9 @@
 //! The menu family: dropdown, context menu and menubar.
 use eframe::egui;
 use tokito_ui::components::{
-    section_header, CheckState, ContextMenu, DropdownMenu, MenuItem, MenuItemVariant, MenuWidth,
-    Menubar,
+    menu_button, menu_item, menu_label, menu_label_with_hint, menu_note, menu_row, menu_scroll,
+    menu_separator, org_mark, popup_menu, popup_menu_w, section_header, ActionVariant, Button,
+    CheckState, ContextMenu, DropdownMenu, MenuItem, MenuItemVariant, MenuRow, MenuWidth, Menubar,
 };
 use tokito_ui::icons::ph;
 use tokito_ui::Tokens;
@@ -161,4 +162,66 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         });
     });
     ui.data_mut(|d| d.insert_temp(key, s));
+    classic(ui, t);
+}
+
+/// The first-generation menus: a trigger with a bare list of rows.
+fn classic(ui: &mut egui::Ui, t: &Tokens) {
+    section_header(ui, t, "Classic menus", None);
+    ui.horizontal(|ui| {
+        let _ = menu_button(
+            ui,
+            t,
+            "gallery_classic_button",
+            ph::DOTS_THREE,
+            t.sizes.control_md,
+            |ui| {
+                if menu_item(ui, t, ph::PENCIL_SIMPLE, "Rename") {
+                    ui.close();
+                }
+                if menu_item(ui, t, ph::TRASH, "Delete") {
+                    ui.close();
+                }
+            },
+        );
+        let trigger = Button::new("Popup menu")
+            .variant(ActionVariant::Outline)
+            .show(ui, t);
+        popup_menu(&trigger, t, "gallery_classic_popup", |ui| {
+            menu_label(ui, t, "Workspace");
+            let _ = menu_row(
+                ui,
+                t,
+                MenuRow::new("Acme Hardware")
+                    .mark("Acme")
+                    .caption("Admin · Pro"),
+            );
+            menu_separator(ui, t);
+            let _ = menu_row(
+                ui,
+                t,
+                MenuRow::new("Settings").icon(ph::GEAR).hint("Ctrl+,"),
+            );
+            menu_label_with_hint(ui, t, "Recent", "3");
+            menu_note(ui, t, "Only the last three designs are listed.");
+        });
+        let wide = Button::new("Wide menu")
+            .variant(ActionVariant::Outline)
+            .show(ui, t);
+        popup_menu_w(
+            &wide,
+            t,
+            t.sizes.panel_width,
+            "gallery_classic_wide",
+            |ui| {
+                let _ = org_mark(ui, t, "Acme Hardware", t.sizes.control_md);
+                menu_scroll(ui, t, "gallery_classic_scroll", |ui| {
+                    for design in 0..12 {
+                        let label = format!("Design {design}");
+                        let _ = menu_row(ui, t, MenuRow::new(&label).indent(true));
+                    }
+                });
+            },
+        );
+    });
 }

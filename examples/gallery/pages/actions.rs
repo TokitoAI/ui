@@ -132,5 +132,127 @@ impl Gallery {
         let _ = c::AspectRatio::new(t.sizes.control_lg / t.sizes.control_sm).show(ui, t, |ui| {
             ui.label("Ratio");
         });
+        button_helpers(ui, t);
+        status(ui, t);
+        avatars(ui, t);
+        typography(ui, t);
+        brand(ui, t);
     }
+}
+
+fn button_helpers(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Button helpers", None);
+    ui.horizontal(|ui| {
+        let _ = c::icon_text_button(
+            ui,
+            t,
+            c::ButtonKind::Primary,
+            icons::ph::PLUS,
+            "New design",
+            t.sizes.control_md,
+        );
+        let _ = c::icon_text_button_sized(
+            ui,
+            t,
+            c::ButtonKind::Secondary,
+            c::ButtonSize::Sm,
+            icons::ph::DOWNLOAD_SIMPLE,
+            "Export",
+        );
+        let _ = c::ghost_icon_button(
+            ui,
+            t,
+            icons::ph::GEAR_SIX,
+            t.sizes.control_md,
+            t.colors.subtle_foreground,
+        );
+        let _ = c::accent_badge(ui, t, "New");
+    });
+    ui.horizontal(|ui| {
+        let _ = c::text_button_state(
+            ui,
+            t,
+            c::ButtonKind::Primary,
+            c::ButtonSize::Md,
+            "Checking",
+            c::ButtonState::busy(),
+        );
+        let _ = c::text_button_state(
+            ui,
+            t,
+            c::ButtonKind::Secondary,
+            c::ButtonSize::Md,
+            "Unavailable",
+            c::ButtonState::disabled(),
+        );
+    });
+}
+
+fn status(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Status", None);
+    ui.horizontal(|ui| {
+        for (kind, text) in [
+            (c::BannerKind::Success, "Passed"),
+            (c::BannerKind::Danger, "Failed"),
+            (c::BannerKind::Warning, "Slow"),
+            (c::BannerKind::Info, "Queued"),
+        ] {
+            let _ = c::status_badge(ui, t, kind, None, text);
+            let _ = c::status_dot(ui, t, kind, t.sizes.icon_sm);
+        }
+    });
+    let selected_id = egui::Id::unique("gallery-actions-chip");
+    let mut selected = ui.data(|d| d.get_temp::<usize>(selected_id)).unwrap_or(0);
+    ui.horizontal(|ui| {
+        for (i, label) in ["All", "Open", "Closed"].into_iter().enumerate() {
+            let count = [Some(12), Some(7), None][i];
+            if c::filter_chip(ui, t, label, count, selected == i, None, t.sizes.control_sm)
+                .clicked()
+            {
+                selected = i;
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(selected_id, selected));
+}
+
+fn avatars(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Avatar variants", None);
+    let picture_id = egui::Id::unique("gallery-actions-picture");
+    let texture = ui
+        .data(|d| d.get_temp::<egui::TextureHandle>(picture_id))
+        .unwrap_or_else(|| {
+            let image = egui::ColorImage::filled([32, 32], t.colors.primary);
+            let handle =
+                ui.ctx()
+                    .load_texture("gallery-avatar", image, egui::TextureOptions::LINEAR);
+            ui.data_mut(|d| d.insert_temp(picture_id, handle.clone()));
+            handle
+        });
+    ui.horizontal(|ui| {
+        let _ = c::avatar_named(ui, t, "jane@example.test", "Jane Lee", t.sizes.control_md);
+        let _ = c::avatar_with_picture(
+            ui,
+            t,
+            "sam@example.test",
+            "Sam Park",
+            Some(c::AvatarPicture::of(&texture)),
+            t.sizes.control_md,
+        );
+        let _ = c::icon_avatar(ui, t, icons::ph::CIRCUITRY, t.sizes.control_md);
+    });
+}
+
+fn typography(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Typography", None);
+    let _ = c::type_list(ui, t, &["Schematic", "Layout", "Fabrication"], false);
+    let _ = c::type_list(ui, t, &["Draw", "Route", "Order"], true);
+}
+
+fn brand(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Brand", None);
+    ui.horizontal(|ui| {
+        let _ = tokito_ui::brand_mark(ui, t.sizes.control_lg);
+        let _ = tokito_ui::brand_tile(ui, t.sizes.control_lg);
+    });
 }

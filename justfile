@@ -20,7 +20,7 @@ _default:
 # separate build fingerprints, so running both type-checks the crate twice, and
 # `clippy --all-targets` already covers everything check does.
 # Everything CI runs.
-ci: fmt-check clippy test doc msrv wasm package
+ci: fmt-check clippy test doc msrv wasm package gallery-coverage
 
 # The fast inner loop: what you want before pushing.
 pre-push: fmt-check clippy test
@@ -63,6 +63,10 @@ snapshots:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked --all-features
+
+# Every public component that paints UI appears in the gallery (examples/gallery).
+gallery-coverage:
+    python3 scripts/check-gallery-coverage.py
 
 # Crate resolves without changing the lockfile. Fast local inner loop only.
 check:

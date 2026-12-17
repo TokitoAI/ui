@@ -52,6 +52,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     tooltip(ui, t, &mut o);
     hover_card(ui, t);
     navigation(ui, t, &mut o);
+    classic(ui, t);
     ui.data_mut(|d| d.insert_temp(key, o));
 }
 
@@ -183,4 +184,15 @@ fn navigation(ui: &mut egui::Ui, t: &Tokens, o: &mut Options) {
             });
         ui.add_space(t.spacing.s8);
     }
+}
+
+/// The first-generation popover card.
+fn classic(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Popover card", None);
+    let trigger = c::Button::new("Credits")
+        .variant(c::ActionVariant::Outline)
+        .show(ui, t);
+    c::popover_card(&trigger, t, "gallery_credits", t.sizes.panel_width, |ui| {
+        ui.label("412 credits left");
+    });
 }

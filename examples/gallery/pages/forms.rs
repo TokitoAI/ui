@@ -261,5 +261,94 @@ impl Gallery {
             },
         );
         ui.data_mut(|d| d.insert_temp(id, state));
+        classic_inputs(ui, t);
     }
+}
+
+#[derive(Clone)]
+struct Classic {
+    name: String,
+    notes: String,
+    secret: String,
+    query: String,
+    on: bool,
+    boards: u64,
+    tier: u64,
+}
+
+impl Default for Classic {
+    fn default() -> Self {
+        Self {
+            name: "Arduino Shield".to_owned(),
+            notes: String::new(),
+            secret: String::new(),
+            query: String::new(),
+            on: true,
+            boards: 5,
+            tier: 1_000,
+        }
+    }
+}
+
+fn classic_inputs(ui: &mut egui::Ui, t: &Tokens) {
+    c::section_header(ui, t, "Classic inputs", None);
+    let id = egui::Id::unique("gallery-forms-classic");
+    let mut s = ui.data(|d| d.get_temp::<Classic>(id)).unwrap_or_default();
+    let width = t.sizes.menu_width;
+    let name = Control::new(egui::Id::unique("gallery-classic-name"), "Project name");
+    let _ = c::field_label(ui, t, &name);
+    let _ = c::text_input(ui, t, "classic-name", &mut s.name, "Project name", width);
+    let _ = c::text_input_with_rows(ui, t, "classic-notes", &mut s.notes, "Notes", width, 3);
+    let _ = c::secret_input(ui, t, "classic-secret", &mut s.secret, "API key", width);
+    let _ = c::search_field(ui, t, "classic-search", &mut s.query, "Search parts", width);
+    let _ = c::toggle(ui, t, &mut s.on, "Notify me about builds");
+    let boards = c::number_input(
+        ui,
+        t,
+        "classic-boards",
+        s.boards,
+        1,
+        100,
+        t.sizes.control_lg * 2.0,
+        c::NumberInputStyle::Field,
+    );
+    if let Some(value) = boards.committed {
+        s.boards = value;
+    }
+    let stops = [
+        c::TierStop {
+            value: 1_000,
+            label: "1k".to_owned(),
+            detail: "$0.40 per board".to_owned(),
+        },
+        c::TierStop {
+            value: 10_000,
+            label: "10k".to_owned(),
+            detail: "$0.25 per board".to_owned(),
+        },
+        c::TierStop {
+            value: 100_000,
+            label: "100k".to_owned(),
+            detail: "$0.12 per board".to_owned(),
+        },
+    ];
+    let detail = stops
+        .iter()
+        .find(|stop| stop.value == s.tier)
+        .map_or("", |stop| stop.detail.as_str());
+    let marked = stops.iter().position(|stop| stop.value == s.tier);
+    let slider = c::tier_slider(
+        ui,
+        t,
+        "classic-tier",
+        "Order size",
+        &stops,
+        s.tier,
+        detail,
+        marked,
+    );
+    if let Some(i) = slider.committed {
+        s.tier = stops[i].value;
+    }
+    ui.data_mut(|d| d.insert_temp(id, s));
 }
