@@ -244,3 +244,19 @@ fn set_keyed_is_bounded_under_hammering() {
         );
     });
 }
+
+/// On native the toast stack's clock type is std's `Instant`, so a caller that
+/// holds a `std::time::Instant` keeps compiling against the public signatures.
+#[test]
+fn the_expiry_api_takes_and_returns_the_std_instant_on_native() {
+    let mut stack = ToastStack::default();
+    stack.push_action_line("k", "line", ToastKind::Info, "Undo", "t");
+    let now: std::time::Instant = std::time::Instant::now();
+    stack.set_expiry(0, Some(now));
+    let until: Option<std::time::Instant> = stack.entries()[0].until();
+    assert_eq!(until, Some(now));
+    let cooldowns: &mut std::collections::HashMap<String, std::time::Instant> = stack.cooldowns();
+    cooldowns.insert("k".into(), now);
+    assert_eq!(stack.cooldowns().get("k"), Some(&now));
+    stack.set_clock(now);
+}

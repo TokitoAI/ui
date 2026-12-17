@@ -3355,6 +3355,7 @@ dependencies = [
  "serde",
  "serde_json",
  "syntect",
+ "web-time",
  "winit",
 ]
 

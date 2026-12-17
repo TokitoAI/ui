@@ -3,7 +3,7 @@ use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
 use egui::{pos2, vec2, Align, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder};
 use std::hash::Hash;
-use std::time::Instant;
+use web_time::Instant;
 
 /// What an [`inline_text_field`] says about its value.
 ///
