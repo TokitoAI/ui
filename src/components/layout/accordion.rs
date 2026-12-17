@@ -1,3 +1,14 @@
+//! A stack of headers that each show or hide a panel of content.
+//!
+//! [`Accordion`] draws the headers and panels and follows the WAI-ARIA accordion
+//! pattern. Register items with [`AccordionBuilder::item`] inside the closure.
+//! Let the accordion remember which items are open with [`Accordion::show`], or
+//! keep the open keys yourself in an [`AccordionState`] with
+//! [`Accordion::show_controlled`]. [`AccordionType`] chooses one open item or
+//! many, and [`AccordionVariant`] the framing. Reach for it for an FAQ or a
+//! settings page where most sections stay closed. For one standalone
+//! disclosure use a collapsing header.
+
 use crate::components::layout::collapsing::draw_animated_body;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
@@ -8,9 +19,11 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccordionType {
-    /// At most one item is open. When `collapsible` is `false`, clicking the
-    /// open item keeps it open.
-    Single { collapsible: bool },
+    /// At most one item is open. Opening another closes the first.
+    Single {
+        /// Whether clicking the open item closes it. When `false`, the open item stays open and one item is always open once one has been opened.
+        collapsible: bool,
+    },
     /// Any number of items can be expanded independently.
     Multiple,
 }
@@ -100,6 +113,20 @@ impl AccordionState {
 /// non-collapsible) and multiple expansion modes, `Default` / `Bordered` /
 /// `Separated` visual styles, reduced-motion animations, and RTL layout.
 ///
+/// # Keyboard
+///
+/// Tab reaches each enabled header in turn. Enter or Space toggles the focused
+/// header. ArrowDown and ArrowUp move focus to the next and previous enabled
+/// header and wrap at the ends, and Home and End jump to the first and last.
+/// Disabled items are skipped.
+///
+/// # Accessibility
+///
+/// Each header is a `Role::Heading` at the level set by
+/// [`heading_level`](Accordion::heading_level) (default 3), holding a button named
+/// by the header text. The button reports whether it is expanded and points at
+/// its panel as the element it controls. A disabled item is reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -149,12 +176,12 @@ pub struct AccordionBuilder<'a> {
 }
 
 impl<'a> AccordionBuilder<'a> {
-    /// Register an enabled accordion item.
+    /// Registers an enabled item. `value` is the key stored in [`AccordionState`] and reported as [`AccordionResponse::toggled_item`], so keep it unique and stable. `trigger` is the header text and `add_content` draws the panel when the item is open.
     pub fn item(&mut self, value: &str, trigger: &str, add_content: impl FnOnce(&mut Ui) + 'a) {
         self.item_disabled(value, trigger, false, add_content);
     }
 
-    /// Register an accordion item with explicit per-item disabled control.
+    /// Registers an item like [`item`](AccordionBuilder::item), with `disabled` set to turn this one header off. A disabled header cannot be toggled or focused with the arrow keys.
     pub fn item_disabled(
         &mut self,
         value: &str,

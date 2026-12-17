@@ -1,3 +1,12 @@
+//! Resizable split panes with draggable and keyboard-operable handles.
+//!
+//! [`ResizableGroup`] lays out two or more panels side by side or stacked, with
+//! a handle between each pair. Describe each panel's initial share, limits and
+//! collapse behaviour with a [`PanelSpec`]. Let egui remember the proportions with
+//! [`ResizableGroup::show`] or hold them yourself with
+//! [`ResizableGroup::show_controlled`]. Reach for it for an editor with a
+//! resizable side panel or a split between a canvas and a console.
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align2, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, UiBuilder};
@@ -77,6 +86,28 @@ impl PanelSpec {
 /// Multi-pane resizable split group with draggable handles, collapsible panels,
 /// RTL mirroring, and WAI-ARIA Window Splitter keyboard & AccessKit semantics.
 ///
+/// Sizes are percentages of the group that sum to 100. The group fills the
+/// available space unless [`size`](ResizableGroup::size) is set. The closure draws
+/// panel `index` and is told whether the panel is collapsed.
+///
+/// # Keyboard
+///
+/// Each enabled handle is a Tab stop. With the handle focused, the arrow keys
+/// along the split axis move it by [`step_percent`](ResizableGroup::step_percent),
+/// 2 % by default: Left and Right for side-by-side panels (mirrored in RTL), Up and
+/// Down for stacked ones. Shift with an arrow key, PageUp and PageDown move it by
+/// [`jump_percent`](ResizableGroup::jump_percent), 10 % by default. Home and End
+/// move it to the smallest and largest size the neighbouring panels allow. Enter
+/// collapses or restores the panel before the handle if it is collapsible, else the
+/// panel after it, and otherwise resets the split to the default sizes.
+///
+/// # Accessibility
+///
+/// Each panel is a `Role::Pane` named "Panel n". Each handle is a `Role::Splitter`
+/// named "Resize panels n and m", with an orientation, a numeric value that is the
+/// share of the panel before it in percent, the minimum and maximum it may take,
+/// and the step and jump sizes. A disabled handle is reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -117,7 +148,7 @@ pub struct ResizableGroupResponse {
 }
 
 impl ResizableGroup {
-    /// Create a resizable group scoped to `ui` with a stable `id_source`.
+    /// Creates a group with a stable `id_source`. It splits side by side with line handles, a 2 % arrow step and a 10 % jump, and fills the available space.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -166,7 +197,7 @@ impl ResizableGroup {
         self
     }
 
-    /// Uncontrolled split group whose proportions persist in egui memory under `id`.
+    /// Draws the group with proportions that egui remembers under this group's id. Panels start at their [`PanelSpec::default_size`], normalised to 100 %.
     pub fn show(
         self,
         ui: &mut Ui,
@@ -185,7 +216,9 @@ impl ResizableGroup {
         resp
     }
 
-    /// Controlled split group mutating `sizes` in place.
+    /// Draws the group with proportions the caller owns in `sizes`, one percentage per panel, which the group updates when a handle moves.
+    ///
+    /// When `sizes` and `specs` differ in length, nothing is drawn but the empty group area.
     pub fn show_controlled(
         self,
         ui: &mut Ui,

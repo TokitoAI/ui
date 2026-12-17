@@ -1,3 +1,17 @@
+//! Layout components: structure for pages, panels and lists.
+//!
+//! - Page chrome: [`AppHeader`], [`PageHeader`], [`SectionHeader`], [`TabHeader`],
+//!   [`Toolbar`] and [`docked_footer`].
+//! - Navigation: [`Sidebar`], [`NavItem`], [`Tabs`] and [`tab_bar`],
+//!   [`Breadcrumb`] and [`Pagination`].
+//! - Disclosure: [`Accordion`], [`Collapsible`] and [`collapsing`], and
+//!   [`Carousel`].
+//! - Containers: [`Card`], [`card`], [`content_card`] and [`flush_card`],
+//!   [`ResizableGroup`] and [`ScrollArea`].
+//! - Lists and rows: [`Item`] and [`item_group`], [`list_row`],
+//!   [`list_section_label`], [`inspector_row`] and [`label_tile`].
+//! - Empty states: [`Empty`], [`empty_state`], [`empty_panel`] and [`new_tile`].
+
 mod accordion;
 pub use accordion::*;
 mod app_header;

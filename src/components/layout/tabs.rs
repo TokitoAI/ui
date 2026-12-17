@@ -1,3 +1,13 @@
+//! Tabs that switch between panels, and a flat tab strip for page-level views.
+//!
+//! [`Tabs`] is the full widget: a tab list plus the panel of the active tab,
+//! in a horizontal or vertical layout and three looks ([`TabsVariant`]). Describe
+//! each tab with a [`TabDef`], then either own the active id yourself with
+//! [`Tabs::show`] or let egui remember it with [`Tabs::show_uncontrolled`].
+//! [`tab_bar`] is the lighter strip with no panel: it returns the index of the
+//! clicked entry and you draw the content. Reach for tabs when several views
+//! share one place on the page and only one is wanted at a time.
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -121,6 +131,25 @@ impl<'a> TabDef<'a> {
 
 /// Tabbed view with bound panels, roving focus, Home/End, orientation, and
 /// `Default` / `Line` / `Pill` variants (WAI-ARIA Tabs pattern).
+///
+/// # Keyboard
+///
+/// The tab list is one Tab stop, and it lands on the active tab. The arrow keys
+/// along the orientation move focus to the previous and next enabled tab and
+/// wrap at the ends (Left and Right when horizontal, mirrored in RTL; Up and
+/// Down when vertical). Home and End jump to the first and last, and typing the
+/// start of a label jumps to the next tab with that prefix. With
+/// [`TabsActivation::Automatic`], the default, the focused tab becomes active as
+/// focus moves. With [`TabsActivation::Manual`], Enter or Space activates it.
+/// Disabled tabs are skipped.
+///
+/// # Accessibility
+///
+/// The list is a `Role::TabList` named by
+/// [`accessible_label`](Tabs::accessible_label) with its orientation. Each tab is a
+/// `Role::Tab`, named by its label (a badge is appended as "Label (badge)"),
+/// reporting selected or not, its position and the size of the set, and the
+/// panel it controls. The panel is a `Role::TabPanel` labelled by the active tab.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -776,9 +805,19 @@ fn draw_tabs_trigger(
 #[non_exhaustive]
 pub enum TabItem<'a> {
     /// Interactive tab entry.
-    Tab { icon: &'a str, label: &'a str },
+    Tab {
+        /// The Phosphor glyph drawn before the label.
+        icon: &'a str,
+        /// The tab's text, also its accessible name and its typeahead key.
+        label: &'a str,
+    },
     /// Disabled tab entry (visible, non-activatable).
-    DisabledTab { icon: &'a str, label: &'a str },
+    DisabledTab {
+        /// The Phosphor glyph drawn before the label.
+        icon: &'a str,
+        /// The tab's text. A disabled tab is not reachable by keyboard.
+        label: &'a str,
+    },
     /// A thin vertical separator. Visually groups tabs (e.g.
     /// `Chat | Schematic · PCB · BOM · Export`).
     Divider,
@@ -791,7 +830,21 @@ pub enum TabItem<'a> {
 /// counting purposes; they're never selected).
 ///
 /// Returns the clicked tab's index in `items`, or `None` if no tab was
-/// clicked this frame.
+/// clicked this frame. Moving focus with the keyboard also counts as a click,
+/// so the caller switches the view as the user arrows along the strip.
+///
+/// # Keyboard
+///
+/// The strip keeps one Tab stop, on the selected tab. Left and Right (mirrored in RTL) move to the
+/// previous and next enabled tab and wrap, Home and End jump to the ends, and
+/// typing the start of a label jumps to the next tab with that prefix. Disabled
+/// tabs and dividers are skipped.
+///
+/// # Accessibility
+///
+/// The strip is a `Role::TabList` named by `label`. Each tab is a `Role::Tab`
+/// named by its label and reports whether it is selected, and a disabled tab is
+/// reported disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

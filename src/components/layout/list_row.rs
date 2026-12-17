@@ -1,3 +1,10 @@
+//! A full-width clickable row for menus and lists.
+//!
+//! [`list_row`] paints one row from a text layout, with a hover and selected
+//! fill. Reach for it to build a simple list or menu by hand when egui's own
+//! selectable label would centre its text. For a row with a description or
+//! trailing actions use an [`Item`](crate::components::Item).
+
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Response, Sense, Ui};
 
@@ -8,6 +15,18 @@ use egui::{pos2, vec2, Color32, Response, Sense, Ui};
 /// broken in a menu or list. This paints the row manually: a background fill
 /// on hover / selection and the `job` galley pinned to the inline-start edge.
 /// Build `job` with [`icons::icon_text`](crate::icons::icon_text).
+///
+/// The row fills the available width. `selected` paints the `primary_soft` fill.
+///
+/// # Keyboard
+///
+/// An enabled row is a Tab stop with a focus ring, and Enter or Space counts as a
+/// click on the returned response.
+///
+/// # Accessibility
+///
+/// The row is a `Role::Button` named by the plain text of `job`, and reports
+/// whether it is selected. A disabled row is reported disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

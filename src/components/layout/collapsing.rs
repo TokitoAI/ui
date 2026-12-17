@@ -1,3 +1,11 @@
+//! A single show and hide section: a header that reveals a body.
+//!
+//! [`Collapsible`] is the full widget, with open state remembered by egui or
+//! held by the caller, a default caret trigger or a custom one, and an animated
+//! reveal. [`collapsing`] is the one-call form for the common case. Reach for it
+//! for one "Advanced options" style section. For several related sections where
+//! one opening can close the others, use an accordion.
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, InnerResponse, Rect, Response, Sense, TextStyle, Ui, UiBuilder};
@@ -8,6 +16,19 @@ use std::hash::Hash;
 /// Supports default and custom triggers, disabled state, reduced-motion-aware
 /// reveal animation, RTL caret mirroring, and AccessKit `expanded`/`controls`
 /// semantics.
+///
+/// # Keyboard
+///
+/// The default trigger is a Tab stop with a focus ring when enabled, and Enter
+/// or Space on it toggles the section. A custom trigger passed to
+/// [`show_with_trigger`](Collapsible::show_with_trigger) decides its own keys.
+///
+/// # Accessibility
+///
+/// The default trigger is a `Role::DisclosureTriangle` named by the label, and it
+/// reports expanded or collapsed and points at the body it controls. The body is
+/// a `Role::Region` labelled by the trigger. A disabled trigger is reported
+/// disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -42,7 +63,7 @@ pub struct CollapsibleResponse<R> {
 }
 
 impl Collapsible {
-    /// Create a collapsible scoped to `ui` with a stable `id_source`.
+    /// Creates a collapsible with a stable `id_source`. It starts closed and enabled.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -63,7 +84,7 @@ impl Collapsible {
         self
     }
 
-    /// Uncontrolled disclosure with the standard caret + label trigger.
+    /// Draws a disclosure whose open state egui remembers under this collapsible's id, with the standard caret and label trigger.
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -78,7 +99,7 @@ impl Collapsible {
         resp
     }
 
-    /// Controlled disclosure with the standard caret + label trigger.
+    /// Draws a disclosure whose open state the caller owns in `open`, with the standard caret and label trigger. A click on the trigger flips `*open`.
     pub fn show_controlled<R>(
         self,
         ui: &mut Ui,

@@ -1,3 +1,11 @@
+//! A full-area empty state with an icon, a heading and actions.
+//!
+//! [`empty_panel`] fills the space it is given with a centred icon, a heading, a
+//! line of body text and a row of action buttons. Reach for it as the content of
+//! a page with nothing in it yet. For a quiet one-line note inside a list use
+//! [`empty_state`](crate::components::empty_state), and for a configurable
+//! version use [`Empty`](crate::components::Empty).
+
 use crate::components::*;
 use crate::tokens::Tokens;
 use egui::{Align, Layout, RichText, TextStyle, Ui};
@@ -11,6 +19,11 @@ use std::hash::Hash;
 /// Unlike [`gate_overlay`] this has no scrim — it is the content of an empty
 /// page, not a lock over live content. `id_source` keys the one-frame
 /// width measurement used to centre the action row.
+///
+/// # Accessibility
+///
+/// The panel is a `Role::Region` named by `heading`, and the heading is a level 1
+/// heading. The actions keep their own roles and keys.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

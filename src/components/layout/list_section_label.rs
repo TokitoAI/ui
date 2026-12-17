@@ -1,3 +1,9 @@
+//! A small heading that groups items in a dense list.
+//!
+//! [`list_section_label`] draws a "Symbols (24)" style label with a count. Reach
+//! for it inside a scrollable list or side panel. For a page or panel heading use
+//! a section header.
+
 use crate::tokens::Tokens;
 use egui::{RichText, Ui};
 

@@ -1,3 +1,9 @@
+//! A dashed "create new" tile.
+//!
+//! [`new_tile`] draws a clickable tile with a plus mark and a label, for the
+//! slot that starts a new item in a grid of cards, such as "New project" next to
+//! the existing ones.
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, Color32, Pos2, Rect, Response, Sense, Stroke, TextStyle, Ui, Vec2};
@@ -7,6 +13,16 @@ use egui::{pos2, Color32, Pos2, Rect, Response, Sense, Stroke, TextStyle, Ui, Ve
 /// Centred: a circular `+` mark over `label` (and optional `sublabel`). On
 /// hover the dashed border eases toward the primary accent while the tile body
 /// stays transparent.
+///
+/// # Keyboard
+///
+/// An enabled tile is a Tab stop with a focus ring, and Enter or Space counts as a
+/// click on the returned response.
+///
+/// # Accessibility
+///
+/// The tile is a `Role::Button` named "label, sublabel" (or the label alone). A
+/// disabled tile is reported disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

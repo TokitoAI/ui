@@ -1,3 +1,12 @@
+//! A carousel that shows one or more slides at a time and steps through them.
+//!
+//! [`Carousel`] draws the viewport, the previous and next buttons, optional dot
+//! indicators and an optional autoplay toggle. The caller keeps the active slide
+//! in a [`CarouselState`] and draws each slide in a closure. [`CarouselLabels`]
+//! holds every accessible name so an app can localise them. Reach for it for a
+//! gallery or a row of cards that does not fit at once, and give it a fixed
+//! [`height`](Carousel::height).
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
@@ -157,6 +166,32 @@ impl CarouselState {
 /// Prev/Next buttons, dot indicators, RTL mirroring, and WAI-ARIA Carousel
 /// keyboard and AccessKit semantics.
 ///
+/// Pass the slide count and a closure that draws slide `index`. The carousel
+/// keeps `state.index` inside the valid range. With
+/// [`items_per_view`](Carousel::items_per_view) above 1 the carousel steps one
+/// slide at a time and has one position, and one dot, for each start slide
+/// that still fills the viewport.
+///
+/// # Keyboard
+///
+/// While the viewport, a button or a dot has focus, the arrow keys step to the
+/// previous and next slide: Left and Right for a horizontal carousel (mirrored in
+/// RTL), Up and Down for a vertical one. Stepping wraps at the ends only with
+/// [`loop_slides`](Carousel::loop_slides). Home goes to the first slide and End to
+/// the last. The buttons and dots are Tab stops, and Enter or Space activates them.
+/// Keyboard and button navigation pause autoplay.
+///
+/// # Accessibility
+///
+/// The carousel is a `Role::Region` named by
+/// [`accessible_label`](Carousel::accessible_label) (default "Carousel") with the
+/// role description "carousel". Each visible slide is a group with the role
+/// description "slide" and the name "n of count". The previous, next and
+/// autoplay controls are buttons named from [`CarouselLabels`]. Dots form a
+/// `Role::TabList` named by `slide_pagination`, and each is a `Role::Tab`
+/// "Go to slide n" that reports selected and, for the current one,
+/// `aria-current`. Disabled controls are reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -203,7 +238,7 @@ pub struct CarouselResponse {
 }
 
 impl<'a> Carousel<'a> {
-    /// Create a carousel scoped to `ui` with a stable `id_source`.
+    /// Creates a carousel with a stable `id_source`. It is horizontal with outside buttons, no dots, no loop, no autoplay and one slide per view.
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -307,7 +342,9 @@ impl<'a> Carousel<'a> {
         self
     }
 
-    /// Render the carousel.
+    /// Draws the carousel for `slide_count` slides, calling `add_slide` with each visible slide's index.
+    ///
+    /// It updates `state` when the user steps or drags, and reports that in [`CarouselResponse`].
     pub fn show(
         self,
         ui: &mut Ui,

@@ -1,3 +1,13 @@
+//! Card containers for grouping and presenting content.
+//!
+//! [`Card`] is the slotted card: a header with title, description and action, a
+//! content area and a footer, in four [`CardVariant`] looks and two
+//! [`CardSize`] densities, optionally clickable. [`card`] is a fixed-size
+//! clickable tile, [`content_card`] a padded panel that grows to fit, and
+//! [`flush_card`] a framed panel with no padding for full-bleed content. Reach
+//! for a card to group related content on a page or to make a whole block
+//! a target.
+
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{
@@ -51,6 +61,21 @@ impl CardSize {
 /// Slotted card container with coordinated header, title, description, action,
 /// content and footer regions.
 ///
+/// # Keyboard
+///
+/// A card that is not [`interactive`](Card::interactive) takes no focus. An
+/// interactive, enabled card is a Tab stop with a focus ring, and Enter or Space
+/// on it counts as a click on the returned response.
+///
+/// # Accessibility
+///
+/// An interactive card is a `Role::Button`. Any other card is a `Role::Region`
+/// when it has a name or a title, and a `Role::Article` otherwise. The name is
+/// the one given to [`accessible_name`](Card::accessible_name), or else the
+/// title drawn by [`CardHeaderSlots::title`], and the description drawn by
+/// [`CardHeaderSlots::description`] becomes its accessible description. A
+/// disabled interactive card is reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -87,7 +112,7 @@ impl Default for Card<'_> {
 }
 
 impl<'a> Card<'a> {
-    /// Create a card with default variant and density.
+    /// Creates a card with [`CardVariant::Default`] and [`CardSize::Default`]. It is not interactive, fills the available width and has no accessible name.
     pub fn new() -> Self {
         Self {
             id_source: None,
@@ -149,7 +174,9 @@ impl<'a> Card<'a> {
         self
     }
 
-    /// Render the card and its slots.
+    /// Draws the card and runs `add_contents` with the [`CardSlots`] to fill in its regions.
+    ///
+    /// The closure's return value comes back in [`CardResponse::inner`].
     pub fn show<R>(
         self,
         ui: &mut Ui,
@@ -537,6 +564,16 @@ impl<'a> CardHeaderSlots<'a> {
 /// On hover it eases fill `card` → `card_hover` and border `border` →
 /// `border_strong`. `add_contents` runs inside the card with a uniform `spacing.s4`
 /// inner margin, clipped to the card bounds.
+///
+/// # Keyboard
+///
+/// When enabled the card is a Tab stop with a focus ring, and Enter or Space
+/// counts as a click on the returned response.
+///
+/// # Accessibility
+///
+/// The card is a `Role::Button` named by `label`, reported disabled when the `Ui`
+/// is disabled.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

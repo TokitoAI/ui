@@ -1,3 +1,11 @@
+//! A trail of links showing where the current page sits in a hierarchy.
+//!
+//! [`Breadcrumb`] is the full widget: [`BreadcrumbItem`] segments with optional
+//! icons, a choice of [`BreadcrumbSeparator`], and a popup that hides middle
+//! segments when the trail is too long. [`breadcrumb`] is the short form for a
+//! plain list of names. Reach for it to let people jump back up a folder or
+//! section path such as "Projects, Hardware, Power".
+
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align, Response, Sense, TextStyle, Ui, Vec2};
@@ -7,7 +15,7 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BreadcrumbSeparator<'a> {
-    /// Directional caret (`CARET_RIGHT`, mirrored to `CARET_LEFT` under RTL).
+    /// A directional caret, `CARET_RIGHT` mirrored to `CARET_LEFT` under RTL. The default.
     #[default]
     Chevron,
     /// Forward slash (`"/"`).
@@ -54,6 +62,25 @@ impl<'a> BreadcrumbItem<'a> {
 /// Configurable navigation trail with optional middle-item ellipsis popup,
 /// custom separator, RTL mirroring, and WAI-ARIA Breadcrumb semantics.
 ///
+/// Every segment but the last is a link back up the trail, and the last is the
+/// current page. When there are more segments than [`max_items`](Breadcrumb::max_items),
+/// the first segment and the last `max_items - 1` stay visible and the ones between
+/// collapse behind a "..." button that opens a menu of them. A click on a
+/// segment or a menu row is reported in [`BreadcrumbResponse::clicked`].
+///
+/// # Keyboard
+///
+/// Each enabled link except the last is a Tab stop, and so is the "..." button.
+/// Enter or Space activates the focused one, as a click would.
+///
+/// # Accessibility
+///
+/// The trail is a `Role::Navigation` landmark named by
+/// [`accessible_label`](Breadcrumb::accessible_label) (default "Breadcrumb"). Each
+/// segment is a `Role::Link` named by its full label even when the text is
+/// elided, and the last carries `aria-current="page"`. The "..." button is a
+/// button named "More breadcrumb items". A disabled segment is reported disabled.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let t = tokito_ui::Tokens::dark();
@@ -92,7 +119,7 @@ pub struct BreadcrumbResponse {
 }
 
 impl<'a> Breadcrumb<'a> {
-    /// Create a breadcrumb trail scoped to `ui` with a stable `id_source`.
+    /// Creates a trail with a stable `id_source`. It has a chevron separator, shows every segment and is named "Breadcrumb".
     pub fn new(ui: &Ui, id_source: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id: ui.make_persistent_id(id_source),
@@ -121,7 +148,7 @@ impl<'a> Breadcrumb<'a> {
         self
     }
 
-    /// Render the breadcrumb trail.
+    /// Draws the trail and reports which segment was activated.
     pub fn show(self, ui: &mut Ui, t: &Tokens, items: &[BreadcrumbItem<'_>]) -> BreadcrumbResponse {
         let font = TextStyle::Body.resolve(ui.style());
         let mut clicked = None;
@@ -424,6 +451,14 @@ impl<'a> Breadcrumb<'a> {
 /// A trail like "Projects › Hardware › Power". Every segment but the last is
 /// a link back up; the last is where you are. Returns one [`Response`] per
 /// segment, in order, so each can also take a drop.
+///
+/// A short form of [`Breadcrumb`] for names only: it has no icons, no collapsing
+/// and a fixed chevron separator. Check `clicked()` on each returned response.
+///
+/// # Accessibility
+///
+/// The trail is a `Role::Navigation` landmark named "Breadcrumb". Each segment is
+/// a `Role::Link` named by its text, and the last carries `aria-current="page"`.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
