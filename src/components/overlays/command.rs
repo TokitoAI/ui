@@ -112,6 +112,8 @@ fn fuzzy(query: &str, text: &str) -> Option<f32> {
 pub struct CommandItem<'a> {
     /// What [`CommandResponse::selected`] reports. Stable and unique.
     pub key: &'a str,
+    /// The row's text. It is also the accessible name and what the query
+    /// matches.
     pub label: &'a str,
     /// A Phosphor glyph before the label.
     pub icon: Option<&'a str>,
@@ -119,10 +121,12 @@ pub struct CommandItem<'a> {
     pub shortcut: Option<&'a str>,
     /// Extra words the query can match.
     pub keywords: &'a [&'a str],
+    /// Dim the row and make it impossible to choose.
     pub disabled: bool,
 }
 
 impl<'a> CommandItem<'a> {
+    /// A command reported as `key` and listed as `label`.
     pub fn new(key: &'a str, label: &'a str) -> Self {
         Self {
             key,
@@ -133,18 +137,23 @@ impl<'a> CommandItem<'a> {
             disabled: false,
         }
     }
+    /// Set a Phosphor glyph to draw before the label.
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = Some(glyph);
         self
     }
+    /// Set a muted shortcut hint to draw at the end of the row. It only
+    /// displays the text; it does not bind the key.
     pub fn shortcut(mut self, text: &'a str) -> Self {
         self.shortcut = Some(text);
         self
     }
+    /// Set extra words that the query can match besides the label.
     pub fn keywords(mut self, words: &'a [&'a str]) -> Self {
         self.keywords = words;
         self
     }
+    /// Set whether the command is disabled.
     pub fn disabled(mut self, yes: bool) -> Self {
         self.disabled = yes;
         self
@@ -223,6 +232,33 @@ pub struct CommandResponse {
 
 /// An inline command palette: a search field and a list of commands.
 ///
+/// The `show` closure adds groups and commands through a [`CommandUi`] every
+/// frame. The query is the caller's `String`, so it can be read, preset or
+/// cleared from outside. Matching uses [`ComboFilter::Fuzzy`] unless set, and
+/// while the query narrows the list, the best matches come first.
+///
+/// # Keyboard
+///
+/// The search field keeps focus and the list highlight is virtual.
+///
+/// - Down and Up move the highlight. Ctrl+N and Ctrl+J also move down, Ctrl+P
+///   and Ctrl+K move up. Home, End, Page Up and Page Down jump. The highlight
+///   stops at the ends unless [`Command::loop_navigation`] is on, and skips
+///   disabled commands.
+/// - Enter chooses the highlighted command and reports its key in
+///   [`CommandResponse::selected`].
+/// - Escape clears a non-empty query and keeps focus in the field.
+///
+/// # Accessibility
+///
+/// The field has role `ComboBox`, named by the placeholder. It reports a
+/// listbox popup, that it is expanded, the list it controls and the
+/// highlighted command as its active descendant. The list has role `ListBox`,
+/// named by [`Command::label`] ("Suggestions" by default), and is busy while
+/// [`Command::loading`] is on. Each command is a `ListBoxOption`, and each
+/// group is a `Group` named by its heading. When nothing matches, the empty
+/// text is announced politely.
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// use tokito_ui::components::{Command, CommandItem};
@@ -256,6 +292,8 @@ pub struct Command<'a> {
 }
 
 impl<'a> Command<'a> {
+    /// A palette keyed by `id`, which must be stable and unique, with the
+    /// search text kept in `query`.
     pub fn new(id: impl Hash + std::fmt::Debug, query: &'a mut String) -> Self {
         Self {
             id: Id::unique(id),
@@ -277,6 +315,7 @@ impl<'a> Command<'a> {
         self.labels = labels;
         self
     }
+    /// Set the text shown in the empty field. `"Search"` by default.
     pub fn placeholder(mut self, text: &'a str) -> Self {
         self.placeholder = text;
         self
@@ -286,6 +325,8 @@ impl<'a> Command<'a> {
         self.label = text;
         self
     }
+    /// Set how the query narrows the commands. [`ComboFilter::Fuzzy`] unless
+    /// set.
     pub fn filter(mut self, filter: ComboFilter) -> Self {
         self.filter = filter;
         self
@@ -295,6 +336,8 @@ impl<'a> Command<'a> {
         self.wrap = yes;
         self
     }
+    /// Set the text shown when no command matches. `"No results."` by
+    /// default.
     pub fn empty_text(mut self, text: &'a str) -> Self {
         self.empty_text = text;
         self
@@ -309,6 +352,8 @@ impl<'a> Command<'a> {
         self.max_height = Some(height);
         self
     }
+    /// Set the panel width in px. By default the panel fills the width it is
+    /// given.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -324,6 +369,8 @@ impl<'a> Command<'a> {
         self.id.with("input")
     }
 
+    /// Draw the panel. `add` adds the groups and commands through the
+    /// [`CommandUi`] it is given, and runs every pass.
     pub fn show(
         self,
         ui: &mut Ui,
@@ -723,6 +770,17 @@ pub(super) fn input_row(
 /// closes; choosing a command closes it too. The dialog's width is
 /// `OverlayTokens::command_width` and its list `command_list_height` tall at most.
 ///
+/// # Keyboard
+///
+/// Focus moves to the search field when it opens and returns to the widget
+/// that had it when it closes. The background is inert and Tab stays inside.
+/// The list keys are those of [`Command`]. A press on the backdrop closes it.
+///
+/// # Accessibility
+///
+/// The dialog has role `Dialog`, `modal`, named by [`CommandDialog::title`];
+/// the field and list are those of [`Command`].
+///
 /// ```
 /// # egui::__run_test_ctx(|ctx| {
 /// use tokito_ui::components::{command_shortcut_pressed, CommandDialog, CommandItem};
@@ -746,6 +804,9 @@ pub struct CommandDialog<'a> {
 }
 
 impl<'a> CommandDialog<'a> {
+    /// A palette dialog keyed by `id`, open while `open` is `true`, with the
+    /// search text kept in `query`. The dialog sets `open` to `false` when it
+    /// closes itself.
     pub fn new(id: impl Hash + std::fmt::Debug, open: &'a mut bool, query: &'a mut String) -> Self {
         let id = Id::unique(id);
         Self {
@@ -760,22 +821,29 @@ impl<'a> CommandDialog<'a> {
         self.title = text;
         self
     }
+    /// Set the text shown in the empty field. See [`Command::placeholder`].
     pub fn placeholder(mut self, text: &'a str) -> Self {
         self.command = self.command.placeholder(text);
         self
     }
+    /// Set how the query narrows the commands. See [`Command::filter`].
     pub fn filter(mut self, filter: ComboFilter) -> Self {
         self.command = self.command.filter(filter);
         self
     }
+    /// Wrap from the last command to the first and back. See
+    /// [`Command::loop_navigation`].
     pub fn loop_navigation(mut self, yes: bool) -> Self {
         self.command = self.command.loop_navigation(yes);
         self
     }
+    /// Set the text shown when no command matches. See
+    /// [`Command::empty_text`].
     pub fn empty_text(mut self, text: &'a str) -> Self {
         self.command = self.command.empty_text(text);
         self
     }
+    /// Show a spinner row and mark the list busy. See [`Command::loading`].
     pub fn loading(mut self, yes: bool) -> Self {
         self.command = self.command.loading(yes);
         self
@@ -786,6 +854,8 @@ impl<'a> CommandDialog<'a> {
         self
     }
 
+    /// Draw the dialog while it is open or animating out. `add` adds the
+    /// groups and commands, as for [`Command::show`].
     pub fn show(
         self,
         ctx: &Context,

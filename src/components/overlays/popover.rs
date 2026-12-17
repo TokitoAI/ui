@@ -1,3 +1,11 @@
+//! Popovers: [`Popover`] for a panel of rich content anchored to a trigger,
+//! and [`PopoverWidth`] for how wide it is.
+//!
+//! Reach for [`Popover`] when a click should open a small panel the user can
+//! work in: a form, a settings group, a status summary. For a list of
+//! commands use [`DropdownMenu`](super::DropdownMenu). The legacy
+//! [`popover()`] and [`popover_card`] functions remain for existing callers;
+//! the builder is the recommended API.
 use super::engine::floating::{Floating, FloatingOutput};
 use super::engine::trigger::wire_trigger;
 use super::engine::{
@@ -325,6 +333,11 @@ pub(super) fn focus_in_layer(ctx: &Context, layer: LayerId) -> bool {
 /// popover open. `id_source` keys the open state, stable and unique, as for
 /// [`popup_menu`]. Opened from a [`modal`], it draws above the dialog.
 ///
+/// This is the legacy function. The [`Popover`] builder is the recommended
+/// API: it adds sides, alignment, an arrow, modal mode and a response that
+/// says why it closed. The keyboard and accessibility behaviour is that of
+/// [`Popover`].
+///
 /// ```
 /// # egui::__run_test_ui(|ui| {
 /// let trigger = ui.button("Status");
@@ -352,6 +365,9 @@ pub fn popover(
 /// `width` less the padding and border), right edges aligned with the
 /// trigger when it sits in the right half of the window. For a panel that
 /// hangs from a header button (the credits ring's summary).
+///
+/// This is the legacy function. The [`Popover`] builder is the recommended
+/// API. The keyboard and accessibility behaviour is that of [`Popover`].
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

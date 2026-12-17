@@ -18,12 +18,19 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Weekday {
+    /// Monday.
     Mon,
+    /// Tuesday.
     Tue,
+    /// Wednesday.
     Wed,
+    /// Thursday.
     Thu,
+    /// Friday.
     Fri,
+    /// Saturday.
     Sat,
+    /// Sunday.
     Sun,
 }
 
@@ -276,7 +283,9 @@ impl fmt::Display for CivilDate {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct DateRange {
+    /// The first date of the range.
     pub start: CivilDate,
+    /// The last date of the range, or `None` while only the start is picked.
     pub end: Option<CivilDate>,
 }
 
@@ -320,7 +329,9 @@ impl DateRange {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CalendarLabels {
+    /// The accessible name of the previous-month button.
     pub previous_month: String,
+    /// The accessible name of the next-month button.
     pub next_month: String,
     /// The name of the month dropdown.
     pub month: String,
@@ -336,10 +347,13 @@ pub struct CalendarLabels {
     pub choose_date_range: String,
     /// What a picker trigger announces when nothing is picked.
     pub not_set: String,
+    /// The text of a date picker's clear button.
     pub clear: String,
     /// The placeholder of the presets dropdown.
     pub presets: String,
+    /// The placeholder of a single-date picker trigger with no date.
     pub pick_date: String,
+    /// The placeholder of a date-range picker trigger with no range.
     pub pick_date_range: String,
     /// The accessible name of a date picker trigger.
     pub date: String,
@@ -385,13 +399,21 @@ impl Default for CalendarLabels {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CalendarLocale {
+    /// The weekday shown in the first column.
     pub week_start: Weekday,
     /// Whether the day comes before the month ("16 December 2026").
     pub day_first: bool,
+    /// Full month names, January first. They caption a month and name a day.
     pub month_names: [String; 12],
+    /// Short month names, January first. They fill the month dropdown and
+    /// the text of a picker trigger.
     pub month_short: [String; 12],
+    /// Short weekday names, Monday first. They head the day columns.
     pub weekday_short: [String; 7],
+    /// Full weekday names, Monday first. They are the accessible names of the
+    /// column headers and the start of a day's name.
     pub weekday_long: [String; 7],
+    /// The words the calendar and its pickers show and announce.
     pub labels: CalendarLabels,
 }
 

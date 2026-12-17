@@ -1,3 +1,8 @@
+//! The docked side sheet: [`side_sheet`], a panel that takes layout room
+//! beside the content instead of covering it.
+//!
+//! Reach for it for an inspector that sits next to a table. For a sheet that
+//! slides over the page and blocks it, use [`Sheet`](super::Sheet).
 use crate::tokens::Tokens;
 use egui::Ui;
 use std::hash::Hash;

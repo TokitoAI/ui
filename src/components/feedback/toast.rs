@@ -1,3 +1,16 @@
+//! Transient notifications: a queue of toasts and the overlay that paints them.
+//!
+//! Keep one [`ToastStack`] in your app state and push to it from anywhere in
+//! the update loop with `push_info`, `push_success`, `push_warning`,
+//! `push_error`, [`ToastStack::push_with_action`] or the richer
+//! [`ToastStack::enqueue`] with a [`ToastOptions`]. Once per frame, draw the
+//! stack with [`toaster`] and a [`Toaster`] (anchor, colours, hotkey, pause on
+//! blur), or with the simpler [`toast_overlay`]. The returned
+//! [`ToasterResponse`] reports action clicks, dismissals and expiries so the
+//! caller can undo, follow up or clean up. Reach for a toast for an event that
+//! needs no decision ("Saved", "Copied", "Sync failed"); for a message that
+//! belongs in the page use an [`alert`](crate::components::alert).
+
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -10,10 +23,14 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToastKind {
+    /// A neutral message: `primary` accent, info icon. Expires after [`ToastStack::DEFAULT_TTL`]. The default.
     #[default]
     Info,
+    /// A completed action: `success` accent, check icon. Expires after [`ToastStack::DEFAULT_TTL`].
     Success,
+    /// A caution: `warning` accent and icon. Stays until dismissed.
     Warning,
+    /// A failure: `destructive` accent and icon. Stays until dismissed, and is announced assertively.
     Error,
 }
 
@@ -102,7 +119,9 @@ enum ToastStyle {
 /// this frame — see [`ToastStack::push_with_action`].
 #[derive(Debug, Clone)]
 pub struct ToastActionClick {
+    /// The id of the toast whose button was clicked, as returned when it was pushed.
     pub toast_id: u64,
+    /// The tag the caller passed with the button's label, returned unchanged.
     pub action_tag: String,
 }
 
@@ -112,6 +131,22 @@ pub struct ToastActionClick {
 /// in the update loop; once per frame they hand it to [`toast_overlay`] to
 /// paint. Expired entries are pruned automatically; sticky entries stay until
 /// dismissed.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::components::*;
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// // Keep the stack in your app state; it is built once here for the example.
+/// let mut stack = ToastStack::default();
+/// stack.push_success("Project saved");
+/// let id = stack.push_with_action("Layer deleted", ToastKind::Info, "Undo", "undo:layer:4");
+/// for click in toast_overlay(ui.ctx(), &t, &mut stack) {
+///     if click.toast_id == id {
+///         // restore the layer named by `click.action_tag`
+///     }
+/// }
+/// # });
+/// ```
 #[derive(Debug, Default, Clone)]
 pub struct ToastStack {
     lifetimes: Option<(Duration, Duration)>,
@@ -524,14 +559,25 @@ impl Toast {
     }
 }
 
+/// The look and the lifetime of a toast built with [`ToastOptions`].
+///
+/// A tone maps to a [`ToastKind`] for colour and icon: `Warning`, `Error` and
+/// `Success` map to their own kind, and every other tone maps to
+/// [`ToastKind::Info`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToastTone {
+    /// No icon and a `muted_foreground` border. Expires like [`ToastKind::Info`].
     Default,
+    /// An info icon on a `primary` border. Expires after [`ToastStack::DEFAULT_TTL`].
     Info,
+    /// A check icon on a `success` border. Expires after [`ToastStack::DEFAULT_TTL`].
     Success,
+    /// A warning icon on a `warning` border. Stays until dismissed.
     Warning,
+    /// A warning-circle icon on a `destructive` border. Stays until dismissed.
     Error,
+    /// A spinner. Stays until dismissed or replaced, and is marked busy for assistive tech.
     Loading,
 }
 impl ToastTone {
@@ -544,14 +590,21 @@ impl ToastTone {
         }
     }
 }
+/// The screen edge and corner a [`Toaster`] anchors its stack to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToastPosition {
+    /// The top left corner.
     TopLeft,
+    /// The top edge, centred horizontally.
     TopCenter,
+    /// The top right corner.
     TopRight,
+    /// The bottom left corner.
     BottomLeft,
+    /// The bottom edge, centred horizontally.
     BottomCenter,
+    /// The bottom right corner. The default.
     BottomRight,
 }
 impl ToastPosition {
@@ -566,13 +619,36 @@ impl ToastPosition {
         }
     }
 }
+/// How long a toast made with [`ToastOptions`] stays on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToastLifetime {
+    /// Chosen from the tone. [`ToastTone::Warning`], [`ToastTone::Error`] and [`ToastTone::Loading`] stay until dismissed.
+    /// A toast with an action or cancel button lasts [`ToastStack::ACTION_TTL`], and any other toast
+    /// lasts [`ToastStack::DEFAULT_TTL`].
     Automatic,
+    /// Stays until the user dismisses it or the caller calls [`ToastStack::dismiss`].
     Persistent,
+    /// Expires after this long. The clock pauses while the toaster is hovered, focused or blurred.
     Timed(Duration),
 }
+/// The content and options of one toast, built with chained setters.
+///
+/// Only the message is required. Pass the finished value to
+/// [`ToastStack::enqueue`], which returns the toast's id.
+///
+/// ```
+/// # use tokito_ui::components::{ToastLifetime, ToastOptions, ToastStack, ToastTone};
+/// let mut stack = ToastStack::default();
+/// let id = stack.enqueue(
+///     ToastOptions::new("Message archived")
+///         .description("It moves to Trash after 30 days.")
+///         .tone(ToastTone::Success)
+///         .action("Undo", "undo:archive:12")
+///         .lifetime(ToastLifetime::Automatic),
+/// );
+/// # let _ = id;
+/// ```
 #[must_use]
 #[non_exhaustive]
 pub struct ToastOptions {
@@ -587,6 +663,8 @@ pub struct ToastOptions {
     announce: Option<Announce>,
 }
 impl ToastOptions {
+    /// Starts a toast with this message. It uses [`ToastTone::Default`], [`ToastLifetime::Automatic`], is dismissible,
+    /// full size and has no description or buttons.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -600,39 +678,63 @@ impl ToastOptions {
             announce: None,
         }
     }
+    /// Adds a second, muted line under the message. Empty means none.
     pub fn description(mut self, text: impl Into<String>) -> Self {
         self.description = text.into();
         self
     }
+    /// Sets the [`ToastTone`].
     pub fn tone(mut self, tone: ToastTone) -> Self {
         self.tone = tone;
         self
     }
+    /// Adds a button with this label. A click is reported in [`ToasterResponse::actions`] with `tag` unchanged, and dismisses the toast.
     pub fn action(mut self, label: impl Into<String>, tag: impl Into<String>) -> Self {
         self.action = Some((label.into(), tag.into()));
         self
     }
+    /// Adds a second button, shown after the action. A click is reported in [`ToasterResponse::cancelled`] with `tag` unchanged, and dismisses the toast.
     pub fn cancel(mut self, label: impl Into<String>, tag: impl Into<String>) -> Self {
         self.cancel = Some((label.into(), tag.into()));
         self
     }
+    /// Sets how long the toast stays. Default [`ToastLifetime::Automatic`].
     pub fn lifetime(mut self, lifetime: ToastLifetime) -> Self {
         self.lifetime = lifetime;
         self
     }
+    /// Asks for one short row when `true`: a small icon, the message on one line and the button inline.
+    /// The row falls back to the stacked layout when there is a description or a cancel button, or when the screen is too narrow.
+    /// Default `false`.
     pub fn compact(mut self, b: bool) -> Self {
         self.compact = b;
         self
     }
+    /// Sets whether the user can close the toast with the close button, a horizontal swipe or Escape. Default `true`.
+    /// A toast that never expires stays dismissible even when this is `false`, so it cannot get stuck.
     pub fn dismissible(mut self, b: bool) -> Self {
         self.dismissible = b;
         self
     }
+    /// Overrides how a screen reader speaks the toast. By default [`ToastTone::Error`] toasts are
+    /// [`Announce::Assertive`] and every other toast is [`Announce::Polite`].
     pub fn announce(mut self, a: Announce) -> Self {
         self.announce = Some(a);
         self
     }
 }
+/// Where and how [`toaster`] paints a [`ToastStack`], built with chained setters.
+///
+/// The argument to [`Toaster::new`] is the accessible name of the notifications region.
+///
+/// ```
+/// # use tokito_ui::components::{ToastPosition, Toaster};
+/// let opts = Toaster::new("Notifications")
+///     .position(ToastPosition::TopRight)
+///     .rich_colors(true)
+///     .expand(false);
+/// # let _ = opts;
+/// ```
 #[must_use]
 #[non_exhaustive]
 pub struct Toaster<'a> {
@@ -647,6 +749,8 @@ pub struct Toaster<'a> {
     legacy: bool,
 }
 impl<'a> Toaster<'a> {
+    /// Starts a toaster whose notifications region is named `name` for assistive tech.
+    /// Defaults: bottom right, neutral card colours, expanded stack, close buttons, pause on blur, Alt+T hotkey.
     pub fn new(name: &'a str) -> Self {
         Self {
             name,
@@ -660,43 +764,61 @@ impl<'a> Toaster<'a> {
             legacy: false,
         }
     }
+    /// Sets the screen corner or edge the stack is anchored to. Default [`ToastPosition::BottomRight`].
     pub fn position(mut self, p: ToastPosition) -> Self {
         self.position = p;
         self
     }
+    /// Tints each card with its kind's soft colour when `true`. Default `false`, a plain `card` fill.
+    /// A [`ToastTone::Default`] toast is never tinted.
     pub fn rich_colors(mut self, b: bool) -> Self {
         self.rich_colors = b;
         self
     }
+    /// Shows up to [`ToastStack::MAX_VISIBLE`] toasts at once when `true`, which is the default.
+    /// When `false` only the newest shows, until the pointer hovers or focus enters the stack.
     pub fn expand(mut self, b: bool) -> Self {
         self.expand = b;
         self
     }
+    /// Shows the close button on toasts that expire by themselves when `true`. Default `true`.
+    /// A toast that stays until dismissed always shows one.
     pub fn close_button(mut self, b: bool) -> Self {
         self.close_button = b;
         self
     }
-    /// Insets from the chosen physical screen edges.
+    /// Sets the inset from the anchored screen edges, in points. Default is the `s4` spacing on both axes.
     pub fn offset(mut self, v: Vec2) -> Self {
         self.offset = Some(v);
         self
     }
+    /// Pauses every expiry timer while the window is unfocused when `true`. Default `true`.
     pub fn pause_on_blur(mut self, b: bool) -> Self {
         self.pause_on_blur = b;
         self
     }
+    /// Sets the shortcut that moves keyboard focus into the notifications. Default Alt+T.
     pub fn hotkey(mut self, key: KeyboardShortcut) -> Self {
         self.hotkey = key;
         self
     }
 }
+/// What [`toaster`] reports for one frame.
+///
+/// Every id is one the caller got when pushing the toast. A toast in `actions`,
+/// `cancelled` or `dismissed` has already been removed from the stack.
 #[must_use]
 #[derive(Default)]
 pub struct ToasterResponse {
+    /// The response of the overlay area, or `None` when the stack had nothing to show.
     pub response: Option<Response>,
+    /// Action buttons clicked this frame.
     pub actions: Vec<ToastActionClick>,
+    /// Cancel buttons clicked this frame.
     pub cancelled: Vec<ToastActionClick>,
+    /// Toasts the user closed this frame with the close button, a swipe or Escape.
     pub dismissed: Vec<u64>,
+    /// Toasts removed this frame because their time ran out.
     pub expired: Vec<u64>,
 }
 
@@ -718,6 +840,10 @@ impl ToastStack {
             }
         }
     }
+    /// Adds the toast described by `opts` and returns its id.
+    ///
+    /// The lifetime comes from [`ToastOptions::lifetime`]. The id is what
+    /// [`ToastStack::dismiss`] and the lists in [`ToasterResponse`] use.
     pub fn enqueue(&mut self, opts: ToastOptions) -> u64 {
         let id = self.alloc_id();
         let kind = opts.tone.kind();
@@ -756,10 +882,16 @@ impl ToastStack {
         self.enforce_capacity();
         id
     }
-    /// Explicitly start a new pending operation even if the key was previously dismissed.
+    /// Starts a pending operation: a toast with a spinner that stays until [`Self::resolve`] is called with the returned id.
+    ///
+    /// A live toast with the same `key` is replaced. The operation starts even if the key was dismissed
+    /// earlier with a cooldown, and the cooldown is cleared.
     pub fn promise(&mut self, key: impl Into<String>, pending: impl Into<String>) -> u64 {
         self.start(key.into(), pending.into(), Duration::ZERO)
     }
+    /// Like [`Self::promise`], but sets a `cooldown`: after this toast goes away, the same `key` is ignored for that long.
+    ///
+    /// Returns `None`, and shows nothing, while the key is still in a cooldown from an earlier dismissal.
     pub fn promise_with_cooldown(
         &mut self,
         key: impl Into<String>,
@@ -802,7 +934,10 @@ impl ToastStack {
         }
         id
     }
-    /// A completion is accepted once, only by its still-pending operation.
+    /// Finishes the pending operation `id`: `Ok(message)` becomes a success toast and `Err(message)` an error toast.
+    ///
+    /// A completion is accepted once, only by its still-pending operation. Returns `false`
+    /// and changes nothing if `id` is unknown, was dismissed, or was already resolved.
     pub fn resolve(&mut self, id: u64, outcome: Result<String, String>) -> bool {
         let (kind, message) = match outcome {
             Ok(msg) => (ToastKind::Success, msg),
@@ -822,6 +957,8 @@ impl ToastStack {
         item.extra = Details::default();
         true
     }
+    /// Removes the toast `id` and returns whether it was there.
+    /// A keyed toast with a cooldown starts that cooldown now.
     pub fn dismiss(&mut self, id: u64) -> bool {
         let before = self.items.len();
         self.retire(|item| item.id == id);
@@ -1075,6 +1212,19 @@ fn card(
 /// focus goes back to where it was before the hotkey. Draw a toaster
 /// wherever status cards are shown, even with no toasts, so they keep a
 /// keyboard path.
+///
+/// `id` keeps the overlay's identity stable. Use a different value for each
+/// toaster.
+///
+/// # Accessibility
+///
+/// The overlay is a `Role::Region` named by the name given to [`Toaster::new`].
+/// Each card is a group named by its message, and a loading card is marked busy.
+/// Each retained message is also spoken through its own live region, once when
+/// it appears: politely by default, assertively for an error, or as set by
+/// [`ToastOptions::announce`]. The close button is a button named "Dismiss
+/// notification". A pointer drag that moves sideways by more than a third of a
+/// card's width, and further than it moves up or down, dismisses the card.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

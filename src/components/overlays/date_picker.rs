@@ -208,6 +208,34 @@ macro_rules! picker_options {
 /// Picks one date. Clicking the picked date again keeps it; [`clearable`]
 /// adds a Clear button.
 ///
+/// # Keyboard
+///
+/// With the button focused, Enter or Space (a click) or Down opens the dialog
+/// on the selected day, or on today. The dialog is modal: the page behind is
+/// inert. Escape or a press outside closes it, and Escape hands focus back to
+/// the button. Choosing a date closes it. The calendar's own keys are those of
+/// [`Calendar`].
+///
+/// # Accessibility
+///
+/// The button has role `Button`, named by [`DatePicker::label`] (or "Date")
+/// followed by the picked date, or "not set" while empty. It reports a dialog
+/// popup, whether it is expanded and the dialog it controls, and invalid or
+/// disabled when set. The dialog has role `Dialog`, named "Choose date".
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// use tokito_ui::components::overlays::{CivilDate, DatePicker};
+/// let t = tokito_ui::Tokens::dark();
+/// let today = CivilDate::new(2026, 12, 16).unwrap();
+/// let mut due: Option<CivilDate> = None;
+/// let out = DatePicker::new("due_date", &mut due, today)
+///     .placeholder("Due date")
+///     .show(ui, &t);
+/// assert!(!out.changed);
+/// # });
+/// ```
+///
 /// [`clearable`]: DatePicker::clearable
 #[must_use]
 pub struct DatePicker<'a> {
@@ -231,6 +259,10 @@ impl<'a> DatePicker<'a> {
 picker_options!(DatePicker, CivilDate, "date");
 
 /// Picks a range of dates in a two-month calendar.
+///
+/// The dialog stays open until both ends are picked. Its keyboard and
+/// accessibility behaviour is that of [`DatePicker`], except that the button
+/// is named "Date range" and the dialog "Choose date range" by default.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {

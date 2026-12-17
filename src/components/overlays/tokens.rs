@@ -61,6 +61,7 @@ pub struct OverlayTokens {
     pub enter_scale: f32,
     /// Command palette width and list height.
     pub command_width: f32,
+    /// The tallest the command palette's result list grows before it scrolls.
     pub command_list_height: f32,
     /// Calendar day cell side.
     pub calendar_cell: f32,
@@ -116,6 +117,14 @@ fn key() -> egui::Id {
 
 /// The overlay metrics in force on `ctx`: an override set with
 /// [`set_overlay_tokens`], or the set derived from the active theme.
+///
+/// ```
+/// # use tokito_ui::components::overlays::overlay_tokens;
+/// # egui::__run_test_ctx(|ctx| {
+/// let o = overlay_tokens(ctx);
+/// assert!(o.tooltip_delay > 0.0);
+/// # });
+/// ```
 #[must_use]
 pub fn overlay_tokens(ctx: &egui::Context) -> OverlayTokens {
     ctx.data(|d| d.get_temp(key()))
@@ -123,6 +132,15 @@ pub fn overlay_tokens(ctx: &egui::Context) -> OverlayTokens {
 }
 
 /// Override the overlay metrics for every overlay drawn on `ctx`.
+///
+/// ```
+/// # use tokito_ui::components::overlays::{overlay_tokens, set_overlay_tokens};
+/// # egui::__run_test_ctx(|ctx| {
+/// let mut o = overlay_tokens(ctx);
+/// o.tooltip_delay = 0.2;
+/// set_overlay_tokens(ctx, o);
+/// # });
+/// ```
 pub fn set_overlay_tokens(ctx: &egui::Context, tokens: OverlayTokens) {
     ctx.data_mut(|d| d.insert_temp(key(), tokens));
 }

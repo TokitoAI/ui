@@ -14,7 +14,10 @@ pub enum Open<'a> {
     Controlled(&'a mut bool),
     /// The overlay keeps the flag, keyed by its id. `default` applies the
     /// first time the id is seen.
-    Uncontrolled { default: bool },
+    Uncontrolled {
+        /// Whether the overlay starts open.
+        default: bool,
+    },
 }
 
 impl Open<'_> {
@@ -29,6 +32,8 @@ impl Open<'_> {
         }
     }
 
+    /// Set whether the overlay `id` is open: write the caller's flag, or the
+    /// keyed state for an uncontrolled overlay.
     pub fn set(&mut self, ctx: &Context, id: Id, open: bool) {
         match self {
             Open::Controlled(flag) => **flag = open,
@@ -79,11 +84,15 @@ pub fn close_all(ctx: &Context) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum DismissReason {
+    /// Escape was pressed while this was the topmost overlay.
     Escape,
+    /// A pointer press landed outside the surface and its anchor.
     PointerOutside,
+    /// Keyboard focus moved outside the surface and its anchor.
     FocusOutside,
     /// Its trigger was activated again.
     Trigger,
+    /// Its own close button was pressed.
     CloseButton,
     /// A menu item, option or day was chosen.
     ItemSelected,
@@ -95,8 +104,11 @@ pub enum DismissReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Dismiss {
+    /// Escape closes the topmost overlay. On by default.
     pub escape: bool,
+    /// A pointer press outside the surface closes it. On by default.
     pub pointer_outside: bool,
+    /// Focus leaving the surface closes it. Off by default.
     pub focus_outside: bool,
 }
 
@@ -120,16 +132,19 @@ impl Dismiss {
             focus_outside: false,
         }
     }
+    /// Set whether Escape closes the overlay.
     #[must_use]
     pub fn escape(mut self, yes: bool) -> Self {
         self.escape = yes;
         self
     }
+    /// Set whether a pointer press outside closes the overlay.
     #[must_use]
     pub fn pointer_outside(mut self, yes: bool) -> Self {
         self.pointer_outside = yes;
         self
     }
+    /// Set whether focus leaving the overlay closes it.
     #[must_use]
     pub fn focus_outside(mut self, yes: bool) -> Self {
         self.focus_outside = yes;

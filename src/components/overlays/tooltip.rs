@@ -1,3 +1,9 @@
+//! Tooltips: [`Tooltip`] for a short label on hover or focus, and the
+//! [`TooltipProvider`] that sets the delays for every tooltip on a context.
+//!
+//! Reach for [`Tooltip`] to name an icon-only control or to show a shortcut.
+//! For content the user reads or interacts with, use a
+//! [`HoverCard`](super::HoverCard) or a [`Popover`](super::Popover).
 use super::engine::floating::Floating;
 use super::engine::{surface_frame, Align, Arrow, Dismiss, Open, Placement, Side, Surface};
 use super::{overlay_tokens, OverlayTokens};
@@ -44,6 +50,14 @@ fn provider_key() -> Id {
 
 /// The tooltip delays in force on `ctx`: the set from
 /// [`set_tooltip_provider`], or the theme's.
+///
+/// ```
+/// # use tokito_ui::components::overlays::tooltip_provider;
+/// # egui::__run_test_ctx(|ctx| {
+/// let provider = tooltip_provider(ctx);
+/// assert!(provider.delay > 0.0);
+/// # });
+/// ```
 #[must_use]
 pub fn tooltip_provider(ctx: &Context) -> TooltipProvider {
     ctx.data(|d| d.get_temp(provider_key()))
@@ -51,6 +65,15 @@ pub fn tooltip_provider(ctx: &Context) -> TooltipProvider {
 }
 
 /// Set the tooltip delays for every tooltip drawn on `ctx`.
+///
+/// ```
+/// # use tokito_ui::components::overlays::{set_tooltip_provider, tooltip_provider};
+/// # egui::__run_test_ctx(|ctx| {
+/// let mut provider = tooltip_provider(ctx);
+/// provider.skip_delay = 0.0;
+/// set_tooltip_provider(ctx, provider);
+/// # });
+/// ```
 pub fn set_tooltip_provider(ctx: &Context, provider: TooltipProvider) {
     ctx.data_mut(|d| d.insert_temp(provider_key(), provider));
 }
@@ -89,6 +112,8 @@ pub struct Tooltip<'a> {
 }
 
 impl<'a> Tooltip<'a> {
+    /// A tooltip that shows `text`, above its trigger and centred, with an
+    /// arrow and the provider's delay.
     pub fn new(text: impl Into<WidgetText>) -> Self {
         Self {
             text: text.into(),
