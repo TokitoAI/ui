@@ -1,3 +1,10 @@
+//! The conversation sidebar and the rail it collapses into.
+//!
+//! Reach for [`conversation_sidebar`] on the Chat tab to list threads, with
+//! rows from [`thread_row`](crate::studio::thread_row) or
+//! [`thread_list`](crate::studio::thread_list). Swap it for
+//! [`conversation_sidebar_rail`] when the user collapses it.
+
 use crate::components::*;
 use crate::icons;
 use crate::studio::labels::StudioLabels;
@@ -35,21 +42,29 @@ pub struct ConversationSidebarOptions<'a> {
 }
 
 impl<'a> ConversationSidebarOptions<'a> {
+    /// Start with every word taken from [`StudioLabels`].
     pub fn new() -> Self {
         Self::default()
     }
+    /// Set the header title. It also names the navigation landmark.
     pub fn title(mut self, title: &'a str) -> Self {
         self.title = Some(title);
         self
     }
+    /// Set the name of the "new conversation" header button, shown as its
+    /// tooltip and read as its accessible name.
     pub fn new_conversation(mut self, label: &'a str) -> Self {
         self.new_conversation = Some(label);
         self
     }
+    /// Set the name of the collapse header button, shown as its tooltip and
+    /// read as its accessible name.
     pub fn collapse(mut self, label: &'a str) -> Self {
         self.collapse = Some(label);
         self
     }
+    /// Set the name of the button on [`conversation_sidebar_rail`], shown as
+    /// its tooltip and read as its accessible name.
     pub fn expand(mut self, label: &'a str) -> Self {
         self.expand = Some(label);
         self
@@ -59,7 +74,9 @@ impl<'a> ConversationSidebarOptions<'a> {
 /// What [`conversation_sidebar_with`] returns.
 #[must_use]
 pub struct SidebarResponse<R> {
+    /// What the `body` closure returned.
     pub inner: R,
+    /// The header button pressed this frame, if any.
     pub action: Option<SidebarAction>,
 }
 
@@ -77,12 +94,30 @@ fn named_icon_button(ui: &mut Ui, t: &Tokens, glyph: &str, name: &str) -> Respon
     r
 }
 
-/// The Chat-tab conversation sidebar.
+/// Draw the Chat-tab conversation sidebar with the default words and the id
+/// `"conversation_sidebar"`. Use [`conversation_sidebar_with`] to set either.
 ///
-/// Chrome only — the caller paints the rows inside `body`, usually through a
-/// [`thread_list`](crate::studio::thread_list). The expected layout is:
-/// design-scoped threads, then
-/// [`sidebar_divider`], then the pinned Workshop row.
+/// Chrome only: the caller paints the rows inside `body`, usually through a
+/// [`thread_list`](crate::studio::thread_list), and the body scrolls
+/// vertically. The expected layout is design-scoped threads, then
+/// [`sidebar_divider`], then the pinned Workshop row. It returns the header
+/// button pressed this frame, if any.
+///
+/// See [`conversation_sidebar_with`] for keyboard and accessibility.
+///
+/// ```
+/// # use tokito_ui::{studio::{conversation_sidebar, SidebarAction}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut collapsed = false;
+/// if let Some(SidebarAction::Collapse) = conversation_sidebar(ui, &t, |ui| {
+///     ui.label("rows go here");
+/// }) {
+///     collapsed = true;
+/// }
+/// assert!(!collapsed);
+/// # });
+/// ```
 pub fn conversation_sidebar(
     ui: &mut Ui,
     t: &Tokens,
@@ -100,9 +135,16 @@ pub fn conversation_sidebar(
 
 /// [`conversation_sidebar`] with its words and a stable id.
 ///
+/// # Keyboard
+///
+/// The header buttons take Tab focus before the list, and Enter or Space
+/// presses them.
+///
+/// # Accessibility
+///
 /// The sidebar is a `Role::Navigation` landmark named by the title. Its
-/// header buttons are named "New conversation" and "Collapse sidebar"; Tab
-/// reaches them before the list.
+/// header buttons are named "New conversation" and "Collapse sidebar" unless
+/// [`ConversationSidebarOptions`] says otherwise.
 ///
 /// ```
 /// # use tokito_ui::studio::*;

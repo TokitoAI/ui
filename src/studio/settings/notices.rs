@@ -1,3 +1,7 @@
+//! The licence notices page: a filterable list of collapsible licence rows.
+//!
+//! [`notices_view`] draws the list. It lays out only the rows near the visible
+//! part of its scroll area, so a list of hundreds stays cheap.
 use super::*;
 use crate::theme::text_format;
 use crate::{icons, Tokens};
@@ -60,6 +64,13 @@ fn laid_out_id() -> egui::Id {
 /// How many notice rows [`notices_view`] has laid out on `ctx` so far. A
 /// diagnostic for tests: a long list must lay out only the rows near the
 /// viewport.
+///
+/// ```
+/// # use tokito_ui::studio::notices_laid_out;
+/// # egui::__run_test_ctx(|ctx| {
+/// assert_eq!(notices_laid_out(ctx), 0);
+/// # });
+/// ```
 pub fn notices_laid_out(ctx: &egui::Context) -> usize {
     ctx.data(|d| d.get_temp::<usize>(laid_out_id()))
         .unwrap_or(0)
@@ -76,6 +87,32 @@ pub fn notices_laid_out(ctx: &egui::Context) -> usize {
 /// visible part of the scroll area are laid out and painted: a collapsed row
 /// has a fixed height, an expanded row's height is measured when it is laid
 /// out and remembered. Every row still reports itself to accessibility.
+///
+/// ```
+/// # use tokito_ui::{studio::{notices::Notice, notices_view}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let notices = [
+///     Notice::new("Inter", "OFL-1.1 · Copyright The Inter Project Authors", "licence text"),
+///     Notice::new("Phosphor Icons", "MIT · Copyright (c) 2020 Phosphor Icons", "licence text"),
+/// ];
+/// notices_view(ui, &t, &notices);
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The filter is a search field. Each row header senses clicks: it takes Tab
+/// focus, draws the focus ring, a focused row is activated like any egui
+/// click target (Enter or Space) to open or close it, and a row that gains
+/// focus is scrolled into view.
+///
+/// # Accessibility
+///
+/// Each header is a [`egui::Role::DisclosureTriangle`] named by the
+/// notice's name, with expanded and selected states. An expanded body is a
+/// label holding the sources and the licence text. Rows outside the viewport
+/// keep their nodes, with ids that do not depend on scrolling.
 pub fn notices_view<'a>(
     ui: &mut Ui,
     t: &Tokens,

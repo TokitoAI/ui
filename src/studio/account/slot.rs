@@ -1,3 +1,9 @@
+//! The header's top-right account slot, and the shortcut hints the account
+//! menu prints.
+//!
+//! [`account_slot`] is the entry point: a gear, a "Sign in" button or the
+//! signed-in chip, all returning one [`AccountAction`]. [`account_slot_with`]
+//! adds the billing extras (usage ring, plan line, attention dot).
 use super::*;
 use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
@@ -5,6 +11,13 @@ use egui::{Color32, Response, Ui};
 use std::hash::Hash;
 
 /// What sits at the top-right of a header.
+///
+/// ```
+/// # use tokito_ui::studio::{AccountInfo, AccountSlot};
+/// let info = AccountInfo::new("Ada", "ada@example.com", &[]);
+/// let _signed_in = AccountSlot::SignedIn(info);
+/// let _signed_out = AccountSlot::SignedOut;
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum AccountSlot<'a> {
@@ -20,16 +33,26 @@ pub enum AccountSlot<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccountAction {
+    /// The "Sign in" button was pressed.
     SignIn,
+    /// Account was chosen in the menu.
     OpenAccount,
+    /// Settings was chosen in the menu, or the settings gear was pressed.
     OpenSettings,
+    /// Sign out was chosen in the menu.
     SignOut,
     /// Switch to the org with this id: a click on its row, or ⌃1–9 in the
     /// open menu.
     SelectOrg(String),
 }
 
-/// The settings shortcut as the menu prints it.
+/// The settings shortcut as the menu prints it: "⌘," on macOS, "Ctrl+,"
+/// elsewhere. It is only a label: the host binds the key.
+///
+/// ```
+/// # use tokito_ui::studio::settings_shortcut_hint;
+/// assert!(!settings_shortcut_hint().is_empty());
+/// ```
 pub fn settings_shortcut_hint() -> &'static str {
     if cfg!(target_os = "macos") {
         "⌘,"
@@ -39,7 +62,13 @@ pub fn settings_shortcut_hint() -> &'static str {
 }
 
 /// The hint beside the "Organizations" label: the shortcut that opens the
-/// menu at the org list.
+/// menu at the org list: "⌘⇧O" on macOS, "Ctrl+Shift+O" elsewhere. It is only
+/// a label: the host binds the key and calls [`open_account_menu`].
+///
+/// ```
+/// # use tokito_ui::studio::org_menu_shortcut_hint;
+/// assert!(!org_menu_shortcut_hint().is_empty());
+/// ```
 pub fn org_menu_shortcut_hint() -> &'static str {
     if cfg!(target_os = "macos") {
         "⌘⇧O"
@@ -49,7 +78,12 @@ pub fn org_menu_shortcut_hint() -> &'static str {
 }
 
 /// The hint on the `n`th org row (1-based): the shortcut that picks it while
-/// the menu is open.
+/// the menu is open: "⌃n" on macOS, "Ctrl+n" elsewhere.
+///
+/// ```
+/// # use tokito_ui::studio::org_row_shortcut_hint;
+/// assert!(org_row_shortcut_hint(2).ends_with('2'));
+/// ```
 pub fn org_row_shortcut_hint(n: usize) -> String {
     if cfg!(target_os = "macos") {
         format!("⌃{n}")
@@ -61,6 +95,14 @@ pub fn org_row_shortcut_hint(n: usize) -> String {
 /// Open the account menu `id_source` from code. It pairs with the app's
 /// ⌘⇧O (see [`org_menu_shortcut_hint`]). `id_source` is the one given to
 /// [`account_slot`].
+///
+/// ```
+/// # use tokito_ui::studio::open_account_menu;
+/// # egui::__run_test_ui(|ui| {
+/// // The host's Ctrl+Shift+O handler:
+/// open_account_menu(ui.ctx(), "header_account");
+/// # });
+/// ```
 pub fn open_account_menu(ctx: &egui::Context, id_source: impl Hash + std::fmt::Debug) {
     crate::components::overlays::set_open(ctx, egui::Id::unique(&id_source), true);
 }
@@ -68,6 +110,32 @@ pub fn open_account_menu(ctx: &egui::Context, id_source: impl Hash + std::fmt::D
 /// Draw the header's account slot and return what was chosen this frame.
 ///
 /// `id_source` keys the menu's open state; it must be stable and unique.
+/// The pieces draw right to left, as a header lays them out.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_slot, AccountAction, AccountInfo, AccountSlot}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let slot = AccountSlot::SignedIn(info);
+/// if let Some(AccountAction::OpenSettings) = account_slot(ui, &t, "header_account", &slot) {
+///     // Show settings.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// Every part is a focusable button: Tab reaches it and a focused one is
+/// activated like any egui click target (Enter or Space). The signed-in chip
+/// opens the menu with its own keys; see [`account_menu`].
+///
+/// # Accessibility
+///
+/// The gear is a button named by the `settings` label; the signed-out state
+/// adds the same gear beside the "Sign in" button, which is a text button named
+/// by its label. The chip is a button named by the person's
+/// name; see [`account_chip`].
 pub fn account_slot(
     ui: &mut Ui,
     t: &Tokens,
@@ -80,6 +148,16 @@ pub fn account_slot(
 /// [`account_slot`] whose chip is no wider than `max_w`, however much room is
 /// left. A header budgets the slot's width ahead of drawing, so the chip must
 /// not grow into room another part is about to take.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_slot_limited, AccountInfo, AccountSlot}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let slot = AccountSlot::SignedIn(info);
+/// account_slot_limited(ui, &t, "header_account", &slot, 160.0);
+/// # });
+/// ```
 pub fn account_slot_limited(
     ui: &mut Ui,
     t: &Tokens,
@@ -92,17 +170,28 @@ pub fn account_slot_limited(
 
 /// The account menu's plan line: the plan icon, "{Plan} plan", and a status
 /// hint ("412 credits left", "Activating…", "Payment failed"). It sits under
-/// the active org row, since the plan belongs to the org.
+/// the active org row, since the plan belongs to the org. Build it with
+/// [`AccountPlanLine::new`].
+///
+/// ```
+/// # use tokito_ui::studio::{AccountPlanLine, Plan, PlanIcon};
+/// let line = AccountPlanLine::new(PlanIcon::Bundled(Plan::Pro), "Pro plan", "412 credits left");
+/// assert_eq!(line.label, "Pro plan");
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
 pub struct AccountPlanLine<'a> {
+    /// The plan's icon, 16 pt, in the row's leading slot.
     pub icon: crate::brand::PlanIcon,
+    /// The row's text, for example "Pro plan".
     pub label: &'a str,
+    /// The right-aligned status text, for example "412 credits left".
     pub hint: &'a str,
-    /// `text_2` by default; the usage level's colour from 75 %, `danger` for
-    /// a failed payment.
+    /// The hint's colour. `None` uses `subtle_foreground`; a caller passes the
+    /// usage level's colour from 75 % and `destructive` for a failed payment.
     pub hint_ink: Option<Color32>,
+    /// Show a 12 pt spinner before the hint (for "Activating…").
     pub hint_spinner: bool,
 }
 
@@ -127,7 +216,7 @@ pub struct AccountExtras<'a> {
     /// A plan line in the account menu; clicking it reports
     /// [`SlotOutcome::open_billing`].
     pub plan_line: Option<AccountPlanLine<'a>>,
-    /// A 7 pt `danger` dot on the chip's avatar (a failed payment).
+    /// A 7 pt `destructive` dot on the chip's avatar (a failed payment).
     pub attention: bool,
     /// The header usage ring, 6 pt left of the chip. A narrow header sheds it
     /// once the chip has dropped its org text.
@@ -140,6 +229,7 @@ pub struct AccountExtras<'a> {
 #[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct SlotOutcome {
+    /// What was chosen in the slot this frame, if anything.
     pub action: Option<AccountAction>,
     /// The menu's plan line was clicked: open Plan & billing.
     pub open_billing: bool,
@@ -151,6 +241,25 @@ pub struct SlotOutcome {
 /// [`account_slot_limited`] with the billing extras: the usage ring left of the
 /// chip, the plan line in the menu and the attention dot. Draws right to left
 /// (the chip at the edge), as the header lays it out.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_slot_with, AccountExtras, AccountInfo, AccountPlanLine, AccountSlot, Plan, PlanIcon}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let slot = AccountSlot::SignedIn(info);
+/// let mut extras = AccountExtras::default();
+/// extras.plan_line = Some(AccountPlanLine::new(
+///     PlanIcon::Bundled(Plan::Pro),
+///     "Pro plan",
+///     "412 credits left",
+/// ));
+/// let out = account_slot_with(ui, &t, "header_account", &slot, f32::INFINITY, &extras);
+/// if out.open_billing {
+///     // Show Plan & billing.
+/// }
+/// # });
+/// ```
 pub fn account_slot_with(
     ui: &mut Ui,
     t: &Tokens,

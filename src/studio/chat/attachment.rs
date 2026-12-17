@@ -1,3 +1,10 @@
+//! Attachment cards for files and images, and the scrolling row that holds
+//! them.
+//!
+//! Reach for [`attachment`] to show a file in a message or a draft, with an
+//! upload state and optional actions, and [`attachment_group`] to lay several
+//! in one row.
+
 use super::shimmer::{one_line, paint_text};
 use crate::components::AvatarPicture;
 use crate::studio::labels::StudioLabels;
@@ -13,6 +20,7 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AttachmentState {
+    /// Nothing is in progress. It looks the same as [`Done`](Self::Done).
     Idle,
     /// Bytes are on their way. The title shimmers.
     Uploading,
@@ -20,16 +28,22 @@ pub enum AttachmentState {
     Processing,
     /// Failed. Put the reason in the description: colour is not the only cue.
     Error,
+    /// The file is ready. This is the default.
     #[default]
     Done,
 }
 
+/// The size step of an [`attachment`] card. The dimensions of each step are
+/// the `attachment_*` fields of `t.studio.kit`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AttachmentSize {
+    /// The largest card. This is the default.
     #[default]
     Default,
+    /// A smaller card, used for the attachments in the chat composer.
     Sm,
+    /// The smallest card.
     Xs,
 }
 
@@ -43,6 +57,7 @@ impl AttachmentSize {
     }
 }
 
+/// How the media and the text of an [`attachment`] card are arranged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AttachmentOrientation {
@@ -79,6 +94,11 @@ pub struct AttachmentOptions<'a> {
 }
 
 impl<'a> AttachmentOptions<'a> {
+    /// Start a card with its `title`: a generic file icon, [`Done`], default
+    /// size, horizontal, no description, no progress, no actions and no
+    /// trigger.
+    ///
+    /// [`Done`]: AttachmentState::Done
     pub fn new(title: &'a str) -> Self {
         Self {
             title,
@@ -97,23 +117,31 @@ impl<'a> AttachmentOptions<'a> {
         self.description = Some(description);
         self
     }
+    /// Set the thumbnail: an icon glyph or an uploaded image.
     pub fn media(mut self, media: AttachmentMedia<'a>) -> Self {
         self.media = media;
         self
     }
+    /// Set the upload state. Uploading and processing shimmer the title and
+    /// add a "Uploading" or "Processing" word before the description; an
+    /// error outlines the card in the destructive colour.
     pub fn state(mut self, state: AttachmentState) -> Self {
         self.state = state;
         self
     }
+    /// Set the size step of the card.
     pub fn size(mut self, size: AttachmentSize) -> Self {
         self.size = size;
         self
     }
+    /// Set whether the media sits beside or above the text.
     pub fn orientation(mut self, orientation: AttachmentOrientation) -> Self {
         self.orientation = orientation;
         self
     }
-    /// `0.0..=1.0`, drawn while uploading.
+    /// Set the upload progress, `0.0..=1.0`, drawn as a bar along the foot of
+    /// the card while the state is [`AttachmentState::Uploading`]. The value
+    /// is clamped, and `None` draws no bar.
     pub fn progress(mut self, progress: Option<f32>) -> Self {
         self.progress = progress;
         self
@@ -135,7 +163,11 @@ impl<'a> AttachmentOptions<'a> {
 /// What [`attachment`] returns.
 #[must_use]
 pub struct AttachmentResponse {
+    /// The card as a whole. It only hovers: use `trigger` and `actions` for
+    /// clicks.
     pub response: Response,
+    /// The card-wide button, present when [`AttachmentOptions::trigger`] was
+    /// set.
     pub trigger: Option<Response>,
     /// One response per action, in the order they were added.
     pub actions: Vec<Response>,
@@ -183,7 +215,8 @@ fn paint_media(ui: &Ui, t: &Tokens, media: AttachmentMedia<'_>, rect: Rect, ink:
     }
 }
 
-/// A file or image: media, name, metadata, optional actions and upload state.
+/// Draw a file or image card: media, name, metadata, optional actions and
+/// upload state.
 ///
 /// The card is a `Role::Group` named by the title, described by its
 /// description, `busy` while uploading or processing and `invalid` on error.
@@ -622,14 +655,19 @@ pub enum AttachmentGroupMode {
     Interactive,
 }
 
-/// A horizontally scrolling row of attachments that snaps to items and fades
-/// at the edges that can still scroll.
+/// Lay attachments out in one horizontally scrolling row that fades at the
+/// edges that can still scroll. `add` draws the cards, usually with
+/// [`attachment`]; `label` names the row for assistive technology.
+///
+/// # Keyboard
 ///
 /// With [`AttachmentGroupMode::Passive`] items (no trigger, no actions) the
-/// row itself is the Tab stop, a named group that scrolls with Left, Right,
-/// Home and End (Left and Right swap under right-to-left). With
-/// [`AttachmentGroupMode::Interactive`] items, the row is a named group, Tab
-/// reaches each item and brings it into view.
+/// row itself is the Tab stop, a named `Role::Group`. Left and Right scroll
+/// it by one full-size card in the direction of the arrow, and Home and End
+/// jump to the start and end of the row; under right-to-left the row starts
+/// at the right edge, so Home goes right and End goes left. With
+/// [`AttachmentGroupMode::Interactive`] items, Tab reaches each trigger and
+/// action instead, and the row is a named `Role::Group`.
 ///
 /// ```
 /// # use tokito_ui::studio::*;

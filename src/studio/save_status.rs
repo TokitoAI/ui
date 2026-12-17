@@ -1,3 +1,9 @@
+//! The header save status: a glyph, an optional label and an attention dot.
+//!
+//! Reach for [`save_status`] to show sync state ("Saved", "Offline") beside a
+//! project name. The widget is a pure view of a [`SaveStatusView`] the host
+//! builds each frame; it keeps only the fade animation. A click on it is the
+//! host's cue to open a popover with details.
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, Ui};
@@ -31,7 +37,9 @@ pub struct SaveStatusView<'a> {
     pub label: Option<&'a str>,
     /// Whether to flag the status with an attention dot.
     pub tone: SaveTone,
-    /// Spin the glyph (1 revolution per second) while work is in flight.
+    /// Spin the glyph while work is in flight, at `studio.status_spin_rate`
+    /// (1 revolution per second by default). It does not spin under reduced
+    /// motion.
     pub busy: bool,
     /// The popover this button opens is showing. Assistive technology hears
     /// the button as expanded.
@@ -126,13 +134,14 @@ pub(crate) mod animation {
 }
 use animation::SaveStatusAnim;
 /// The header's save status: a glyph, an optional short label and an
-/// optional attention dot, in calm `text_2` ink.
+/// optional attention dot, in calm `subtle_foreground` ink.
 ///
 /// A pure view — the app derives a [`SaveStatusView`] from its own state
 /// (with whatever debounce it wants) and passes it in each frame; nothing
 /// here times or decides anything. When the label changes it cross-fades
-/// over 300 ms while the widget's width eases to fit, so the neighbours
-/// don't jump; a `None` label collapses to the glyph alone over 200 ms.
+/// over the `motion.slow` time (0.3 s by default) while the widget's width
+/// eases to fit, so the neighbours don't jump; a label that appears or goes
+/// takes `motion.base` (0.2 s). Reduced motion skips the fade.
 /// Pass stable text: a label that changes every frame never finishes
 /// fading in. A `tone` change (the attention dot) is not eased.
 /// Hover paints a `card_hover` pill. `busy` spins the glyph.
@@ -140,6 +149,34 @@ use animation::SaveStatusAnim;
 /// The returned [`Response`] is the trigger: `response.clicked()` is the
 /// "popover requested" signal — pair it with [`popover`](crate::components::popover). `id_source` must
 /// be stable and unique (it keys the fade state).
+///
+/// # Keyboard
+///
+/// It is a click target, so Tab reaches it and Space or Enter clicks it, as
+/// for any egui button. The focus ring is drawn.
+///
+/// # Accessibility
+///
+/// A `Role::Button` named by the label, or "Save status" when there is no
+/// label. It reports a popup (dialog) and expanded while `view.open` is set,
+/// and busy while `view.busy` is set. With [`SaveTone::Attention`] it is
+/// described as "needs attention", since the dot is only paint. The label is
+/// also announced through a polite live region when it changes.
+///
+/// ```
+/// use tokito_ui::{icons, studio::{save_status, SaveStatusView, SaveTone}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut details_open = false;
+/// let view = SaveStatusView::new(icons::ph::CLOUD_CHECK, Some("Saved"), SaveTone::Neutral, false)
+///     .open(details_open);
+/// let response = save_status(ui, &t, "save_status", &view);
+/// if response.clicked() {
+///     details_open = !details_open; // show a popover anchored to `response`
+/// }
+/// # let _ = details_open;
+/// # });
+/// ```
 pub fn save_status(
     ui: &mut Ui,
     t: &Tokens,

@@ -1,3 +1,11 @@
+//! The suggestion card: an AI-proposed batch of edits the reader approves.
+//!
+//! Reach for [`suggestion_card`] when an assistant proposes several changes and
+//! the reader must choose which to apply. The card draws the batch, a status
+//! badge and the Apply and Discard buttons. It never applies anything itself:
+//! it reports a [`SuggestionCardAction`] and the host decides. The host owns
+//! the [`SuggestionCardStatus`]; the card owns only the per-row selection in
+//! [`SuggestionCardState`].
 use crate::components::*;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
@@ -21,7 +29,12 @@ pub enum SuggestionCardStatus {
     /// Every op in the batch applied successfully.
     AppliedAll,
     /// Some ops applied, others were unchecked before apply.
-    AppliedPartial { applied: usize, total: usize },
+    AppliedPartial {
+        /// How many ops were applied.
+        applied: usize,
+        /// How many ops the batch held.
+        total: usize,
+    },
     /// User dismissed the proposal without applying any op.
     Discarded,
     /// Apply was attempted but the underlying document had drifted since
@@ -69,11 +82,16 @@ impl SuggestionCardState {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct SuggestionOpRow<'a> {
+    /// The text shown on the row, and the accessible name of its checkbox
+    /// ("Select {summary}").
     pub summary: &'a str,
+    /// The chip text at the end of the row. The chips are drawn only when the
+    /// rows of a card do not all share the same non-empty label.
     pub provenance_label: &'a str,
 }
 
 impl<'a> SuggestionOpRow<'a> {
+    /// A row showing `summary` with the chip text `provenance_label`.
     pub fn new(summary: &'a str, provenance_label: &'a str) -> Self {
         Self {
             summary,
@@ -93,9 +111,12 @@ pub struct SuggestionCardOptions {
 }
 
 impl SuggestionCardOptions {
+    /// The default options: the host is not applying anything.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Set whether the host is applying the batch, which disables both
+    /// buttons and marks the card busy.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -138,10 +159,11 @@ pub enum SuggestionCardAction {
 /// every AI mutation surface in Tokito routes through — keeping the apply
 /// gate consistent with the spec.
 ///
-/// **Status semantics.** Apply / Discard buttons are enabled only while
+/// **Status semantics.** The Apply and Discard buttons are drawn only while
 /// `status` is [`SuggestionCardStatus::Pending`]. Other states render as
-/// a read-only badge ("Applied", "Applied 2 of 3", "Discarded", "Stale —
-/// schematic changed; re-ask").
+/// a read-only badge ("Applied", "Applied 2/3", "Discarded", "Stale —
+/// schematic changed", "Apply blocked"). The words come from
+/// [`StudioLabels`].
 ///
 /// **Per-row vs bulk.** The footer's "Apply selected" applies only the ops
 /// whose `state.op_selected[i]` is `true`. The Discard button always
@@ -154,6 +176,29 @@ pub enum SuggestionCardAction {
 /// to flash the affected refdes / net on the canvas (a cheap V1
 /// substitute for full ghost-preview rendering; the desktop's ghost
 /// preview is tokito-brain `topics/product/ai/harness.md` §B).
+///
+/// See [`suggestion_card_with`] for the keys and the accessibility tree.
+///
+/// ```
+/// use tokito_ui::studio::{
+///     suggestion_card, SuggestionCardAction, SuggestionCardState, SuggestionCardStatus,
+///     SuggestionOpRow,
+/// };
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let ops = [
+///     SuggestionOpRow::new("Add U3 (LM2596) at (120, 140)", "BOM"),
+///     SuggestionOpRow::new("Add C7 (100 nF) at (160, 140)", "ERC fix"),
+/// ];
+/// // Keep this state between frames: it holds which rows are ticked.
+/// let mut state = SuggestionCardState::all_selected(ops.len());
+/// match suggestion_card(ui, &t, "Add a regulator", SuggestionCardStatus::Pending, &ops, &mut state) {
+///     Some(SuggestionCardAction::ApplySelected) => { /* apply the rows ticked in `state` */ }
+///     Some(SuggestionCardAction::DiscardAll) => { /* drop the whole batch */ }
+///     _ => {}
+/// }
+/// # });
+/// ```
 pub fn suggestion_card(
     ui: &mut Ui,
     t: &Tokens,
@@ -175,12 +220,25 @@ pub fn suggestion_card(
 
 /// [`suggestion_card`] with [`SuggestionCardOptions`].
 ///
-/// The card is a `Role::Group` named by `header` and described by its status.
-/// The proposed operations are a `Role::List` of checkboxes, each named
-/// "Select" plus its summary. Applying is only ever a button press: no key applies a
-/// batch (the approval gate in the AI harness). Focusing an operation row
-/// reports `HoverOp` as hovering does, so a keyboard user sees the same canvas
-/// highlight.
+/// With `options.busy` set, both buttons are disabled and Apply shows its busy
+/// state.
+///
+/// # Keyboard
+///
+/// Tab moves between the row checkboxes and then the Apply and Discard buttons;
+/// Space toggles a focused checkbox and Space or Enter presses a focused button.
+/// These are egui's own keys. Applying is only ever a button press: no
+/// shortcut applies a batch (the approval gate in the AI harness). Focusing a
+/// row checkbox reports `HoverOp` as hovering does, so a keyboard user sees the
+/// same canvas highlight.
+///
+/// # Accessibility
+///
+/// The card is a `Role::Group` named by `header` and described by its status
+/// text, and it reports busy while `options.busy` is set. The rows are a
+/// `Role::List` named "Proposed changes" ([`StudioLabels`]).
+/// Each row checkbox is named "Select {summary}" and reports checked or not.
+/// The checkboxes are disabled when the status is not `Pending` and while busy.
 ///
 /// ```
 /// # use tokito_ui::studio::*;

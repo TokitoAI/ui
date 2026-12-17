@@ -1,3 +1,10 @@
+//! The questionnaire: a card that asks the reader one question at a time.
+//!
+//! Reach for [`Questionnaire`] when the assistant needs several answers
+//! before it can go on. Describe the questions with [`QuestionnaireItem`],
+//! keep the reader's progress in a [`QuestionnaireState`], and read the
+//! answers from [`QuestionnaireResponse::submitted`].
+
 use super::shimmer::{one_line, wrapped};
 use crate::components::{text_button_sized, ButtonKind, ButtonSize};
 use crate::studio::labels::{fill, StudioLabels};
@@ -14,6 +21,7 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum QuestionnaireShortcuts {
+    /// No answer keys. This is the default.
     #[default]
     None,
     /// A to Z, in choice order. Disabled choices are skipped.
@@ -26,7 +34,9 @@ pub enum QuestionnaireShortcuts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ItemStatus {
+    /// Nothing has been chosen or written, and the item was not skipped.
     Unanswered,
+    /// The item has an answer.
     Answered,
     /// An optional item the reader chose to leave empty.
     Skipped,
@@ -80,7 +90,9 @@ pub struct QuestionnaireItem<'a> {
 }
 
 impl<'a> QuestionnaireItem<'a> {
-    /// `name` identifies the item in the state and in the submitted answers.
+    /// Start an item. `name` identifies it in the state and in the submitted
+    /// answers, and `prompt` is the question the reader sees. It starts
+    /// optional, single-choice and enabled, with no choices.
     pub fn new(name: &'a str, prompt: &'a str) -> Self {
         Self {
             name,
@@ -94,10 +106,13 @@ impl<'a> QuestionnaireItem<'a> {
             invalid: None,
         }
     }
+    /// Add a line of help under the prompt.
     pub fn description(mut self, description: &'a str) -> Self {
         self.description = Some(description);
         self
     }
+    /// Add a fixed answer. `value` is what the answer holds when chosen, and
+    /// `label` is what the reader sees.
     pub fn choice(mut self, value: &'a str, label: &'a str) -> Self {
         self.choices.push(Choice {
             value,
@@ -107,6 +122,7 @@ impl<'a> QuestionnaireItem<'a> {
         });
         self
     }
+    /// Add a fixed answer with a line of explanation under its label.
     pub fn choice_described(
         mut self,
         value: &'a str,
@@ -121,6 +137,8 @@ impl<'a> QuestionnaireItem<'a> {
         });
         self
     }
+    /// Add a fixed answer that is shown but cannot be chosen, and is skipped
+    /// by arrow keys and shortcuts.
     pub fn choice_disabled(mut self, value: &'a str, label: &'a str) -> Self {
         self.choices.push(Choice {
             value,
@@ -136,6 +154,8 @@ impl<'a> QuestionnaireItem<'a> {
         self.input = Some((accessible_name, placeholder));
         self
     }
+    /// Make the item required: it has no Skip button, and Next or Submit
+    /// fails until it is answered.
     pub fn required(mut self, required: bool) -> Self {
         self.required = required;
         self
@@ -182,6 +202,7 @@ pub struct QuestionnaireState {
 }
 
 impl QuestionnaireState {
+    /// Start with no answers, at the first enabled item.
     pub fn new() -> Self {
         Self::default()
     }
@@ -190,13 +211,18 @@ impl QuestionnaireState {
         self.set_active(name);
         self
     }
+    /// Make the item `name` the active one and move focus to it on the next
+    /// frame.
     pub fn set_active(&mut self, name: &str) {
         self.active = Some(name.to_owned());
         self.focus = Some(FocusRequest::Item);
     }
+    /// Return the name of the active item, or `None` when none was set and
+    /// the first frame has not moved on.
     pub fn active(&self) -> Option<&str> {
         self.active.as_deref()
     }
+    /// Return the answer to the item `name`, if it has one.
     pub fn answer(&self, name: &str) -> Option<&Answer> {
         self.answers.get(name)
     }
@@ -223,6 +249,7 @@ impl QuestionnaireState {
     pub fn skipped(&self) -> impl Iterator<Item = &str> {
         self.skipped.iter().map(String::as_str)
     }
+    /// Say whether the item `name` is answered, skipped or neither.
     pub fn status(&self, name: &str) -> ItemStatus {
         if self.answers.contains_key(name) {
             ItemStatus::Answered
@@ -239,7 +266,13 @@ impl QuestionnaireState {
 }
 
 /// A multi-step questionnaire that asks one question at a time: single
-/// choice, multiple choice, freeform, and skippable.
+/// choice, multiple choice, freeform, and skippable. Build it with
+/// [`Questionnaire::new`], add [`item`](Self::item)s, and call
+/// [`show`](Self::show) every frame with the same [`QuestionnaireState`]. The
+/// state keeps the answers after a submit; call
+/// [`QuestionnaireState::reset`] to ask again.
+///
+/// # Keyboard
 ///
 /// Behaviour and keys follow shadcn's Questionnaire on top of the WAI-ARIA
 /// Radio Group and Checkbox patterns, and apply only while focus is inside the
@@ -256,7 +289,9 @@ impl QuestionnaireState {
 /// questionnaire, or submits on the last item. Letter and number shortcuts
 /// pause while a text field has focus and never advance.
 ///
-/// Accessibility: each item is a named group (the question) with its
+/// # Accessibility
+///
+/// Each item is a named group (the question) with its
 /// description and error; fixed answers are radio buttons or checkboxes; the
 /// freeform field has the name you give it; progress is a named progress
 /// indicator; a failed validation shows an alert and moves focus to an answer,
@@ -283,18 +318,22 @@ pub struct Questionnaire<'a> {
 /// What [`Questionnaire::show`] returns.
 #[must_use]
 pub struct QuestionnaireResponse {
+    /// The card as a whole.
     pub response: Response,
     /// The answers of every enabled, answered item, when the reader submitted
     /// a valid questionnaire. Skipped items are absent.
     pub submitted: Option<Vec<(String, Answer)>>,
     /// The item that became active this frame.
     pub active_changed: Option<String>,
+    /// Every item whose status changed this frame, with its new status.
     pub status_changed: Vec<(String, ItemStatus)>,
     /// The item that failed validation this frame; focus has moved to it.
     pub validation_failed: Option<String>,
 }
 
 impl<'a> Questionnaire<'a> {
+    /// Start an empty questionnaire. `id_salt` keeps its widget ids apart
+    /// from other questionnaires.
     pub fn new(id_salt: impl Hash + std::fmt::Debug) -> Self {
         Self {
             id_salt: Id::NULL.with(id_salt),
@@ -302,10 +341,13 @@ impl<'a> Questionnaire<'a> {
             shortcuts: QuestionnaireShortcuts::None,
         }
     }
+    /// Add the next question. Questions are asked in the order added.
     pub fn item(mut self, item: QuestionnaireItem<'a>) -> Self {
         self.items.push(item);
         self
     }
+    /// Set the keys that pick a fixed answer: letters or numbers, shown as a
+    /// hint on each choice. Off by default.
     pub fn shortcuts(mut self, shortcuts: QuestionnaireShortcuts) -> Self {
         self.shortcuts = shortcuts;
         self
@@ -342,6 +384,10 @@ fn validate(
 }
 
 impl Questionnaire<'_> {
+    /// Draw the active question, update `state` from what the reader does,
+    /// and report the outcome. A frame with an invalid Next or Submit sets
+    /// [`QuestionnaireResponse::validation_failed`]; a valid Submit sets
+    /// [`QuestionnaireResponse::submitted`].
     pub fn show(
         self,
         ui: &mut Ui,

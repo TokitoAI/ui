@@ -1,3 +1,4 @@
+//! The low-credits line above the chat composer.
 use super::*;
 use crate::theme::text_format;
 use crate::Tokens;
@@ -5,8 +6,21 @@ use egui::text::LayoutJob;
 use egui::{pos2, vec2, Response, Sense, Ui};
 
 /// The quiet line above the chat composer when credits run low: a 12 pt ring,
-/// `lead` in the level colour, then `rest` in `text_2` ("58 credits left this
+/// `lead` in the level colour, then `rest` in `subtle_foreground` ("58 credits left this
 /// week" + "· resets Mon 5:30 AM"). One line, never wrapped.
+///
+/// `ring` supplies the level and fill; its diameter and label are replaced
+/// (12 pt, none). The note is not interactive and is read as one label,
+/// `lead` then `rest`.
+///
+/// ```
+/// # use tokito_ui::{studio::{usage_note, UsageRing}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let ring = UsageRing::for_window(88, false, false);
+/// usage_note(ui, &t, ring, "58 credits left this week", "· resets Mon 5:30 AM");
+/// # });
+/// ```
 pub fn usage_note(
     ui: &mut Ui,
     t: &Tokens,

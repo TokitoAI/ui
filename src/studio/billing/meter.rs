@@ -1,3 +1,5 @@
+//! The credits row of a settings card, and the bar and footer it shares with
+//! [`usage_summary`](super::usage_summary).
 use super::*;
 use crate::components::paint_spinner;
 use crate::studio::settings::next_card_row;
@@ -28,7 +30,7 @@ pub(super) fn usage_bar(ui: &mut Ui, t: &Tokens, id: egui::Id, used_percent: u8,
     }
 }
 
-/// The left/right line under a bar: 12 in `text_2`, with an optional 12 pt
+/// The left/right line under a bar: 12 in `subtle_foreground`, with an optional 12 pt
 /// spinner before the right text.
 pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinner: bool) {
     let lg = weighted_galley(
@@ -66,7 +68,16 @@ pub(super) fn bar_footer(ui: &mut Ui, t: &Tokens, left: &str, right: &str, spinn
     }
 }
 
-/// What a [`usage_meter`] shows. Every string is formatted by the caller.
+/// What a [`usage_meter`] shows. Every string is formatted by the caller. Build
+/// it with [`UsageMeter::new`] and set the other fields on the result.
+///
+/// ```
+/// # use tokito_ui::studio::{UsageLevel, UsageMeter};
+/// let mut m = UsageMeter::new("This week", "412", "635", 35);
+/// m.reset_text = "Resets Mon 5:30 AM";
+/// m.right_text = "35% used";
+/// assert_eq!(m.level, UsageLevel::Quiet);
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
@@ -77,7 +88,11 @@ pub struct UsageMeter<'a> {
     pub left: &'a str,
     /// The window's allowance, formatted ("635").
     pub total: &'a str,
+    /// The share of the window used, 0–100: the bar's fill. Above 100 counts
+    /// as 100.
     pub used_percent: u8,
+    /// The colour of the count and the bar. [`UsageMeter::new`] derives it from
+    /// `used_percent`; set it for top-ups or exhaustion.
     pub level: UsageLevel,
     /// "Resets Mon 5:30 AM".
     pub reset_text: &'a str,
@@ -86,7 +101,7 @@ pub struct UsageMeter<'a> {
     /// A 12 pt spinner before `right_text`.
     pub right_spinner: bool,
     /// The last known value while the server can't be reached: the count in
-    /// `text_2`, the bar in `text_3`.
+    /// `subtle_foreground`, the bar in `muted_foreground`.
     pub stale: bool,
 }
 
@@ -111,6 +126,29 @@ impl<'a> UsageMeter<'a> {
 /// 6 pt bar, then the reset time and the used share. About 78 tall, padded 16
 /// at the sides and 14 above and below; a hairline above it when it isn't the
 /// card's first row.
+///
+/// Call it as a direct child of [`settings_card`](crate::studio::settings_card),
+/// like any settings row.
+///
+/// ```
+/// # use tokito_ui::{studio::{settings_card, usage_meter, UsageMeter}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_card(ui, &t, |ui| {
+///     let mut m = UsageMeter::new("This week", "412", "635", 35);
+///     m.reset_text = "Resets Mon 5:30 AM";
+///     m.right_text = "35% used";
+///     usage_meter(ui, &t, m);
+/// });
+/// # });
+/// ```
+///
+/// # Accessibility
+///
+/// The row is not interactive. The count line is reported as an
+/// [`egui::Role::Meter`] named "label: left left of total", with a numeric
+/// value of `used_percent` on a 0 to 100 scale. The reset and used texts are
+/// separate labels.
 pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
     let (card, idx, _) = next_card_row(ui);
     let id = card.with(("usage_meter", idx));

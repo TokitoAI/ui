@@ -1,3 +1,6 @@
+//! The AI helper rail: a slim side surface with suggestion chips and a quick
+//! composer, present on every studio tab.
+
 use super::*;
 use crate::components::*;
 use crate::studio::labels::StudioLabels;
@@ -5,7 +8,8 @@ use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Align, Layout, Response, RichText, Sense, Stroke, TextStyle, Ui};
 
-/// Visibility / size state of the [`ai_helper_rail`].
+/// Visibility and size state of the [`ai_helper_rail`]. The host stores it
+/// and updates it from the rail's [`AiHelperRailAction`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AiHelperRailState {
@@ -42,7 +46,7 @@ pub enum AiHelperRailAction {
     AttachClicked,
 }
 
-/// AI Helper rail — a slim right-side surface present on every studio tab.
+/// Draw the AI Helper rail: a slim side surface present on every studio tab.
 ///
 /// Three visual states:
 ///
@@ -55,7 +59,37 @@ pub enum AiHelperRailAction {
 ///
 /// The caller is expected to host this in an [`egui::Panel::right`] (or
 /// equivalent) and adjust the panel's `exact_size` to match the current
-/// state.
+/// state. It returns at most one [`AiHelperRailAction`] per frame; apply it
+/// to your state.
+///
+/// # Keyboard
+///
+/// Every control is a button that takes Tab focus; Enter or Space presses
+/// it. The quick composer follows [`chat_composer`]: Enter sends and
+/// Shift+Enter adds a newline.
+///
+/// # Accessibility
+///
+/// The rail is a `Role::Complementary` landmark named "AI Helper". The
+/// collapsed glyph reports `expanded = false` and the collapse button reports
+/// `expanded = true`. The suggestions are a named `Role::List` of buttons.
+///
+/// ```
+/// # use tokito_ui::{studio::*, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut state = AiHelperRailState::Expanded;
+/// let mut composer = ChatComposerState::default();
+/// match ai_helper_rail(ui, &t, state, &["Check my power budget"], &mut composer) {
+///     Some(AiHelperRailAction::Collapse) => state = AiHelperRailState::CollapsedGlyph,
+///     Some(AiHelperRailAction::Expand) => state = AiHelperRailState::Expanded,
+///     Some(AiHelperRailAction::Close) => state = AiHelperRailState::Hidden,
+///     Some(AiHelperRailAction::Submit(text)) => println!("send {text}"),
+///     _ => {}
+/// }
+/// assert_eq!(state, AiHelperRailState::Expanded);
+/// # });
+/// ```
 pub fn ai_helper_rail(
     ui: &mut Ui,
     t: &Tokens,

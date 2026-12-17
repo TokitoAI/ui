@@ -1,3 +1,5 @@
+//! The inline gate: a compact card above a control that asks for something
+//! first.
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -10,6 +12,28 @@ use egui::{vec2, RichText, Stroke, Ui};
 /// Dock it above the control the action came from (a chat composer): what
 /// the person typed stays visible below it, and ignoring the card leaves
 /// everything as it was. Returns `true` on the frame the button is clicked.
+///
+/// ```
+/// # use tokito_ui::{icons, studio::inline_gate, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if inline_gate(
+///     ui,
+///     &t,
+///     icons::ph::LOCK,
+///     "Sign in to continue",
+///     "Your message is kept while you sign in.",
+///     None,
+///     "Sign in",
+/// ) {
+///     // Start the sign-in.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard and accessibility
+///
+/// See [`inline_gate_with`]: this is the same card with one primary button.
 pub fn inline_gate(
     ui: &mut Ui,
     t: &Tokens,
@@ -34,7 +58,15 @@ pub fn inline_gate(
     .button
 }
 
-/// What an [`inline_gate_with`] shows.
+/// What an [`inline_gate_with`] shows. Build it with [`InlineGate::new`] and set
+/// the optional parts on the result.
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::InlineGate};
+/// let mut gate = InlineGate::new("Out of credits", "Credits reset on Monday.");
+/// gate.button = Some((ButtonKind::Primary, "Upgrade"));
+/// gate.link = Some("See usage");
+/// ```
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 #[must_use]
@@ -44,9 +76,9 @@ pub struct InlineGate<'a> {
     pub glyph: Option<&'a str>,
     /// 13 / 600.
     pub title: &'a str,
-    /// 12.5 in `text_2`, wrapping.
+    /// 12.5 in `subtle_foreground`, wrapping.
     pub body: &'a str,
-    /// A quieter line under the body, 12 in `text_3`.
+    /// A quieter line under the body, 12 in `muted_foreground`.
     pub note: Option<&'a str>,
     /// The action, Sm (30).
     pub button: Option<(ButtonKind, &'a str)>,
@@ -72,13 +104,41 @@ impl<'a> InlineGate<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub struct InlineGateResponse {
+    /// The button was clicked this frame.
     pub button: bool,
+    /// The quiet link was clicked this frame.
     pub link: bool,
 }
 
 /// [`inline_gate`] with its parts optional: a card (radius 12, padding 12 /
 /// 14) with the title, the body, an optional note, then a button and/or a
 /// quiet link 12 apart.
+///
+/// ```
+/// # use tokito_ui::{components::ButtonKind, studio::{inline_gate_with, InlineGate}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let mut gate = InlineGate::new("Out of credits", "Credits reset on Monday.");
+/// gate.button = Some((ButtonKind::Primary, "Upgrade"));
+/// gate.link = Some("See usage");
+/// let out = inline_gate_with(ui, &t, gate);
+/// if out.button {
+///     // Open the plans.
+/// } else if out.link {
+///     // Open the usage page.
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// The button and the link each take Tab focus and show the focus ring; a
+/// focused one is activated like any egui click target (Enter or Space).
+///
+/// # Accessibility
+///
+/// The card is an [`egui::Role::Group`] named by the title. The button is a
+/// text button named by its label; the link is a [`egui::Role::Link`].
 pub fn inline_gate_with(ui: &mut Ui, t: &Tokens, gate: InlineGate<'_>) -> InlineGateResponse {
     let mut out = InlineGateResponse::default();
     egui::Frame::new()

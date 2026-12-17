@@ -1,11 +1,20 @@
+//! The price shown in a settings row's control slot.
 use crate::theme::text_format;
 use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{Response, Sense, Ui};
 
-/// A price in a settings row's control slot: `main` at 13 / 500 in `text`,
-/// then `sub` at 12 in `text_2` ("₹2,478 a month" + "· incl. GST"). Either
-/// may be empty.
+/// A price in a settings row's control slot: `main` at 13 / 500 in `foreground`,
+/// then `sub` at 12 in `subtle_foreground` ("₹2,478 a month" + "· incl. GST").
+/// Either may be empty. It is not interactive and is read as one label.
+///
+/// ```
+/// # use tokito_ui::{studio::{price_value}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// price_value(ui, &t, "₹2,478 a month", "· incl. GST");
+/// # });
+/// ```
 pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
     let mut job = LayoutJob::default();
     job.append(

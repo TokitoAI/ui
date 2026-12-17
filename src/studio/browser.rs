@@ -1,3 +1,11 @@
+//! Drag and drop for file-browser style lists, with a keyboard path.
+//!
+//! Reach for this module to let cards or rows be dragged onto folders or
+//! other targets. [`drag_source`] makes a card draggable without stealing its
+//! clicks; [`drag_source_named`] and [`drop_zone`] add a way to do the same
+//! drag from the keyboard, announced to assistive technology;
+//! [`drop_highlight`] paints the "will land here" mark; [`action_row`] is the
+//! one-button list row used by trash and archive lists.
 use crate::icons;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
@@ -13,6 +21,25 @@ use std::hash::Hash;
 /// body (at the body's rect from the last frame), so egui reports the click
 /// to the body and the drag to this area. The body only lifts off and
 /// follows the pointer once the press has moved far enough to be a drag.
+///
+/// This is pointer only. Use [`drag_source_named`] to give the same card a
+/// keyboard path. While lifted the body is drawn on the modal layer, so it
+/// floats above the page.
+///
+/// ```
+/// use tokito_ui::studio::drag_source;
+/// # egui::__run_test_ui(|ui| {
+/// // The payload is any `Send + Sync` value; here, the id of the dragged card.
+/// let card = drag_source(ui, "card-7", 7_u32, |ui| ui.label("Bench supply"));
+/// // A click on the card still reaches what it draws.
+/// let _opened = card.inner.clicked();
+/// // A drop target reads the payload with `Response::dnd_release_payload`.
+/// let target = ui.label("Archive");
+/// if let Some(id) = target.dnd_release_payload::<u32>() {
+///     assert_eq!(*id, 7);
+/// }
+/// # });
+/// ```
 pub fn drag_source<Payload, R>(
     ui: &mut Ui,
     id_source: impl Hash + std::fmt::Debug,
@@ -60,6 +87,27 @@ where
 /// detail line under it, and a secondary button on the right (a Trash row:
 /// "Bench supply", "Moved to the trash 2 days ago", Restore). Returns the
 /// button's response, named with its action and the row title ("Restore Bench supply").
+///
+/// The title and the detail are cut with "…" when the row is narrow; the
+/// button keeps its room. The row is as tall as `t.sizes.control_tall` at least.
+///
+/// # Accessibility
+///
+/// The button is a `Role::Button` named "{action} {title}", so a screen reader
+/// hears which row it acts on. The glyph chip is decorative.
+///
+/// ```
+/// use tokito_ui::{icons, studio::action_row, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let restore = action_row(
+///     ui, &t, icons::ph::TRASH, "Bench supply", "Moved to the trash 2 days ago", "Restore",
+/// );
+/// if restore.clicked() {
+///     // bring the project back
+/// }
+/// # });
+/// ```
 pub fn action_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -119,9 +167,21 @@ pub fn action_row(
     button
 }
 
-/// Mark `rect` as where a dragged item will land: an `primary_soft` wash and
-/// an `primary` ring. Paint it over the target's own drawing while
-/// `Response::dnd_hover_payload` reports a payload.
+/// Mark `rect` as where a dragged item will land: a `primary_soft` wash and
+/// a `primary` ring. Paint it over the target's own drawing while
+/// `Response::dnd_hover_payload` reports a payload. It is paint only: it adds
+/// no widget and nothing for assistive technology.
+///
+/// ```
+/// use tokito_ui::studio::drop_highlight;
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let folder = ui.label("Archive");
+/// if folder.dnd_hover_payload::<u32>().is_some() {
+///     drop_highlight(ui, &t, folder.rect);
+/// }
+/// # });
+/// ```
 pub fn drop_highlight(ui: &Ui, t: &Tokens, rect: Rect) {
     let painter = ui.painter();
     painter.rect_filled(rect, t.radius.rounding_sm(), t.colors.primary_soft);
@@ -211,6 +271,36 @@ fn announce_grab(ctx: &egui::Context) {
 /// is still shown. The payload travels through [`egui::DragAndDrop`], so a host
 /// reads a keyboard drop the same way as a pointer drop. The announcements are
 /// [`StudioLabels`] entries.
+///
+/// # Keyboard
+///
+/// Tab to the card, Space to pick it up; Tab to a drop target, then Space or
+/// Enter to drop it ([`drop_zone`]); Escape cancels. Space on the card while it
+/// is held also cancels. The first accepting zone shown takes focus when the
+/// card is picked up.
+///
+/// # Accessibility
+///
+/// The wrapper is a `Role::Button` named `name`, described by the
+/// "drag hint" label ("Press Space to pick up, then Tab to a drop target."),
+/// and reports toggled while it is held. Grab, drop and cancel are spoken
+/// through a polite live region. Keep at least one source or zone drawn on the
+/// page so the announcements keep being read.
+///
+/// ```
+/// use tokito_ui::studio::{drag_source_named, drop_zone};
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let card = drag_source_named(ui, &t, "card-7", "Bench supply", 7_u32, |ui| {
+///     ui.label("Bench supply")
+/// });
+/// // A zone is only shown while a grab holds a payload it accepts.
+/// let zone = drop_zone::<u32>(ui, &t, "archive", "Archive", card.response.rect, |_| true);
+/// if let Some(id) = zone.dropped {
+///     assert_eq!(id, 7);
+/// }
+/// # });
+/// ```
 pub fn drag_source_named<Payload, R>(
     ui: &mut Ui,
     _t: &Tokens,
@@ -289,6 +379,13 @@ pub struct DropZoneResponse<P> {
 /// zone shows the drop highlight and is a Tab stop named `name`; Space or Enter
 /// drops. At any other time it does nothing, so pointer drops stay with the
 /// host (`Response::dnd_release_payload`).
+///
+/// # Accessibility
+///
+/// While shown, the zone is a `Role::Button` named `name`, described "Drop
+/// {item} here" with the name given to the grabbed [`drag_source_named`]. It
+/// draws the focus ring and the [`drop_highlight`]. A drop is announced
+/// "Dropped {item} on {name}." and focus returns to the source.
 ///
 /// ```
 /// # use tokito_ui::studio::*;

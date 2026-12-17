@@ -1,3 +1,4 @@
+//! The full-width button inside a plan option.
 use super::*;
 use crate::components::{button_visuals, paint_button_chrome, paint_spinner, ButtonKind};
 

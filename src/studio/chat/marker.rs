@@ -1,3 +1,10 @@
+//! Markers: the quiet one-row notes between messages, such as a status line,
+//! a dated separator or a checkpoint with a Restore button.
+//!
+//! Reach for [`marker`] when something happened in the conversation that is
+//! not a message. For a tool step with an icon in the message gutter, see
+//! [`chat_event`](super::chat_event).
+
 use super::shimmer::{one_line, paint_text};
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
@@ -24,8 +31,11 @@ pub enum MarkerVariant {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MarkerIcon<'a> {
+    /// No icon. This is the default.
     #[default]
     None,
+    /// A Phosphor glyph, such as `ph::CHECK`. It mirrors under
+    /// right-to-left when it is a directional icon.
     Glyph(&'a str),
     /// A spinner. Under reduced motion it holds still.
     Spinner,
@@ -35,8 +45,11 @@ pub enum MarkerIcon<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MarkerLayout {
+    /// The icon sits before the text. This is the default.
     #[default]
     Inline,
+    /// The icon sits above the text, centred. It has no effect without an
+    /// icon.
     Stacked,
 }
 
@@ -64,6 +77,8 @@ pub struct MarkerOptions<'a> {
 }
 
 impl<'a> MarkerOptions<'a> {
+    /// Start a [`MarkerVariant::Default`] marker with its `text`: no icon,
+    /// not a status, not shimmering, not clickable and with no action.
     pub fn new(text: &'a str) -> Self {
         Self {
             text,
@@ -78,14 +93,17 @@ impl<'a> MarkerOptions<'a> {
             trailing: None,
         }
     }
+    /// Set the layout of the row.
     pub fn variant(mut self, variant: MarkerVariant) -> Self {
         self.variant = variant;
         self
     }
+    /// Set the decorative icon.
     pub fn icon(mut self, icon: MarkerIcon<'a>) -> Self {
         self.icon = icon;
         self
     }
+    /// Set whether the icon sits before the text or above it.
     pub fn layout(mut self, layout: MarkerLayout) -> Self {
         self.layout = layout;
         self
@@ -138,14 +156,27 @@ pub struct MarkerResponse {
     pub action: Option<Response>,
 }
 
-/// An inline status, system note, bordered row or labelled separator in a
-/// conversation.
+/// Draw an inline status, system note, bordered row or labelled separator in
+/// a conversation. It returns the marker's response and, when
+/// [`MarkerOptions::action`] was set, the action button's.
 ///
-/// Accessibility: a plain marker is static text. [`status`](MarkerOptions::status)
-/// makes it a polite live region; button and link markers are one Tab stop
-/// each (WAI-ARIA Button and Link patterns). A labelled separator is read as
-/// its text, not as a separator, so the label is announced. The icon is
-/// decorative.
+/// # Keyboard
+///
+/// A button or link marker is one Tab stop with a focus ring; Enter and Space
+/// activate it (WAI-ARIA Button and Link patterns). A link opens its URL in a
+/// new tab. The action button is its own Tab stop. A plain marker takes no
+/// focus.
+///
+/// # Accessibility
+///
+/// A plain marker is a `Role::Label` named by its text and its trailing text
+/// ("Explored 4 files · 3s").
+/// [`status`](MarkerOptions::status) makes it a polite live `Role::Status`,
+/// busy when the icon is a spinner. A button marker is a `Role::Button`; a
+/// link marker is a `Role::Link` named "name (opens in a new tab)". A labelled
+/// separator is read as its text, not as a separator, so the label is
+/// announced. The icon is decorative. The action is a `Role::Button` named by
+/// its second string.
 ///
 /// ```
 /// # use tokito_ui::{icons::ph, studio::*};

@@ -1,3 +1,8 @@
+//! The account menu that opens under the chip.
+//!
+//! [`account_menu`] lists the identity, the person's orgs, Account, Settings
+//! and Sign out. Call it with the chip's [`Response`] right after drawing the
+//! chip; [`account_slot`](super::account_slot) does both for a header.
 use super::*;
 use crate::components::popup_menu;
 use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow};
@@ -7,6 +12,41 @@ use std::hash::Hash;
 
 /// The account menu under `trigger`: identity, organization(s), Account,
 /// Settings, Sign out. Returns the choice made this frame.
+///
+/// `trigger` is the chip (or any button) the menu opens under; clicking it
+/// toggles the menu. `id_source` keys the open state and must be stable and
+/// unique.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip, account_menu, AccountAction, AccountInfo, AccountOrg}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let orgs = [
+///     AccountOrg::new("personal", "Personal", true),
+///     AccountOrg::new("acme", "Acme", false).caption("Admin · Pro"),
+/// ];
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &orgs);
+/// let chip = account_chip(ui, &t, &info);
+/// match account_menu(&chip, &t, "account_menu", &info) {
+///     Some(AccountAction::SelectOrg(id)) => println!("switch to {id}"),
+///     Some(AccountAction::SignOut) => println!("sign out"),
+///     _ => {}
+/// }
+/// # });
+/// ```
+///
+/// # Keyboard
+///
+/// Escape closes the menu. While it is open, Ctrl+1 to Ctrl+9 pick the
+/// matching org row (the hint beside each row shows it), except the active
+/// or a switching one, and only when there is more than one org. Rows take
+/// part in the menu's Tab order.
+///
+/// # Accessibility
+///
+/// The trigger is marked as having a menu popup and reports whether it is
+/// expanded. The identity header is a label named "name, email" (the email
+/// alone when there is no name).
 pub fn account_menu(
     trigger: &Response,
     t: &Tokens,
@@ -18,6 +58,20 @@ pub fn account_menu(
 
 /// [`account_menu`] with the org's plan line under the active org row.
 /// Returns the action and whether the plan line was clicked.
+///
+/// ```
+/// # use tokito_ui::{studio::{account_chip, account_menu_with, AccountInfo, AccountPlanLine, Plan, PlanIcon}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
+/// let chip = account_chip(ui, &t, &info);
+/// let line = AccountPlanLine::new(PlanIcon::Bundled(Plan::Pro), "Pro plan", "412 credits left");
+/// let (_action, open_billing) = account_menu_with(&chip, &t, "account_menu", &info, Some(line));
+/// if open_billing {
+///     // Show Plan & billing.
+/// }
+/// # });
+/// ```
 pub fn account_menu_with(
     trigger: &Response,
     t: &Tokens,
@@ -120,7 +174,21 @@ pub fn account_menu_with(
 }
 
 /// A [`crate::components::menu_item`] with a right-aligned muted `hint`
-/// (a keyboard shortcut). An empty hint paints nothing extra.
+/// (a keyboard shortcut). An empty hint paints nothing extra. Returns `true`
+/// on the frame the row is clicked, which also closes the menu.
+///
+/// Call it inside a popup, such as the closure of
+/// [`popup_menu`](crate::components::popup_menu).
+///
+/// ```
+/// # use tokito_ui::{icons, studio::{menu_item_with_hint, settings_shortcut_hint}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// if menu_item_with_hint(ui, &t, icons::ph::GEAR_SIX, "Settings", settings_shortcut_hint()) {
+///     // Open settings.
+/// }
+/// # });
+/// ```
 pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hint: &str) -> bool {
     menu_row(
         ui,
