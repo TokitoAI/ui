@@ -81,7 +81,7 @@ impl eframe::App for Hello {
 }
 ```
 
-This opens a window with a page header, a labelled text field, a labelled switch and a button, in the dark theme. `theme::add_phosphor` installs the icon font that the components use.
+This opens a window with a page header, a text field with a label, a toggle and a button, in the dark theme. `theme::add_phosphor` installs the icon font that the components use.
 
 To see every component, clone this repository and run the gallery:
 
