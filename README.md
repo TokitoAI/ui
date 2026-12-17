@@ -1,19 +1,19 @@
 # TokitoUI
 
-Accessible, themeable components for [egui](https://github.com/emilk/egui), the immediate-mode GUI library for Rust.
+Themeable components for [egui](https://github.com/emilk/egui), the immediate-mode GUI library for Rust.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
   <img alt="The dashboard block: four stat tiles, an alert about end-of-life parts and a table of recent builds with status badges" src="docs/images/hero-light.png">
 </picture>
 
-TokitoUI is a component library for egui 0.38. It has the controls most desktop apps need: buttons, form fields, menus, dialogs, sheets, tables, charts, toasts and date pickers. Every control takes its colours and sizes from one theme, works with the keyboard, and tells screen readers what it is.
+TokitoUI is a component library for egui 0.38. It has buttons, form fields, menus, dialogs, sheets, tables, charts, toasts and date pickers. Every component takes its colours and sizes from one theme. Each interactive component works with the keyboard and tells screen readers what it is.
 
 In Cargo and in code, TokitoUI is the `tokito_ui` crate.
 
 ## Part of Tokito
 
-TokitoUI is part of [Tokito](https://tokito.dev), a desktop app for designing circuit boards: you describe the board, AI builds it, and you edit the result. The app draws its panels, dialogs, menus and settings with TokitoUI, and new controls land here first. We keep the library open so that other egui apps can use the same parts.
+TokitoUI is part of [Tokito](https://tokito.dev), a desktop app for designing circuit boards. The app draws its panels, dialogs, menus and settings with TokitoUI. We add new controls here before the app uses them. We keep the library open so that other egui apps can use the same parts.
 
 The optional `studio` feature holds controls that only make sense inside Tokito: the chat panel, account and billing controls, and the settings screens. They are public because the app uses them. Read or borrow them if they help, but expect them to change when Tokito does.
 
@@ -32,7 +32,7 @@ It uses egui 0.38 and egui-phosphor 0.15. If your app runs on eframe, use eframe
 |---|---|
 | `serde` | Saving and loading a theme as JSON |
 | `testing` | The screenshot test harness, with the Inter font bundled |
-| `studio` | Tokito's own controls, in `tokito_ui::studio` |
+| `studio` | Tokito's own controls, in the `studio` module |
 | `chrono`, `jiff` | Conversions between the date pickers' `CivilDate` and those crates' dates |
 
 None of them is on by default.
@@ -137,7 +137,7 @@ assert_eq!(tokens.sizes.menu_width, 280.0);
   <img alt="Six cards, one per family: buttons, badges and a progress bar; form fields; a calendar and a select; tabs, a breadcrumb and pagination; stat tiles and a bar chart; an alert, a banner and a status card" src="docs/images/components-light.png">
 </picture>
 
-Everything below is in `tokito_ui::components`. Each family links to its source, where every item's docs and example live, and to its screenshot tests, which show each state in both themes.
+The first six families are in the `components` module. Each family links to its source, where every item has docs and an example. The screenshot tests show each state in both themes.
 
 | Family | Components | Screenshots |
 |---|---|---|
@@ -151,7 +151,7 @@ Everything below is in `tokito_ui::components`. Each family links to its source,
 
 ## Blocks
 
-Blocks are whole screens built only from the components above. They live in [`examples/blocks/`](examples/blocks/), one file each, and each one returns a typed action to its host when you press something. Copy one into your app and change what you need.
+Blocks are whole screens built only from the components above. They live in [`examples/blocks/`](examples/blocks/), one file each. Each block returns a typed action to its host when you press something. Copy one into your app and change what you need.
 
 <table>
   <tr>
@@ -175,17 +175,17 @@ The first command opens a picker. The second opens one block by name.
 
 ## Accessibility
 
-Each interactive component reports an AccessKit role, a name and its state (checked, expanded, selected, disabled, invalid or busy) to screen readers. It follows the [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/) keyboard pattern for its kind: arrow keys move through menus, lists and grids, Escape closes the topmost overlay, and focus goes back to the control that opened it. Every component draws the same focus ring and keeps a hit target of at least 24 by 24 points.
+Each interactive component reports an AccessKit role, a name and its state (checked, expanded, selected, disabled, invalid or busy) to screen readers. It follows the [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/) keyboard pattern for its kind. Arrow keys move through menus, lists and grids. Escape closes the topmost overlay. Focus goes back to the control that opened it. Every interactive component draws the same focus ring and keeps a hit target of at least 24 by 24 points.
 
 - `tokens.motion.reduced = true` makes every transition jump to its end.
 - `theme::set_direction(&ctx, theme::Direction::Rtl)` mirrors the layout of every component for right-to-left languages, the studio controls included. For your own screens, `theme::horizontal` and `theme::vertical` return layouts that follow the same direction.
 - The two high-contrast presets raise the contrast of text, borders and focus rings.
 
-Our tests check roles, names and keyboard behaviour in the accessibility tree, not only in pixels. If something doesn't work with your screen reader or keyboard, please open an issue. We fix those first.
+Our tests check roles, names and keyboard behaviour in the accessibility tree, not only in pixels. If something doesn't work with your screen reader or keyboard, please open an issue.
 
 ## Testing your own screens
 
-The `testing` feature gives you the harness we use. It renders a screen in the dark and the light theme, compares each picture with a PNG in your repository, and lets you press keys and click in between:
+The `testing` feature gives you the harness we use. It renders a screen in the dark and the light theme. It compares each picture with a PNG in your repository. You can press keys and click in between:
 
 ```rust,no_run
 use tokito_ui::{components as c, testing};
@@ -205,20 +205,20 @@ testing::steps(|case| {
 });
 ```
 
-The pictures go to `tests/snapshots/my-app/`, one per theme. Run the tests with `UPDATE_SNAPSHOTS=1` to write new ones. The comparison is exact, so render on the same graphics stack every time. Without a GPU, use Mesa's lavapipe driver; [CONTRIBUTING.md](CONTRIBUTING.md#screenshot-tests) shows how.
+The pictures go to `tests/snapshots/my-app/`, one per theme. Run the tests with `UPDATE_SNAPSHOTS=1` to write new ones. The comparison is exact, so render on the same graphics stack every time. Without a GPU, use Mesa's lavapipe driver. [CONTRIBUTING.md](CONTRIBUTING.md#screenshot-tests) shows how.
 
 ## Supported Rust and platforms
 
-TokitoUI needs Rust 1.95 or newer. CI runs on Linux. It checks formatting and Clippy, runs every test and screenshot, builds the docs, builds the library on Rust 1.95, and builds it for `wasm32-unknown-unknown`.
+TokitoUI needs Rust 1.95 or newer. CI runs on Linux. It runs `just ci`: formatting, Clippy, the tests and screenshots, the docs build, a build on Rust 1.95 and a build for `wasm32-unknown-unknown`.
 
 egui runs on Windows, macOS, Linux and the web. TokitoUI has no platform-specific code apart from the macOS shortcut labels in `studio`. We only test on Linux, so reports from other platforms are welcome.
 
 ## Contributing
 
-Bug reports, fixes and new components are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the tests and what a pull request needs. Please follow our [code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the tests and what a pull request needs. Please follow our [code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence and trademark
 
-TokitoUI is released under the [MIT License](LICENSE). The fonts and icons it bundles keep their own licences, which are in [`licenses/`](licenses/).
+TokitoUI is released under the [MIT licence](LICENSE). The fonts and icons it bundles keep their own licences, which are in [`licenses/`](licenses/).
 
-Tokito and the Tokito logo are trademarks of TokitoAI. The MIT License covers the code, not the name or the logo. `brand_mark` and `brand_tile` draw the Tokito logo: please don't use them, or the Tokito name, to brand your own app or to suggest that Tokito endorses it. The Google and GitHub sign-in marks in `src/assets/` belong to their owners.
+Tokito and the Tokito logo are trademarks of TokitoAI. The licence covers the code, not the name or the logo. `brand_mark` and `brand_tile` draw the Tokito logo. Don't use them, or the Tokito name, to brand your own app or to suggest that Tokito endorses it. The Google and GitHub sign-in marks in `src/assets/` belong to their owners.

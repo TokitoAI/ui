@@ -15,7 +15,7 @@ The first command opens a picker. The second opens one block by name.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/blocks/app-shell-dark.png">
-  <img alt="A sidebar and a header above a page of parts. The sidebar is open here, with its labels." src="images/blocks/app-shell-light.png">
+  <img alt="A sidebar and a header above a list of recent designs. The sidebar is open here, with its labels." src="images/blocks/app-shell-light.png">
 </picture>
 
 A sidebar that collapses to an icon rail, a header with a breadcrumb and a page of items.
@@ -227,7 +227,7 @@ cargo run --example blocks -- sign-in-dialog
   <img alt="Empty states: a welcome checklist with a progress bar, under tabs for the no-projects, no-results and offline screens" src="images/blocks/empty-states-light.png">
 </picture>
 
-A setup checklist, no projects, no search results and offline.
+A setup checklist, and screens for no projects, no search results and being offline.
 
 Actions: `NewProject`, `ImportProject`, `ClearSearch`, `TryAgain`.
 
