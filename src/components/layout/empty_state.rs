@@ -249,9 +249,10 @@ impl<'a> Empty<'a> {
             if self.variant == EmptyVariant::Dashed {
                 paint_dashed_rect(
                     ui.painter(),
-                    frame_resp.response.rect.shrink(t.sizes.stroke),
+                    frame_resp.response.rect,
+                    t.radius.md,
                     t.colors.border_strong,
-                    t.sizes.stroke_medium,
+                    t.sizes.stroke,
                     t.spacing.s1_5,
                     t.spacing.s1,
                 );

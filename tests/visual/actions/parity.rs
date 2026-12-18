@@ -120,7 +120,7 @@ fn display_atoms() {
         let palette = case.tokens;
         let t = &palette;
         let mut h = testing::builder(*t)
-            .with_size(egui::vec2(520.0, 280.0))
+            .with_size(egui::vec2(520.0, 560.0))
             .build_ui(|ui| {
                 ui.horizontal(|ui| {
                     for variant in [
@@ -134,7 +134,7 @@ fn display_atoms() {
                         let _ = Badge::new("Badge").variant(variant).show(ui, t);
                     }
                 });
-                ui.horizontal(|ui| {
+                tokito_ui::theme::row(ui, |ui| {
                     let _ = Kbd::new("Esc").show(ui, t);
                     let _ = kbd_row(ui, t, &["Ctrl", "K"]);
                     let _ = ToggleButton::new("Bold").pressed(true).show(ui, t);
@@ -159,6 +159,7 @@ fn display_atoms() {
                     });
             });
         h.run_steps(3);
+        testing::assert_all_visible(&h, &["Docs", "Title", "Frame"]);
         assert_eq!(
             h.get_by_label("Docs").accesskit_node().role(),
             egui::Role::Link

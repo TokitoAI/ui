@@ -337,6 +337,7 @@ impl ResizableGroup {
                 UiBuilder::new()
                     .id_salt(pid)
                     .max_rect(*prect)
+                    .layout(crate::theme::vertical(ui.ctx()))
                     .accessibility_role(egui::Role::Pane),
             );
             child.set_clip_rect(prect.intersect(ui.clip_rect()));
@@ -622,7 +623,7 @@ impl ResizableGroup {
                 );
             }
 
-            crate::focus::ring_at(ui, &hresp, hrect);
+            crate::focus::ring_inset(ui, &hresp, hrect);
             if enabled && (hresp.hovered() || hresp.dragged()) {
                 ui.ctx().set_cursor_icon(match self.direction {
                     ResizableDirection::Horizontal => egui::CursorIcon::ResizeHorizontal,

@@ -384,6 +384,21 @@ impl RovingFocus {
         self
     }
 
+    /// Returns the index of the one item that is a Tab stop in this pass, or `None` when no item is
+    /// enabled. It is the item that has focus, else `selected`, else the first enabled item.
+    ///
+    /// Call it before the items are drawn and give every other item a sense without
+    /// [`egui::Sense::FOCUSABLE`]. egui hands focus to the next focusable widget the moment it is
+    /// created, so a widget cannot be taken out of Tab order after it has been drawn.
+    pub fn tab_stop(ctx: &Context, items: &[(Id, &str, bool)], selected: usize) -> Option<usize> {
+        let focused = ctx.memory(|m| m.focused());
+        items
+            .iter()
+            .position(|item| item.2 && Some(item.0) == focused)
+            .or_else(|| items.get(selected).filter(|item| item.2).map(|_| selected))
+            .or_else(|| items.iter().position(|item| item.2))
+    }
+
     /// Moves focus for this frame's keys and returns the index in `items` of
     /// the item that received focus, or `None` when none was pressed or no
     /// enabled item has focus. `items` is an ordered slice of (widget id,

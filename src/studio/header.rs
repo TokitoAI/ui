@@ -276,11 +276,10 @@ pub fn studio_header_with(
                 Stroke::new(t.sizes.stroke, t.colors.border),
             );
             ui.add_space(t.spacing.s3);
-        },
-        |ui| {
-            // Budget the row before drawing it (see `header_budget` for the
-            // shrink order). The slot keeps its room, so it is never
-            // overlapped or pushed off; the name and status give way.
+
+            // The name and status share the leading row with the brand. Budget
+            // from the divider to the far edge, reserving the account slot
+            // before drawing either label (see `header_budget`).
             let sp = ui.spacing().item_spacing.x;
             let avail = ui.available_width();
             let (acct_full, acct_least) =
@@ -385,6 +384,7 @@ pub fn studio_header_with(
                 }
             }
         },
+        |_| {},
         |ui| {
             let out = crate::studio::account::account_slot_with(
                 ui,

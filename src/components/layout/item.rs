@@ -254,10 +254,16 @@ impl<'a> Item<'a> {
                     t.colors.border.gamma_multiply(t.opacity.disabled)
                 },
             ),
-            _ => Stroke::NONE,
+            _ => Stroke::new(t.sizes.stroke, Color32::TRANSPARENT),
         };
 
+        // Every state reserves the stroke, so selecting an item does not move its text.
+        // The outline variant already keeps its padding outside the border.
         let pad = self.size.pad(t);
+        let frame_pad = match self.variant {
+            ItemVariant::Outline => pad,
+            _ => pad - Vec2::splat(t.sizes.stroke),
+        };
         let rtl = crate::theme::is_rtl(ui.ctx());
         let mut actions_out = None;
 
@@ -267,14 +273,14 @@ impl<'a> Item<'a> {
                     .id_salt(id)
                     .accessibility_role(egui::Role::ListItem),
                 |ui| {
-                    if !enabled {
-                        ui.disable();
-                    }
                     egui::Frame::new()
                         .fill(fill)
                         .corner_radius(t.radius.rounding_sm())
                         .stroke(stroke)
-                        .inner_margin(egui::Margin::symmetric(pad.x as i8, pad.y as i8))
+                        .inner_margin(egui::Margin::symmetric(
+                            frame_pad.x as i8,
+                            frame_pad.y as i8,
+                        ))
                         .show(ui, |ui| {
                             ui.vertical(|ui| {
                                 let inner_w = ui.available_width().max(0.0);
@@ -292,7 +298,7 @@ impl<'a> Item<'a> {
                                         if let Some((glyph, mvar)) = self.media {
                                             draw_item_media(ui, t, glyph, mvar, enabled);
                                         }
-                                        add_media(ui);
+                                        slot(ui, enabled, add_media);
                                         let text_align = if rtl { Align::Max } else { Align::Min };
                                         ui.with_layout(Layout::top_down(text_align), |ui| {
                                             ui.spacing_mut().item_spacing.y = t.spacing.half;
@@ -333,11 +339,11 @@ impl<'a> Item<'a> {
                                         };
                                         ui.with_layout(opposite, |ui| {
                                             ui.spacing_mut().item_spacing.x = t.spacing.s2;
-                                            actions_out = Some(add_actions(ui));
+                                            actions_out = Some(slot(ui, enabled, add_actions));
                                         });
                                     },
                                 );
-                                add_footer(ui);
+                                slot(ui, enabled, add_footer);
                             });
                         })
                         .response
@@ -383,6 +389,19 @@ impl<'a> Item<'a> {
             actions: actions_out.expect("actions slot ran"),
         }
     }
+}
+
+/// Runs a caller's slot. A disabled item disables the slot, so the caller's widgets fade and stop
+/// answering. The item's own ink is already the `disabled_foreground` token, so it is not faded
+/// a second time.
+fn slot<R>(ui: &mut Ui, enabled: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        if !enabled {
+            ui.disable();
+        }
+        add(ui)
+    })
+    .inner
 }
 
 fn draw_item_media(ui: &mut Ui, t: &Tokens, glyph: &str, variant: ItemMediaVariant, enabled: bool) {

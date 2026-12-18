@@ -15,8 +15,8 @@ use std::hash::Hash;
 /// above it.
 ///
 /// `height` is clamped to the available height. If the contents are taller than
-/// the footer they scroll inside it. The footer is on the `background` colour and
-/// has no divider line.
+/// the footer they scroll inside it, and shorter contents are centred vertically. The footer is
+/// on the `background` colour and has no divider line.
 ///
 /// # Accessibility
 ///
@@ -39,18 +39,12 @@ pub fn docked_footer<R>(
 ) -> R {
     let height = height.clamp(0.0, ui.available_height().max(0.0));
     let id = ui.make_persistent_id(id_source);
+    let height_key = id.with("content_height");
     egui::Panel::bottom(id)
         .exact_size(height)
         .resizable(false)
         .show_separator_line(false)
-        .frame(
-            egui::Frame::new()
-                .fill(t.colors.background)
-                .inner_margin(egui::Margin {
-                    top: t.spacing.s2 as i8,
-                    ..Default::default()
-                }),
-        )
+        .frame(egui::Frame::new().fill(t.colors.background))
         .show(ui, |ui| {
             crate::a11y::group(
                 ui,
@@ -61,9 +55,25 @@ pub fn docked_footer<R>(
                     egui::ScrollArea::vertical()
                         .id_salt(id.with("footer_scroll"))
                         .max_height(ui.available_height().max(0.0))
+                        // The default minimum is taller than a footer, and a scroll area grows to it.
+                        .min_scrolled_height(0.0)
                         .auto_shrink([false, false])
                         .animated(!crate::motion::reduced(ui.ctx()))
-                        .show(ui, add_contents)
+                        .show(ui, |ui| {
+                            // Centre the contents in the strip, using the height they had last frame.
+                            let known: Option<f32> = ui.data(|d| d.get_temp(height_key));
+                            let lead = known.map_or(0.0, |h| ((height - h) / 2.0).max(0.0));
+                            ui.add_space(lead);
+                            let top = ui.cursor().min.y;
+                            let out = add_contents(ui);
+                            let used =
+                                (ui.cursor().min.y - top - ui.spacing().item_spacing.y).max(0.0);
+                            if known.is_none_or(|h| (h - used).abs() > 0.5) {
+                                ui.data_mut(|d| d.insert_temp(height_key, used));
+                                ui.ctx().request_repaint();
+                            }
+                            out
+                        })
                         .inner
                 },
             )

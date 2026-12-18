@@ -14,10 +14,10 @@ fn aspect_ratio_reserves_height() {
     testing::steps(|case| {
         let t = case.tokens;
         let mut h = testing::builder(t)
-            .with_size(egui::vec2(420.0, 980.0))
+            .with_size(egui::vec2(420.0, 1400.0))
             .build_ui(|ui| {
                 let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(384.0, 900.0), egui::Sense::hover());
+                    ui.allocate_exact_size(egui::vec2(384.0, 1380.0), egui::Sense::hover());
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
                 let width = child.available_width();
                 assert!((width - 384.0).abs() < 0.5, "{width}");
@@ -25,6 +25,13 @@ fn aspect_ratio_reserves_height() {
                     let mut reserved = 0.0;
                     let drawn = AspectRatio::new(ratio).show(&mut child, &t, |ui| {
                         reserved = ui.max_rect().height();
+                        assert!(rect.contains_rect(ui.max_rect()));
+                        ui.painter().rect_filled(
+                            ui.max_rect(),
+                            t.radius.rounding_sm(),
+                            t.colors.muted,
+                        );
+                        ui.label(format!("{ratio}:1"));
                     });
                     assert!(drawn.is_some());
                     let expected = 384.0 / ratio;
@@ -47,10 +54,12 @@ fn aspect_ratio_reserves_height() {
 fn aspect_frames() {
     testing::steps(|case| {
         let t = case.tokens;
-        case.render("actions/review-aspect-wide", [420.0, 160.0], |ui, t| {
+        case.render("actions/review-aspect-wide", [420.0, 184.0], |ui, t| {
             ui.set_min_width(320.0);
             ui.set_max_width(320.0);
             let _ = AspectRatio::new(2.0).show(ui, t, |ui| {
+                ui.painter()
+                    .rect_filled(ui.max_rect(), t.radius.rounding_sm(), t.colors.muted);
                 ui.label("Wide");
             });
         });
@@ -58,6 +67,8 @@ fn aspect_frames() {
             ui.set_min_width(160.0);
             ui.set_max_width(160.0);
             let _ = AspectRatio::new(1.0).show(ui, t, |ui| {
+                ui.painter()
+                    .rect_filled(ui.max_rect(), t.radius.rounding_sm(), t.colors.muted);
                 ui.label("Square");
             });
         });
@@ -374,7 +385,7 @@ fn button_builder_routes_free_functions() {
             .with_size(egui::vec2(640.0, 180.0))
             .build_ui_state(
                 move |ui, probe: &mut Probe| {
-                    ui.horizontal(|ui| {
+                    theme::row(ui, |ui| {
                         let routed = text_button(ui, &t, ButtonKind::Primary, "Save", 30.0);
                         let built = Button::new("Save")
                             .variant(ActionVariant::Default)
@@ -468,7 +479,7 @@ fn button_state_matrix() {
                     }
                     let _ = Button::icon(ph::PLUS).show(ui, &t);
                 });
-                ui.horizontal(|ui| {
+                theme::row(ui, |ui| {
                     for size in [
                         ActionSize::Sm,
                         ActionSize::Default,
@@ -523,7 +534,7 @@ fn icon_and_text_link_states() {
         let mut h = testing::builder(t)
             .with_size(egui::vec2(360.0, 80.0))
             .build_ui(|ui| {
-                ui.horizontal(|ui| {
+                theme::row(ui, |ui| {
                     icon_button(
                         ui,
                         &t,
@@ -621,6 +632,7 @@ fn button_groups() {
                         .variant(ActionVariant::Outline)
                         .show(ui, &t);
                 });
+                theme::set_direction(ui.ctx(), theme::Direction::Ltr);
             });
         h.run_steps(2);
         h.get_by_label("Left").focus();
@@ -637,7 +649,7 @@ fn toggle_button_states() {
         let mut h = testing::builder(t)
             .with_size(egui::vec2(520.0, 120.0))
             .build_ui(|ui| {
-                ui.horizontal(|ui| {
+                theme::row(ui, |ui| {
                     let _ = ToggleButton::new("Pressed").pressed(true).show(ui, &t);
                     let _ = ToggleButton::new("Rest").show(ui, &t);
                     let _ = ToggleButton::new("Outline")
@@ -661,81 +673,124 @@ fn toggle_button_states() {
     });
 }
 
+/// One subject per snapshot, each on a canvas that fits it.
+fn display_subject(name: &str, size: [f32; 2], mut draw: impl FnMut(&mut egui::Ui, &Tokens)) {
+    testing::steps(|case| case.render(name, size, &mut draw));
+}
+
+#[test]
+fn display_matrix_subjects() {
+    display_subject("actions/review-badge-icon", [320.0, 90.0], |ui, t| {
+        let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, t);
+        theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+        ui.with_layout(theme::horizontal(ui.ctx(), egui::Align::Min), |ui| {
+            let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, t);
+        });
+        theme::set_direction(ui.ctx(), theme::Direction::Ltr);
+    });
+    display_subject("actions/review-status-badges", [640.0, 70.0], |ui, t| {
+        ui.horizontal(|ui| {
+            let _ = accent_badge(ui, t, "Best");
+            for kind in [
+                BannerKind::Success,
+                BannerKind::Danger,
+                BannerKind::Warning,
+                BannerKind::Info,
+                BannerKind::Accent,
+            ] {
+                let _ = status_badge(ui, t, kind, Some(ph::CHECK), "State");
+            }
+        });
+    });
+    display_subject("actions/review-avatars", [320.0, 90.0], |ui, t| {
+        ui.horizontal(|ui| {
+            let _ = Avatar::new("Jane Lee").show(ui, t);
+            let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
+            let _ = AvatarGroup::new("Reviewers", &people)
+                .max_visible(2)
+                .show(ui, t);
+        });
+    });
+    display_subject(
+        "actions/review-separator-vertical",
+        [360.0, 200.0],
+        |ui, t| {
+            ui.horizontal(|ui| {
+                let _ = Separator::new()
+                    .orientation(Orientation::Vertical)
+                    .show(ui, t);
+                ui.label("Beside");
+            });
+            let _ = Separator::new()
+                .decorative(false)
+                .label("Details")
+                .show(ui, t);
+        },
+    );
+    display_subject("actions/review-type", [420.0, 640.0], |ui, t| {
+        for style in [
+            TypeStyle::H1,
+            TypeStyle::H2,
+            TypeStyle::H3,
+            TypeStyle::H4,
+            TypeStyle::P,
+            TypeStyle::Lead,
+            TypeStyle::Large,
+            TypeStyle::Small,
+            TypeStyle::Muted,
+            TypeStyle::Blockquote,
+            TypeStyle::InlineCode,
+        ] {
+            let _ = TypeText::new(style, "Sample").show(ui, t);
+        }
+        let _ = type_list(ui, t, &["One", "Two"], false);
+        theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+        let _ = type_list(ui, t, &["Alpha", "Beta"], false);
+        theme::set_direction(ui.ctx(), theme::Direction::Ltr);
+    });
+    display_subject("actions/review-progress", [360.0, 160.0], |ui, t| {
+        let _ = Progress::determinate(0.0).label("Empty").show(ui, t);
+        let _ = Progress::determinate(1.0).label("Full").show(ui, t);
+    });
+    display_subject("actions/review-spinner-reduced", [360.0, 160.0], |ui, t| {
+        let _ = Progress::indeterminate("reduced")
+            .label("Reduced")
+            .show(ui, t);
+        let _ = LoadingSpinner::new().label("Spin").show(ui, t);
+    });
+    display_subject("actions/review-skeleton", [360.0, 100.0], |ui, t| {
+        theme::row(ui, |ui| {
+            let _ = SkeletonView::new(egui::vec2(36.0, 36.0))
+                .shape(SkeletonShape::Circle)
+                .label("Circle")
+                .show(ui, t);
+            let _ = SkeletonView::new(egui::vec2(120.0, 14.0))
+                .shape(SkeletonShape::Text)
+                .label("Line")
+                .show(ui, t);
+        });
+    });
+}
+
 #[test]
 fn display_matrix() {
-    testing::steps(|case| {
-        let t = case.tokens;
+    for t in [Tokens::dark(), Tokens::light()] {
         let mut h = testing::builder(t)
-            .with_size(egui::vec2(640.0, 520.0))
+            .with_size(egui::vec2(640.0, 900.0))
             .build_ui(|ui| {
-                ui.horizontal(|ui| {
-                    let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, &t);
-                    let _ = accent_badge(ui, &t, "Best");
-                    for kind in [
-                        BannerKind::Success,
-                        BannerKind::Danger,
-                        BannerKind::Warning,
-                        BannerKind::Info,
-                        BannerKind::Accent,
-                    ] {
-                        let _ = status_badge(ui, &t, kind, Some(ph::CHECK), "State");
-                    }
-                });
-                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
-                let _ = Badge::new("Star").icon(ph::SPARKLE).show(ui, &t);
-                theme::set_direction(ui.ctx(), theme::Direction::Ltr);
-                ui.horizontal(|ui| {
-                    let _ = Avatar::new("Jane Lee").show(ui, &t);
-                    let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
-                    let _ = AvatarGroup::new("Reviewers", &people)
-                        .max_visible(2)
-                        .show(ui, &t);
-                });
-                ui.horizontal(|ui| {
-                    let _ = Separator::new()
-                        .orientation(Orientation::Vertical)
-                        .show(ui, &t);
-                    let _ = Separator::new().decorative(false).show(ui, &t);
-                    let _ = Separator::new()
-                        .decorative(false)
-                        .label("Details")
-                        .show(ui, &t);
-                });
-                for style in [
-                    TypeStyle::H1,
-                    TypeStyle::H2,
-                    TypeStyle::H3,
-                    TypeStyle::H4,
-                    TypeStyle::P,
-                    TypeStyle::Lead,
-                    TypeStyle::Large,
-                    TypeStyle::Small,
-                    TypeStyle::Muted,
-                    TypeStyle::Blockquote,
-                    TypeStyle::InlineCode,
-                ] {
-                    let _ = TypeText::new(style, "Sample").show(ui, &t);
-                }
                 let _ = type_list(ui, &t, &["One", "Two"], false);
                 theme::set_direction(ui.ctx(), theme::Direction::Rtl);
                 let _ = type_list(ui, &t, &["Alpha", "Beta"], false);
                 theme::set_direction(ui.ctx(), theme::Direction::Ltr);
-                let _ = Progress::determinate(0.0).label("Empty").show(ui, &t);
-                let _ = Progress::determinate(1.0).label("Full").show(ui, &t);
-                let _ = Progress::indeterminate("reduced")
-                    .label("Reduced")
+                let _ = Separator::new()
+                    .decorative(false)
+                    .label("Details")
                     .show(ui, &t);
-                let _ = LoadingSpinner::new().label("Spin").show(ui, &t);
-                ui.horizontal(|ui| {
-                    let _ = SkeletonView::new(egui::vec2(36.0, 36.0))
-                        .shape(SkeletonShape::Circle)
-                        .label("Circle")
-                        .show(ui, &t);
-                    let _ = SkeletonView::new(egui::vec2(120.0, 14.0))
-                        .shape(SkeletonShape::Text)
-                        .label("Line")
-                        .show(ui, &t);
-                });
+                let people = ["Alex", "Sam", "Jo"].map(AvatarMember::new);
+                let _ = AvatarGroup::new("Reviewers", &people)
+                    .max_visible(2)
+                    .show(ui, &t);
+                let _ = Avatar::new("Jane Lee").show(ui, &t);
             });
         h.run_steps(2);
         assert_eq!(h.query_all_by_role(egui::Role::List).count(), 2);
@@ -756,9 +811,7 @@ fn display_matrix() {
             h.get_by_label("Jane Lee").accesskit_node().role(),
             egui::Role::Image
         );
-        case.snapshot(&mut h, "actions/review-badge-icon");
-        let _ = t;
-    });
+    }
 }
 
 #[test]

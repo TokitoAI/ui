@@ -591,6 +591,8 @@ pub struct Sizes {
     pub icon_lg: f32,
     /// Smallest pointer target in points (24 pt, [`Tokens::MIN_TARGET`]); `crate::focus::target` grows a smaller control to at least this.
     pub target_size: f32,
+    /// How much of its diameter an avatar in an avatar group is covered by the next one (0.2).
+    pub avatar_overlap_ratio: f32,
     /// Stroke width of medium emphasis lines (1.5 pt): the switch outline, slider markers, new-tile and empty-state borders.
     pub stroke_medium: f32,
     /// Stroke width of heavy lines (2 pt): slider tracks, chart lines, the tab indicator, checkmarks and larger spinners.
@@ -655,6 +657,7 @@ impl Default for Sizes {
             icon_md: 16.0,
             icon_lg: 20.0,
             target_size: Tokens::MIN_TARGET,
+            avatar_overlap_ratio: 0.2,
             stroke_medium: 1.5,
             stroke_heavy: 2.0,
             stroke_active: 1.2,

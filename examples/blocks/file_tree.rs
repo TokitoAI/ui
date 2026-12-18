@@ -153,6 +153,9 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                         slots.header_simple(ui, name, None, |_| {});
                         slots.content(ui, |ui| {
                             inspector_row(ui, t, "Type", file.kind);
+                            // Keep the row gap between properties only. inspector_row advances
+                            // the cursor after its columns, including the current item spacing.
+                            ui.spacing_mut().item_spacing.y = 0.0;
                             inspector_row(ui, t, "Size", file.size);
                         });
                     });

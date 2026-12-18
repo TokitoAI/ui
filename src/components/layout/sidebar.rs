@@ -14,7 +14,7 @@ use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{
     pos2, vec2, Align, Align2, Color32, InnerResponse, Key, Layout, Modifiers, Rect, Response,
-    Sense, Stroke, TextStyle, Ui, UiBuilder,
+    Sense, Stroke, TextStyle, Ui, UiBuilder, Vec2,
 };
 use std::hash::Hash;
 
@@ -341,10 +341,12 @@ impl<'a> Sidebar<'a> {
 
         let main_response = if state.is_mobile {
             // Mobile-width mode: main occupies full width; sidebar opens as a modal sheet.
-            let main_resp = ui
-                .scope_builder(UiBuilder::new().id_salt(self.id.with("main")), |ui| {
-                    add_main(ui, state)
-                });
+            let main_resp = ui.scope_builder(
+                UiBuilder::new()
+                    .id_salt(self.id.with("main"))
+                    .layout(crate::theme::vertical(ui.ctx())),
+                |ui| add_main(ui, state),
+            );
 
             let sheet_id = self.id.with("mobile_sheet");
             let sheet_w = expanded_w.min((avail_w - t.spacing.s5).max(t.sizes.menu_min_width));
@@ -376,6 +378,7 @@ impl<'a> Sidebar<'a> {
                         id: self.id.with("inner"),
                         icon_collapsed: false,
                         physical_left,
+                        edge_inset: 0.0,
                         rail_toggled: &mut rail_toggled,
                     };
                     add_sidebar(&mut sb);
@@ -418,6 +421,11 @@ impl<'a> Sidebar<'a> {
                     .inner_margin(egui::Margin::same(t.spacing.s2 as i8)),
             };
 
+            let edge_inset = t.spacing.s2
+                + match self.variant {
+                    SidebarVariant::Floating => t.spacing.s2 + t.sizes.stroke,
+                    SidebarVariant::Sidebar | SidebarVariant::Inset => 0.0,
+                };
             if show_panel {
                 let panel_id = self.id.with("panel");
                 let mut panel = if physical_left {
@@ -453,6 +461,7 @@ impl<'a> Sidebar<'a> {
                                     id: self.id.with("inner"),
                                     icon_collapsed,
                                     physical_left,
+                                    edge_inset,
                                     rail_toggled: &mut rail_toggled,
                                 };
                                 add_sidebar(&mut sb);
@@ -503,11 +512,15 @@ impl<'a> Sidebar<'a> {
                             .show(ui, |ui| {
                                 ui.set_min_height((ui.available_height() - t.spacing.s6).max(0.0));
                                 ui.set_width(ui.available_width());
-                                add_main(ui, state)
+                                ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
+                                    add_main(ui, state)
+                                })
+                                .inner
                             })
                             .inner
                     } else {
-                        add_main(ui, state)
+                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| add_main(ui, state))
+                            .inner
                     }
                 })
         };
@@ -528,6 +541,9 @@ pub struct SidebarUi<'a> {
     id: egui::Id,
     icon_collapsed: bool,
     physical_left: bool,
+    /// How far the panel's outer edge lies beyond this ui's content rectangle, on the side that
+    /// faces the main area.
+    edge_inset: f32,
     rail_toggled: &'a mut bool,
 }
 
@@ -544,7 +560,7 @@ impl<'a> SidebarUi<'a> {
             .inner_margin(egui::Margin::symmetric(0, self.t.spacing.s1 as i8))
             .show(self.ui, |ui| {
                 ui.set_width(ui.available_width());
-                add_header(ui);
+                ui.with_layout(crate::theme::vertical(ui.ctx()), add_header);
             });
     }
 
@@ -576,7 +592,7 @@ impl<'a> SidebarUi<'a> {
             .inner_margin(egui::Margin::symmetric(0, self.t.spacing.s1 as i8))
             .show(self.ui, |ui| {
                 ui.set_width(ui.available_width());
-                add_footer(ui);
+                ui.with_layout(crate::theme::vertical(ui.ctx()), add_footer);
             });
     }
 
@@ -587,16 +603,19 @@ impl<'a> SidebarUi<'a> {
 
     /// Interactive vertical edge rail that highlights on hover and toggles collapse on click.
     pub fn rail(&mut self, state: &mut SidebarState) -> Response {
-        let panel_rect = self.ui.max_rect();
+        let content = self.ui.max_rect();
         let hit_w = self.t.sizes.resize_handle_hit;
-        let rail_x = if self.physical_left {
-            panel_rect.right() - hit_w
+        // The rail lies on the panel's outer edge, against the border it shares with the main area.
+        let (rail_x, line_x) = if self.physical_left {
+            let edge = content.right() + self.edge_inset;
+            (edge - hit_w, edge - self.t.sizes.stroke_heavy * 0.5)
         } else {
-            panel_rect.left()
+            let edge = content.left() - self.edge_inset;
+            (edge, edge + self.t.sizes.stroke_heavy * 0.5)
         };
         let rail_rect = Rect::from_min_size(
-            pos2(rail_x, panel_rect.top()),
-            vec2(hit_w, panel_rect.height().max(self.t.sizes.target_size)),
+            pos2(rail_x, content.top()),
+            vec2(hit_w, content.height().max(self.t.sizes.target_size)),
         );
         let resp = self
             .ui
@@ -605,7 +624,6 @@ impl<'a> SidebarUi<'a> {
         crate::a11y::expanded(&resp, state.open);
         let hv = crate::motion::hover(self.ui, resp.id, resp.hovered());
         if hv > 0.0 || resp.has_focus() {
-            let line_x = rail_rect.center().x;
             let color = if resp.has_focus() {
                 self.t.colors.ring
             } else {
@@ -730,7 +748,7 @@ impl<'a> SidebarContentUi<'a> {
             );
             self.ui.painter().text(
                 pos2(
-                    rect.left() + self.t.spacing.s2 + self.t.sizes.icon_xs * 0.5,
+                    rect.left() + self.t.spacing.s1 + self.t.sizes.target_size * 0.5,
                     rect.center().y,
                 ),
                 Align2::CENTER_CENTER,
@@ -749,7 +767,7 @@ impl<'a> SidebarContentUi<'a> {
             );
             self.ui.painter().text(
                 pos2(
-                    rect.right() - self.t.spacing.s2 - self.t.sizes.icon_xs * 0.5,
+                    rect.right() - self.t.spacing.s1 - self.t.sizes.target_size * 0.5,
                     rect.center().y,
                 ),
                 Align2::CENTER_CENTER,
@@ -811,6 +829,7 @@ impl<'a> SidebarGroupUi<'a> {
             vec2(row_w, t.sizes.target_size),
             crate::theme::horizontal(self.ui.ctx(), Align::Center),
             |ui| {
+                ui.add_space(t.spacing.s2);
                 let lbl = ui.label(crate::theme::weight(
                     egui::RichText::new(title)
                         .size(t.typography.caption)
@@ -825,8 +844,9 @@ impl<'a> SidebarGroupUi<'a> {
                         Layout::right_to_left(Align::Center)
                     };
                     ui.with_layout(opposite, |ui| {
+                        ui.add_space(t.spacing.s1);
                         let (rect, _) = ui.allocate_exact_size(
-                            crate::focus::target(t, vec2(t.sizes.control_xs, t.sizes.control_xs)),
+                            crate::focus::target(t, Vec2::splat(t.sizes.target_size)),
                             Sense::hover(),
                         );
                         let r = ui.interact(rect, gid.with("group_action"), Sense::click());
@@ -1151,7 +1171,19 @@ impl<'a> SidebarMenuUi<'a> {
                     .set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let tip = item.tooltip.unwrap_or(item.label);
-            let resp = resp.on_hover_text(tip);
+            crate::a11y::node(&resp, |n| n.set_description(tip));
+            let mut tooltip = egui::Tooltip::for_enabled(&resp);
+            // Open toward the content so the next rail button stays visible.
+            let side = if btn_rect.center().x < resp.ctx.content_rect().center().x {
+                egui::RectAlign::RIGHT
+            } else {
+                egui::RectAlign::LEFT
+            };
+            tooltip.popup = tooltip.popup.align(side);
+            tooltip.show(|ui| {
+                ui.set_max_width(ui.spacing().tooltip_width);
+                ui.label(tip);
+            });
             return SidebarMenuItemResponse {
                 response: resp,
                 action_response: None,
@@ -1346,6 +1378,12 @@ impl<'a> SidebarMenuUi<'a> {
             max_label_w,
         );
         let cy = row_rect.center().y;
+        // The centre of the trailing box that a row action, a group action and a group chevron share.
+        let trailing_cx = if rtl {
+            row_rect.left() + t.spacing.s1 + action_side * 0.5
+        } else {
+            row_rect.right() - t.spacing.s1 - action_side * 0.5
+        };
         if rtl {
             let mut x = row_rect.right() - t.spacing.s2;
             if let Some(glyph) = item.icon {
@@ -1377,7 +1415,7 @@ impl<'a> SidebarMenuUi<'a> {
                     crate::theme::directional_icon(self.ui.ctx(), icons::ph::CARET_RIGHT)
                 };
                 self.ui.painter().text(
-                    pos2(end_x + t.sizes.icon_sm * 0.5, cy),
+                    pos2(trailing_cx, cy),
                     Align2::CENTER_CENTER,
                     caret,
                     icons::font(t.sizes.icon_sm),
@@ -1428,7 +1466,7 @@ impl<'a> SidebarMenuUi<'a> {
                     crate::theme::directional_icon(self.ui.ctx(), icons::ph::CARET_RIGHT)
                 };
                 self.ui.painter().text(
-                    pos2(end_x - t.sizes.icon_sm * 0.5, cy),
+                    pos2(trailing_cx, cy),
                     Align2::CENTER_CENTER,
                     caret,
                     icons::font(t.sizes.icon_sm),

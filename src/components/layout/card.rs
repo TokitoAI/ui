@@ -275,11 +275,13 @@ impl<'a> Card<'a> {
                         ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
                             let target_w = self.width.map_or_else(
                                 || ui.available_width(),
-                                |w| (w - margin * 2.0).max(0.0),
+                                |w| (w - margin * 2.0 - t.sizes.stroke * 2.0).max(0.0),
                             );
                             ui.set_width(target_w);
                             if let Some(mh) = self.min_height {
-                                ui.set_min_height((mh - margin * 2.0).max(0.0));
+                                ui.set_min_height(
+                                    (mh - margin * 2.0 - t.sizes.stroke * 2.0).max(0.0),
+                                );
                             }
                             if self.interactive {
                                 ui.style_mut().interaction.selectable_labels = false;
@@ -474,6 +476,11 @@ impl<'a> CardSlots<'a> {
             0.0
         };
         if bordered {
+            // The divider has the same gap on both sides: the card's item spacing, or its
+            // padding when it has none.
+            if self.flush {
+                ui.add_space(pad);
+            }
             let (sep_rect, _) = ui.allocate_exact_size(
                 egui::vec2(ui.available_width(), t.sizes.stroke),
                 Sense::hover(),
@@ -482,7 +489,6 @@ impl<'a> CardSlots<'a> {
                 [sep_rect.left_center(), sep_rect.right_center()],
                 Stroke::new(t.sizes.stroke, t.colors.border),
             );
-            ui.add_space(self.size.gap(t) * 0.5);
         }
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(pad as i8, pad as i8))
