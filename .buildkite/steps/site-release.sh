@@ -3,6 +3,7 @@
 # GitHub release for this tag. The tarball is the artefact: the deploy host downloads it, verifies
 # its .sha256, extracts it and swaps it in.
 set -euo pipefail
+source "$(dirname "$0")/target-volume.sh"
 
 : "${BUILDKITE_TAG:?this step only runs on a tag build}"
 tag="$BUILDKITE_TAG"
@@ -48,7 +49,7 @@ SITE_TAG="$tag" "$(dirname "$0")/run-in-image.sh" site
 echo "--- :package: package dist -> ci-out/${name}"
 # --user 0:0 is deliberate under rootless Docker; see run-in-image.sh. The target volume is read-only.
 docker run --rm --user 0:0 \
-  --volume "tokito-target-${BUILDKITE_PIPELINE_SLUG:-local}:/target:ro" \
+  --volume "${target_volume}:/target:ro" \
   --volume "$PWD:/work" \
   --workdir /work \
   --env "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \

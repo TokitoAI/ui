@@ -3,6 +3,7 @@
 # content security policy, in the Playwright image. It builds the same dist `just ci` builds
 # (the cached target volume makes that quick), then runs site/audit/audit.mjs against it.
 set -euo pipefail
+source "$(dirname "$0")/target-volume.sh"
 
 # Same digest as tokito-site's audit. package-lock.json pins playwright to 1.63.0 exactly, so keep
 # this tag in step with it.
@@ -20,7 +21,7 @@ echo "--- :mag: audit the built site"
 # read-only here: the audit only reads the dist.
 status=0
 docker run --rm --user 0:0 \
-  --volume "tokito-target-${BUILDKITE_PIPELINE_SLUG:-local}:/target:ro" \
+  --volume "${target_volume}:/target:ro" \
   --volume "$PWD:/work" \
   --volume "tokito-ui-site-npm-cache:/root/.npm" \
   --env "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1" \
