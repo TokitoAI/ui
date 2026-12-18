@@ -86,6 +86,8 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
 
 /// The y of the middle of a capital letter on the first row of `galley`, when
 /// the galley is painted with its top-left at `pos`.
+/// This estimate uses Inter’s cap height and the first glyph’s ascent. Custom fonts
+/// and fallback glyphs can shift the result.
 ///
 /// The middle of a galley's line box is not the middle of its capitals: the
 /// line box carries descender room under the baseline. Centre an icon or a
