@@ -138,6 +138,12 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
             for ink in inks {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(66.0, 32.0), egui::Sense::hover());
                 ui.painter().rect_filled(r, t.radius.rounding_xs(), *ink);
+                ui.painter().rect_stroke(
+                    r,
+                    t.radius.rounding_xs(),
+                    egui::Stroke::new(t.sizes.stroke, t.colors.border),
+                    egui::StrokeKind::Inside,
+                );
             }
         });
     }
@@ -349,6 +355,8 @@ fn focus_trap_walks_in_both_directions_and_restores_trigger() {
                 None,
             );
         h.ctx.memory_mut(|m| m.request_focus(ids[0]));
+        h.run_steps(2);
+        case.snapshot(&mut h, "foundation/trap-before");
         *h.state_mut() = Some(focus::FocusTrap::open(&h.ctx, ids[1]));
         h.run_steps(2);
         assert!(h.ctx.memory(|m| m.has_focus(ids[1])));
@@ -361,7 +369,6 @@ fn focus_trap_walks_in_both_directions_and_restores_trigger() {
                 case.snapshot(&mut h, "foundation/trap-backward");
             }
         }
-        case.snapshot(&mut h, "foundation/trap");
         let trap = h.state_mut().take().unwrap();
         trap.close(&h.ctx);
         h.run_steps(2);

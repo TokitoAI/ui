@@ -257,7 +257,11 @@ fn swipe_and_window_blur() {
         h.input_mut().focused = true;
         h.event(egui::Event::WindowFocused(true));
         h.run_steps(2);
-        case.snapshot(&mut h, "feedback/resumed-window");
+        case.snapshot_same(
+            &mut h,
+            "feedback/resumed-window",
+            "a paused toast timer is invisible, so the window coming back looks like the blurred frame",
+        );
         let start = h.get_by_label("Dismiss notification").rect().center() - egui::vec2(210., 0.);
         let end = start + egui::vec2(145., 0.);
         h.hover_at(start);
@@ -270,8 +274,12 @@ fn swipe_and_window_blur() {
         });
         h.run_steps(1);
         h.hover_at(end);
-        h.run_steps(1);
-        case.snapshot(&mut h, "feedback/toast-swiping");
+        h.run_steps(3);
+        case.snapshot_same(
+            &mut h,
+            "feedback/toast-swiping",
+            "a swipe has no mid-gesture look: the toast is dismissed on release, by how far the pointer travelled",
+        );
         h.event(egui::Event::PointerButton {
             pos: end,
             button: egui::PointerButton::Primary,

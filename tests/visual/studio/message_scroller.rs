@@ -235,7 +235,11 @@ fn scroll_to_message_and_prepended_history_keep_the_place() {
             (after - before).abs() < 2.0,
             "prepending keeps the reader's row: {before} -> {after}"
         );
-        case.snapshot(&mut h, "studio/scroller-prepended");
+        case.snapshot_same(
+            &mut h,
+            "studio/scroller-prepended",
+            "prepended history keeps the reader on the same row, so the frame does not move",
+        );
     });
 }
 

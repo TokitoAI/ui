@@ -23,8 +23,16 @@ impl eframe::App for ToastApp {
     }
 }
 
-fn harness_with_action_toast(palette: Tokens) -> Harness<'static, ToastApp> {
+/// A stack on a pinned clock. Toast expiry otherwise reads the wall clock, and a slow
+/// software-rendered frame on a busy machine would let the toast time out mid-test.
+fn pinned_stack() -> ToastStack {
     let mut stack = ToastStack::default();
+    stack.set_clock(std::time::Instant::now());
+    stack
+}
+
+fn harness_with_action_toast(palette: Tokens) -> Harness<'static, ToastApp> {
+    let mut stack = pinned_stack();
     stack.push_with_action(
         "Boards set to 25 to reach this price break — every line was re-priced for \
          the whole design.",
@@ -121,7 +129,7 @@ fn action_button_click_reports_its_tag_and_dismisses() {
 fn a_line_toast_is_one_short_row_and_a_keyed_push_never_stacks() {
     testing::steps(|case| {
         let palette = case.tokens;
-        let mut stack = ToastStack::default();
+        let mut stack = pinned_stack();
         stack.push_action_line(
             "boards",
             "Boards 10 → 25 · all lines repriced",

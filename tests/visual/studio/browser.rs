@@ -157,7 +157,8 @@ fn a_draggable_card_still_clicks_and_drops_its_payload() {
             "studio/a_draggable_card_still_clicks_and_drops_its_payload-2-hover",
         );
         h.drag_at(card);
-        h.run_steps(1);
+        h.hover_at(card + (target - card) / 6.0);
+        h.run_steps(2);
         case.snapshot(
             &mut h,
             "studio/a_draggable_card_still_clicks_and_drops_its_payload-3-drag",

@@ -222,6 +222,7 @@ fn a_drag_previews_each_stop_but_commits_once_on_release() {
             "forms/a_drag_previews_each_stop_but_commits_once_on_release-2-hover",
         );
         h.drag_at(start);
+        h.hover_at(pos2(stop_x(palette, &h, 2) + 3.0, y));
         h.run_steps(2);
         case.snapshot(
             &mut h,
@@ -335,9 +336,10 @@ fn escape_during_a_drag_cancels_it_and_stays_with_the_slider() {
         assert_eq!(h.state().host_escapes, 0, "the host took the drag's Escape");
         h.drop_at(pos2(stop_x(palette, &h, 3), y));
         h.run_steps(2);
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "forms/escape_during_a_drag_cancels_it_and_stays_with_the_slider-5-drop",
+            "the drag was cancelled by Escape, so the release has nothing left to commit or move",
         );
         assert_eq!(h.state().commits, Vec::<usize>::new());
         assert_eq!(h.state().current, 1);
@@ -367,9 +369,10 @@ fn arrow_keys_step_between_stops_and_commit_when_focused() {
         // Not focused: arrows do nothing.
         h.key_press(egui::Key::ArrowRight);
         h.run_steps(2);
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "forms/arrow_keys_step_between_stops_and_commit_when_focused-2-arrowright",
+            "the slider is not focused, so the arrow key changes nothing",
         );
         assert_eq!(h.state().commits, Vec::<usize>::new());
 
@@ -422,9 +425,10 @@ fn arrow_keys_step_between_stops_and_commit_when_focused() {
         );
         // The accessible value tracks the committed stop.
         assert_eq!(slider_value(&h), Some(1000.0));
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "forms/arrow_keys_step_between_stops_and_commit_when_focused",
+            "the slider is already on the last stop, so another step right changes nothing",
         );
     });
 }
