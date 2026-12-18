@@ -39,7 +39,8 @@ use std::hash::Hash;
 ///
 /// Escape closes the menu. While it is open, Ctrl+1 to Ctrl+9 pick the
 /// matching org row (the hint beside each row shows it), except the active
-/// or a switching one, and only when there is more than one org. Rows take
+/// or a switching one. This requires multiple orgs and switching enabled.
+/// Interactive rows take
 /// part in the menu's Tab order.
 ///
 /// # Accessibility
@@ -86,6 +87,7 @@ pub fn account_menu_with(
         identity_header(ui, t, info);
         menu_separator(ui, t);
         let many = info.orgs.len() > 1;
+        let can_switch = many && info.allow_org_switching;
         menu_label_with_hint(
             ui,
             t,
@@ -94,20 +96,25 @@ pub fn account_menu_with(
             } else {
                 &labels.organization
             },
-            if many { org_menu_shortcut_hint() } else { "" },
+            if can_switch {
+                org_menu_shortcut_hint()
+            } else {
+                ""
+            },
         );
         // ⌃1–9 picks an org while the menu is open.
-        for (idx, key) in ORG_DIGITS.iter().enumerate() {
-            if let Some(org) = org_for_digit(info.orgs, idx) {
-                if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, *key)) {
-                    action = Some(AccountAction::SelectOrg(org.id.to_owned()));
-                    ui.close();
+        if can_switch {
+            for (idx, key) in ORG_DIGITS.iter().enumerate() {
+                if let Some(org) = org_for_digit(info.orgs, idx) {
+                    if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, *key)) {
+                        action = Some(AccountAction::SelectOrg(org.id.to_owned()));
+                        ui.close();
+                    }
                 }
             }
         }
         for (idx, org) in info.orgs.iter().enumerate() {
-            // A single org is display only: there is nothing to switch to.
-            let pickable = many && !org.active && !org.switching;
+            let pickable = can_switch && !org.active && !org.switching;
             let shortcut = if pickable {
                 org_row_shortcut_hint(idx + 1)
             } else {

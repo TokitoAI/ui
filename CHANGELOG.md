@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
+
 ## [1.0.0] - 2026-12-18
 
 The first public release. It has buttons, forms, overlays, layout, data views and feedback components. They share one theme and work with the keyboard and screen readers. From here on, the public API outside the `studio` feature changes only in a major version.

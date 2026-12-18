@@ -11,6 +11,7 @@ use tokito_ui::{testing, theme, Tokens};
 
 struct OrgApp {
     orgs: usize,
+    read_only: bool,
     switching: Option<&'static str>,
     last: Option<AccountAction>,
 }
@@ -32,7 +33,10 @@ impl eframe::App for OrgApp {
                     .switching(self.switching == Some("o3")),
             );
         }
-        let slot = AccountSlot::SignedIn(AccountInfo::new("Joel Libni", "joel@x.dev", &orgs));
+        let slot = AccountSlot::SignedIn(
+            AccountInfo::new("Joel Libni", "joel@x.dev", &orgs)
+                .allow_org_switching(!self.read_only),
+        );
         if let Some(a) = account_slot(ui, &t, "acct", &slot) {
             self.last = Some(a);
         }
@@ -53,6 +57,7 @@ fn org_harness(
             orgs,
             switching,
             last: None,
+            read_only: false,
         }
     })
 }
@@ -328,4 +333,30 @@ fn a_quiet_line_wraps_and_is_a_label() {
         drop(h);
         assert!(wrapped > one_line * 1.5, "{wrapped} vs {one_line}");
     });
+}
+
+#[test]
+fn read_only_memberships_keep_the_check_without_offering_switches() {
+    for rtl in [false, true] {
+        let mut h = org_harness(Tokens::dark(), 3, None, rtl);
+        h.state_mut().read_only = true;
+        open_menu(&mut h);
+        assert!(has(&h, "Organizations"));
+        assert!(has(&h, "Lab bench"));
+        assert_eq!(
+            h.get_by_label_contains("Personal")
+                .accesskit_node()
+                .toggled(),
+            Some(Toggled::True)
+        );
+        assert!(!has(&h, org_menu_shortcut_hint()));
+        assert!(!has(&h, &org_row_shortcut_hint(2)));
+        h.get_by_label_contains("Acme Robotics").click();
+        h.run();
+        assert_eq!(h.state().last, None);
+        assert!(menu_is_open(&h));
+        press_ctrl(&mut h, Key::Num2);
+        assert_eq!(h.state().last, None);
+        assert!(menu_is_open(&h));
+    }
 }
