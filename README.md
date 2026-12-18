@@ -19,11 +19,11 @@ The optional `studio` feature holds controls that only make sense inside Tokito:
 
 ## Install
 
-TokitoUI is not on crates.io yet. Add it as a git dependency:
+Add TokitoUI to your Cargo.toml under `[dependencies]`.
 
 ```toml
 [dependencies]
-tokito_ui = { git = "https://github.com/TokitoAI/ui" }
+tokito_ui = "1.0.0"
 ```
 
 It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.
@@ -94,7 +94,7 @@ The second command adds Tokito's own controls.
 
 ## Documentation
 
-Every public item has API docs, and most have an example. TokitoUI isn't on docs.rs yet, so build the docs locally, from a clone or from a project that depends on it:
+Every public item has API docs, and most have an example. Build the docs locally from a clone or from a project that depends on TokitoUI.
 
 ```sh
 cargo doc --open --all-features -p tokito_ui
