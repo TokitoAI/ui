@@ -47,6 +47,17 @@ impl WebHandle {
             .await
     }
 
+    /// Only reserve the browser shortcut while a mounted demo handles it.
+    pub fn has_command_shortcut(&self) -> bool {
+        use crate::catalog::BlockId;
+
+        self.runner.app_mut::<Web>().is_some_and(|app| {
+            let page = &app.0.page;
+            matches!(page.block, BlockId::AppShell | BlockId::CommandPalette)
+                || crate::content::FAMILIES[page.family].folder == "overlays"
+        })
+    }
+
     /// Stops the app and frees the canvas.
     pub fn destroy(&self) {
         self.runner.destroy();
@@ -61,6 +72,10 @@ impl WebHandle {
 struct Web(SiteApp);
 
 impl eframe::App for Web {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.0.show(ui);
     }

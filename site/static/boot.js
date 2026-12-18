@@ -126,6 +126,16 @@ async function start() {
       matchMedia("(prefers-reduced-motion: reduce)").matches,
       matchMedia("(prefers-contrast: more)").matches,
     );
+    // eframe forwards the key to egui but leaves the browser's search action enabled.
+    // Capture it on the way to the canvas or its hidden text input.
+    $("app-root").addEventListener("keydown", (event) => {
+      if (root.dataset.view !== "live" || event.isComposing || event.altKey || event.shiftKey
+          || event.ctrlKey === event.metaKey || event.key.toLowerCase() !== "k"
+          || !(event.target === $("app") || event.target instanceof HTMLInputElement)
+          || !handle.has_command_shortcut()) return;
+      if (event.cancelable) event.preventDefault();
+      else event.stopPropagation();
+    }, true);
     await Promise.race([
       ready,
       new Promise((_, reject) => setTimeout(() => reject(new Error("the live demo did not draw in time")), READY_TIMEOUT_MS)),
