@@ -42,7 +42,7 @@ ALLOWED = [
 ALLOWED_MAILTO = "mailto:hello@tokito.dev"
 SELF_URL = "https://github.com/TokitoAI/ui"
 
-SKIP_DIRS = {".git", "target"}
+SKIP_DIRS = {".git", "target", "node_modules"}
 CODE_OF_CONDUCT = "CODE_OF_CONDUCT.md"
 
 # (pattern, message). TokitoAI/ is allowed only when it names this repository.

@@ -1,0 +1,24 @@
+# The site release steps for a tag build named site-vMAJOR.MINOR.PATCH. upload.sh uploads this file
+# only for such a tag, and prints that decision to the log first. It has no `if:` conditions: a
+# conditional here could drop the steps without any error, and a tag build would go green with
+# nothing published.
+
+steps:
+  - wait: ~
+
+  # There is no block step. Pushing the tag is the deliberate act, and asking the same person the
+  # same question again is a habit, not a safety control. What guards production is downstream and
+  # automatic: the deploy host verifies the tarball's .sha256 before it extracts anything, probes
+  # the new site after the swap and rolls back on any failure. A tag that does not match the site
+  # tag pattern publishes nothing.
+  - label: ":package: site release"
+    command: .buildkite/steps/site-release.sh
+    # Builds the site and reads it from the shared target volume, so it joins the group that `ci`
+    # in pipeline.yml uses.
+    concurrency: 1
+    concurrency_group: "tokito-ui/target-volume"
+
+  # There is no `trigger:` step either, because a trigger cannot cross from the build cluster to
+  # the deploy cluster. The deploy host pulls instead: it notices the new GitHub release and
+  # deploys it. So this build goes green once the tarball and the release exist, and a failed deploy
+  # shows up in the deploy host's journal, not here.

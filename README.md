@@ -23,7 +23,7 @@ TokitoUI is not on crates.io yet. Add it as a git dependency:
 
 ```toml
 [dependencies]
-tokito_ui = { git = "https://github.com/TokitoAI/ui", tag = "v1.0.0" }
+tokito_ui = { git = "https://github.com/TokitoAI/ui" }
 ```
 
 It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.
@@ -68,7 +68,7 @@ impl eframe::App for Hello {
         let t = theme::tokens(ui.ctx());
         egui::CentralPanel::default().show(ui, |ui| {
             c::page_header(ui, &t, "New project", "You can rename it later.");
-            let name = c::Control::new(ui.id().with("name"), "Project name");
+            let name = c::Control::new(ui.scope_id().with("name"), "Project name");
             c::field(ui, &t, c::FieldOptions::new(name), |ui, control| {
                 c::input(ui, &t, c::InputOptions::new(control), &mut self.name)
             });
