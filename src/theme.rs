@@ -68,10 +68,12 @@ pub fn add_phosphor(fonts: &mut FontDefinitions) {
     // The "phosphor" font carries a 0.1 em downward tweak that sits an icon on a
     // text baseline. The icon family wants none of it: its glyphs are placed by
     // their own centre.
-    egui_phosphor::add_to_fonts(fonts, Variant::Regular);
+    // Use one embedded font for both vertical alignments, including on wasm.
+    let bytes = Variant::Regular.font_bytes();
+    egui_phosphor::add_font_bytes_to_fonts(fonts, "phosphor", bytes);
     fonts.font_data.insert(
         ICON_FONT.to_owned(),
-        egui::FontData::from_static(Variant::Regular.font_bytes())
+        egui::FontData::from_static(bytes)
             .tweak(egui::FontTweak {
                 y_offset_factor: ICON_Y_OFFSET,
                 ..Default::default()
