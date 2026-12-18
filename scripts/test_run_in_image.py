@@ -49,12 +49,32 @@ class TargetVolume(unittest.TestCase):
         self.assertNotEqual(first, self.target("linux-2"))
         self.assertRegex(self.target("linux:1 /runner"), r"^tokito-target-ui-[0-9a-f]{16}:/work/target$")
 
-    def test_site_steps_read_the_volume_they_built(self):
+    def test_site_steps_keep_the_dist_after_target_eviction(self):
         for step in ("site-audit.sh", "site-release.sh"):
             with self.subTest(step=step), tempfile.TemporaryDirectory() as tmp:
                 # Stop at the read-only mount, before any publication step.
                 for name, body in {
-                    "docker": 'printf "%s\\n" "$@" >> mounts\ncase "$*" in *:/target:ro*) exit 42;; esac',
+                    "docker": r"""set -eu
+printf "%s\n" "$@" >> mounts
+for arg in "$@"; do
+    case "$arg" in
+        *:/site-export)
+            export_dir=${arg%:/site-export}
+            mkdir -p target/site-out/dist
+            echo built >target/site-out/dist/index.html
+            # Exercise the copy command from the container, then simulate GC.
+            copy=$(printf '%s\n' "$@" | sed -n '/^    cp -R /p' | sed "s|/work/target|target|g;s|/site-export|$export_dir|g")
+            test -n "$copy"
+            sh -ec "$copy"
+            rm -rf target
+            ;;
+        *:/site-export:ro)
+            test ! -d target
+            test "$(cat "${arg%:/site-export:ro}/dist/index.html")" = built
+            exit 42
+            ;;
+    esac
+done""",
                     "git": "echo 123",
                     "buildkite-agent": "exit 0",
                 }.items():
@@ -77,7 +97,11 @@ class TargetVolume(unittest.TestCase):
                     mounts = handle.read().splitlines()
                 target = self.target("linux-1")
                 self.assertIn(target, mounts)
-                self.assertIn(target.replace(":/work/target", ":/target:ro"), mounts)
+                export = next(arg for arg in mounts if arg.endswith(":/site-export"))
+                self.assertTrue(export.startswith(os.path.join(tmp, "ci-out", "site-export.")))
+                self.assertIn(export + ":ro", mounts)
+                self.assertFalse(os.path.exists(export.removesuffix(":/site-export")))
+                self.assertFalse(any(arg.startswith("tokito-target-") and arg.endswith(":ro") for arg in mounts))
 
     def test_local_volume_stays_compatible(self):
         self.assertEqual(self.target(""), "tokito-target-ui:/work/target")

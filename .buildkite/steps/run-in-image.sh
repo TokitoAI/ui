@@ -41,6 +41,12 @@ docker_args+=(
   --volume "${target_volume}:/work/target"
 )
 
+# The audit and release read their own copy after this container exits.
+# The host may reclaim an unmounted Cargo cache at any time.
+if [[ -n "${SITE_EXPORT_DIR:-}" ]]; then
+  docker_args+=(--volume "$SITE_EXPORT_DIR:/site-export")
+fi
+
 exec docker run "${docker_args[@]}" "$CI_IMAGE" bash -euo pipefail -c '
   # The container starts as root for the reason above, gives the cache volumes
   # to an unprivileged user, then runs the build as that user. The build writes
@@ -54,7 +60,7 @@ exec docker run "${docker_args[@]}" "$CI_IMAGE" bash -euo pipefail -c '
   # writing this config, so it has to land somewhere both can read.
   git config --system --add safe.directory /work
 
-  exec setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
+  setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
     env HOME=/home/build \
         PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
         CARGO_HOME=/usr/local/cargo \
@@ -62,4 +68,10 @@ exec docker run "${docker_args[@]}" "$CI_IMAGE" bash -euo pipefail -c '
         CARGO_TERM_COLOR=always \
         RUST_BACKTRACE=1 \
     just "$@"
+
+  # Rootless uid 0 owns the host temporary directory. Only copy the finished
+  # site after a successful unprivileged build, while target is still mounted.
+  if [[ -d /site-export ]]; then
+    cp -R /work/target/site-out/dist /site-export/
+  fi
 ' bash "$recipe" "$@"

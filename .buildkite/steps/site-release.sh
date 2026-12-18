@@ -3,7 +3,6 @@
 # GitHub release for this tag. The tarball is the artefact: the deploy host downloads it, verifies
 # its .sha256, extracts it and swaps it in.
 set -euo pipefail
-source "$(dirname "$0")/target-volume.sh"
 
 : "${BUILDKITE_TAG:?this step only runs on a tag build}"
 tag="$BUILDKITE_TAG"
@@ -44,12 +43,15 @@ SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
 export SOURCE_DATE_EPOCH
 
 echo "--- :hammer: build and check the site"
-SITE_TAG="$tag" "$(dirname "$0")/run-in-image.sh" site
+# The agent has PrivateTmp, so Docker cannot bind its /tmp.
+site_export="$(mktemp -d "$PWD/ci-out/site-export.XXXXXXXX")"
+trap 'rm -rf -- "$site_export"' EXIT
+SITE_EXPORT_DIR="$site_export" SITE_TAG="$tag" "$(dirname "$0")/run-in-image.sh" site
 
 echo "--- :package: package dist -> ci-out/${name}"
-# --user 0:0 is deliberate under rootless Docker; see run-in-image.sh. The target volume is read-only.
+# --user 0:0 is deliberate under rootless Docker; see run-in-image.sh. The site copy is read-only.
 docker run --rm --user 0:0 \
-  --volume "${target_volume}:/target:ro" \
+  --volume "$site_export:/site-export:ro" \
   --volume "$PWD:/work" \
   --workdir /work \
   --env "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}" \
@@ -57,9 +59,9 @@ docker run --rm --user 0:0 \
   --env "SITE_TAG=${tag}" \
   "${CI_IMAGE:?pipeline.yml sets CI_IMAGE}" \
   bash -euo pipefail -c '
-    test -d /target/site-out/dist || { echo "the build left no dist directory" >&2; exit 1; }
+    test -d /site-export/dist || { echo "the build left no dist directory" >&2; exit 1; }
     # release.json names the tag the deploy host expects. A build that lost SITE_TAG says "dev".
-    python3 scripts/check-site.py /target/site-out/dist --expect-tag "${SITE_TAG}"
+    python3 scripts/check-site.py /site-export/dist --expect-tag "${SITE_TAG}"
     # --sort=name fixes the order, --mtime the timestamps, --owner/--group the ownership, --mode
     # the permission bits (no setuid, setgid or sticky), and gzip -n leaves the name and time out
     # of the gzip header.
@@ -67,7 +69,7 @@ docker run --rm --user 0:0 \
         --mtime="@${SOURCE_DATE_EPOCH}" \
         --owner=0 --group=0 --numeric-owner \
         --mode="u+rw,go+r,go-w,a-st" \
-        -C /target/site-out/dist -cf - . \
+        -C /site-export/dist -cf - . \
       | gzip -n -9 > "ci-out/${TAR_NAME}"
     # The deploy host refuses the whole archive for any member that is not a plain file or a
     # directory, or that has a setuid, setgid or sticky bit. Fail here, before anything is published.
