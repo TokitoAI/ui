@@ -179,7 +179,11 @@ fn width_eases_to_the_new_label_and_the_dot_adds_room() {
             (first - saved).abs() < 0.5,
             "width jumped from {saved} to {first}"
         );
-        case.snapshot(&mut h, "studio/save-status-transition-start");
+        case.snapshot_same(
+            &mut h,
+            "studio/save-status-transition-start",
+            "the width has not started to ease on the first step, so the frame is the rest frame",
+        );
         h.run_steps(9);
         assert!(h.state().width > saved);
         case.snapshot(&mut h, "studio/save-status-transition-midpoint");
@@ -239,9 +243,10 @@ fn clicking_requests_the_popover_which_stays_open_for_inner_clicks() {
         );
         h.get_by_label("Retry now").click();
         h.run_steps(3);
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "studio/clicking_requests_the_popover_which_stays_open_for_inner_clicks-4-click",
+            "a second inner click leaves the popover as the first one did",
         );
         assert_eq!(h.state().popover_clicks, 2);
         // The trigger toggles it closed. The open popover is labelled by the

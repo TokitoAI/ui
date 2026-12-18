@@ -138,6 +138,12 @@ fn palette(ui: &mut egui::Ui, t: &Tokens) {
             for ink in inks {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(66.0, 32.0), egui::Sense::hover());
                 ui.painter().rect_filled(r, t.radius.rounding_xs(), *ink);
+                ui.painter().rect_stroke(
+                    r,
+                    t.radius.rounding_xs(),
+                    egui::Stroke::new(t.sizes.stroke, t.colors.border),
+                    egui::StrokeKind::Inside,
+                );
             }
         });
     }
@@ -349,6 +355,8 @@ fn focus_trap_walks_in_both_directions_and_restores_trigger() {
                 None,
             );
         h.ctx.memory_mut(|m| m.request_focus(ids[0]));
+        h.run_steps(2);
+        case.snapshot(&mut h, "foundation/trap-before");
         *h.state_mut() = Some(focus::FocusTrap::open(&h.ctx, ids[1]));
         h.run_steps(2);
         assert!(h.ctx.memory(|m| m.has_focus(ids[1])));
@@ -361,7 +369,6 @@ fn focus_trap_walks_in_both_directions_and_restores_trigger() {
                 case.snapshot(&mut h, "foundation/trap-backward");
             }
         }
-        case.snapshot(&mut h, "foundation/trap");
         let trap = h.state_mut().take().unwrap();
         trap.close(&h.ctx);
         h.run_steps(2);
@@ -426,4 +433,388 @@ fn keyboard_scope_and_typeahead_timeout() {
             assert_eq!(keyboard::escape_owner(&h.ctx), Some(row_ids[2]));
         },
     );
+}
+
+/// The ink centre of a glyph painted `CENTER_CENTER` at `at`, measured from the painted shapes.
+fn icon_offset(t: Tokens, glyph: &str, size: f32) -> f32 {
+    let at = egui::pos2(40.0, 40.0);
+    let mut h = testing::builder(t)
+        .with_size([80.0, 80.0])
+        .build_ui(move |ui| {
+            ui.painter().text(
+                at,
+                egui::Align2::CENTER_CENTER,
+                glyph,
+                tokito_ui::icons::font(size),
+                egui::Color32::WHITE,
+            );
+        });
+    h.run();
+    testing::ink_rect(&h, glyph).center().y - at.y
+}
+
+#[test]
+fn icon_glyphs_are_centred_on_the_point_they_are_painted_at() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for glyph in [ph::X, ph::PLUS, ph::MINUS, ph::CHECK, ph::GEAR_SIX] {
+            for size in [t.sizes.icon_sm, t.sizes.icon_md, t.sizes.icon_lg] {
+                let offset = icon_offset(t, glyph, size);
+                assert!(
+                    offset.abs() <= 0.5,
+                    "{glyph:?} at {size} pt sits {offset:+.2} pt from the point it was centred on"
+                );
+            }
+        }
+    }
+}
+
+/// The outer edge of a painted rectangle's stroke.
+fn stroke_outer(shape: &egui::epaint::RectShape) -> egui::Rect {
+    match shape.stroke_kind {
+        egui::StrokeKind::Inside => shape.rect,
+        egui::StrokeKind::Middle => shape.rect.expand(shape.stroke.width / 2.0),
+        egui::StrokeKind::Outside => shape.rect.expand(shape.stroke.width),
+    }
+}
+
+/// The rectangles with a visible stroke in `colour` that the harness painted.
+fn stroked(h: &egui_kittest::Harness<'_>, colour: Color32) -> Vec<egui::epaint::RectShape> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Rect(r) = shape {
+            if r.stroke.color == colour && r.stroke.width > 0.0 {
+                out.push(r.clone());
+            }
+        }
+    });
+    out
+}
+
+/// V11: a control's stroke ends on the control's bounds, not half a point outside them.
+#[test]
+fn a_control_stroke_ends_on_its_bounds() {
+    use tokito_ui::components::*;
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size([360.0, 200.0])
+            .build_ui(move |ui| {
+                ui.horizontal(|ui| {
+                    text_button_sized(ui, &t, ButtonKind::Secondary, ButtonSize::Md, "Cancel");
+                    let _ = number_input(
+                        ui,
+                        &t,
+                        "quantity",
+                        "Quantity",
+                        3,
+                        0,
+                        10,
+                        120.0,
+                        NumberInputStyle::Field,
+                    );
+                    let _ = select(ui, &t, "size", "Medium", 120.0, |_| {});
+                });
+            });
+        h.run_steps(3);
+        for (label, bounds) in [
+            ("Cancel", h.get_by_label("Cancel").rect()),
+            // The number input's node is its inner editor, so its frame is checked by size.
+            (
+                "Quantity",
+                egui::Rect::from_center_size(
+                    h.get_by_label("Quantity").rect().center(),
+                    egui::vec2(120.0, t.sizes.control_md),
+                ),
+            ),
+            ("Medium", h.get_by_role(egui::Role::ComboBox).rect()),
+        ] {
+            let outer = stroked(&h, t.colors.border)
+                .into_iter()
+                .chain(stroked(&h, t.colors.border_strong))
+                .map(|shape| stroke_outer(&shape))
+                .find(|outer| outer.center().distance(bounds.center()) < 1.0)
+                .unwrap_or_else(|| panic!("{label} paints no stroke around {bounds:?}"));
+            for (a, b) in [
+                (outer.left(), bounds.left()),
+                (outer.right(), bounds.right()),
+                (outer.top(), bounds.top()),
+                (outer.bottom(), bounds.bottom()),
+            ] {
+                assert!(
+                    (a - b).abs() <= 0.01,
+                    "{label}: the stroke ends at {outer:?}, the control is {bounds:?}"
+                );
+            }
+        }
+    }
+}
+
+fn both() -> [Tokens; 2] {
+    [Tokens::dark(), Tokens::light()]
+}
+
+/// The visuals egui paints with once the theme is applied.
+fn visuals(t: Tokens) -> egui::Visuals {
+    let h = testing::builder(t).build_ui(|_| {});
+    h.ctx.global_style().visuals.clone()
+}
+
+/// V1: egui's own widgets fill with tokens, and a pressed or focused control does not turn teal.
+#[test]
+fn egui_widgets_use_the_token_fills_and_focus_shows_only_the_ring() {
+    for t in both() {
+        let v = visuals(t);
+        for (name, fill) in [
+            ("hovered", v.widgets.hovered.weak_bg_fill),
+            ("active", v.widgets.active.weak_bg_fill),
+            ("open", v.widgets.open.weak_bg_fill),
+        ] {
+            assert!(
+                fill == t.colors.card_hover || fill == t.colors.muted,
+                "{name}.weak_bg_fill is {fill:?}, not card_hover or muted"
+            );
+        }
+        assert_eq!(v.widgets.active.bg_stroke.color, t.colors.border_strong);
+    }
+    let t = Tokens::light();
+    let mut h = testing::builder(t).build_ui(|ui| {
+        let _ = ui.button("Plain");
+    });
+    h.run_steps(2);
+    let pos = h.get_by_label("Plain").rect().center();
+    h.hover_at(pos);
+    h.run_steps(3);
+    let mut fills = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Rect(r) = shape {
+            fills.push(r.fill);
+        }
+    });
+    assert!(
+        fills.contains(&t.colors.card_hover),
+        "a hovered egui button paints {fills:?}, not card_hover"
+    );
+}
+
+/// V1: a keyboard-focused select shows focus through the ring alone.
+#[test]
+fn a_focused_select_does_not_stroke_in_the_primary_colour() {
+    use tokito_ui::components::*;
+    for t in both() {
+        let choices = [Choice::new(1u8, "Alpha"), Choice::new(2u8, "Bravo")];
+        let mut h = testing::builder(t)
+            .with_size([260.0, 120.0])
+            .build_ui_state(
+                move |ui, selected: &mut Option<u8>| {
+                    native_select(
+                        ui,
+                        &t,
+                        NativeSelectOptions::new(Control::new(Id::unique("format"), "Format"))
+                            .placeholder("Choose"),
+                        &choices,
+                        selected,
+                    );
+                },
+                None,
+            );
+        h.run_steps(2);
+        h.key_press(Key::Tab);
+        h.run_steps(3);
+        assert!(h.get_by_role(egui::Role::ComboBox).is_focused());
+        assert!(
+            !testing::stroke_colours(&h).contains(&t.colors.primary),
+            "a focused select strokes in the primary colour"
+        );
+    }
+}
+
+/// V2: the text caret is the foreground colour.
+#[test]
+fn the_text_caret_is_the_foreground_colour() {
+    for t in both() {
+        assert_eq!(visuals(t).text_cursor.stroke.color, t.colors.foreground);
+        let mut h = testing::builder(t).with_size([240.0, 80.0]).build_ui_state(
+            move |ui, value: &mut String| {
+                let r = tokito_ui::components::text_input(ui, &t, "name", value, "Name", 160.0);
+                ui.memory_mut(|m| m.request_focus(r.id));
+            },
+            String::new(),
+        );
+        h.ctx
+            .global_style_mut(|s| s.visuals.text_cursor.blink = false);
+        h.run_steps(4);
+        let mut caret = false;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::LineSegment { points, stroke } = shape {
+                caret |= stroke.color == t.colors.foreground && points[0].x == points[1].x;
+            }
+        });
+        assert!(
+            caret,
+            "a focused input paints no caret in the foreground colour"
+        );
+    }
+}
+
+/// V3: the light hover fill is visible on a card.
+#[test]
+fn the_light_hover_fill_is_visible_on_a_card() {
+    let light = Tokens::light();
+    let ratio = testing::contrast(light.colors.card_hover, light.colors.card);
+    assert!(
+        ratio >= 1.10,
+        "light card_hover is {ratio:.3} to 1 against card"
+    );
+}
+
+/// V3: a pressed control differs from a hovered one.
+#[test]
+fn pressed_differs_from_hover() {
+    use tokito_ui::components::*;
+    for t in both() {
+        let button_fill = |press: bool| {
+            let mut h = testing::builder(t)
+                .with_size([200.0, 80.0])
+                .build_ui(move |ui| {
+                    text_button_sized(ui, &t, ButtonKind::Secondary, ButtonSize::Md, "Cancel");
+                });
+            h.run_steps(2);
+            let rect = h.get_by_label("Cancel").rect();
+            h.hover_at(rect.center());
+            h.run_steps(3);
+            if press {
+                h.event(egui::Event::PointerButton {
+                    pos: rect.center(),
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                });
+                h.run_steps(3);
+            }
+            let mut fill = Color32::TRANSPARENT;
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Rect(r) = shape {
+                    if r.rect.width() > 40.0 && r.fill.a() > 0 {
+                        fill = r.fill;
+                    }
+                }
+            });
+            fill
+        };
+        let (hover, pressed) = (button_fill(false), button_fill(true));
+        assert_ne!(
+            hover, pressed,
+            "a pressed Secondary button paints its hover fill"
+        );
+    }
+}
+
+/// V5: a snapshot is opaque to its last pixel, and a light one ends in the page background.
+#[test]
+fn a_snapshot_is_opaque_over_the_background() {
+    for t in both() {
+        let mut h = testing::builder(t).with_size([120.0, 60.0]).build_ui(|ui| {
+            ui.label("Hello");
+        });
+        h.run_steps(3);
+        let image = testing::snapshot_image(&mut h, &t);
+        assert!(image.pixels().all(|p| p[3] == 255));
+        let corner = image.get_pixel(image.width() - 1, image.height() - 1);
+        let bg = t.colors.background;
+        assert_eq!(corner.0, [bg.r(), bg.g(), bg.b(), 255]);
+    }
+}
+
+/// V13: in a `theme::row` a label and an icon button share a centre line, and a row is never
+/// shorter than the minimum target.
+#[test]
+fn a_row_centres_a_label_on_an_icon_button() {
+    for t in both() {
+        let mut h = testing::builder(t)
+            .with_size([300.0, 80.0])
+            .with_pixels_per_point(2.0)
+            .build_ui(move |ui| {
+                theme::row(ui, |ui| {
+                    ui.label("Conversations");
+                    tokito_ui::components::icon_button(
+                        ui,
+                        &t,
+                        ph::GEAR_SIX,
+                        t.sizes.target_size,
+                        t.colors.foreground,
+                    );
+                });
+            });
+        h.run_steps(3);
+        let alone = std::cell::Cell::new(0.0);
+        let mut other = testing::builder(t).with_size([300.0, 80.0]).build_ui(|ui| {
+            alone.set(
+                theme::row(ui, |ui| ui.label("Conversations"))
+                    .response
+                    .rect
+                    .height(),
+            );
+        });
+        other.run_steps(3);
+        assert!(
+            alone.get() >= focus::target(&t, egui::Vec2::ZERO).y,
+            "a row holding only a label is {} tall, under the minimum target",
+            alone.get()
+        );
+        let label = testing::ink_rect(&h, "C").center().y;
+        let button = h.get_by_label("Settings").rect().center().y;
+        // Inter's capitals sit 0.06 em below the middle of egui's line box (1 pt at 16 pt), so a
+        // label cannot share a centre with a button to better than that.
+        assert!(
+            (label - button).abs() <= 1.1,
+            "the label's capitals are at {label}, the button at {button}"
+        );
+    }
+}
+
+/// V14: warning_soft is opaque and warm.
+#[test]
+fn warning_soft_is_opaque_and_warm() {
+    for t in both() {
+        let soft = t.colors.warning_soft;
+        assert_eq!(soft.a(), 255);
+        assert!(soft.r() > soft.b(), "{soft:?} is not warm");
+    }
+}
+
+/// V4: an icon beside a label sits on the middle of the label's capitals, in `icon_text` and in a
+/// button with a leading icon.
+#[test]
+fn an_icon_beside_a_label_shares_the_centre_of_its_capitals() {
+    use tokito_ui::components::*;
+    for t in both() {
+        let mut h = testing::builder(t)
+            .with_size([300.0, 120.0])
+            .with_pixels_per_point(2.0)
+            .build_ui(move |ui| {
+                ui.label(tokito_ui::icons::icon_text(
+                    ph::FOLDER,
+                    t.sizes.icon_md,
+                    "Hello",
+                    t.typography.body,
+                    t.colors.foreground,
+                ));
+                let _ = Button::new("Zoom")
+                    .leading_icon(ph::GEAR_SIX)
+                    .variant(ActionVariant::Outline)
+                    .show(ui, &t);
+            });
+        h.run_steps(3);
+        let caps = testing::ink_rect(&h, "H").center().y;
+        let folder = testing::ink_rect(&h, ph::FOLDER).center().y;
+        assert!(
+            (folder - caps).abs() <= 0.75,
+            "icon_text: the folder is at {folder}, the capitals at {caps}"
+        );
+        let caps = testing::ink_rect(&h, "Z").center().y;
+        let gear = testing::ink_rect(&h, ph::GEAR_SIX).center().y;
+        assert!(
+            (gear - caps).abs() <= 0.75,
+            "button: the gear is at {gear}, the capitals at {caps}"
+        );
+    }
 }

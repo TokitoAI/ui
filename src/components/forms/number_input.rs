@@ -170,12 +170,11 @@ fn integer_editor(
     if fill.a() > 0 {
         ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     }
-    let border = if focused { t.colors.primary } else { border };
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_sm(),
         Stroke::new(t.sizes.stroke, validation.border(t, border)),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     let edit_rect = rect.shrink2(vec2(t.spacing.s2, 0.0));
     let mut edit_ui = ui.new_child(

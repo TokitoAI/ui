@@ -81,7 +81,11 @@ fn modal_honours_explicit_close_while_a_child_owns_escape() {
         h.key_press(egui::Key::Escape);
         h.run_steps(3);
         assert!(*h.state());
-        case.snapshot(&mut h, "overlays/escape-owner-escape");
+        case.snapshot_same(
+            &mut h,
+            "overlays/escape-owner-escape",
+            "the body claims Escape, so the modal ignores it and stays as it was",
+        );
         h.get_by_label("Apply").click();
         h.run_steps(4);
         assert!(!*h.state());

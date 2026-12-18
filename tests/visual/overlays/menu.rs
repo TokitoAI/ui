@@ -115,7 +115,11 @@ fn a_display_only_menu_row_does_not_click() {
         h.get_by_label("Personal").click();
         h.run();
         assert!(!h.state().clicked);
-        case.snapshot(&mut h, "overlays/a_display_only_menu_row_does_not_click");
+        case.snapshot_same(
+            &mut h,
+            "overlays/a_display_only_menu_row_does_not_click",
+            "a display-only row neither hovers nor clicks, so the click changes nothing",
+        );
     });
 }
 

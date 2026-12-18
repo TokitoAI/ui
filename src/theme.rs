@@ -35,7 +35,23 @@ use std::sync::Arc;
 /// family. Rendering icons through the dedicated family guarantees Phosphor's
 /// Private-Use-Area codepoints are never intercepted by a text font that
 /// happens to occupy the same PUA range (e.g. Inter Variable).
+///
+/// The family holds its own copy of the font, with no vertical tweak, so a
+/// glyph painted at a point centres on it. The proportional fallback keeps
+/// egui-phosphor's tweak, which sits an icon on a text baseline.
 pub const ICON_FAMILY: &str = "phosphor";
+
+/// The name of the icon font copy that [`ICON_FAMILY`] resolves to.
+const ICON_FONT: &str = "tokito-icons";
+
+/// How far the icon font copy is shifted down, as a fraction of the font size, so
+/// the centre of an icon's em box lands on the point it is painted at.
+const ICON_Y_OFFSET: f32 = 0.0;
+
+/// The cap height of Inter as a fraction of its em, the height of an upper
+/// case letter. [`cap_center_y`] reads it to find the middle of a label's
+/// capitals.
+pub const INTER_CAP_EM: f32 = 1490.0 / 2048.0;
 
 /// Register the Phosphor icon font on `fonts`.
 ///
@@ -48,11 +64,76 @@ pub const ICON_FAMILY: &str = "phosphor";
 /// ctx.set_fonts(fonts);
 /// ```
 pub fn add_phosphor(fonts: &mut FontDefinitions) {
-    egui_phosphor::add_to_fonts(fonts, egui_phosphor::Variant::Regular);
+    use egui_phosphor::Variant;
+    // The "phosphor" font carries a 0.1 em downward tweak that sits an icon on a
+    // text baseline. The icon family wants none of it: its glyphs are placed by
+    // their own centre.
+    // Use one embedded font for both vertical alignments, including on wasm.
+    let bytes = Variant::Regular.font_bytes();
+    egui_phosphor::add_font_bytes_to_fonts(fonts, "phosphor", bytes);
+    fonts.font_data.insert(
+        ICON_FONT.to_owned(),
+        egui::FontData::from_static(bytes)
+            .tweak(egui::FontTweak {
+                y_offset_factor: ICON_Y_OFFSET,
+                ..Default::default()
+            })
+            .into(),
+    );
     fonts.families.insert(
         FontFamily::Name(ICON_FAMILY.into()),
-        vec!["phosphor".to_owned()],
+        vec![ICON_FONT.to_owned()],
     );
+}
+
+/// The y of the middle of a capital letter on the first row of `galley`, when
+/// the galley is painted with its top-left at `pos`.
+/// This estimate uses Inter’s cap height and the first glyph’s ascent. Custom fonts
+/// and fallback glyphs can shift the result.
+///
+/// The middle of a galley's line box is not the middle of its capitals: the
+/// line box carries descender room under the baseline. Centre an icon or a
+/// close button on this, not on the galley's height, to line it up with what
+/// the eye reads as the text's centre.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let galley = ui.painter().layout_no_wrap(
+///     "Title".to_owned(),
+///     egui::FontId::proportional(20.0),
+///     egui::Color32::WHITE,
+/// );
+/// let y = tokito_ui::theme::cap_center_y(&galley, egui::pos2(0.0, 10.0));
+/// assert!(y > 10.0 && y < 10.0 + galley.size().y);
+/// # });
+/// ```
+#[must_use]
+pub fn cap_center_y(galley: &egui::Galley, pos: egui::Pos2) -> f32 {
+    let Some(row) = galley.rows.first() else {
+        return pos.y + galley.size().y / 2.0;
+    };
+    let ascent = row.glyphs.first().map_or(0.0, |glyph| glyph.font_ascent);
+    let size = galley
+        .job
+        .sections
+        .first()
+        .map_or(0.0, |section| section.format.font_id.size);
+    pos.y + row.pos.y + ascent - INTER_CAP_EM * size / 2.0
+}
+
+/// Mixes a pressed control's fill toward `foreground`, by `opacity.pressed`.
+///
+/// A pressed control starts from the fill it shows on hover, so a held
+/// button reads differently from a hovered one.
+///
+/// ```
+/// use tokito_ui::{theme, Tokens};
+/// let t = Tokens::light();
+/// assert_ne!(theme::pressed(t.colors.card_hover, &t), t.colors.card_hover);
+/// ```
+#[must_use]
+pub fn pressed(base: egui::Color32, t: &Tokens) -> egui::Color32 {
+    crate::lerp_color(base, t.colors.foreground, t.opacity.pressed)
 }
 
 /// Returns `rt` at weight `w` (`wght` axis). egui's `.strong()` changes *colour*, not
@@ -309,9 +390,19 @@ pub fn horizontal(ctx: &Context, align: egui::Align) -> egui::Layout {
 }
 
 /// A horizontal [`egui::Layout`] that flows from the end edge toward the start
-/// edge: right to left, or left to right in [`Direction::Rtl`].
-#[cfg(feature = "studio")]
-pub(crate) fn horizontal_end(ctx: &Context, align: egui::Align) -> egui::Layout {
+/// edge: right to left, or left to right in [`Direction::Rtl`]. Use it for the
+/// trailing controls of a row.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let layout = tokito_ui::theme::horizontal_end(ui.ctx(), egui::Align::Center);
+/// ui.with_layout(layout, |ui| {
+///     ui.label("Last");
+///     ui.label("First from the end");
+/// });
+/// # });
+/// ```
+pub fn horizontal_end(ctx: &Context, align: egui::Align) -> egui::Layout {
     if is_rtl(ctx) {
         egui::Layout::left_to_right(align)
     } else {
@@ -322,15 +413,25 @@ pub(crate) fn horizontal_end(ctx: &Context, align: egui::Align) -> egui::Layout 
 /// [`egui::Ui::horizontal`], but always flowing in the reading direction. The
 /// egui method follows the parent column, which is left to right unless the
 /// parent happens to be a right-aligned column.
-#[cfg(feature = "studio")]
-pub(crate) fn row<R>(
-    ui: &mut egui::Ui,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<R> {
-    let size = egui::vec2(
-        ui.available_size_before_wrap().x,
-        ui.spacing().interact_size.y,
-    );
+///
+/// The row is as tall as the minimum hit target, so a label added before
+/// icon buttons centres on them.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// tokito_ui::theme::row(ui, |ui| {
+///     ui.label("Conversations");
+/// });
+/// # });
+/// ```
+pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let t = tokens(ui.ctx());
+    let height = ui
+        .spacing()
+        .interact_size
+        .y
+        .max(crate::focus::target(&t, egui::Vec2::ZERO).y);
+    let size = egui::vec2(ui.available_size_before_wrap().x, height);
     let layout = horizontal(ui.ctx(), egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, add)
 }
@@ -359,6 +460,7 @@ fn install(ctx: &Context, t: &Tokens) {
     visuals.extreme_bg_color = t.colors.card; // editable widget backgrounds
     visuals.faint_bg_color = t.colors.card;
     visuals.hyperlink_color = t.colors.primary;
+    visuals.text_cursor.stroke = Stroke::new(t.sizes.stroke_heavy, t.colors.foreground);
 
     visuals.widgets.noninteractive.bg_fill = t.colors.card;
     visuals.widgets.noninteractive.fg_stroke =
@@ -373,16 +475,21 @@ fn install(ctx: &Context, t: &Tokens) {
     visuals.widgets.inactive.corner_radius = t.radius.rounding_sm();
 
     visuals.widgets.hovered.bg_fill = t.colors.card_hover;
+    visuals.widgets.hovered.weak_bg_fill = t.colors.card_hover;
     visuals.widgets.hovered.fg_stroke = Stroke::new(t.sizes.stroke, t.colors.foreground);
     visuals.widgets.hovered.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
     visuals.widgets.hovered.corner_radius = t.radius.rounding_sm();
 
+    // egui styles a focused widget as `active`, so its border must match the
+    // hovered one: focus shows through the ring alone.
     visuals.widgets.active.bg_fill = t.colors.card_hover;
+    visuals.widgets.active.weak_bg_fill = t.colors.muted;
     visuals.widgets.active.fg_stroke = Stroke::new(t.sizes.stroke, t.colors.foreground);
-    visuals.widgets.active.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.primary);
+    visuals.widgets.active.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
     visuals.widgets.active.corner_radius = t.radius.rounding_sm();
 
     visuals.widgets.open.bg_fill = t.colors.card;
+    visuals.widgets.open.weak_bg_fill = t.colors.card_hover;
     visuals.widgets.open.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
     visuals.widgets.open.corner_radius = t.radius.rounding_sm();
 

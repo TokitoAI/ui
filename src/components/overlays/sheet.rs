@@ -1,5 +1,5 @@
 //! Sheet: a panel that slides in from a screen edge.
-use super::dialog::{body_and_footer, close_button, header, Body, DialogLabels, Slot};
+use super::dialog::{body_and_footer, close_button, header, Body, DialogLabels, FooterAlign, Slot};
 use super::engine::floating::Floating;
 use super::engine::modal::{ModalPlacement, ModalSurface};
 use super::engine::{
@@ -264,7 +264,11 @@ impl<'a> Sheet<'a> {
                     t,
                     title.as_deref().unwrap_or(""),
                     description.as_deref(),
-                    show_x,
+                    if show_x {
+                        CloseSlot::Button
+                    } else {
+                        CloseSlot::Reserved
+                    },
                 )
             });
             if let Some(d) = head.as_ref().and_then(|h| h.description) {
@@ -276,6 +280,7 @@ impl<'a> Sheet<'a> {
                 fill: true,
                 narrow,
                 inset: Margin::ZERO,
+                footer_align: FooterAlign::End,
             };
             let r = body_and_footer(ui, t, &spec, add, footer);
             if let Some(slot) = head.and_then(|h| h.x_slot) {

@@ -85,13 +85,13 @@ pub fn banner(
         accent.gamma_multiply(t.opacity.banner),
     );
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_md(),
         Stroke::new(
             t.sizes.stroke,
             accent.gamma_multiply(t.opacity.banner_border),
         ),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     ui.painter().text(
         pos2(

@@ -417,7 +417,7 @@ impl Default for Colors {
             row_selected: Color32::from_rgba_unmultiplied(255, 255, 255, 22),
             destructive: Color32::from_rgb(0xff, 0x85, 0x8e),
             warning: Color32::from_rgb(0xe0, 0xa4, 0x3f),
-            warning_soft: Color32::from_rgba_unmultiplied(0xe0, 0xa4, 0x3f, 0x0c),
+            warning_soft: Color32::from_rgb(0x32, 0x2c, 0x22),
             success: Color32::from_rgb(0x3e, 0xcf, 0x8e),
             org_mark: Color32::from_rgb(0xd3, 0xd6, 0xff),
             primary_hover: Color32::from_rgb(0x26, 0xcf, 0xb4),
@@ -456,7 +456,9 @@ impl Colors {
             avatar_palette: AVATAR_PALETTE,
             avatar_foreground: Color32::WHITE,
             switch_thumb: Color32::WHITE,
-            slider_thumb: Color32::BLACK,
+            // Black, not `foreground` (#14171D): that is 2.896:1 on `slider_fill` and the
+            // minimum is 3:1.
+            slider_thumb: Color32::from_rgb(0x00, 0x00, 0x00),
             slider_track: Color32::from_rgb(0x77, 0x7f, 0x8b),
             slider_fill: Color32::from_rgb(0x00, 0x6e, 0x5d),
             brand_tile: Color32::from_rgb(0x07, 0x10, 0x1e),
@@ -465,7 +467,7 @@ impl Colors {
             backdrop: Color32::from_black_alpha(150),
             background: Color32::from_rgb(0xf3, 0xf5, 0xf8),
             card: Color32::from_rgb(0xff, 0xff, 0xff),
-            card_hover: Color32::from_rgb(0xfb, 0xfc, 0xfe),
+            card_hover: Color32::from_rgb(0xee, 0xf1, 0xf5),
             border_strong: Color32::from_rgb(0x53, 0x5e, 0x6d),
             subtle_foreground: Color32::from_rgb(0x4e, 0x57, 0x66),
             disabled_foreground: Color32::from_rgb(0xaa, 0xb2, 0xbd),
@@ -475,7 +477,7 @@ impl Colors {
             row_selected: Color32::from_rgba_unmultiplied(20, 23, 29, 18),
             destructive: Color32::from_rgb(0xb0, 0x24, 0x37),
             warning: Color32::from_rgb(0x85, 0x51, 0x00),
-            warning_soft: Color32::from_rgba_unmultiplied(0xe0, 0xa4, 0x3f, 0x16),
+            warning_soft: Color32::from_rgb(0xfb, 0xf2, 0xe4),
             success: Color32::from_rgb(0x08, 0x70, 0x44),
             org_mark: Color32::from_rgb(0x44, 0x47, 0xe2),
             primary_hover: Color32::from_rgb(0x00, 0x63, 0x54),
@@ -899,6 +901,8 @@ pub struct Opacity {
     pub avatar_border: f32,
     /// How far a filled icon button's glyph moves toward `foreground` while hovered, 0 to 1 (0.3); ghost icon buttons use the full hover amount.
     pub icon_hover: f32,
+    /// How far a pressed control's hover fill moves toward `foreground`, 0 to 1 (0.12), so a held button reads differently from a hovered one. See [`crate::theme::pressed`].
+    pub pressed: f32,
     /// Alpha of the `primary_soft` wash behind a selected table row, calendar day or stat tile, and of a gradient area chart at its upper edge (0.75).
     pub selection: f32,
     /// Alpha of the hover wash over a table row and a navigation menu row (0.7).
@@ -932,6 +936,7 @@ impl Default for Opacity {
             skeleton_pulse: 0.45,
             avatar_border: 0.6,
             icon_hover: 0.3,
+            pressed: 0.12,
             selection: 0.75,
             row_hover: 0.7,
             stat_border: 0.45,

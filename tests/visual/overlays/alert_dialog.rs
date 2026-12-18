@@ -214,3 +214,47 @@ fn a_busy_alert_dialog_cannot_be_dismissed() {
         case.snapshot(&mut h, "overlays/alert-dialog-busy");
     });
 }
+
+/// V9: the spinner of a busy alert shares a centre line with its buttons.
+#[test]
+fn the_busy_spinner_is_centred_on_the_action_button() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = harness(t, Cfg { busy: true, ..BASE }, true);
+        let track = t.colors.primary.gamma_multiply(t.opacity.spinner_track);
+        let mut spinner = None;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Circle(c) = shape {
+                if c.stroke.color == track {
+                    spinner = Some(c.center.y);
+                }
+            }
+        });
+        let spinner = spinner.expect("the busy action paints a spinner");
+        let action = h.get_by_label("Delete").rect().center().y;
+        assert!(
+            (spinner - action).abs() <= 0.5,
+            "the spinner is at {spinner}, the action at {action}"
+        );
+    }
+}
+
+/// V9: the footer of a small alert is centred under its centred title.
+#[test]
+fn a_small_alert_centres_its_footer_under_the_title() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let cfg = Cfg {
+            size: AlertDialogSize::Sm,
+            ..BASE
+        };
+        let h = harness(t, cfg, true);
+        let title = testing::text_span(&h, "Delete this project?");
+        let cancel = h.get_by_label("Cancel").rect();
+        let delete = h.get_by_label("Delete").rect();
+        let footer = (cancel.left().min(delete.left()) + cancel.right().max(delete.right())) / 2.0;
+        assert!(
+            (footer - (title.0 + title.1) / 2.0).abs() <= 0.5,
+            "the footer is centred at {footer}, the title at {}",
+            (title.0 + title.1) / 2.0
+        );
+    }
+}

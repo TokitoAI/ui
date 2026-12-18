@@ -1010,10 +1010,10 @@ fn draw_carousel_btn_at(
     let radius = egui::CornerRadius::same((rect.width().min(rect.height()) * 0.5) as u8);
     ui.painter().rect_filled(rect, radius, fill);
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         radius,
         Stroke::new(t.sizes.stroke, border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     ui.painter().text(
         rect.center(),

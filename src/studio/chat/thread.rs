@@ -240,10 +240,10 @@ pub fn thread_row_with(
     // instead of a muddy slab (matches the active tab pill).
     if selected {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             t.radius.rounding_sm(),
             Stroke::new(t.sizes.stroke, t.colors.primary),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
     let dim = if disabled { t.opacity.disabled } else { 1.0 };

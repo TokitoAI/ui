@@ -9,6 +9,18 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - A focused command palette or combobox search field no longer shows a second line under its focus ring. The row's hairline stuck out past the ring's rounded corners; it is now drawn only while the ring is not.
 - The library no longer panics in the browser. It read the clock through `std::time::Instant`, which panics on `wasm32-unknown-unknown`, so the first toast or settings status crashed a web app. It now uses `web_time::Instant`, which is std's type on native, so no signature changes there. `just ci` fails when `src/` names std's `Instant` or `SystemTime::now`.
 - Tab no longer wraps back to the top of the page when it lands on a slider, a range slider, a `segmented` control or a field label. These widgets asked egui to ignore focus after egui had already handed it to them, which dropped focus, so nothing after them could be reached with the keyboard. Each of them now takes clicks and drags without being a Tab stop. Only the selected `segmented` segment is a Tab stop, as its documentation says. This also changes what opens focused: a sheet, dialog, drawer or popover whose first focusable item is a field label, a slider rail or an unselected segment now focuses that control when it opens, where before it opened with nothing focused. Clicking an enabled field label now reliably moves focus to its control, as its documentation says, and the label keeps its accessible bounds and click action.
+- Visual polish, part one, the shared foundation. Every snapshot changes once, because of three of these fixes (the icon centring, the opaque snapshot canvas and the stroke rule):
+  - Icons are centred on the point they are painted at. egui-phosphor draws every glyph a tenth of its size low, and an icon beside a label now shares the centre of the label's capitals.
+  - egui's own buttons and menu rows use the token fills on hover, press and open, and a focused field shows focus only through the ring. The text caret is the foreground colour. A pressed control has its own fill, where it used to look the same as hover. The light card hover fill is now visible on a card.
+  - The dialog, sheet, drawer and alert dialog share one header: the close button is centred on the title, the description and body mirror in right-to-left text, and the close button stays at the end edge when the body widens the dialog. A narrow footer gives equal-width buttons, and the small alert dialog centres its footer.
+  - Bordered controls draw their stroke inside the allocated rectangle, where it used to sit half a point outside.
+  - A small icon button keeps a legible glyph, and an icon-size button with a label is as wide as its label.
+  - `warning_soft` is opaque in both palettes.
+
+### Added
+
+- `focus::reach`, `focus::ring_inset` and `focus::ring_circle` are public, for rings that must stay inside a clipped or bordered container or wrap a round control. `theme::row` and `theme::horizontal_end` are library layout helpers, and a row is never shorter than the control target.
+- The test harness fills every snapshot with the background colour, so no snapshot shows black outside its content. It also refuses two consecutive snapshots that are byte for byte the same, unless the test says why through `Steps::snapshot_same`. `testing::ink_rect`, `testing::ring_rects` and `testing::assert_all_visible` measure what is painted.
 
 ## [1.0.0] - 2026-12-17
 

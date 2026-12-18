@@ -388,7 +388,11 @@ fn check_switch_and_numeric_keys() {
         h.key_press(Key::Enter);
         h.run_steps(2);
         assert_eq!(h.state().0, CheckState::Mixed);
-        case.snapshot(&mut h, "forms/checkbox-enter");
+        case.snapshot_same(
+            &mut h,
+            "forms/checkbox-enter",
+            "Enter does not toggle a checkbox: the state stays mixed, asserted above, and the focused look stays",
+        );
         h.key_press(Key::Space);
         h.run_steps(3);
         assert_eq!(h.state().0, CheckState::On);
@@ -453,11 +457,19 @@ fn range_thumbs_keep_their_identity_and_bounds() {
         h.key_press(Key::Tab);
         h.run_steps(2);
         assert!(h.get_by_label("Maximum").is_focused());
-        case.snapshot(&mut h, "forms/range-upper-focus");
+        case.snapshot_same(
+            &mut h,
+            "forms/range-upper-focus",
+            "the two thumbs are on the same stop, so the ring on either one is the same picture",
+        );
         h.key_press(Key::ArrowLeft);
         h.run_steps(2);
         assert_eq!(h.state().1, 7.0);
-        case.snapshot(&mut h, "forms/range-constrained");
+        case.snapshot_same(
+            &mut h,
+            "forms/range-constrained",
+            "the upper thumb cannot pass the lower one, so the value and the picture stay as they were",
+        );
         h.get_by_label("Maximum").set_value_accesskit(10.0);
         h.run_steps(2);
         assert_eq!(h.state().1, 10.0);
@@ -749,44 +761,55 @@ fn range_pointer_drag_mirrors_in_rtl() {
 #[test]
 fn addon_textarea_and_field_orientations() {
     testing::steps(|case| {
+        let t = case.tokens;
         for (name, width) in [("narrow", 190.0), ("wide", 580.0)] {
             for (mode, layout) in [
                 ("stack", FieldLayout::Vertical),
                 ("side", FieldLayout::Horizontal),
                 ("responsive", FieldLayout::Responsive),
             ] {
-                case.render(
-                    &format!("forms/field-{mode}-{name}"),
-                    [width, 270.0],
-                    |ui, t| {
-                        field_group(ui, t, ui.scope_id().with("group"), "Deployment", |ui| {
-                            let c = control("query", "Query")
-                                .description("Use at least two characters.")
-                                .required(true);
-                            field(ui, t, FieldOptions::new(c).layout(layout), |ui, c| {
-                                let _r = input_group(
-                                    ui,
-                                    t,
-                                    InputGroup::new(c)
-                                        .text(AddonAlign::BlockStart, "Search notes")
-                                        .button(
-                                            AddonAlign::BlockEnd,
-                                            AddonButton::new(c.id.with("copy"), "Copy"),
-                                        ),
-                                    |ui, c| {
-                                        textarea(
-                                            ui,
-                                            t,
-                                            TextareaOptions::new(c),
-                                            &mut "board\nlayout".into(),
-                                        )
-                                    },
-                                );
-                            });
-                            field_separator(ui, t, ui.scope_id().with("sep"), Some("Settings"));
+                let draw = |ui: &mut egui::Ui, t: &tokito_ui::Tokens| {
+                    field_group(ui, t, ui.scope_id().with("group"), "Deployment", |ui| {
+                        let c = control("query", "Query")
+                            .description("Use at least two characters.")
+                            .required(true);
+                        field(ui, t, FieldOptions::new(c).layout(layout), |ui, c| {
+                            let _r = input_group(
+                                ui,
+                                t,
+                                InputGroup::new(c)
+                                    .text(AddonAlign::BlockStart, "Search notes")
+                                    .button(
+                                        AddonAlign::BlockEnd,
+                                        AddonButton::new(c.id.with("copy"), "Copy"),
+                                    ),
+                                |ui, c| {
+                                    textarea(
+                                        ui,
+                                        t,
+                                        TextareaOptions::new(c),
+                                        &mut "board\nlayout".into(),
+                                    )
+                                },
+                            );
                         });
-                    },
-                );
+                        field_separator(ui, t, ui.scope_id().with("sep"), Some("Settings"));
+                    });
+                };
+                let file = format!("forms/field-{mode}-{name}");
+                if mode == "responsive" {
+                    let mut h = testing::builder(t)
+                        .with_size([width, 270.0])
+                        .build_ui(|ui| draw(ui, &t));
+                    h.run_steps(3);
+                    case.snapshot_same(
+                        &mut h,
+                        &file,
+                        "at this width the label and the control fit side by side, so the responsive field resolves to the side layout",
+                    );
+                } else {
+                    case.render(&file, [width, 270.0], draw);
+                }
             }
         }
     });
@@ -858,13 +881,15 @@ fn pointer_and_keyboard_frames_for_individual_controls() {
                 });
             h.run_steps(3);
             let label = if kind == "radio" { "Alpha" } else { "Control" };
+            // Hover first, on a control that has no focus, so the frame shows the hover alone.
+            h.get_by_label(label).hover();
+            h.run_steps(2);
+            case.snapshot(&mut h, &format!("forms/{kind}-pointer-hover"));
+            h.hover_at(egui::pos2(255.0, 135.0));
             h.get_by_label(label).focus();
             h.run_steps(2);
             assert!(h.get_by_label(label).is_focused(), "{kind} focus");
             case.snapshot(&mut h, &format!("forms/{kind}-keyboard-focus"));
-            h.get_by_label(label).hover();
-            h.run_steps(2);
-            case.snapshot(&mut h, &format!("forms/{kind}-pointer-hover"));
             let pos = h.get_by_label(label).rect().center();
             h.event(egui::Event::PointerButton {
                 pos,
@@ -899,7 +924,8 @@ fn picker_commits_on_tab_and_dismisses_on_outside_click() {
                         &rows,
                         selected,
                     );
-                    let _ = ui.button("Continue");
+                    let button = ui.button("Continue");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 Some(0),
             );
@@ -924,6 +950,7 @@ fn picker_commits_on_tab_and_dismisses_on_outside_click() {
         h.run_steps(3);
         assert_eq!(*h.state(), Some(31));
         assert!(h.get_by_label("Continue").is_focused());
+        assert!(!testing::ring_rects(&h).is_empty());
         case.snapshot(&mut h, "forms/select-tab");
         h.get_by_role(Role::ComboBox).click();
         h.run_steps(3);
@@ -999,7 +1026,16 @@ fn boolean_transitions_respect_motion_and_direction() {
                     &format!("forms/switch-{direction}-{mode}-transition"),
                 );
                 h.run_steps((t.motion.fast / testing::STEP_SECONDS).ceil() as usize + 2);
-                case.snapshot(&mut h, &format!("forms/switch-{direction}-{mode}-settled"));
+                let settled = format!("forms/switch-{direction}-{mode}-settled");
+                if reduced {
+                    case.snapshot_same(
+                        &mut h,
+                        &settled,
+                        "reduced motion switches at once, so the frame after the transition window is the transition frame",
+                    );
+                } else {
+                    case.snapshot(&mut h, &settled);
+                }
             }
         }
     });
@@ -1023,7 +1059,8 @@ fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
                     if let Some(new) = edit.committed {
                         commits.push(new);
                     }
-                    let _ = ui.button("Apply");
+                    let button = ui.button("Apply");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 Vec::new(),
             );
@@ -1062,6 +1099,10 @@ fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
             if let Some(value) = expected {
                 assert_eq!(h.state().last(), Some(&value));
             }
+            if exit == Key::Tab {
+                assert!(h.get_by_label("Apply").is_focused());
+                assert!(!testing::ring_rects(&h).is_empty());
+            }
             case.snapshot(&mut h, &format!("forms/number-{name}-finished"));
         }
     });
@@ -1084,7 +1125,8 @@ fn rejected_unfocused_step_does_not_create_a_pending_edit() {
                     if let Some(next) = result.committed {
                         state.1.push(next);
                     }
-                    let _ = ui.button("Next");
+                    let button = ui.button("Next");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 (5, Vec::new()),
             );
@@ -1107,6 +1149,8 @@ fn rejected_unfocused_step_does_not_create_a_pending_edit() {
         h.key_press(Key::Tab);
         h.run_steps(2);
         assert_eq!(h.state().1, [6]);
+        assert!(h.get_by_label("Next").is_focused());
+        assert!(!testing::ring_rects(&h).is_empty());
         case.snapshot(&mut h, "forms/number-rejected-step-blur");
     });
 }

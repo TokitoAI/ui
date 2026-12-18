@@ -9,7 +9,7 @@ use egui::{Color32, Response, Ui};
 /// (pass `t.colors.subtle_foreground` for a muted button, `t.colors.foreground` or `t.colors.primary` for a
 /// prominent one). Hover eases a soft background in and brightens the glyph.
 ///
-/// The glyph is `side * 0.5` points. The button is a tab stop: Enter and
+/// The glyph is half of `side` in points, but never smaller than `icon_sm`. The button is a tab stop: Enter and
 /// Space click it. It reports a button named by [`crate::icons::accessible_name`]
 /// for the glyph. For another name, build it with [`Button::icon`] and
 /// [`Button::name`].
@@ -28,7 +28,7 @@ pub fn icon_button(ui: &mut Ui, t: &Tokens, glyph: &str, side: f32, ink: Color32
         .frame(super::ButtonFrame::OnHover)
         .height(side)
         .ink(ink)
-        .glyph_size(side * 0.5)
+        .glyph_size((side * 0.5).max(t.sizes.icon_sm))
         .show(ui, t)
 }
 

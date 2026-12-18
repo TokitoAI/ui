@@ -148,19 +148,14 @@ pub(super) fn bordered_input(
     };
     let (rect, _) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::hover());
-    let focused = ui.memory(|m| m.has_focus(id));
-    let border = if focused {
-        t.colors.ring
-    } else {
-        t.colors.border
-    };
+    let border = t.colors.border;
     ui.painter()
         .rect_filled(rect, t.radius.rounding_sm(), t.colors.popover);
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_sm(),
         Stroke::new(t.sizes.stroke, border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     let rtl = crate::theme::is_rtl(ui.ctx());
     let start_inset = if leading_glyph.is_some() {

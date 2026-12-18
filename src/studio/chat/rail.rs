@@ -268,10 +268,10 @@ fn rail_suggestion(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
     let border = lerp_color(t.colors.border, t.colors.border_strong, hv);
     ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_sm(),
         Stroke::new(t.sizes.stroke, border),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     let (x, anchor) = if crate::theme::is_rtl(ui.ctx()) {
         (rect.right() - t.spacing.s3, egui::Align2::RIGHT_CENTER)

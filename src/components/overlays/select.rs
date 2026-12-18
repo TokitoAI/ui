@@ -779,10 +779,10 @@ pub(super) fn paint_trigger(ui: &Ui, t: &Tokens, rect: Rect, response: &Response
         t.colors.popover.gamma_multiply(fade),
     );
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         t.radius.rounding_sm(),
         Stroke::new(t.sizes.stroke, border.gamma_multiply(fade)),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     crate::focus::ring(ui, response);
     let flow = Flow::new(rect, crate::theme::is_rtl(ui.ctx()));

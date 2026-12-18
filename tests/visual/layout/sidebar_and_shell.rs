@@ -154,7 +154,11 @@ fn sidebar_desktop_variants_and_icon_rail() {
         // Hover icon-rail button shows tooltip.
         let proj_icon_pos = h.get_by_label("Projects").rect().center();
         h.hover_at(proj_icon_pos);
-        h.run_steps(3);
+        h.run_steps(
+            (tokito_ui::components::overlay_tokens(&h.ctx).tooltip_delay / testing::STEP_SECONDS)
+                .ceil() as usize
+                + 6,
+        );
         case.snapshot(&mut h, "layout/sidebar-icon-rail-tooltip");
 
         // Floating variant on Right side.

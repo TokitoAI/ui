@@ -7,6 +7,21 @@
 //! inside an open dialog or sheet, and [`FocusReturn`] sends focus back to the
 //! control that opened it.
 //!
+//! # Which ring to use
+//!
+//! Focus shows through the ring alone: a focused control keeps its rest or
+//! hover border. Ring the visible frame of a control, never the bare editor
+//! inside it.
+//!
+//! - [`ring`] and [`ring_at`] draw the ring outside the control, [`reach`]
+//!   points from its edge. Use them for a control with its own border that is
+//!   not at a clipped edge.
+//! - [`ring_inset`] draws the ring inside a rectangle, so its outer edge is
+//!   that rectangle. Use it for a row, cell, segment or trigger inside a
+//!   bordered or clipped container, where a ring outside would run into the
+//!   border or be cut off.
+//! - [`ring_circle`] rings a round control, such as a slider thumb.
+//!
 //! ```
 //! # use tokito_ui::{focus, Tokens};
 //! # egui::__run_test_ui(|ui| {
@@ -120,6 +135,113 @@ pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
         }
         d.get_temp::<bool>(key).unwrap_or(true)
     })
+}
+
+/// How far the focus ring reaches past a control's edge: `sizes.ring_offset`
+/// plus `sizes.ring_width`. A container that clips its children, or a layout
+/// that packs controls, keeps this much room around a ringed control.
+///
+/// ```
+/// # use tokito_ui::{focus, Tokens};
+/// let t = Tokens::dark();
+/// assert_eq!(focus::reach(&t), t.sizes.ring_offset + t.sizes.ring_width);
+/// ```
+#[must_use]
+pub fn reach(t: &Tokens) -> f32 {
+    t.sizes.ring_offset + t.sizes.ring_width
+}
+
+/// Like [`ring_at`], but the ring goes inside `rect`: its outer edge is
+/// `rect`. Pass the rectangle of a row, cell, segment or trigger inside a
+/// bordered container, shrunk by the container's stroke, and the ring stays
+/// off the border and inside any clip. It paints only when
+/// [`is_focus_visible`] says so.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let response = ui.allocate_response(egui::vec2(80.0, 32.0), egui::Sense::click());
+/// tokito_ui::focus::ring_inset(ui, &response, response.rect);
+/// # });
+/// ```
+pub fn ring_inset(ui: &Ui, response: &Response, rect: Rect) {
+    if is_focus_visible(ui, response) {
+        paint_ring_inset(
+            ui,
+            rect,
+            crate::theme::tokens(ui.ctx()).radius.rounding_sm(),
+        );
+    }
+}
+
+/// Paints the focus ring inside `rect` with `radius`, whether or not the
+/// control has focus. The ring's outer edge is `rect`. Prefer [`ring_inset`].
+///
+/// ```
+/// let ctx = egui::Context::default();
+/// let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(60.0, 24.0));
+/// let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+///     tokito_ui::focus::paint_ring_inset(ui, rect, egui::CornerRadius::same(4));
+/// });
+/// output.textures_delta.clear();
+/// let ring = output
+///     .shapes
+///     .iter()
+///     .find_map(|clipped| match &clipped.shape {
+///         egui::Shape::Rect(shape) => Some(shape.clone()),
+///         _ => None,
+///     })
+///     .unwrap();
+/// // The stroke sits inside the rectangle: its outer edge is the rectangle.
+/// assert_eq!(ring.stroke_kind, egui::StrokeKind::Inside);
+/// assert!(rect.contains_rect(ring.rect));
+/// ```
+pub fn paint_ring_inset(ui: &Ui, rect: Rect, radius: egui::CornerRadius) {
+    let t = crate::theme::tokens(ui.ctx());
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(t.sizes.ring_width, t.colors.ring),
+        StrokeKind::Inside,
+    );
+}
+
+/// Like [`ring`], for a round control: a circle around `center` that clears a
+/// circle of `radius` by `sizes.ring_offset`. It paints only when
+/// [`is_focus_visible`] says so.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let response = ui.allocate_response(egui::vec2(16.0, 16.0), egui::Sense::click());
+/// tokito_ui::focus::ring_circle(ui, &response, response.rect.center(), 8.0);
+/// # });
+/// ```
+pub fn ring_circle(ui: &Ui, response: &Response, center: egui::Pos2, radius: f32) {
+    if is_focus_visible(ui, response) {
+        paint_ring_circle(ui, center, radius);
+    }
+}
+
+/// Paints the focus ring around a circle of `radius` at `center`, whether or
+/// not the control has focus. Prefer [`ring_circle`].
+///
+/// ```
+/// let ctx = egui::Context::default();
+/// let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+///     tokito_ui::focus::paint_ring_circle(ui, egui::pos2(20.0, 20.0), 8.0);
+/// });
+/// output.textures_delta.clear();
+/// assert!(output
+///     .shapes
+///     .iter()
+///     .any(|clipped| matches!(clipped.shape, egui::Shape::Circle(_))));
+/// ```
+pub fn paint_ring_circle(ui: &Ui, center: egui::Pos2, radius: f32) {
+    let t = crate::theme::tokens(ui.ctx());
+    ui.painter().circle_stroke(
+        center,
+        radius + t.sizes.ring_offset + t.sizes.ring_width * 0.5,
+        Stroke::new(t.sizes.ring_width, t.colors.ring),
+    );
 }
 
 /// Paints the focus ring around `rect` with `radius`, whether or not the

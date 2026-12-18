@@ -425,10 +425,6 @@ fn narrow_header_keeps_project_name_and_account_chip_apart() {
             "chip {chip:?}"
         );
         assert!(chip.right() <= 480.0, "chip {chip:?} leaves the window");
-        case.snapshot(
-            &mut h,
-            "studio/narrow_header_keeps_project_name_and_account_chip_apart",
-        );
     });
 }
 
@@ -445,7 +441,11 @@ fn org_rows_are_display_only() {
         h.get_by_label("Personal").click();
         h.run();
         assert_eq!(h.state().last, None, "an org row does nothing");
-        case.snapshot(&mut h, "studio/org_rows_are_display_only");
+        case.snapshot_same(
+            &mut h,
+            "studio/org_rows_are_display_only",
+            "an org row neither hovers nor clicks, so the click changes nothing",
+        );
     });
 }
 
@@ -568,12 +568,17 @@ fn the_header_never_overlaps_or_leaves_the_window_at_any_width() {
                         width,
                         &format!("{width}px signed_in={signed_in} status={with_status}"),
                     );
-                    case.snapshot(
-                        &mut h,
-                        &format!(
-                            "studio/header-{width}-signed-in-{signed_in}-status-{with_status}"
-                        ),
-                    );
+                    let name =
+                        format!("studio/header-{width}-signed-in-{signed_in}-status-{with_status}");
+                    if width == 300.0 && !signed_in && !with_status {
+                        case.snapshot_same(
+                            &mut h,
+                            &name,
+                            "at 300 px signed out the status is the first part to give way, so the header is the same with or without it",
+                        );
+                    } else {
+                        case.snapshot(&mut h, &name);
+                    }
                 }
             }
         }

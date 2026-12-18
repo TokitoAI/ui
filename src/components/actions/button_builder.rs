@@ -171,7 +171,8 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Glyph size, in points, for a frameless icon button. `icon_button` uses `side * 0.5`.
+    /// Glyph size, in points, for a frameless icon button. `icon_button` uses half its side,
+    /// never below `icon_sm`.
     pub fn glyph_size(mut self, points: f32) -> Self {
         self.glyph_px = Some(points);
         self
@@ -261,7 +262,7 @@ impl<'a> Button<'a> {
                 content += spin_gap - gap;
             }
         }
-        let square = self.size.square() || (self.label.is_empty() && self.leading.is_some());
+        let square = self.label.is_empty() && (self.size.square() || self.leading.is_some());
         let width = if square {
             height.max(self.min_width)
         } else {
@@ -271,6 +272,12 @@ impl<'a> Button<'a> {
         let sense = self.sense(sense);
         let (rect, mut response) =
             ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
+        // In a justified column, paint the full clickable width.
+        let rect = if ui.layout().horizontal_justify() {
+            response.rect
+        } else {
+            rect
+        };
         if self.busy {
             response.flags -= egui::response::Flags::CLICKED;
             response.flags -= egui::response::Flags::FAKE_PRIMARY_CLICKED;
@@ -395,27 +402,32 @@ impl<'a> Button<'a> {
         let name = self.name.unwrap_or(icons::accessible_name(glyph));
         crate::a11y::describe(&response, egui::Role::Button, name);
         let hv = crate::motion::hover(ui, response.id, response.hovered());
+        let pressed = response.is_pointer_button_down_on();
         let ghost = self.frame == ButtonFrame::GhostHover;
-        if hv > 0.001 {
-            let fill = if ghost {
-                t.colors.row_hover
-            } else {
-                t.colors.card
+        let shown = if pressed { 1.0 } else { hv };
+        if shown > 0.001 {
+            let fill = match (ghost, pressed) {
+                (true, true) => t.colors.row_selected,
+                (true, false) => t.colors.row_hover,
+                (false, true) => crate::theme::pressed(t.colors.card, t),
+                (false, false) => t.colors.card,
             };
             ui.painter()
-                .rect_filled(rect, t.radius.rounding_sm(), fill.gamma_multiply(hv));
+                .rect_filled(rect, t.radius.rounding_sm(), fill.gamma_multiply(shown));
             if !ghost {
                 ui.painter().rect_stroke(
-                    rect.shrink(t.sizes.stroke * 0.5),
+                    rect,
                     t.radius.rounding_sm(),
-                    Stroke::new(t.sizes.stroke, t.colors.border.gamma_multiply(hv)),
-                    egui::StrokeKind::Outside,
+                    Stroke::new(t.sizes.stroke, t.colors.border.gamma_multiply(shown)),
+                    egui::StrokeKind::Inside,
                 );
             }
         }
-        let px = self
-            .glyph_px
-            .unwrap_or(if ghost { t.sizes.icon_md } else { side * 0.5 });
+        let px = self.glyph_px.unwrap_or(if ghost {
+            t.sizes.icon_md
+        } else {
+            (side * 0.5).max(t.sizes.icon_sm)
+        });
         let ink = self.ink.unwrap_or(t.colors.foreground);
         let mix = if ghost { hv } else { t.opacity.icon_hover * hv };
         ui.painter().text(
@@ -444,6 +456,9 @@ pub enum ButtonFrame {
     GhostHover,
 }
 
+/// The fill, ink and border of a framed button. A pressed button starts from its hover look: the
+/// solid variants darken or lighten that fill toward `foreground`, and the see-through ones
+/// take the pressed-row wash.
 fn chrome(
     t: &Tokens,
     variant: ActionVariant,
@@ -455,35 +470,54 @@ fn chrome(
         return (t.colors.card_hover, t.colors.disabled_foreground, None);
     }
     let mix = if pressed { 1.0 } else { hv };
+    let solid = |fill: Color32| {
+        if pressed {
+            crate::theme::pressed(fill, t)
+        } else {
+            fill
+        }
+    };
     match variant {
         ActionVariant::Default => (
-            lerp_color(t.colors.primary, t.colors.primary_hover, mix),
+            solid(lerp_color(t.colors.primary, t.colors.primary_hover, mix)),
             t.colors.primary_foreground,
             None,
         ),
         ActionVariant::Secondary => (
-            lerp_color(t.colors.card, t.colors.card_hover, mix),
+            solid(lerp_color(t.colors.card, t.colors.card_hover, mix)),
             lerp_color(t.colors.subtle_foreground, t.colors.foreground, mix),
             Some(lerp_color(t.colors.border, t.colors.border_strong, mix)),
         ),
         ActionVariant::Destructive => (
-            lerp_color(t.colors.destructive, t.colors.destructive_hover, mix),
+            solid(lerp_color(
+                t.colors.destructive,
+                t.colors.destructive_hover,
+                mix,
+            )),
             t.colors.destructive_foreground,
             None,
         ),
         ActionVariant::Outline => (
-            Color32::TRANSPARENT,
+            if pressed {
+                t.colors.row_selected
+            } else {
+                Color32::TRANSPARENT
+            },
             lerp_color(t.colors.foreground, t.colors.primary, mix),
             Some(lerp_color(t.colors.border, t.colors.border_strong, mix)),
         ),
         ActionVariant::Ghost => (
-            t.colors.row_hover.gamma_multiply(mix),
+            if pressed {
+                t.colors.row_selected
+            } else {
+                t.colors.row_hover.gamma_multiply(hv)
+            },
             lerp_color(t.colors.foreground, t.colors.primary, mix),
             None,
         ),
         ActionVariant::Link => (
             Color32::TRANSPARENT,
-            lerp_color(t.colors.primary, t.colors.primary_hover, mix),
+            solid(lerp_color(t.colors.primary, t.colors.primary_hover, mix)),
             None,
         ),
     }
@@ -500,10 +534,10 @@ fn paint(
     ui.painter().rect_filled(rect, radius, fill);
     if let Some(color) = border {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             radius,
             Stroke::new(t.sizes.stroke, color),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 }

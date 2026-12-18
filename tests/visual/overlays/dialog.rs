@@ -524,3 +524,147 @@ fn dialogs_draw_without_theme_apply() {
         h.get_by_role_and_label(Role::Heading, title);
     }
 }
+
+fn ink_centre_y(h: &Harness<'_, State>, glyph: &str) -> f32 {
+    testing::ink_rect(h, glyph).center().y
+}
+
+/// Opens the dialog of `cfg` in `rtl` text.
+fn open_dialog(t: Tokens, cfg: Cfg, rtl: bool) -> Harness<'static, State> {
+    let mut h = harness(t, vec2(640.0, 400.0), cfg, false);
+    if rtl {
+        theme::set_direction(&h.ctx, theme::Direction::Rtl);
+    }
+    h.state_mut().open = true;
+    h.run_steps(4);
+    h
+}
+
+/// V6: the close button sits on the middle of the title's capitals in both chromes and both
+/// directions, and the title keeps one distance from the description with or without it.
+#[test]
+fn the_close_button_is_centred_on_the_title_and_the_header_keeps_one_height() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for chrome in [DialogChrome::Padded, DialogChrome::Bar] {
+            for rtl in [false, true] {
+                let cfg = Cfg { chrome, ..BASE };
+                let h = open_dialog(t, cfg, rtl);
+                let title = ink_centre_y(&h, "R");
+                let x = ink_centre_y(&h, tokito_ui::icons::ph::X);
+                assert!(
+                    (x - title).abs() <= 0.75,
+                    "{chrome:?} rtl {rtl}: the close glyph is at {x}, the title capitals at {title}"
+                );
+                let gap = |closable: bool| {
+                    let h = open_dialog(t, Cfg { closable, ..cfg }, rtl);
+                    let at = |text: &str| {
+                        testing::painted_text(&h)
+                            .iter()
+                            .find(|(shown, ..)| shown == text)
+                            .map(|(_, pos, _)| pos.y)
+                            .unwrap()
+                    };
+                    at("Pick a name your team will recognise.") - at("Rename project")
+                };
+                let (with, without) = (gap(true), gap(false));
+                assert!(
+                    (with - without).abs() <= 0.5,
+                    "{chrome:?} rtl {rtl}: the description is {with} below the title with a close button, {without} without"
+                );
+            }
+        }
+    }
+}
+
+/// V7: in right-to-left text the description and the body start at the same edge as the title.
+#[test]
+fn the_description_and_the_body_start_at_the_title_edge_in_right_to_left_text() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for chrome in [DialogChrome::Padded, DialogChrome::Bar] {
+            let h = open_dialog(t, Cfg { chrome, ..BASE }, true);
+            let description = testing::text_span(&h, "Pick a name your team will recognise.").1;
+            let title = testing::text_span(&h, "Rename project").1;
+            let name = h.get_by_label("Name").rect().right();
+            let edge = if chrome == DialogChrome::Padded {
+                title
+            } else {
+                description
+            };
+            assert!(
+                (description - edge).abs() <= 0.5,
+                "{chrome:?}: the description ends at {description}, the title at {title}"
+            );
+            assert!(
+                (name - description).abs() <= 0.5,
+                "{chrome:?}: the body starts at {name}, the description at {description}"
+            );
+        }
+    }
+}
+
+/// V8: a bar dialog's body is inset on every side, also with no footer under it.
+#[test]
+fn a_bar_dialog_body_keeps_its_insets() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let cfg = Cfg {
+            chrome: DialogChrome::Bar,
+            footer: false,
+            ..BASE
+        };
+        let h = open_dialog(t, cfg, false);
+        let dialog = h.state().rect.expect("the dialog is open");
+        let last = h.get_by_label("Line 0").rect();
+        assert!(
+            last.bottom() <= dialog.bottom() - t.spacing.s3 + 0.5,
+            "the last line ends at {}, the dialog at {}",
+            last.bottom(),
+            dialog.bottom()
+        );
+        let name = h.get_by_label("Name").rect();
+        assert!(
+            name.left() - dialog.left() >= t.spacing.s4_5 - 0.5,
+            "the body starts {} in, the inset is {}",
+            name.left() - dialog.left(),
+            t.spacing.s4_5
+        );
+    }
+}
+
+/// V9: a narrow footer stacks its buttons at one width.
+#[test]
+fn a_narrow_footer_stacks_buttons_of_one_width() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size(vec2(320.0, 300.0))
+            .with_pixels_per_point(2.0)
+            .build_ui_state(move |ui, s: &mut State| page(ui, s, &t), state(BASE, true));
+        h.run_steps(4);
+        let chrome = |label: &str| {
+            let centre = testing::ink_rect(&h, label).center();
+            let mut rect = egui::Rect::EVERYTHING;
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Rect(r) = shape {
+                    if r.rect.contains(centre)
+                        && (r.fill != egui::Color32::TRANSPARENT || !r.stroke.is_empty())
+                        && r.rect.area() < rect.area()
+                    {
+                        rect = r.rect;
+                    }
+                }
+            });
+            assert!(rect.is_finite() && rect.height() <= t.sizes.control_md + 1.0);
+            rect
+        };
+        let cancel = chrome("Cancel");
+        let save = chrome("Save");
+        assert!(save.top() >= cancel.bottom(), "the footer stacks");
+        assert!(
+            (cancel.width() - save.width()).abs() <= 0.5,
+            "Cancel is {} wide, Save {}",
+            cancel.width(),
+            save.width()
+        );
+        click_at(&mut h, save.right_center() + vec2(2.0, 0.0));
+        assert_eq!(h.state().saved, 0, "a click outside Save activated it");
+    }
+}

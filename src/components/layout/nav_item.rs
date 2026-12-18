@@ -358,10 +358,10 @@ fn nav_item_render(
     }
     if selected && enabled && variant == NavItemVariant::Accent {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
+            rect,
             t.radius.rounding_sm(),
             Stroke::new(t.sizes.stroke, t.colors.primary),
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 
