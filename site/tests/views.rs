@@ -37,6 +37,39 @@ fn picture(name: &str, size: Vec2, choice: usize, section: &str) {
 }
 
 #[test]
+fn only_rust_panels_hide_the_language_and_keep_it_in_the_description() {
+    use tokito_ui::testing;
+    use tokito_ui_site::{layout::Cx, widgets::code_panel};
+
+    let mut h = testing::builder(Tokens::dark())
+        .with_size(DESKTOP)
+        .build_ui(|ui| {
+            let t = theme::tokens(ui.ctx());
+            let cx = Cx::new(&t, DESKTOP.x);
+            for (name, file, lang, source) in [
+                ("Example", "main.rs", "rust", "fn main() {}"),
+                ("Install", "Terminal", "sh", "cargo build"),
+            ] {
+                code_panel(ui, &cx, name, name, file, lang, source);
+            }
+        });
+    h.run_steps(2);
+    let code = h.get_by_role_and_label(Role::Code, "Example");
+    assert_eq!(
+        code.accesskit_node().description().as_deref(),
+        Some("main.rs rust")
+    );
+    let text = testing::painted_text(&h);
+    assert!(text.iter().any(|(label, _, _)| label == "main.rs"));
+    assert!(text.iter().any(|(label, _, _)| label == "Terminal  sh"));
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, "Copy code")
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn the_top_of_the_page_in_both_themes_at_three_widths() {
     for (theme_name, choice) in [("dark", DARK), ("light", LIGHT)] {
         picture(
