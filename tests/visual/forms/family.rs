@@ -924,7 +924,8 @@ fn picker_commits_on_tab_and_dismisses_on_outside_click() {
                         &rows,
                         selected,
                     );
-                    let _ = ui.button("Continue");
+                    let button = ui.button("Continue");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 Some(0),
             );
@@ -949,6 +950,7 @@ fn picker_commits_on_tab_and_dismisses_on_outside_click() {
         h.run_steps(3);
         assert_eq!(*h.state(), Some(31));
         assert!(h.get_by_label("Continue").is_focused());
+        assert!(!testing::ring_rects(&h).is_empty());
         case.snapshot(&mut h, "forms/select-tab");
         h.get_by_role(Role::ComboBox).click();
         h.run_steps(3);
@@ -1057,7 +1059,8 @@ fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
                     if let Some(new) = edit.committed {
                         commits.push(new);
                     }
-                    let _ = ui.button("Apply");
+                    let button = ui.button("Apply");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 Vec::new(),
             );
@@ -1096,6 +1099,10 @@ fn integer_commit_preserves_precision_and_discards_cancelled_edits() {
             if let Some(value) = expected {
                 assert_eq!(h.state().last(), Some(&value));
             }
+            if exit == Key::Tab {
+                assert!(h.get_by_label("Apply").is_focused());
+                assert!(!testing::ring_rects(&h).is_empty());
+            }
             case.snapshot(&mut h, &format!("forms/number-{name}-finished"));
         }
     });
@@ -1118,7 +1125,8 @@ fn rejected_unfocused_step_does_not_create_a_pending_edit() {
                     if let Some(next) = result.committed {
                         state.1.push(next);
                     }
-                    let _ = ui.button("Next");
+                    let button = ui.button("Next");
+                    tokito_ui::focus::ring(ui, &button);
                 },
                 (5, Vec::new()),
             );
@@ -1141,6 +1149,8 @@ fn rejected_unfocused_step_does_not_create_a_pending_edit() {
         h.key_press(Key::Tab);
         h.run_steps(2);
         assert_eq!(h.state().1, [6]);
+        assert!(h.get_by_label("Next").is_focused());
+        assert!(!testing::ring_rects(&h).is_empty());
         case.snapshot(&mut h, "forms/number-rejected-step-blur");
     });
 }
