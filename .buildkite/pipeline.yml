@@ -18,10 +18,7 @@ steps:
   - label: ":rust: ci"
     key: ci
     command: .buildkite/steps/ci.sh
-    # run-in-image.sh mounts one target volume per pipeline,
-    # tokito-target-<slug>, at /work/target. Two builds that share it at once
-    # break cargo's mtime freshness check: one build can reuse the other's
-    # stale test binary. Any step that mounts that volume must join this group.
+    # Keep the queue limit during rollout. Each agent now has its own target cache.
     concurrency: 1
     concurrency_group: "tokito-ui/target-volume"
 
@@ -30,6 +27,6 @@ steps:
   - label: ":mag: site audit"
     depends_on: ci
     command: .buildkite/steps/site-audit.sh
-    # Mounts the same target volume as `ci`, so it joins the same group (see ci).
+    # Limit demand on the same build hosts as ci.
     concurrency: 1
     concurrency_group: "tokito-ui/target-volume"

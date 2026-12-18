@@ -5,6 +5,7 @@
 # The script lives in the checkout because the agents refuse to run a command
 # that is not a path in it.
 set -euo pipefail
+source "$(dirname "$0")/target-volume.sh"
 
 : "${CI_IMAGE:?pipeline.yml must set CI_IMAGE to a digest-pinned image}"
 
@@ -37,7 +38,7 @@ done
 docker_args+=(
   --volume "tokito-cargo-registry:/usr/local/cargo/registry"
   --volume "tokito-cargo-git:/usr/local/cargo/git"
-  --volume "tokito-target-${BUILDKITE_PIPELINE_SLUG:-local}:/work/target"
+  --volume "${target_volume}:/work/target"
 )
 
 exec docker run "${docker_args[@]}" "$CI_IMAGE" bash -euo pipefail -c '
