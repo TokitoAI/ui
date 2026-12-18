@@ -466,6 +466,8 @@ fn close_side(t: &Tokens) -> f32 {
 
 /// `slot` moved to the end edge of `ui`'s content now, when the body made the dialog wider
 /// than the row it was first anchored to, which ended at `end`.
+/// Only the close button moves this pass. In RTL the title follows on the next
+/// layout pass, when the wider body width is known.
 fn reanchored(ui: &Ui, slot: Rect, end: f32) -> Rect {
     let content = ui.min_rect();
     let now = if crate::theme::is_rtl(ui.ctx()) {
@@ -772,7 +774,10 @@ fn footer_row(ui: &mut Ui, t: &Tokens, spec: &Body, add: Slot<'_>) {
     };
     // A centred row spreads over all the room under it, so give it the height its buttons
     // had last frame.
-    let row = Rect::from_min_size(ui.cursor().min, vec2(width, known.y));
+    let row = Rect::from_min_size(
+        ui.cursor().min,
+        vec2(width, known.y.max(t.sizes.control_md)),
+    );
     let used = ui
         .scope_builder(UiBuilder::new().max_rect(row).layout(layout), |ui| {
             ui.add_space(lead);

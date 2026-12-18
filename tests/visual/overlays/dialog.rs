@@ -639,8 +639,24 @@ fn a_narrow_footer_stacks_buttons_of_one_width() {
             .with_pixels_per_point(2.0)
             .build_ui_state(move |ui, s: &mut State| page(ui, s, &t), state(BASE, true));
         h.run_steps(4);
-        let cancel = h.get_by_label("Cancel").rect();
-        let save = h.get_by_label("Save").rect();
+        let chrome = |label: &str| {
+            let centre = testing::ink_rect(&h, label).center();
+            let mut rect = egui::Rect::EVERYTHING;
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Rect(r) = shape {
+                    if r.rect.contains(centre)
+                        && (r.fill != egui::Color32::TRANSPARENT || !r.stroke.is_empty())
+                        && r.rect.area() < rect.area()
+                    {
+                        rect = r.rect;
+                    }
+                }
+            });
+            assert!(rect.is_finite() && rect.height() <= t.sizes.control_md + 1.0);
+            rect
+        };
+        let cancel = chrome("Cancel");
+        let save = chrome("Save");
         assert!(save.top() >= cancel.bottom(), "the footer stacks");
         assert!(
             (cancel.width() - save.width()).abs() <= 0.5,
@@ -648,5 +664,7 @@ fn a_narrow_footer_stacks_buttons_of_one_width() {
             cancel.width(),
             save.width()
         );
+        click_at(&mut h, save.right_center() + vec2(2.0, 0.0));
+        assert_eq!(h.state().saved, 0, "a click outside Save activated it");
     }
 }

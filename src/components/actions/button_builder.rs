@@ -272,6 +272,12 @@ impl<'a> Button<'a> {
         let sense = self.sense(sense);
         let (rect, mut response) =
             ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
+        // In a justified column, paint the full clickable width.
+        let rect = if ui.layout().horizontal_justify() {
+            response.rect
+        } else {
+            rect
+        };
         if self.busy {
             response.flags -= egui::response::Flags::CLICKED;
             response.flags -= egui::response::Flags::FAKE_PRIMARY_CLICKED;

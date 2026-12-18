@@ -528,8 +528,8 @@ pub fn text_span<S>(h: &Harness<'_, S>, text: &str) -> (f32, f32) {
 }
 
 /// The ink of `text` in the harness's last frame: the union of the glyph ink boxes of the first
-/// painted text that contains `text`, in screen points. Only the glyphs whose character is in
-/// `text` count, so `ink_rect(h, "H")` finds the capital H of a longer label, and the box of an
+/// painted text that contains `text`, in screen points. Only glyphs in the first match
+/// count, so `ink_rect(h, "H")` finds the capital H of a longer label, and the box of an
 /// icon is `ink_rect(h, ph::X)`. The boxes are the ones the renderer paints, snapped to pixels.
 ///
 /// Compare an icon with a label by the centres of their ink, not by the line boxes the layout
@@ -538,10 +538,11 @@ pub fn text_span<S>(h: &Harness<'_, S>, text: &str) -> (f32, f32) {
 /// ```
 /// use tokito_ui::{testing, Tokens};
 /// let mut harness = testing::builder(Tokens::dark()).build_ui(|ui| {
-///     ui.label("Hello");
+///     ui.label("Hello world Hello");
 /// });
 /// harness.run();
-/// let ink = testing::ink_rect(&harness, "H");
+/// let ink = testing::ink_rect(&harness, "Hello");
+/// assert!(ink.right() < testing::ink_rect(&harness, "world").left());
 /// assert!(ink.width() > 0.0 && ink.height() > 0.0);
 /// ```
 ///
@@ -555,13 +556,18 @@ pub fn ink_rect<S>(h: &Harness<'_, S>, text: &str) -> egui::Rect {
     let mut found = false;
     visit_shapes(h.output(), |shape| {
         let egui::Shape::Text(t) = shape else { return };
-        if found || !t.galley.text().contains(text) {
+        if found {
             return;
         }
+        let shown = t.galley.text();
+        let Some(byte) = shown.find(text) else { return };
         found = true;
+        let start = shown[..byte].chars().count();
+        let matched = start..start + text.chars().count();
+        let mut row_start = 0;
         for placed in &t.galley.rows {
-            for glyph in &placed.glyphs {
-                if glyph.uv_rect.is_nothing() || !text.contains(glyph.chr) {
+            for (column, glyph) in placed.glyphs.iter().enumerate() {
+                if !matched.contains(&(row_start + column)) || glyph.uv_rect.is_nothing() {
                     continue;
                 }
                 let min = t.pos + placed.pos.to_vec2() + glyph.pos.to_vec2() + glyph.uv_rect.offset;
@@ -569,6 +575,7 @@ pub fn ink_rect<S>(h: &Harness<'_, S>, text: &str) -> egui::Rect {
                 let rect = egui::Rect::from_min_size(min, glyph.uv_rect.size);
                 ink = Some(ink.map_or(rect, |u| u.union(rect)));
             }
+            row_start += placed.glyphs.len() + usize::from(placed.ends_with_newline);
         }
     });
     ink.unwrap_or_else(|| panic!("`{text}` left no ink"))

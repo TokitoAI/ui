@@ -9,6 +9,7 @@ struct Cfg {
     side: SheetSide,
     size: SheetSize,
     modal: bool,
+    close: bool,
 }
 
 struct State {
@@ -36,6 +37,7 @@ fn harness<'a>(t: Tokens, cfg: Cfg, open: bool) -> Harness<'a, State> {
                     .description("Narrow the list of results.")
                     .size(s.cfg.size)
                     .modal(s.cfg.modal)
+                    .close_button(s.cfg.close)
                     .open(&mut s.open)
                     .footer(|ui| {
                         if text_button_sized(ui, &t, ButtonKind::Primary, ButtonSize::Md, "Apply")
@@ -70,6 +72,7 @@ fn base(side: SheetSide) -> Cfg {
         side,
         size: SheetSize::Md,
         modal: true,
+        close: true,
     }
 }
 
@@ -304,4 +307,57 @@ fn dialog_labels_name_an_untitled_sheet_and_its_close_button() {
         assert!(h.query_by_label("Close").is_none(), "the default is gone");
         case.snapshot(&mut h, "overlays/sheet-labels");
     });
+}
+
+#[test]
+fn sheet_close_and_content_follow_the_title_in_both_directions() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for side in [SheetSide::Start, SheetSide::End] {
+            for rtl in [false, true] {
+                let open = |close| {
+                    let mut h = harness(
+                        t,
+                        Cfg {
+                            close,
+                            ..base(side)
+                        },
+                        true,
+                    );
+                    if rtl {
+                        theme::set_direction(&h.ctx, theme::Direction::Rtl);
+                        h.run_steps(5);
+                    }
+                    h
+                };
+                let h = open(true);
+                let title = testing::ink_rect(&h, "F").center().y;
+                let x = testing::ink_rect(&h, tokito_ui::icons::ph::X).center().y;
+                assert!(
+                    (title - x).abs() <= 0.75,
+                    "{side:?} rtl {rtl}: title {title}, close {x}"
+                );
+                let edge = |label| {
+                    let (left, right) = testing::text_span(&h, label);
+                    if rtl {
+                        right
+                    } else {
+                        left
+                    }
+                };
+                for label in ["Narrow the list of results.", "Status"] {
+                    assert!(
+                        (edge("Filters") - edge(label)).abs() <= 0.5,
+                        "{side:?} rtl {rtl}: {label} is misaligned"
+                    );
+                }
+                let gap = |h: &Harness<'_, State>| {
+                    testing::ink_rect(h, "Narrow").top() - testing::ink_rect(h, "Filters").top()
+                };
+                assert!(
+                    (gap(&h) - gap(&open(false))).abs() <= 0.5,
+                    "{side:?} rtl {rtl}: title gap changed"
+                );
+            }
+        }
+    }
 }

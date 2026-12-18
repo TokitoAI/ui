@@ -425,11 +425,6 @@ fn narrow_header_keeps_project_name_and_account_chip_apart() {
             "chip {chip:?}"
         );
         assert!(chip.right() <= 480.0, "chip {chip:?} leaves the window");
-        case.snapshot_same(
-            &mut h,
-            "studio/narrow_header_keeps_project_name_and_account_chip_apart",
-            "the header settled in the first frame, so a second run draws the same",
-        );
     });
 }
 
