@@ -184,6 +184,29 @@ async function live(where, page) {
   await page.waitForTimeout(1500);
 }
 
+// Observe the final cancellation state even if eframe stops propagation at the canvas.
+async function checkCommandShortcut(where, page, expected) {
+  await page.evaluate(() => {
+    window.commandKey = null;
+    const observe = (event) => {
+      if (event.key.toLowerCase() !== "k") return;
+      window.removeEventListener("keydown", observe, true);
+      window.commandKey = event;
+    };
+    window.addEventListener("keydown", observe, true);
+  });
+  await page.keyboard.press("Control+k");
+  await frames(page);
+  if (await page.evaluate(() => window.commandKey?.defaultPrevented) !== expected) {
+    fail(where, expected ? "Ctrl+K also ran browser search" : "Ctrl+K blocked browser search outside the palette demo");
+  }
+  if (expected) {
+    await page.waitForSelector("#app-root input:focus", { state: "attached", timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await frames(page);
+  }
+}
+
 // 1. The text version: axe, first Tab stop, no sideways scroll.
 for (const scheme of ["light", "dark"]) {
   for (const [width, height] of [
@@ -284,6 +307,9 @@ for (const scheme of ["light", "dark"]) {
   for (const block of targets.blocks) {
     await page.mouse.click(block.at.x, block.at.y);
     await page.waitForTimeout(600);
+    if (block.name === "Dashboard" || block.name === "Command palette") {
+      await checkCommandShortcut(where, page, block.name === "Command palette");
+    }
   }
   await page.waitForTimeout(1500);
   if (!(await page.evaluate(() => document.documentElement.dataset.view === "live"))) fail(where, "the demo fell back to the text version after the block clicks");
