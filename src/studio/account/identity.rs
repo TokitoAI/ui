@@ -96,8 +96,10 @@ pub struct AccountInfo<'a> {
     /// avatar colour and stands in for the name when that is empty.
     pub email: &'a str,
     /// The person's orgs in menu order. The one marked active is named on the
-    /// chip; with more than one, the menu lets the person switch.
+    /// chip. By default multiple memberships allow switching.
     pub orgs: &'a [AccountOrg<'a>],
+    /// Whether to offer organization switching when there are multiple memberships.
+    pub allow_org_switching: bool,
     /// The person's picture, already decoded and uploaded by the caller.
     /// `None` shows the initials.
     pub picture: Option<AvatarPicture>,
@@ -110,8 +112,16 @@ impl<'a> AccountInfo<'a> {
             name,
             email,
             orgs,
+            allow_org_switching: true,
             picture: None,
         }
+    }
+
+    /// Set to false to show all memberships and the active check mark without
+    /// selection actions, shortcut hints or Ctrl+digit handling.
+    pub fn allow_org_switching(mut self, allow: bool) -> Self {
+        self.allow_org_switching = allow;
+        self
     }
 }
 
