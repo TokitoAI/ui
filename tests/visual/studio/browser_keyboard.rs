@@ -126,7 +126,11 @@ fn keyboard_grab_drop_and_cancel_are_announced() {
                 .is_focused(),
             "focus returns to the source after Escape"
         );
-        case.snapshot(&mut h, "studio/drag-cancelled");
+        case.snapshot_same(
+            &mut h,
+            "studio/drag-cancelled",
+            "Escape returns the source to rest with no targets, the same frame a drop leaves",
+        );
     });
 }
 

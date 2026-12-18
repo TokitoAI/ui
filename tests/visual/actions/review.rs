@@ -164,10 +164,6 @@ fn toggle_group_icons_keyboard_and_disabled() {
         );
         assert!(h.get_by_label("Locked").accesskit_node().is_disabled());
         case.snapshot(&mut h, "actions/review-tgroup-icons");
-        case.snapshot(&mut h, "actions/review-tgroup-disabled-item");
-        case.snapshot(&mut h, "actions/review-tgroup-disabled-group");
-        case.snapshot(&mut h, "actions/review-tgroup-single");
-        case.snapshot(&mut h, "actions/review-tgroup-multiple");
         h.get_by_label("First").focus();
         h.run_steps(1);
         h.key_press(egui::Key::ArrowLeft);
@@ -492,7 +488,6 @@ fn button_state_matrix() {
             });
         h.run_steps(2);
         case.snapshot(&mut h, "actions/review-buttons-matrix");
-        case.snapshot(&mut h, "actions/review-buttons-disabled");
         let link = h.get_by_label("Link look").rect().center();
         h.hover_at(link);
         h.run_steps(2);
@@ -568,8 +563,6 @@ fn icon_and_text_link_states() {
         h.get_by_label("Docs").focus();
         h.run_steps(2);
         case.snapshot(&mut h, "actions/review-link-focus");
-        case.snapshot(&mut h, "actions/review-icon-disabled");
-        case.snapshot(&mut h, "actions/review-link-disabled");
         let _ = t;
     });
 }
@@ -633,10 +626,6 @@ fn button_groups() {
         h.get_by_label("Left").focus();
         h.run_steps(2);
         case.snapshot(&mut h, "actions/review-group-horizontal");
-        case.snapshot(&mut h, "actions/review-group-vertical");
-        case.snapshot(&mut h, "actions/review-group-separator");
-        case.snapshot(&mut h, "actions/review-group-disabled");
-        case.snapshot(&mut h, "actions/review-group-rtl");
         let _ = t;
     });
 }
@@ -668,10 +657,6 @@ fn toggle_button_states() {
         h.get_by_label("Rest").focus();
         h.run_steps(2);
         case.snapshot(&mut h, "actions/review-toggle-pressed");
-        case.snapshot(&mut h, "actions/review-toggle-focus");
-        case.snapshot(&mut h, "actions/review-toggle-disabled");
-        case.snapshot(&mut h, "actions/review-toggle-outline");
-        case.snapshot(&mut h, "actions/review-toggle-sizes");
         let _ = t;
     });
 }
@@ -772,13 +757,6 @@ fn display_matrix() {
             egui::Role::Image
         );
         case.snapshot(&mut h, "actions/review-badge-icon");
-        case.snapshot(&mut h, "actions/review-status-badges");
-        case.snapshot(&mut h, "actions/review-avatars");
-        case.snapshot(&mut h, "actions/review-separator-vertical");
-        case.snapshot(&mut h, "actions/review-type");
-        case.snapshot(&mut h, "actions/review-progress");
-        case.snapshot(&mut h, "actions/review-spinner-reduced");
-        case.snapshot(&mut h, "actions/review-skeleton");
         let _ = t;
     });
 }

@@ -109,7 +109,11 @@ fn alert_keyboard_and_live_region() {
         h.key_press(Key::Enter);
         h.run_steps(2);
         assert!(h.state().0);
-        case.snapshot(&mut h, "feedback/alert-action");
+        case.snapshot_same(
+            &mut h,
+            "feedback/alert-action",
+            "Enter activates the focused action and the alert keeps its focused look; the click is asserted above",
+        );
         h.get_by_label("Dismiss alert").click();
         h.run_steps(3);
         assert!(h.state().1);

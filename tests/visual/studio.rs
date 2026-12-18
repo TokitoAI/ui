@@ -63,7 +63,11 @@ fn composing_enter_confirms_text_before_submit() {
         h.run_steps(3);
         assert!(h.state().1.is_empty());
         assert!(!h.state().0.text.contains('\n'));
-        case.snapshot(&mut h, "studio/ime-confirm");
+        case.snapshot_same(
+            &mut h,
+            "studio/ime-confirm",
+            "Enter while composing confirms the text only inside the input method, so the frame does not change",
+        );
         h.event(Event::Ime(ImeEvent::Commit("café".into())));
         h.run_steps(3);
         assert_eq!(h.state().0.text, "café");

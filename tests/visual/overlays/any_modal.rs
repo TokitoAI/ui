@@ -92,9 +92,10 @@ fn a_locked_modal_ignores_escape_and_the_scrim() {
         );
         h.key_press(egui::Key::Escape);
         h.run();
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "overlays/a_locked_modal_ignores_escape_and_the_scrim-2-escape",
+            "a locked modal ignores Escape, so nothing changes",
         );
         assert!(h.state().open, "Escape did nothing");
         assert!(
@@ -104,9 +105,10 @@ fn a_locked_modal_ignores_escape_and_the_scrim() {
         assert!(h.query_by_label("Saving").is_some(), "still on screen");
         h.get_by_label("Saving").click(); // inside the dialog
         h.run();
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "overlays/a_locked_modal_ignores_escape_and_the_scrim-3-click",
+            "a click inside a locked modal on its title changes nothing",
         );
         // A click on the scrim, far from the dialog.
         let pos = egui::pos2(5.0, 5.0);
@@ -122,9 +124,10 @@ fn a_locked_modal_ignores_escape_and_the_scrim() {
         }
         h.run();
         assert!(h.state().open);
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "overlays/a_locked_modal_ignores_escape_and_the_scrim",
+            "a click on the scrim of a locked modal changes nothing",
         );
     });
 }

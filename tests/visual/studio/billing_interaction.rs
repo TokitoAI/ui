@@ -59,9 +59,10 @@ fn a_disabled_plan_button_never_reports_a_click() {
         );
         h.get_by_label("Current plan").click();
         h.run();
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "studio/a_disabled_plan_button_never_reports_a_click-2-click",
+            "a disabled plan button does not react to a click",
         );
         h.get_by_label("Upgrade to Pro").click();
         h.run();
@@ -255,10 +256,23 @@ fn a_busy_or_disabled_button_never_clicks() {
         for label in ["Live", "Busy", "Off"] {
             h.get_by_label(label).click();
             h.run_steps(3);
-            case.snapshot(&mut h, &format!("studio/button-click-{label}"));
+            let name = format!("studio/button-click-{label}");
+            if label == "Live" {
+                case.snapshot(&mut h, &name);
+            } else {
+                case.snapshot_same(
+                    &mut h,
+                    &name,
+                    "a busy or a disabled button ignores the click, so the frame is the one before",
+                );
+            }
         }
         assert_eq!(*h.state(), [1, 0, 0]);
-        case.snapshot(&mut h, "studio/a_busy_or_disabled_button_never_clicks");
+        case.snapshot_same(
+            &mut h,
+            "studio/a_busy_or_disabled_button_never_clicks",
+            "nothing changed after the last ignored click",
+        );
     });
 }
 
@@ -296,9 +310,10 @@ fn a_held_composer_keeps_the_draft_and_sends_nothing() {
         );
         h.get_by_label("Send").click();
         h.run();
-        case.snapshot(
+        case.snapshot_same(
             &mut h,
             "studio/a_held_composer_keeps_the_draft_and_sends_nothing-2-click",
+            "a held composer ignores the Send click, so nothing changes",
         );
         // Focus the editor, then press Enter: nothing is sent and the draft
         // gains no blank line.

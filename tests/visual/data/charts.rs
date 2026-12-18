@@ -59,7 +59,11 @@ fn explorer_and_disclosure() {
         case.snapshot(&mut h, "data/chart-right");
         h.key_press(Key::Enter);
         h.run_steps(2);
-        case.snapshot(&mut h, "data/chart-pin");
+        case.snapshot_same(
+            &mut h,
+            "data/chart-pin",
+            "the focused chart already shows the tooltip, so pinning it changes nothing until focus leaves",
+        );
         h.key_press(Key::Escape);
         h.run_steps(2);
         case.snapshot(&mut h, "data/chart-escape");
