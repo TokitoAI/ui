@@ -1388,3 +1388,68 @@ fn a_resize_handle_keeps_focus_across_arrow_presses() {
         case.snapshot(&mut h, "layout/resizable-repeated-arrows");
     });
 }
+
+#[test]
+fn themed_scrollbars_hover_and_drag_on_both_axes() {
+    use egui::accesskit::Role;
+    testing::steps(|case| {
+        let t = case.tokens;
+        for horizontal in [true, false] {
+            let mut h = testing::builder(t)
+                .with_size(vec2(320.0, 180.0))
+                .build_ui_state(
+                    |ui, offset: &mut egui::Vec2| {
+                        let out = egui::ScrollArea::new([horizontal, !horizontal])
+                            .auto_shrink(false)
+                            .show_themed(ui, &t, |ui| {
+                                ui.set_min_size(if horizontal {
+                                    vec2(640.0, 100.0)
+                                } else {
+                                    vec2(240.0, 360.0)
+                                });
+                                ui.label("Scrollable content");
+                            });
+                        *offset = out.state.clamped_offset();
+                    },
+                    egui::Vec2::ZERO,
+                );
+            h.run_steps(5);
+            let bar = h.get_by_role(Role::ScrollBar).rect();
+            assert_eq!(bar.width().min(bar.height()), t.sizes.scrollbar_width);
+            let start = bar.min + bar.size() * 0.25;
+            h.event(egui::Event::PointerMoved(start));
+            h.run_steps(12);
+            let thumb_at = |output: &egui::FullOutput, point, fill| {
+                let mut found = false;
+                testing::visit_shapes(output, |shape| {
+                    if let egui::Shape::Rect(rect) = shape {
+                        found |= rect.rect.contains(point) && rect.fill == fill;
+                    }
+                });
+                found
+            };
+            assert!(thumb_at(h.output(), start, t.colors.border_strong));
+            let name = if horizontal {
+                "layout/scroll-hover-horizontal"
+            } else {
+                "layout/scroll-hover-vertical"
+            };
+            case.snapshot(&mut h, name);
+            h.event(egui::Event::PointerButton {
+                pos: start,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            });
+            h.run_steps(2);
+            h.event(egui::Event::PointerMoved(bar.center()));
+            h.run_steps(4);
+            assert!(thumb_at(h.output(), bar.center(), t.colors.primary));
+            assert!(if horizontal {
+                h.state().x > 0.0
+            } else {
+                h.state().y > 0.0
+            });
+        }
+    });
+}

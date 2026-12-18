@@ -119,3 +119,35 @@ fn mirrors_in_rtl() {
         case.snapshot(&mut h, "blocks/dual-pane-rtl");
     });
 }
+
+#[test]
+fn scrollbar_clears_grip_and_uses_the_theme() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = harness(t, BlockId::DualPane, show);
+        h.run_steps(5);
+        let grip = h.get_by_role(Role::Splitter).rect();
+        let bar = h.get_by_role(Role::ScrollBar).rect();
+        h.event(egui::Event::PointerMoved(bar.center()));
+        h.run_steps(12);
+        let gap = grip.center().x - t.spacing.s3 / 2.0 - bar.right();
+        assert!(gap >= t.spacing.half, "scrollbar to grip gap {gap}");
+        assert_eq!(bar.width(), t.sizes.scrollbar_width);
+        let mut found = false;
+        for clipped in &h.output().shapes {
+            visit(&clipped.shape, &mut |shape| {
+                let egui::Shape::Rect(rect) = shape else {
+                    return;
+                };
+                if (rect.rect.center().x - bar.center().x).abs() < 0.5
+                    && rect.rect.height() > t.sizes.target_size
+                    && rect.fill == t.colors.border_strong
+                {
+                    found = true;
+                }
+            });
+        }
+        assert!(found, "hovered thumb uses the theme border");
+        case.snapshot(&mut h, "blocks/dual-pane-scrollbar-hover");
+    });
+}

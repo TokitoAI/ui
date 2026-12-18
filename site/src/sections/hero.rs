@@ -1,5 +1,6 @@
 //! The top of the page: what TokitoUI is, how to start, and the library running.
 use egui::{pos2, Frame, Margin, RichText, Ui};
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::{components as c, icons::ph};
 
 use super::{band, cap, centered_row, copy_button, narrow, Tone};
@@ -148,7 +149,8 @@ fn wide(ui: &mut Ui, cx: &Cx, page: &mut Page) {
     });
     ui.add_space(cx.l.pad * 0.75);
     let [design_width, design_height] = dashboard_size();
-    narrow(ui, design_width, |ui| {
+    // Keep the two frame strokes outside the dashboard's content width.
+    narrow(ui, design_width + 2.0 * t.sizes.stroke, |ui| {
         let Page {
             hero_block, toasts, ..
         } = page;
@@ -157,7 +159,7 @@ fn wide(ui: &mut Ui, cx: &Cx, page: &mut Page) {
                 .auto_shrink([false, false])
                 .max_height(design_height)
                 .id_salt("hero-block")
-                .show(ui, |ui| {
+                .show_themed(ui, t, |ui| {
                     ui.set_min_size(
                         egui::vec2(design_width, design_height)
                             .min(egui::vec2(f32::INFINITY, design_height)),

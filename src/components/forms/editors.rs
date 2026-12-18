@@ -6,6 +6,7 @@
 //! inside [`field`](fn@crate::components::field) or an [`input_group`](fn@crate::components::input_group).
 //! Use [`input`] for names, secrets and search boxes, [`textarea`] for notes.
 use super::Control;
+use crate::components::ScrollAreaExt as _;
 use crate::{focus, keyboard, theme, Tokens};
 use egui::{Frame, Response, RichText, Role, Stroke, TextBuffer, TextEdit, Ui};
 use std::num::NonZeroUsize;
@@ -323,7 +324,7 @@ pub fn textarea(
                 .max_height(height)
                 .min_scrolled_height(height)
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_themed(ui, t, |ui| {
                     ui.set_width(width);
                     text_buffer(value, c.read_only, |buf| {
                         ui.add(

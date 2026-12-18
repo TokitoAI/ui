@@ -5,6 +5,7 @@
 
 use super::attachment::attachment_group_over;
 use super::{attachment, AttachmentGroupMode, AttachmentOptions, AttachmentState};
+use crate::components::ScrollAreaExt as _;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
@@ -309,7 +310,7 @@ pub fn chat_composer(
                         .min_scrolled_height(editor_height)
                         .auto_shrink([false, false])
                         .stick_to_bottom(true)
-                        .show(&mut edit_ui, |ui| ui.add(edit))
+                        .show_themed(&mut edit_ui, t, |ui| ui.add(edit))
                         .inner;
 
                     crate::focus::ring_at(ui, &resp, edit_rect);

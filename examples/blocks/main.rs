@@ -5,6 +5,7 @@
 
 use eframe::egui;
 use tokito_ui::components as c;
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::{theme, Tokens};
 
 #[path = "mod.rs"]
@@ -116,9 +117,11 @@ impl eframe::App for Blocks {
             .show(ui, |ui| {
                 if let Some(id) = self.block {
                     // A window smaller than the block scrolls instead of clipping it.
-                    egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-                        action = catalog::show(id, ui, &t, &mut self.states);
-                    });
+                    egui::ScrollArea::both()
+                        .auto_shrink(false)
+                        .show_themed(ui, &t, |ui| {
+                            action = catalog::show(id, ui, &t, &mut self.states);
+                        });
                 }
             });
         if let Some(action) = action {

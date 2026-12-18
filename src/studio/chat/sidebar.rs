@@ -210,7 +210,7 @@ pub fn conversation_sidebar_with<R>(
                 egui::ScrollArea::vertical()
                     .id_salt(id.with("threads"))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_themed(ui, t, |ui| {
                         inner = Some(body(ui));
                     });
             });

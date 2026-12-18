@@ -9,6 +9,7 @@ use super::{Choice, Control};
 use crate::components::overlays::engine::floating::Floating;
 use crate::components::overlays::engine::trigger::wire_trigger;
 use crate::components::overlays::engine::{surface_frame, Align, Open, Placement, Surface};
+use crate::components::ScrollAreaExt as _;
 use crate::{a11y, focus, keyboard, Tokens};
 use egui::{Id, Key, Modifiers, Response, Role, Ui};
 use std::hash::Hash;
@@ -283,7 +284,7 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     .show(&ctx, t, &mut state, |ui, _| {
         egui::ScrollArea::vertical()
             .max_height(t.sizes.menu_scroll_height)
-            .show(ui, |ui| {
+            .show_themed(ui, t, |ui| {
                 let mut rows = |ui: &mut Ui, rows: &[Choice<'_, K>]| {
                     for choice in rows {
                         let highlighted = enabled.get(active).is_some_and(|v| v.key == choice.key);

@@ -545,7 +545,7 @@ pub struct Sizes {
     pub sidebar_icon_width: f32,
     /// Available width below which the sidebar switches to its modal sheet layout (768 pt).
     pub sidebar_mobile_breakpoint: f32,
-    /// Width of the scroll bar in `scrollable_content` (8 pt).
+    /// Width of an expanded scroll bar on either axis (8 pt).
     pub scrollbar_width: f32,
     /// Thickness of the draggable handle between resizable panels and on the sidebar edge (8 pt).
     pub resize_handle_hit: f32,
@@ -915,8 +915,10 @@ pub struct Opacity {
     pub stat_dim: f32,
     /// How far a slider stop inside the filled range is mixed from the fill toward the thumb colour, 0 to 1 (0.35).
     pub slider_stop: f32,
-    /// Alpha of the scroll bar handle at rest (0.8).
+    /// Opacity of a themed scroll handle at rest (0.8).
     pub scroll_handle: f32,
+    /// Opacity of the text colour used by native floating thumbs on hover and drag (0.65).
+    pub scroll_interact: f32,
     /// Alpha of the outer edge of the glow behind a `gate` (0.3).
     pub gate_glow_edge: f32,
 }
@@ -944,6 +946,7 @@ impl Default for Opacity {
             stat_dim: 0.35,
             slider_stop: 0.35,
             scroll_handle: 0.8,
+            scroll_interact: 0.65,
             gate_glow_edge: 0.3,
         }
     }
@@ -1177,6 +1180,7 @@ impl Tokens {
         c.border_strong = ink;
         c.ring = ink;
         c.switch_thumb = surface;
+        self.opacity.scroll_interact = 1.0;
         self.sizes.ring_width = 3.0;
         self
     }

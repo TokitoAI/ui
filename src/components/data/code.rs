@@ -4,6 +4,7 @@
 //! the active theme tokens, so a theme switch recolours the block without
 //! parsing the source again.
 use super::DataDensity;
+use crate::components::ScrollAreaExt as _;
 use crate::{
     a11y,
     components::{text_button, ButtonKind},
@@ -353,7 +354,7 @@ pub fn code_block(
                     .id_salt(id.with("code"))
                     .max_height(opts.max_height)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| {
+                    .show_themed(ui, t, |ui| {
                         // Source order and the line-number gutter stay LTR in both locales.
                         ui.spacing_mut().item_spacing.y = 0.;
                         for (i, line) in opts.source.split('\n').enumerate() {

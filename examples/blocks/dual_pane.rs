@@ -115,11 +115,16 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                 .show_controlled(ui, t, &specs, sizes, |ui, pane, _collapsed| {
                     if pane == 0 {
                         section_header(ui, t, "Nets", None);
-                        egui::ScrollArea::vertical()
-                            .id_salt("nets_scroll")
-                            .content_margin(ring)
-                            .auto_shrink(false)
-                            .show(ui, |ui| {
+                        // Reserve the thumb's lane beside the rows and leave space
+                        // for the grip, which extends beyond the splitter hit area.
+                        let scroll = &mut ui.spacing_mut().scroll;
+                        scroll.content_margin = ring;
+                        scroll.floating_allocated_width = t.sizes.scrollbar_width + t.spacing.half;
+                        let width = ui.available_width() - t.spacing.s1;
+                        let _ = ScrollArea::new(ui, "nets_scroll")
+                            .accessible_label("Nets")
+                            .max_width(width)
+                            .show(ui, t, |ui| {
                                 for (i, net) in NETS.iter().enumerate() {
                                     let description = format!("{} pins", net.pins.len());
                                     let response = Item::new(net.name)

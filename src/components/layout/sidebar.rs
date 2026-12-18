@@ -9,6 +9,7 @@
 //! For a plain list of destinations in a dialog use a nav item.
 
 use crate::components::layout::collapsing::draw_animated_body;
+use crate::components::ScrollAreaExt as _;
 use crate::components::{is_open, set_open, DialogLabels, Sheet, SheetSide, SheetSize};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
@@ -557,7 +558,7 @@ impl<'a> SidebarUi<'a> {
             .id_salt(id)
             .auto_shrink([false, true])
             .animated(!crate::motion::reduced(self.ui.ctx()))
-            .show(self.ui, |ui| {
+            .show_themed(self.ui, t, |ui| {
                 ui.spacing_mut().item_spacing.y = t.spacing.s2;
                 let mut content_ui = SidebarContentUi {
                     ui,

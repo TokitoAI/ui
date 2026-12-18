@@ -5,6 +5,7 @@
 //! it in an inspector or side panel that has a long body and a few actions
 //! such as Save and Cancel.
 
+use crate::components::ScrollAreaExt as _;
 use crate::tokens::Tokens;
 use egui::Ui;
 use std::hash::Hash;
@@ -63,7 +64,7 @@ pub fn docked_footer<R>(
                         .max_height(ui.available_height().max(0.0))
                         .auto_shrink([false, false])
                         .animated(!crate::motion::reduced(ui.ctx()))
-                        .show(ui, add_contents)
+                        .show_themed(ui, t, add_contents)
                         .inner
                 },
             )

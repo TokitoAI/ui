@@ -1,5 +1,6 @@
 //! The egui app: the page's state and the frame loop.
 use egui::{Context, Frame, Ui};
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::components::{self as c, CivilDate};
 use tokito_ui::{theme, Tokens};
 
@@ -225,7 +226,7 @@ impl SiteApp {
                 ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_themed(ui, &t, |ui| {
                         sections::hero::show(ui, &cx, &mut self.page);
                         sections::stats::show(ui, &cx, &self.page);
                         sections::why::show(ui, &cx, &self.page);

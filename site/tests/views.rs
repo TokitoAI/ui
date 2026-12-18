@@ -377,3 +377,22 @@ fn tab_stays_in_the_menu_while_it_is_open() {
     }
     assert!(h.ctx.memory(|m| m.focused()).is_some());
 }
+
+#[test]
+fn dashboard_scrolls_horizontally_only_on_narrow_screens() {
+    for (width, narrow) in [(1280.0, false), (1024.0, true)] {
+        let mut h = site(vec2(width, 1800.0), DARK, "");
+        h.run_steps(6);
+        let top = h
+            .get_by_role_and_label(Role::Label, "Dashboard")
+            .rect()
+            .top();
+        let bottom = top + BlockId::Dashboard.size()[1] + 60.0;
+        let bars: Vec<_> = h
+            .query_all_by_role(Role::ScrollBar)
+            .map(|node| node.rect())
+            .filter(|r| r.width() > r.height() && r.center().y > top && r.center().y < bottom)
+            .collect();
+        assert_eq!(!bars.is_empty(), narrow, "{width}: {bars:?}");
+    }
+}

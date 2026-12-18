@@ -3,6 +3,7 @@
 use super::super::super::c;
 use super::with_state;
 use eframe::egui;
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::studio::notices::THIRD_PARTY_NOTICES;
 use tokito_ui::studio::*;
 use tokito_ui::Tokens;
@@ -48,7 +49,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         egui::ScrollArea::vertical()
             .id_salt("gallery_notices")
             .max_height(t.spacing.s8 * 8.0)
-            .show(ui, |ui| notices_view(ui, t, THIRD_PARTY_NOTICES));
+            .show_themed(ui, t, |ui| notices_view(ui, t, THIRD_PARTY_NOTICES));
     });
 }
 

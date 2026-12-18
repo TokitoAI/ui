@@ -287,6 +287,7 @@ impl List {
         let out = ui
             .scope(|ui| {
                 ui.spacing_mut().scroll = egui::style::ScrollStyle {
+                    bar_width: t.sizes.scrollbar_width,
                     dormant_handle_opacity: t.opacity.scroll_handle,
                     dormant_background_opacity: 0.0,
                     ..egui::style::ScrollStyle::thin()

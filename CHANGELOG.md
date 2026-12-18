@@ -6,6 +6,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- Horizontal and vertical scrollbars follow the theme in blocks, Studio and the live demos. The Dual pane list leaves room for the resize grip, and the Dashboard no longer scrolls sideways just to fit its frame.
+
 - A focused command palette or combobox search field no longer shows a second line under its focus ring. The row's hairline stuck out past the ring's rounded corners; it is now drawn only while the ring is not.
 - The library no longer panics in the browser. It read the clock through `std::time::Instant`, which panics on `wasm32-unknown-unknown`, so the first toast or settings status crashed a web app. It now uses `web_time::Instant`, which is std's type on native, so no signature changes there. `just ci` fails when `src/` names std's `Instant` or `SystemTime::now`.
 - Tab no longer wraps back to the top of the page when it lands on a slider, a range slider, a `segmented` control or a field label. These widgets asked egui to ignore focus after egui had already handed it to them, which dropped focus, so nothing after them could be reached with the keyboard. Each of them now takes clicks and drags without being a Tab stop. Only the selected `segmented` segment is a Tab stop, as its documentation says. This also changes what opens focused: a sheet, dialog, drawer or popover whose first focusable item is a field label, a slider rail or an unselected segment now focuses that control when it opens, where before it opened with nothing focused. Clicking an enabled field label now reliably moves focus to its control, as its documentation says, and the label keeps its accessible bounds and click action.

@@ -5,6 +5,7 @@
 //! top, and a long history must stay cheap to draw. Use
 //! [`MessageScroller::handle`] to scroll it from elsewhere in the app.
 
+use crate::components::ScrollAreaExt as _;
 use crate::studio::labels::StudioLabels;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
@@ -544,7 +545,7 @@ impl MessageScroller<'_> {
         let mut heights_out = HashMap::new();
         let mut laid_out = 0;
         let mut spacer_out = 0.0;
-        let out = sa.show(ui, |ui| {
+        let out = sa.show_themed(ui, t, |ui| {
             if hide {
                 ui.set_opacity(0.0);
             }

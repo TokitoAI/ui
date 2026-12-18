@@ -5,6 +5,7 @@
 //! a text box on screen. When the box needs a visible label, a description,
 //! validation or a size, use [`input`](fn@crate::components::input) with a
 //! [`Control`](super::Control) instead.
+use crate::components::ScrollAreaExt as _;
 use crate::icons;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder};
@@ -237,7 +238,7 @@ pub(super) fn bordered_input(
             .max_height(edit_rect.height())
             .min_scrolled_height(edit_rect.height())
             .auto_shrink([false, false])
-            .show(&mut edit_ui, |ui| ui.add(edit))
+            .show_themed(&mut edit_ui, t, |ui| ui.add(edit))
             .inner
     };
     crate::a11y::node(&response, |node| {

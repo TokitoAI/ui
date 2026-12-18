@@ -215,7 +215,7 @@ pub fn gate_overlay_with(
                 .id_salt(id)
                 .max_height(rect.height())
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_themed(ui, t, |ui| {
                     ui.with_layout(Layout::top_down(Align::Center), |ui| {
                         ui.add_space(
                             (rect.height() * 0.5 - t.feedback.gate_content_inset)

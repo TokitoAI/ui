@@ -10,6 +10,88 @@ use crate::tokens::Tokens;
 use egui::{Rect, Ui, UiBuilder, Vec2};
 use std::hash::Hash;
 
+/// TokitoUI scrollbars for egui views that need custom scroll state or virtual rows.
+/// The thumb uses the same tokens as [`ScrollArea`], without changing the styles of
+/// controls in the viewport or the identity of the scroll area.
+pub trait ScrollAreaExt {
+    /// Render a configured scroll area with the shared scrollbar style.
+    fn show_themed<R>(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R>;
+
+    /// Render only the visible rows with the shared scrollbar style.
+    fn show_rows_themed<R>(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        height: f32,
+        count: usize,
+        add: impl FnOnce(&mut Ui, std::ops::Range<usize>) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R>;
+}
+
+// egui reads the parent's widget fills when painting the thumb, after the
+// content callback. Restore the original style for both the children and siblings.
+fn with_scrollbars<R>(
+    ui: &mut Ui,
+    t: &Tokens,
+    show: impl FnOnce(&mut Ui, std::sync::Arc<egui::Style>) -> R,
+) -> R {
+    let original = ui.style().clone();
+    let scroll = &mut ui.spacing_mut().scroll;
+    scroll.foreground_color = false;
+    scroll.active_handle_opacity = 1.0;
+    scroll.interact_handle_opacity = 1.0;
+    scroll.bar_width = t.sizes.scrollbar_width;
+    scroll.bar_inner_margin = t.spacing.s1;
+    scroll.bar_outer_margin = t.spacing.half;
+    let widgets = &mut ui.visuals_mut().widgets;
+    widgets.inactive.bg_fill = t
+        .colors
+        .border_strong
+        .gamma_multiply(t.opacity.scroll_handle);
+    widgets.hovered.bg_fill = t.colors.border_strong;
+    widgets.active.bg_fill = t.colors.primary;
+    let out = show(ui, original.clone());
+    ui.set_style(original);
+    out
+}
+
+impl ScrollAreaExt for egui::ScrollArea {
+    fn show_themed<R>(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R> {
+        with_scrollbars(ui, t, |ui, style| {
+            self.show(ui, |ui| {
+                ui.set_style(style);
+                add(ui)
+            })
+        })
+    }
+
+    fn show_rows_themed<R>(
+        self,
+        ui: &mut Ui,
+        t: &Tokens,
+        height: f32,
+        count: usize,
+        add: impl FnOnce(&mut Ui, std::ops::Range<usize>) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R> {
+        with_scrollbars(ui, t, |ui, style| {
+            self.show_rows(ui, height, count, |ui, range| {
+                ui.set_style(style);
+                add(ui, range)
+            })
+        })
+    }
+}
+
 /// Scrollable axis configuration for [`ScrollArea`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -168,18 +250,7 @@ impl<'a> ScrollArea<'a> {
                     if let Some(label) = self.accessible_label {
                         crate::a11y::set_name(ui.ctx(), ui.unique_id(), label);
                     }
-                    let scroll_style = &mut ui.spacing_mut().scroll;
-                    scroll_style.bar_width = t.sizes.scrollbar_width;
-                    scroll_style.floating = self.scrollbar == ScrollbarMode::AutoHide;
-                    scroll_style.bar_inner_margin = t.spacing.s1;
-                    scroll_style.bar_outer_margin = t.spacing.half;
-                    ui.visuals_mut().widgets.inactive.bg_fill = t
-                        .colors
-                        .border_strong
-                        .gamma_multiply(t.opacity.scroll_handle);
-                    ui.visuals_mut().widgets.hovered.bg_fill = t.colors.border_strong;
-                    ui.visuals_mut().widgets.active.bg_fill = t.colors.primary;
-
+                    ui.spacing_mut().scroll.floating = self.scrollbar == ScrollbarMode::AutoHide;
                     let mut area = egui::ScrollArea::new(dirs)
                         .id_salt(self.id)
                         .scroll_bar_visibility(visibility)
@@ -194,7 +265,7 @@ impl<'a> ScrollArea<'a> {
                     if let Some(offset) = self.offset_override {
                         area = area.scroll_offset(offset);
                     }
-                    area.show(ui, add_contents)
+                    area.show_themed(ui, t, add_contents)
                 },
             )
             .inner;

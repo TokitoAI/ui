@@ -4,6 +4,7 @@
 //! clicks rows, and [`data_grid`](super::data_grid) when the table also needs
 //! a keyboard cursor, filtering and paging (it is built on this module).
 use super::*;
+use crate::components::ScrollAreaExt as _;
 use crate::tokens::Tokens;
 use crate::{a11y, theme};
 use egui::{
@@ -635,7 +636,7 @@ pub fn data_table(
         if width > ui.available_width() {
             egui::ScrollArea::horizontal()
                 .id_salt(id.with("horizontal"))
-                .show(ui, paint)
+                .show_themed(ui, t, paint)
                 .inner
         } else {
             paint(ui)
@@ -971,7 +972,7 @@ fn paint_table(
                     .clamp(0., (row_count as f32 * row_height - body.height()).max(0.)),
             );
         }
-        area.show_rows(&mut body_ui, row_height, row_count, paint_rows);
+        area.show_rows_themed(&mut body_ui, t, row_height, row_count, paint_rows);
     } else {
         let clip = body_ui.clip_rect();
         let first = ((clip.top() - body.top()) / row_height).floor() as usize;
