@@ -1,0 +1,51 @@
+[package]
+name = "tokito_ui_site"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.95"
+description = "The TokitoUI website, built with TokitoUI."
+license = "MIT"
+repository = "https://github.com/TokitoAI/ui"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "site-gen"
+path = "src/bin/site_gen.rs"
+
+[dependencies]
+tokito_ui = { path = ".." }
+egui = "0.38"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+log = "0.4"
+web-sys = { version = "0.3", features = [
+  "Window",
+  "Document",
+  "Element",
+  "HtmlElement",
+  "HtmlCanvasElement",
+  "Storage",
+  "Location",
+  "History",
+  "MediaQueryList",
+  "CustomEvent",
+  "CustomEventInit",
+  "EventTarget",
+] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+serde_json = "1"
+sha2 = "0.10"
+flate2 = "1"
+
+[dev-dependencies]
+tokito_ui = { path = "..", features = ["testing"] }
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
