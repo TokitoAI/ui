@@ -54,11 +54,13 @@ fn harness<'a>(t: Tokens, notice: Notice, scene: Scene, size: Vec2) -> Harness<'
             let ctx = ui.ctx().clone();
             if s.scene == Scene::Popover {
                 let trigger = ui.button("Filters");
+                tokito_ui::focus::ring(ui, &trigger);
                 popover(&trigger, "filters", 200.0, |ui| {
                     ui.label("Narrow the list");
                 });
                 if s.sort_button {
-                    let _ = ui.button("Sort");
+                    let sort = ui.button("Sort");
+                    tokito_ui::focus::ring(ui, &sort);
                 }
             }
             let out = Dialog::new("rename", "Rename project")
@@ -702,6 +704,7 @@ fn tab_past_a_toast_entered_by_tab_moves_on_after_focus_left_by_a_click() {
             !focused(&h, "Sort"),
             "it does not jump to where an earlier Alt+T came from"
         );
+        assert!(!testing::ring_rects(&h).is_empty());
         case.snapshot(&mut h, "feedback/notice-tab-moves-on-after-click");
     });
 }
