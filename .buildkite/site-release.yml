@@ -13,7 +13,7 @@ steps:
   # tag pattern publishes nothing.
   - label: ":package: site release"
     command: .buildkite/steps/site-release.sh
-    # Limit demand on the same build hosts as ci.
+    # Keep publication serialized with earlier releases during the rollout.
     concurrency: 1
     concurrency_group: "tokito-ui/target-volume"
 
