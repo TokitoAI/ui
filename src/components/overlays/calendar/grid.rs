@@ -315,7 +315,7 @@ impl Look<'_> {
         );
         let year_w =
             super::super::select::trigger_width_for(ui, t, [shown.year().to_string().as_str()]);
-        let gap = t.spacing.s1;
+        let gap = t.spacing.s2;
         let text_w = |ui: &Ui, text: &str| {
             crate::theme::weighted_galley(
                 ui,

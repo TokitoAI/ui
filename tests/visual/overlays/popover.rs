@@ -84,17 +84,18 @@ fn popover_aligns_to_the_start_centre_and_end_of_the_trigger() {
     testing::steps(|case| {
         let t = case.tokens;
         let mut h = testing::builder(t)
-            .with_size(vec2(560.0, 150.0))
+            .with_size(vec2(360.0, 420.0))
             .build_ui_state(
                 move |ui, s: &mut Shown| {
                     s.placed.clear();
                     s.trigger.clear();
-                    for (align, label, x) in [
-                        (Align::Start, "Start", 100.0),
-                        (Align::Center, "Centre", 280.0),
-                        (Align::End, "End", 460.0),
+                    // One row each, so the three open popovers never overlap.
+                    for (align, label, y) in [
+                        (Align::Start, "Start", 30.0),
+                        (Align::Center, "Centre", 150.0),
+                        (Align::End, "End", 270.0),
                     ] {
-                        let trigger = at(ui, pos2(x, 30.0), label);
+                        let trigger = at(ui, pos2(180.0, y), label);
                         s.trigger.push(trigger.rect);
                         let out = Popover::new(("aligns", label))
                             .align(align)
@@ -116,6 +117,11 @@ fn popover_aligns_to_the_start_centre_and_end_of_the_trigger() {
         assert!((rects[0].left() - s.trigger[0].left()).abs() < 0.6);
         assert!((rects[1].center().x - s.trigger[1].center().x).abs() < 0.6);
         assert!((rects[2].right() - s.trigger[2].right()).abs() < 0.6);
+        for (i, a) in rects.iter().enumerate() {
+            for b in &rects[i + 1..] {
+                assert!(!a.intersects(*b), "popovers {a:?} and {b:?} overlap");
+            }
+        }
         case.snapshot(&mut h, "overlays/popover-aligns");
     });
 }
@@ -183,13 +189,23 @@ struct Panel {
 
 fn toggle_harness(t: Tokens) -> Harness<'static, Panel> {
     let mut h = testing::builder(t)
-        .with_size(vec2(360.0, 220.0))
+        .with_size(vec2(460.0, 220.0))
         .build_ui_state(
             move |ui, s: &mut Panel| {
                 let trigger = ui.button("Dimensions");
+                let text = ui.fonts_mut(|f| {
+                    f.layout_no_wrap(
+                        "Elsewhere".into(),
+                        egui::TextStyle::Button.resolve(ui.style()),
+                        egui::Color32::BLACK,
+                    )
+                    .size()
+                });
+                let size =
+                    tokito_ui::focus::target(&t, text.ceil() + ui.spacing().button_padding * 2.0);
                 let elsewhere = ui.put(
-                    Rect::from_min_size(pos2(250.0, 8.0), vec2(90.0, 28.0)),
-                    egui::Button::new("Elsewhere"),
+                    Rect::from_min_size(pos2(340.0, 8.0), size),
+                    egui::Button::new("Elsewhere").wrap_mode(egui::TextWrapMode::Extend),
                 );
                 if elsewhere.clicked() {
                     s.outside += 1;
@@ -234,6 +250,10 @@ fn popover_opens_on_click_and_escape_returns_focus_to_the_trigger() {
             Some("Dimensions form")
         );
         assert!(h.get_by_label("Width").is_focused());
+        testing::assert_all_visible(&h, &["Elsewhere"]);
+        let outside = h.get_by_label("Elsewhere").rect();
+        assert!(!outside.intersects(dialog.rect()));
+        assert!(testing::ink_rect(&h, "Elsewhere").height() <= case.tokens.sizes.control_xs);
         case.snapshot(&mut h, "overlays/popover-open");
         h.key_press(Key::Escape);
         h.run_steps(4);
@@ -467,7 +487,8 @@ fn legacy_popover_and_popover_card_keep_their_look() {
             "a press outside closed it"
         );
         let card = h.get_by_label("412 credits left").rect();
-        let inset = t.spacing.s1 + t.sizes.stroke;
+        // The card's text starts one stroke and the popover's padding in.
+        let inset = t.spacing.s3 + t.sizes.stroke;
         assert!(
             (card.left() - (triggers[1].right() - 200.0 + inset)).abs() < 2.0,
             "the 200 pt card hangs from the right edge of a trigger in the right half"

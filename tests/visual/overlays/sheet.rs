@@ -48,7 +48,7 @@ fn harness<'a>(t: Tokens, cfg: Cfg, open: bool) -> Harness<'a, State> {
                     })
                     .show(ui.ctx(), &t, |ui| {
                         ui.label("Status");
-                        ui.checkbox(&mut true, "Active");
+                        checkbox(ui, &t, &mut true, "Active", None);
                     });
                 s.rect = out.rect;
                 if out.closed.is_some() {

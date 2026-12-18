@@ -150,3 +150,6 @@ mod scroll_lock;
 
 #[path = "overlays/edge_body.rs"]
 mod edge_body;
+
+#[path = "overlays/polish.rs"]
+mod polish;

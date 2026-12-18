@@ -729,7 +729,8 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
         let rtl = crate::theme::is_rtl(&ctx);
         let height = self.size.height(t);
         let chevron_w = t.sizes.control_xs;
-        let pad_y = ((height - t.sizes.control_xs) / 2.0).max(0.0);
+        // The frame's stroke is part of the control's height.
+        let pad_y = ((height - t.sizes.control_xs) / 2.0 - t.sizes.stroke).max(0.0);
         let margin = |near: f32, far: f32| {
             let (l, r) = if rtl { (far, near) } else { (near, far) };
             Margin {
@@ -742,7 +743,10 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
         let mut frame = egui::Frame::new()
             .fill(t.colors.popover)
             .corner_radius(t.radius.rounding_sm())
-            .inner_margin(margin(t.spacing.s2, chevron_w + t.spacing.s2));
+            .inner_margin(margin(
+                t.spacing.s3 - t.sizes.stroke,
+                chevron_w + t.spacing.s2,
+            ));
         frame.stroke = Stroke::new(t.sizes.stroke, t.colors.border);
         let mut prepared = frame.begin(ui);
         let mut removed = None;
@@ -779,16 +783,34 @@ impl<'a, V: PartialEq + Clone> Combobox<'a, V> {
                         } else {
                             t.colors.muted_foreground
                         };
-                    let min_w = t.sizes.menu_min_width / 2.0;
-                    let width = ui.available_width().max(min_w);
+                    // egui paints a hint in the style's weak colour whatever
+                    // the hint's own colour says, so set that.
+                    ui.visuals_mut().weak_text_color = Some(hint_color);
+                    // Beside the chips the editor takes what the row has left
+                    // while it is empty or unfocused. It asks for room of its
+                    // own, on a new row, only once there is text to edit.
+                    let beside_chips = matches!(&self.choice, Choice::Multiple(v) if !v.is_empty())
+                        && (q.is_empty() || !ctx.memory(|m| m.has_focus(id)));
+                    let min_w = if beside_chips {
+                        0.0
+                    } else {
+                        t.sizes.menu_min_width / 2.0
+                    };
+                    // A wrapping row reports its whole width; the row has what is left of it.
+                    let width = ui.available_size_before_wrap().x.max(min_w);
                     let text_edit =
                         crate::keyboard::guard_enter(&ctx, egui::TextEdit::singleline(q))
                             .id(id)
+                            .font(egui::FontId::proportional(t.typography.label))
                             .hint_text(egui::RichText::new(hint).color(hint_color))
                             .frame(egui::Frame::NONE)
                             .desired_width(width)
                             .min_size(vec2(width, t.sizes.control_xs))
-                            .align(egui::Align2::LEFT_CENTER);
+                            .align(if rtl {
+                                egui::Align2::RIGHT_CENTER
+                            } else {
+                                egui::Align2::LEFT_CENTER
+                            });
                     edit = Some(ui.add(text_edit));
                 });
             });

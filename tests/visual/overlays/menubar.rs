@@ -137,6 +137,18 @@ fn menubar_keyboard_follows_the_menubar_pattern() {
         let mut h = harness(case.tokens, false);
         bar_item(&h, "File").focus();
         h.run_steps(2);
+        // The trigger's ring sits inside the bar, off its border.
+        let t = case.tokens;
+        let bar = super::polish::frame_rect(&h, t.colors.border);
+        let rings = testing::ring_rects(&h);
+        assert_eq!(rings.len(), 1, "one focused trigger, one ring");
+        assert!(
+            bar.shrink(t.sizes.stroke)
+                .expand(0.5)
+                .contains_rect(rings[0].0),
+            "ring {:?} reaches the border of the bar {bar:?}",
+            rings[0].0
+        );
         case.snapshot(&mut h, "overlays/menubar-focus-file");
         h.key_press(egui::Key::ArrowRight);
         h.run_steps(3);
@@ -242,6 +254,16 @@ fn menubar_submenu_inside_a_bar_menu() {
 fn menubar_mirrors_under_rtl() {
     testing::steps(|case| {
         let mut h = harness(case.tokens, true);
+        // The bar is as wide as its triggers, whichever way the text runs.
+        let ltr = harness(case.tokens, false);
+        let (rtl_bar, ltr_bar) = (
+            super::polish::frame_rect(&h, case.tokens.colors.border).width(),
+            super::polish::frame_rect(&ltr, case.tokens.colors.border).width(),
+        );
+        assert!(
+            (rtl_bar - ltr_bar).abs() <= 0.5,
+            "RTL bar {rtl_bar} wide, LTR bar {ltr_bar}"
+        );
         let file = bar_item(&h, "File").rect();
         let edit = bar_item(&h, "Edit").rect();
         assert!(file.left() > edit.left(), "File comes first, on the right");

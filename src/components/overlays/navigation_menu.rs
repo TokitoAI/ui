@@ -463,7 +463,7 @@ impl NavigationMenuUi<'_> {
         let arrow = Arrow::new(t, &o);
         let placement = Placement::new(t, side)
             .align(align)
-            .side_offset(t.spacing.s1 + arrow.height);
+            .side_offset(t.spacing.s1 + crate::focus::reach(t) + arrow.height);
         let mut frame = surface_frame(t, Surface::Popover);
         frame = frame.inner_margin(Margin::same(t.spacing.s2 as i8));
         let id = self.panel_id(index);
@@ -495,6 +495,13 @@ impl NavigationMenuUi<'_> {
         let out = floating.show(ctx, t, &mut Open::Controlled(&mut flag), |ui, placed| {
             indicator(ui, &arrow, placed, trigger_rect, orientation, frame);
             let body = |ui: &mut Ui| add(&mut NavigationContentUi { ui, t });
+            // Beside a vertical bar the panel is no wider than the room that side has.
+            let content_width = if placed.side.vertical() {
+                content_width
+            } else {
+                content_width
+                    .min((placed.available.x - super::engine::frame_inset(&frame).x).max(0.0))
+            };
             if viewport {
                 sized(ui, t, size_key, content_width, body)
             } else {

@@ -44,6 +44,15 @@ pub(crate) fn mark_modal_seen(ctx: &Context) {
 pub(crate) enum ModalPlacement {
     /// Centred, `width` wide (frame included).
     Center { width: f32 },
+    /// Centred across, `width` wide (frame included), with its top edge
+    /// `top_fraction` of the screen height down, so the top stays put as the
+    /// content grows and shrinks. The top rises when the screen is too short
+    /// to centre `tallest`, the most height the content takes (frame included).
+    Top {
+        width: f32,
+        top_fraction: f32,
+        tallest: f32,
+    },
     /// Against one screen edge, `size` deep (frame included), the full
     /// length of that edge. Slides in from the edge.
     Edge { side: Side, size: f32 },
@@ -118,7 +127,7 @@ impl ModalSurface {
     /// whole screen edge, so they slide over `motion.slow`.
     fn duration(&self, t: &Tokens) -> f32 {
         match self.placement {
-            ModalPlacement::Center { .. } => t.motion.base,
+            ModalPlacement::Center { .. } | ModalPlacement::Top { .. } => t.motion.base,
             ModalPlacement::Edge { .. } => t.motion.slow,
         }
     }
@@ -219,6 +228,18 @@ impl ModalSurface {
                 egui::Modal::default_area(id).anchor(Align2::CENTER_CENTER, Vec2::ZERO),
                 Vec2::new((width - inset.x).max(0.0), 0.0),
             ),
+            ModalPlacement::Top {
+                width,
+                top_fraction,
+                tallest,
+            } => {
+                let top = (screen.height() * top_fraction)
+                    .min(((screen.height() - tallest) / 2.0).max(0.0));
+                (
+                    egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top)),
+                    Vec2::new((width - inset.x).max(0.0), 0.0),
+                )
+            }
             ModalPlacement::Edge { side, size } => {
                 let side = side.resolve(dir);
                 let hidden = (1.0 - progress) * size;
@@ -258,7 +279,7 @@ impl ModalSurface {
             // The engine fades through `crate::motion`; egui's own fade-in
             // would add a second one that ignores reduced motion.
             .fade_in(false);
-        let fade = matches!(self.placement, ModalPlacement::Center { .. });
+        let fade = !matches!(self.placement, ModalPlacement::Edge { .. });
         let role = self.role;
         let name = self.name.as_str();
         let mut node = None;
@@ -302,6 +323,7 @@ impl ModalSurface {
                     anchor: Rect::NOTHING,
                     owns_keys: true,
                     modal: true,
+                    dialog: true,
                     seen: ctx.cumulative_pass_nr(),
                 },
             );

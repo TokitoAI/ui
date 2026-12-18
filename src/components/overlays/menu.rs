@@ -343,7 +343,6 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         ),
         sense,
     );
-    crate::focus::ring(ui, &response);
     describe_row(&response, &row, enabled);
     if row.hint_spinner {
         crate::a11y::busy(&response);
@@ -402,6 +401,8 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     if fill.a() > 0 {
         ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
     }
+    // Inside the row, so it never crosses the surface border or a separator.
+    crate::focus::ring_inset(ui, &response, rect);
 
     let ink = if !enabled {
         t.colors.disabled_foreground
@@ -464,9 +465,25 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
     let mut trail = t.spacing.s2;
     if row.submenu {
         let caret = crate::theme::directional_icon(&ctx, icons::ph::CARET_RIGHT);
+        // The chevron's ink ends where a shortcut's ink ends, so the two share a
+        // column: the glyph's empty advance beyond its ink goes past the edge.
+        let galley =
+            ui.fonts_mut(|f| f.layout_no_wrap(caret.to_owned(), icons::font(isz), icon_ink));
+        let (bearing, anchor) = if flow.rtl {
+            (
+                galley.rect.left() - galley.mesh_bounds.left(),
+                Align2::LEFT_CENTER,
+            )
+        } else {
+            (
+                galley.rect.right() - galley.mesh_bounds.right(),
+                Align2::RIGHT_CENTER,
+            )
+        };
+        let end = flow.end(trail, 0.0);
         ui.painter().text(
-            pos2(flow.end(trail, isz) + isz / 2.0, cy),
-            Align2::CENTER_CENTER,
+            pos2(end + bearing, cy),
+            anchor,
             caret,
             icons::font(isz),
             icon_ink,
@@ -678,11 +695,13 @@ pub(super) fn menu_separator_named(ui: &mut Ui, t: &Tokens, name: &str) {
     );
     crate::a11y::separator(&response, name, egui::accesskit::Orientation::Horizontal);
     let y = rect.center().y.floor() + 0.5;
-    ui.painter().hline(
-        (rect.left() - t.spacing.s1)..=(rect.right() + t.spacing.s1),
-        y,
-        Stroke::new(t.sizes.stroke, t.colors.border),
-    );
+    // The line runs out to the surface's padding, but never past the clip the
+    // rows live in (a scroll viewport, or a surface with no padding).
+    let clip = ui.clip_rect().x_range();
+    let from = (rect.left() - t.spacing.s1).max(clip.min);
+    let to = (rect.right() + t.spacing.s1).min(clip.max);
+    ui.painter()
+        .hline(from..=to, y, Stroke::new(t.sizes.stroke, t.colors.border));
 }
 
 /// A menu section label: sentence case, 11.5 / 500 in `text_3` (6 above,

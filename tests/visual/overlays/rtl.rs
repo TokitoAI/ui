@@ -134,6 +134,12 @@ fn an_open_command_dialog_mirrors_under_rtl() {
             shortcut.x + shortcut_width < dialog.center().x,
             "the shortcut moves to the left edge: {shortcut:?} in {dialog:?}"
         );
+        let (_, hint_right) = testing::text_span(&h, "Type a command or search");
+        assert!(
+            (hint_right - (icon.x - t.spacing.s2)).abs() <= 1.0,
+            "the hint starts at the right, next to the icon: ends at {hint_right}, icon at {}",
+            icon.x
+        );
         let (heading, heading_width) = text(&h, "File");
         assert!(
             heading.x + heading_width > dialog.center().x,

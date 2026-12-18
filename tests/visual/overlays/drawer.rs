@@ -370,3 +370,105 @@ fn a_drawer_header_has_no_close_button() {
         );
     }
 }
+
+#[test]
+fn the_handle_ring_stays_inside_the_drawer_and_clear_of_the_body() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for side in [
+            SheetSide::Bottom,
+            SheetSide::Top,
+            SheetSide::Left,
+            SheetSide::Right,
+        ] {
+            let mut h = harness(t, base(side));
+            h.get_by_label("Resize drawer").focus();
+            h.run_steps(3);
+            let rings = testing::ring_rects(&h);
+            assert_eq!(rings.len(), 1, "one focused handle, one ring");
+            let ring = rings[0].0;
+            let drawer = h.state().rect.expect("open");
+            assert!(
+                drawer.shrink(t.spacing.s1).expand(0.5).contains_rect(ring),
+                "{side:?}: ring {ring:?} reaches the edge of the drawer {drawer:?}"
+            );
+            // The dialog and its title carry the same name; the title is the smaller.
+            let title = h
+                .get_all_by_label("Message details")
+                .map(|n| n.rect())
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .expect("the title");
+            match side {
+                SheetSide::Bottom => assert!(
+                    title.top() >= ring.bottom() + t.spacing.s1 - 0.5,
+                    "the title at {} touches the ring ending at {}",
+                    title.top(),
+                    ring.bottom()
+                ),
+                SheetSide::Right => assert!(
+                    title.left() >= ring.right() + t.spacing.s1 - 0.5,
+                    "the title at {} touches the ring ending at {}",
+                    title.left(),
+                    ring.right()
+                ),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The fade painted at a clipped body edge: a mesh from the surface fill to
+/// clear, as tall as `spacing.s3`.
+fn fade_meshes(h: &Harness<'_, State>, t: &Tokens) -> Vec<egui::Rect> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Mesh(m) = shape {
+            let opaque = m
+                .vertices
+                .iter()
+                .filter(|v| v.color == t.colors.background)
+                .count();
+            let clear = m.vertices.iter().filter(|v| v.color.a() == 0).count();
+            if m.vertices.len() == 4 && opaque == 2 && clear == 2 {
+                out.push(m.calc_bounds());
+            }
+        }
+    });
+    out
+}
+
+#[test]
+fn a_clipped_body_fades_into_the_surface_at_a_snap_point() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let small = harness(
+            t,
+            Cfg {
+                initial: 0,
+                ..base(SheetSide::Bottom)
+            },
+        );
+        let fades = fade_meshes(&small, &t);
+        assert_eq!(fades.len(), 1, "a fade where the body is cut off");
+        assert!(
+            (fades[0].height() - t.spacing.s3).abs() <= 0.5,
+            "the fade is {} tall",
+            fades[0].height()
+        );
+        let drawer = small.state().rect.expect("open");
+        assert!(
+            drawer.contains_rect(fades[0]),
+            "{:?} in {drawer:?}",
+            fades[0]
+        );
+        let full = harness(
+            t,
+            Cfg {
+                initial: 1,
+                ..base(SheetSide::Bottom)
+            },
+        );
+        assert!(
+            fade_meshes(&full, &t).is_empty(),
+            "nothing is cut off at the full size, so nothing fades"
+        );
+    }
+}

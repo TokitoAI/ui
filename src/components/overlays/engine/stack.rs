@@ -177,6 +177,8 @@ pub(crate) struct Entry {
     pub owns_keys: bool,
     /// It blocks the layers beneath it (a dialog, or a modal popover or menu).
     pub modal: bool,
+    /// A dialog, sheet or drawer (a surface of the modal engine), not a popup.
+    pub dialog: bool,
     pub seen: u64,
 }
 
@@ -222,6 +224,23 @@ pub(crate) fn remove(ctx: &Context, id: Id) {
 /// The entry that owns `layer`, if an overlay drew it.
 pub(crate) fn owner_of(ctx: &Context, layer: LayerId) -> Option<Id> {
     live(ctx).iter().find(|e| e.layer == layer).map(|e| e.id)
+}
+
+/// The surfaces above the owner of `layer` in the chain of openers, joined
+/// into one rect: the menus a nested submenu's parent was itself opened from.
+/// The chain stops at a dialog.
+pub(crate) fn beyond_parent(ctx: &Context, layer: LayerId) -> Option<Rect> {
+    let entries = live(ctx);
+    let mut next = entries.iter().find(|e| e.layer == layer)?.parent;
+    let mut joined: Option<Rect> = None;
+    while let Some(id) = next {
+        let Some(e) = entries.iter().find(|e| e.id == id).filter(|e| !e.dialog) else {
+            break;
+        };
+        joined = Some(joined.map_or(e.rect, |r| r.union(e.rect)));
+        next = e.parent;
+    }
+    joined
 }
 
 /// The overlay a modal opens from: the one that drew the widget clicked

@@ -276,24 +276,36 @@ fn content(ui: &mut Ui, t: &Tokens, text: WidgetText, shortcut: Option<&str>) {
     let ink = t.colors.background;
     ui.spacing_mut().item_spacing.x = t.spacing.s2;
     let layout = crate::theme::horizontal(ui.ctx(), egui::Align::Center);
+    let chip = shortcut.map(|keys| {
+        weighted_galley(
+            ui,
+            keys,
+            t.typography.caption,
+            t.typography.weight_medium,
+            ink,
+        )
+    });
+    let pad = egui::vec2(t.spacing.s1, t.spacing.half);
+    let chip_width = chip
+        .as_ref()
+        .map_or(0.0, |galley| galley.size().x + pad.x * 2.0 + t.spacing.s2);
+    // A right-to-left row is anchored to the right of the room it is given,
+    // so a row given all the room reads as a box that wide. Measure the text
+    // and give the row exactly that much.
+    let text = text.size(t.typography.small).color(ink);
+    let label = text.clone().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Wrap),
+        (ui.available_width() - chip_width).max(0.0),
+        egui::TextStyle::Body,
+    );
+    let width = label.size().x + chip_width;
     // A centred row spans all the height it is given, and a tooltip is
     // given the room up to the window edge. Start the row at no height so
     // it is as tall as its text.
-    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 0.0), layout, |ui| {
-        ui.add(
-            egui::Label::new(text.size(t.typography.small).color(ink))
-                .selectable(false)
-                .wrap(),
-        );
-        if let Some(keys) = shortcut {
-            let galley = weighted_galley(
-                ui,
-                keys,
-                t.typography.caption,
-                t.typography.weight_medium,
-                ink,
-            );
-            let pad = egui::vec2(t.spacing.s1, t.spacing.half);
+    ui.allocate_ui_with_layout(egui::vec2(width.ceil(), 0.0), layout, |ui| {
+        ui.add(egui::Label::new(text).selectable(false).wrap());
+        if let Some(galley) = chip {
             let (rect, _) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::hover());
             ui.painter().rect_filled(
                 rect,

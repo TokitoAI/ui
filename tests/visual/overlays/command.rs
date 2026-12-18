@@ -268,7 +268,20 @@ fn command_dialog_opens_on_ctrl_k_and_picks() {
         h.key_press_modifiers(Modifiers::COMMAND, Key::K);
         h.run_steps(8);
         assert!(h.state().open);
-        h.get_by_role_and_label(Role::Dialog, "Command palette");
+        let surface = h
+            .get_by_role_and_label(Role::Dialog, "Command palette")
+            .rect();
+        // The ring is inside the card, clear of its border, not flush with it.
+        let rings = testing::ring_rects(&h);
+        assert!(!rings.is_empty(), "the search field shows its ring");
+        for (outer, _) in rings {
+            assert!(
+                surface
+                    .shrink(case.tokens.sizes.stroke)
+                    .contains_rect(outer),
+                "the ring {outer:?} touches the palette's border {surface:?}"
+            );
+        }
         case.snapshot(&mut h, "overlays/command-dialog-open");
         // Text reaches the field without a click: it took focus on open.
         h.event(Event::Text("sav".into()));

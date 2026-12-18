@@ -796,7 +796,11 @@ fn keyboard_focus_scrolls_into_view() {
             r.top() >= area.top() && r.bottom() <= area.bottom() + 1.0,
             "{r:?} not in {area:?}"
         );
-        case.snapshot(&mut h, "overlays/keyboard_focus_scrolls_into_view");
+        case.snapshot_same(
+            &mut h,
+            "overlays/keyboard_focus_scrolls_into_view",
+            "Keyboard scrolling is immediate, so the final arrow frame stays still.",
+        );
     });
 }
 
