@@ -1,5 +1,6 @@
 use egui::Color32;
 use egui_kittest::{kittest::Queryable, Harness};
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::testing::inspect::*;
 use tokito_ui::testing::painted_text;
 use tokito_ui::{testing, Tokens};
@@ -211,7 +212,7 @@ fn notices_harness(
             if offset > 0.0 {
                 area = area.vertical_scroll_offset(offset);
             }
-            area.show(ui, |ui| {
+            area.show_themed(ui, &t, |ui| {
                 tokito_ui::studio::settings::notices_view(ui, &t, notices)
             });
         });
@@ -333,7 +334,7 @@ fn scrollable_notices(
         .build_ui(move |ui| {
             egui::ScrollArea::vertical()
                 .vertical_scroll_offset(offset.get())
-                .show(ui, |ui| {
+                .show_themed(ui, &t, |ui| {
                     tokito_ui::studio::settings::notices_view(ui, &t, notices)
                 });
         });
