@@ -116,3 +116,21 @@ fn mirrors_in_rtl() {
         case.snapshot(&mut h, "blocks/data-workspace-rtl");
     });
 }
+
+#[test]
+fn the_search_ring_is_not_clipped_by_the_toolbar() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let mut h = harness(t, BlockId::DataWorkspace, show);
+        h.run_steps(3);
+        h.get_by_label("Search parts").focus();
+        h.run_steps(3);
+        let rings = testing::ring_rects(&h);
+        assert!(!rings.is_empty(), "the focused search field has a ring");
+        for (ring, clip) in rings {
+            assert!(
+                clip.contains_rect(ring),
+                "the ring {ring:?} spills out of its clip {clip:?}"
+            );
+        }
+    }
+}

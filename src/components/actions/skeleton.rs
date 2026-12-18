@@ -6,11 +6,22 @@ use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{Response, Sense, Ui, Vec2};
 
+/// The placeholder fill at `pulse` (0 to 1): the `muted` surface, drifting toward
+/// a darker edge by at most `opacity.skeleton_pulse`, so a loading bar reads as
+/// a placeholder and not as content in either palette.
+pub(crate) fn skeleton_fill(t: &Tokens, pulse: f32) -> egui::Color32 {
+    let peak = if t.colors.dark {
+        t.colors.border_strong
+    } else {
+        t.colors.border
+    };
+    lerp_color(t.colors.muted, peak, pulse * t.opacity.skeleton_pulse)
+}
 /// A pulsing loading placeholder of `size`, stands in for a value that is
 /// being fetched (a price cell while pricing refreshes). Animates by itself
 /// (schedules its own repaints while visible).
 ///
-/// The fill pulses from a base colour towards `border_strong`, with a
+/// The fill pulses from `muted` towards a darker edge, with a
 /// sine wave of `motion.pulse_rate` radians per second. Under reduced motion it stays
 /// still and schedules no repaints. It reports a busy progress indicator
 /// named "Loading"; the placeholder is not focusable.
@@ -27,16 +38,7 @@ pub fn skeleton(ui: &mut Ui, t: &Tokens, size: Vec2) -> Response {
     crate::a11y::progress(&response, "Loading", None);
     let time = crate::motion::time(ui);
     let pulse = 0.5 + 0.5 * (time * t.motion.pulse_rate).sin();
-    let base = if t.colors.dark {
-        t.colors.card_hover
-    } else {
-        t.colors.border
-    };
-    let fill = lerp_color(
-        base,
-        t.colors.border_strong,
-        pulse * t.opacity.skeleton_pulse,
-    );
+    let fill = skeleton_fill(t, pulse);
     ui.painter().rect_filled(rect, t.radius.rounding_xs(), fill);
 
     response
@@ -99,16 +101,7 @@ impl<'a> SkeletonView<'a> {
         }
         let time = crate::motion::time(ui);
         let pulse = 0.5 + 0.5 * (time * t.motion.pulse_rate).sin();
-        let base = if t.colors.dark {
-            t.colors.card_hover
-        } else {
-            t.colors.border
-        };
-        let fill = lerp_color(
-            base,
-            t.colors.border_strong,
-            pulse * t.opacity.skeleton_pulse,
-        );
+        let fill = skeleton_fill(t, pulse);
         match self.shape {
             super::SkeletonShape::Circle => {
                 ui.painter().circle_filled(

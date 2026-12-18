@@ -159,7 +159,7 @@ fn a_column_is_never_narrower_than_its_header_needs() {
             |ui, t| {
                 let columns = [
                     DataColumn::new("Part", ColumnWidth::Flex(100.0)),
-                    DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
+                    DataColumn::new("Distributor name", ColumnWidth::Fixed(48.0)),
                 ];
                 let _ = data_table(
                     ui,
@@ -173,7 +173,7 @@ fn a_column_is_never_narrower_than_its_header_needs() {
                             ui.label(["AP2112", "SOT-23"][i]);
                         });
                         row.col(|ui| {
-                            ui.label("$0.40");
+                            ui.label(["Mouser", "DigiKey"][i]);
                         });
                     },
                 );
@@ -217,7 +217,7 @@ fn headers_fit_their_columns_in_a_rendered_table() {
             |ui, t| {
                 let columns = [
                     DataColumn::new("Part", ColumnWidth::Flex(100.0)),
-                    DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
+                    DataColumn::numeric("Unit @2500", ColumnWidth::Fixed(48.0)),
                 ];
                 let _ = data_table(
                     ui,
@@ -276,9 +276,10 @@ fn a_fit_column_widens_to_its_widest_value() {
             "data/a_fit_column_widens_to_its_widest_value",
             [470.0, 150.0],
             |ui, t| {
+                let totals = ["₹4,840.00".to_string(), "₹9,50,681.25".to_string()];
                 let columns = [
                     DataColumn::new("Part", ColumnWidth::Flex(100.0)),
-                    DataColumn::new("Priced", ColumnWidth::Fixed(96.0)),
+                    DataColumn::numeric("Total", ColumnWidth::Fixed(60.0)).fit_values(&totals),
                 ];
                 let _ = data_table(
                     ui,
@@ -292,7 +293,7 @@ fn a_fit_column_widens_to_its_widest_value() {
                             ui.label(["AP2112", "SOT-23"][i]);
                         });
                         row.col(|ui| {
-                            ui.label("$0.40");
+                            ui.label(egui::RichText::new(&totals[i]).size(t.typography.label));
                         });
                     },
                 );

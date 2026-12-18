@@ -289,13 +289,20 @@ pub fn code_block(
                                     },
                                 );
                             }
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(format!("{}  {}", opts.filename, opts.language))
-                                        .color(t.colors.muted_foreground),
-                                )
-                                .truncate(),
-                            );
+                            if !opts.filename.is_empty() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(opts.filename)
+                                            .color(t.colors.muted_foreground),
+                                    )
+                                    .truncate(),
+                                );
+                            }
+                            let named_by_extension =
+                                std::path::Path::new(opts.filename).extension().is_some();
+                            if !opts.language.is_empty() && !named_by_extension {
+                                crate::components::badge(ui, t, opts.language);
+                            }
                         },
                     );
                     ui.separator();

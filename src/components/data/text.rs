@@ -23,5 +23,23 @@ pub(crate) fn elided(
         break_anywhere: true,
         overflow_character: Some('…'),
     };
-    ui.fonts_mut(|f| f.layout_job(job))
+    let galley = ui.fonts_mut(|f| f.layout_job(job.clone()));
+    if !galley.elided {
+        return galley;
+    }
+    // egui keeps whatever fit before the cut, so a cut after a space leaves
+    // "word …". Re-lay the visible text without the trailing space.
+    let shown: String = galley
+        .rows
+        .iter()
+        .flat_map(|row| row.glyphs.iter().map(|g| g.chr))
+        .collect();
+    let kept = shown.strip_suffix('…').unwrap_or(&shown);
+    let trimmed = kept.trim_end();
+    if trimmed.len() == kept.len() {
+        return galley;
+    }
+    let format = job.sections[0].format.clone();
+    let again = egui::text::LayoutJob::single_section(format!("{trimmed}…"), format);
+    ui.fonts_mut(|f| f.layout_job(again))
 }
