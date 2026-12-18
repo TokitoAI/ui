@@ -202,9 +202,35 @@ pub fn alert(
             .corner_radius(t.radius.rounding_md())
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                // The first line of text sits in the middle of a row as tall
+                // as the close button, and the icon and the button centre on
+                // that line's capitals.
+                let first = if opts.title.is_empty() {
+                    opts.description
+                } else {
+                    opts.title
+                };
+                let probe = ui.painter().layout_no_wrap(
+                    first.to_owned(),
+                    egui::TextStyle::Body.resolve(ui.style()),
+                    ink,
+                );
+                let line_h = probe.size().y;
+                let row_h = line_h.max(crate::focus::target(t, egui::Vec2::ZERO).y);
+                let lead = (row_h - line_h) / 2.;
+                let cap_y = theme::cap_center_y(&probe, egui::pos2(0., lead));
                 ui.with_layout(theme::horizontal(ui.ctx(), egui::Align::Min), |ui| {
                     if !opts.icon.is_empty() {
-                        ui.label(icons::icon(opts.icon, t.sizes.icon_md, ink));
+                        let side = t.sizes.icon_md;
+                        let (slot, _) =
+                            ui.allocate_exact_size(egui::vec2(side, row_h), egui::Sense::hover());
+                        ui.painter().text(
+                            egui::pos2(slot.center().x, slot.top() + cap_y),
+                            egui::Align2::CENTER_CENTER,
+                            opts.icon,
+                            icons::font(side),
+                            ink,
+                        );
                     }
                     let space = if opts.dismissible {
                         t.sizes.target_size + ui.spacing().item_spacing.x
@@ -217,16 +243,20 @@ pub fn alert(
                     } else {
                         egui::Align::Min
                     };
+                    let gap = ui.spacing().item_spacing.y;
                     ui.allocate_ui_with_layout(
                         egui::vec2(width, 0.),
                         egui::Layout::top_down(align),
                         |ui| {
                             ui.set_width(width);
+                            ui.spacing_mut().item_spacing.y = 0.;
+                            ui.add_space(lead);
                             if !opts.title.is_empty() {
                                 ui.add(
                                     egui::Label::new(RichText::new(opts.title).color(ink).strong())
                                         .wrap(),
                                 );
+                                ui.add_space(gap);
                             }
                             ui.add(
                                 egui::Label::new(RichText::new(opts.description).color(
@@ -239,6 +269,7 @@ pub fn alert(
                                 .wrap(),
                             );
                             if !opts.action.is_empty() {
+                                ui.add_space(gap);
                                 action_clicked = text_button(
                                     ui,
                                     t,
@@ -248,12 +279,22 @@ pub fn alert(
                                 )
                                 .clicked();
                             }
+                            ui.add_space(lead);
                         },
                     );
                     if opts.dismissible {
-                        let r = icon_button(ui, t, icons::ph::X, t.sizes.target_size, ink);
-                        a11y::button(&r, "Dismiss alert");
-                        dismissed = r.on_hover_text("Dismiss alert").clicked();
+                        let side = t.sizes.target_size;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(side, row_h),
+                            egui::Layout::top_down(egui::Align::Center),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 0.;
+                                ui.add_space((cap_y - side / 2.).max(0.));
+                                let r = icon_button(ui, t, icons::ph::X, side, ink);
+                                a11y::button(&r, "Dismiss alert");
+                                dismissed = r.on_hover_text("Dismiss alert").clicked();
+                            },
+                        );
                     }
                 });
             });

@@ -9,7 +9,7 @@
 use crate::icons;
 use crate::studio::labels::{fill, StudioLabels};
 use crate::tokens::Tokens;
-use egui::{vec2, Rect, Response, Sense, Stroke, TextStyle, Ui};
+use egui::{pos2, vec2, Rect, Response, Sense, Stroke, TextStyle, Ui};
 use std::hash::Hash;
 
 /// Make `add_contents` (a card, a row) draggable, carrying `payload`, while
@@ -52,15 +52,31 @@ where
     Payload: std::any::Any + Send + Sync,
 {
     let id = egui::Id::unique(id_source);
+    let t = crate::theme::tokens(ui.ctx());
     let last: Option<Rect> = ui.ctx().data(|d| d.get_temp(id));
     if let Some(rect) = last {
-        ui.interact(rect, id, Sense::DRAG);
+        let _ = ui.interact(rect, id, Sense::DRAG);
     }
     let lifted = ui.ctx().is_being_dragged(id) && ui.input(|i| i.pointer.is_decidedly_dragging());
     if !lifted {
         let inner = ui.scope(add_contents);
         let rect = inner.response.rect;
+        // The clickable child can own hover while its parent owns dragging.
+        let hovered = ui.rect_contains_pointer(rect);
         ui.ctx().data_mut(|d| d.insert_temp(id, rect));
+        // A card that can be picked up says so: it takes the row hover wash
+        // and the grab cursor.
+        let hv = crate::motion::hover(ui, id.with("hover"), hovered);
+        if hv > 0.0 {
+            ui.painter().rect_filled(
+                rect,
+                t.radius.rounding_md(),
+                t.colors.row_hover.gamma_multiply(hv),
+            );
+        }
+        if hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
         // The layout moved since last frame (a tile arrived, the window
         // resized): a press on the old spot belongs to whatever is there
         // now, so this one must not start dragging.
@@ -75,10 +91,35 @@ where
         return inner;
     }
     egui::DragAndDrop::set_payload(ui.ctx(), payload);
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    // The slot the card left stays marked, so the page does not look as if
+    // the card were gone.
+    if let Some(slot) = last {
+        ui.painter().rect(
+            slot,
+            t.radius.rounding_md(),
+            t.colors.row_selected,
+            Stroke::new(t.sizes.stroke, t.colors.border),
+            egui::StrokeKind::Inside,
+        );
+    }
     let layer = egui::LayerId::new(crate::tokens::Layers::MODAL, id);
-    let alpha = crate::theme::tokens(ui.ctx()).studio.kit.drag_grab_alpha;
+    let alpha = t.studio.kit.drag_grab_alpha;
     let inner = ui.scope_builder(egui::UiBuilder::new().layer_id(layer), |ui| {
         ui.set_opacity(alpha);
+        // The lifted card: a shadow, a card fill and a strong border under
+        // its own drawing, so it reads as a whole card in flight.
+        if let Some(body) = last {
+            let radius = t.radius.rounding_md();
+            ui.painter().add(t.elevation.md.as_shape(body, radius));
+            ui.painter().rect(
+                body,
+                radius,
+                t.colors.card,
+                Stroke::new(t.sizes.stroke, t.colors.border_strong),
+                egui::StrokeKind::Inside,
+            );
+        }
         add_contents(ui)
     });
     if let Some(pointer) = ui.ctx().pointer_interact_pos() {
@@ -159,20 +200,28 @@ pub fn action_row(
                 t.sizes.control_sm,
             ));
             ui.add_space(t.spacing.s3);
-            ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
-                ui.add_space(t.spacing.s1);
-                let room = ui.available_width();
-                let font = TextStyle::Body.resolve(ui.style());
-                let title = crate::components::elided(ui, title, font, t.colors.foreground, room);
-                let (rect, _) = ui.allocate_exact_size(title.size(), Sense::hover());
-                ui.painter().galley(rect.min, title, t.colors.foreground);
-                let small = TextStyle::Small.resolve(ui.style());
-                let detail =
-                    crate::components::elided(ui, detail, small, t.colors.muted_foreground, room);
-                let (rect, _) = ui.allocate_exact_size(detail.size(), Sense::hover());
-                ui.painter()
-                    .galley(rect.min, detail, t.colors.muted_foreground);
-            });
+            // Title and detail sit side by side with the chip, centred on the
+            // row's own height.
+            let rest = ui.available_rect_before_wrap();
+            let room = rest.width();
+            let font = TextStyle::Body.resolve(ui.style());
+            let title = crate::components::elided(ui, title, font, t.colors.foreground, room);
+            let small = TextStyle::Small.resolve(ui.style());
+            let detail =
+                crate::components::elided(ui, detail, small, t.colors.muted_foreground, room);
+            let top = rest.center().y - (title.size().y + detail.size().y) * 0.5;
+            let start = |width: f32| {
+                if rtl {
+                    rest.right() - width
+                } else {
+                    rest.left()
+                }
+            };
+            let title_pos = pos2(start(title.size().x), top);
+            let detail_pos = pos2(start(detail.size().x), top + title.size().y);
+            ui.painter().galley(title_pos, title, t.colors.foreground);
+            ui.painter()
+                .galley(detail_pos, detail, t.colors.muted_foreground);
         });
     });
     let button = button.expect("the row always draws its button");

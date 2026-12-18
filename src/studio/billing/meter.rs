@@ -8,7 +8,7 @@ use crate::Tokens;
 use egui::text::LayoutJob;
 use egui::{pos2, vec2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, UiBuilder};
 
-/// A 6 pt bar, radius 3, on a `row_selected` track. The fill eases to a new
+/// A 6 pt bar, radius 3, on a `border` track. The fill eases to a new
 /// value over 300 ms.
 pub(super) fn usage_bar(ui: &mut Ui, t: &Tokens, id: egui::Id, used_percent: u8, ink: Color32) {
     let (rect, _) =
@@ -18,7 +18,7 @@ pub(super) fn usage_bar(ui: &mut Ui, t: &Tokens, id: egui::Id, used_percent: u8,
     ui.painter().rect_filled(
         rect,
         CornerRadius::same((t.spacing.s1 - t.sizes.stroke) as u8),
-        t.colors.row_selected,
+        t.colors.border,
     );
     if frac > 0.0 {
         let w = (rect.width() * frac).max(t.spacing.s1_5).min(rect.width());
@@ -238,8 +238,11 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
     );
     child.add_space(t.spacing.s2_5);
     usage_bar(&mut child, t, id.with("bar"), m.used_percent, bar_ink);
-    child.add_space(t.spacing.s2);
-    bar_footer(&mut child, t, m.reset_text, m.right_text, m.right_spinner);
+    // With nothing to say under the bar, the card ends under it.
+    if !(m.reset_text.is_empty() && m.right_text.is_empty() && !m.right_spinner) {
+        child.add_space(t.spacing.s2);
+        bar_footer(&mut child, t, m.reset_text, m.right_text, m.right_spinner);
+    }
     let bottom = child.min_rect().bottom() + t.spacing.s3_5;
     let (rect, response) = ui.allocate_exact_size(vec2(full_w, bottom - top), Sense::hover());
     let _ = rect;

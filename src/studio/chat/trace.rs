@@ -202,7 +202,10 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
     let font = egui::FontId::new(t.typography.label, egui::FontFamily::Proportional);
     let gap = t.spacing.s2;
     let icon_w = t.typography.label;
-    let width = ui.available_width();
+    // The hover wash is the whole row; the content keeps a margin inside it.
+    let inset = t.spacing.s2;
+    let outer_width = ui.available_width();
+    let width = (outer_width - 2.0 * inset).max(0.0);
     let trailing = match (kind, line.trailing) {
         (Kind::Disclosure(_), _) => TraceTrailing::Chevron,
         (Kind::Link, TraceTrailing::None) => TraceTrailing::ArrowUpRight,
@@ -218,8 +221,9 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
         .map(|d| one_line(ui, d, font.clone(), width));
     let desc_w = desc_galley.as_ref().map_or(0.0, |g| g.size().x + gap);
     let pending = line.status == TraceStatus::Pending;
-    let leading_w =
-        (usize::from(line.icon.is_some()) + usize::from(pending)) as f32 * (icon_w + gap);
+    // One leading slot: the icon, or the clock of a pending line.
+    let leading = line.icon.is_some() || pending;
+    let leading_w = if leading { icon_w + gap } else { 0.0 };
     let title_room = (width - leading_w - trailing_w - desc_w).max(0.0);
     let title = one_line(ui, line.title, font, title_room);
     let sense = if kind == Kind::Plain {
@@ -229,9 +233,9 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
     };
     let h = t.studio.kit.trace_line_height.max(title.size().y);
     let size = if kind == Kind::Plain {
-        vec2(width, h)
+        vec2(outer_width, h)
     } else {
-        crate::focus::target(t, vec2(width, h))
+        crate::focus::target(t, vec2(outer_width, h))
     };
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let response = ui.interact(rect, id, sense);
@@ -260,23 +264,21 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
     }
     let cy = rect.center().y;
     let dir = if rtl { -1.0 } else { 1.0 };
-    let mut x = if rtl { rect.right() } else { rect.left() };
+    let mut x = if rtl {
+        rect.right() - inset
+    } else {
+        rect.left() + inset
+    };
     let at = |x: f32, w: f32| if rtl { x - w } else { x };
-    if let Some(glyph) = line.icon {
+    if leading {
+        let glyph = match line.icon {
+            Some(glyph) => crate::theme::directional_icon(ui.ctx(), glyph),
+            None => icons::ph::CLOCK,
+        };
         ui.painter().text(
             pos2(x + dir * icon_w * 0.5, cy),
             Align2::CENTER_CENTER,
-            crate::theme::directional_icon(ui.ctx(), glyph),
-            icons::font(icon_w),
-            ink,
-        );
-        x += dir * (icon_w + gap);
-    }
-    if pending {
-        ui.painter().text(
-            pos2(x + dir * icon_w * 0.5, cy),
-            Align2::CENTER_CENTER,
-            icons::ph::CLOCK,
+            glyph,
             icons::font(icon_w),
             ink,
         );
@@ -306,9 +308,9 @@ fn paint_line(ui: &mut Ui, t: &Tokens, id: Id, line: &TraceLine<'_>, kind: Kind)
     };
     if let Some(glyph) = glyph {
         let ex = if rtl {
-            rect.left() + icon_w * 0.5
+            rect.left() + inset + icon_w * 0.5
         } else {
-            rect.right() - icon_w * 0.5
+            rect.right() - inset - icon_w * 0.5
         };
         ui.painter().text(
             pos2(ex, cy),

@@ -35,8 +35,8 @@ pub fn chat_event(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str) {
             r.center(),
             egui::Align2::CENTER_CENTER,
             glyph,
-            icons::font(t.typography.label),
-            t.colors.muted_foreground,
+            icons::font(t.sizes.icon_base),
+            t.colors.subtle_foreground,
         );
         ui.add_space(t.spacing.s1);
         let response = ui.add(

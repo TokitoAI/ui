@@ -242,6 +242,19 @@ fn letter_and_number_shortcuts_select_without_advancing() {
             // Shortcuts work while focus is inside the questionnaire.
             h.get_by_role(Role::Heading).focus();
             h.run_steps(2);
+            let heading = h.get_by_role(Role::Heading).rect();
+            let ink = testing::ink_rect(&h, "Which files are in scope?");
+            let rings = testing::ring_rects(&h);
+            assert!(
+                rings.iter().any(|(ring, clip)| {
+                    ring.contains_rect(heading)
+                        && ring
+                            .shrink(case.tokens.sizes.ring_width + case.tokens.spacing.half)
+                            .contains_rect(ink)
+                        && clip.contains_rect(*ring)
+                }),
+                "heading ring {rings:?} must clear {ink:?}"
+            );
             case.snapshot(&mut h, &format!("studio/questionnaire-shortcuts-{name}"));
             h.key_press(key);
             h.run_steps(3);

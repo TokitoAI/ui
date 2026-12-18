@@ -103,6 +103,14 @@ pub fn code_input(
     });
     if non_ascii_digits {
         crate::a11y::invalid(&response);
+        // egui swaps a focused field's border for the selection stroke, which
+        // would hide the error; draw it again over that.
+        ui.painter().rect_stroke(
+            response.rect,
+            t.radius.rounding_sm(),
+            egui::Stroke::new(t.sizes.stroke, t.colors.destructive),
+            egui::StrokeKind::Inside,
+        );
     }
     let normalized = normalize_code(value);
     if normalized != *value {

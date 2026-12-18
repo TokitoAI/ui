@@ -206,6 +206,10 @@ fn upload_progress_is_a_number_for_assistive_technology() {
             label_of(&h, "data.csv, Uploading · CSV"),
             "data.csv, Uploading · CSV"
         );
+        let tile = h.get_by_label("data.csv, Uploading · CSV").rect();
+        assert!(
+            (tile.bottom() - bar.rect().bottom() - t.sizes.stroke - t.spacing.half).abs() < 0.5
+        );
         case.snapshot(&mut h, "studio/attachment-upload-progress-named");
     });
 }
@@ -268,6 +272,18 @@ fn an_rtl_attachment_group_starts_at_the_right_and_keys_follow_the_arrow() {
             x(&rtl, 0),
             x(&rtl, 1)
         );
+        let mut fades = Vec::new();
+        testing::visit_shapes(rtl.output(), |shape| {
+            if let egui::Shape::Mesh(mesh) = shape {
+                if let [left, right, _, _] = mesh.vertices.as_slice() {
+                    if (right.pos.x - left.pos.x - t.studio.kit.fade_width).abs() < 0.5 {
+                        fades.push((left.color.a(), right.color.a()));
+                    }
+                }
+            }
+        });
+        assert_eq!(fades.len(), 1, "only the left edge hides files");
+        assert!(fades[0].0 > fades[0].1, "the fade clears inward");
         case.snapshot(&mut rtl, "studio/attachment-group-rtl-start");
         rtl.get_by_role_and_label(Role::Group, "Attachments")
             .focus();
@@ -438,6 +454,8 @@ fn a_pending_trace_line_is_told_apart_from_a_done_one_without_the_host_icon() {
             1,
             "only the pending line paints a clock: {glyphs:?}"
         );
+        let inset = testing::text_span(&h, "Ran the check").0 - done.rect().left();
+        assert!((inset - t.spacing.s2).abs() <= 0.5, "trace inset {inset}");
         case.snapshot(&mut h, "studio/trace-pending-vs-done-without-icons");
     });
 }

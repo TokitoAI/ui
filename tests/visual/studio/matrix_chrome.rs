@@ -42,12 +42,12 @@ fn events(ui: &mut egui::Ui, t: &Tokens) {
 #[test]
 fn events_and_activity() {
     testing::steps(|case| {
-        case.render("studio/events-grid", [420.0, 330.0], events);
-        case.render("studio/events-rtl", [420.0, 330.0], |ui, t| {
+        case.render("studio/events-grid", [420.0, 420.0], events);
+        case.render("studio/events-rtl", [420.0, 420.0], |ui, t| {
             rtl(ui);
             events(ui, t);
         });
-        case.render("studio/events-narrow", [260.0, 360.0], |ui, t| {
+        case.render("studio/events-narrow", [260.0, 500.0], |ui, t| {
             events(ui, t)
         });
     });
@@ -342,12 +342,16 @@ fn save_status_every_state() {
         });
         case.render("studio/save-status-rtl", [520.0, 140.0], |ui, t| {
             rtl(ui);
-            for v in [
-                status(Some("Saved on this computer"), SaveTone::Neutral, false),
-                status(Some("Sync needs you"), SaveTone::Attention, false),
-            ] {
-                let _ = save_status(ui, t, ("s", v.label), &v);
-            }
+            // A column that starts at the start edge: the rows share the right
+            // edge in RTL, as they share the left edge in LTR.
+            ui.with_layout(theme::vertical(ui.ctx()), |ui| {
+                for v in [
+                    status(Some("Saved on this computer"), SaveTone::Neutral, false),
+                    status(Some("Sync needs you"), SaveTone::Attention, false),
+                ] {
+                    let _ = save_status(ui, t, ("s", v.label), &v);
+                }
+            });
         });
     });
 }

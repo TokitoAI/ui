@@ -171,7 +171,10 @@ pub fn status_overlay<R>(
         .order(crate::tokens::Layers::NOTICE)
         .interactable(true)
         .show(ctx, |ui| {
-            ui.set_width(width.min(ctx.content_rect().width()));
+            // The offset is the margin on both sides, so the card never runs
+            // edge to edge.
+            let room = ctx.content_rect().width() - anchor_offset.x.abs() * 2.0;
+            ui.set_width(width.min(room.max(t.sizes.target_size)));
             inner = Some(status_card_frame(
                 ui,
                 t,
@@ -221,11 +224,21 @@ fn status_card_frame<R>(
         .corner_radius(t.radius.rounding_md())
         .shadow(shadow)
         .show(ui, |ui| {
+            let icon_side = t.sizes.icon_button;
+            let indent = icon_side + ui.spacing().item_spacing.x;
             ui.allocate_ui_with_layout(
                 egui::vec2(ui.available_width(), t.sizes.control_sm),
                 crate::theme::horizontal(ui.ctx(), Align::Center),
                 |ui| {
-                    ui.label(icons::icon(glyph, t.typography.body, accent));
+                    let (icon_rect, _) =
+                        ui.allocate_exact_size(Vec2::splat(icon_side), egui::Sense::hover());
+                    ui.painter().text(
+                        icon_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        glyph,
+                        icons::font(icon_side),
+                        accent,
+                    );
                     ui.label(RichText::new(title).strong().color(t.colors.foreground));
                     ui.with_layout(
                         if crate::theme::is_rtl(ui.ctx()) {
@@ -294,7 +307,18 @@ fn status_card_frame<R>(
                 },
             );
             ui.add_space(t.spacing.s1_5);
-            add_contents(ui)
+            // The body starts under the title, on the inline start side.
+            let avail = ui.available_rect_before_wrap();
+            let body = if crate::theme::is_rtl(ui.ctx()) {
+                egui::Rect::from_min_max(avail.min, egui::pos2(avail.max.x - indent, avail.max.y))
+            } else {
+                egui::Rect::from_min_max(egui::pos2(avail.min.x + indent, avail.min.y), avail.max)
+            };
+            let layout = crate::theme::vertical(ui.ctx());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(body).layout(layout), |ui| {
+                add_contents(ui)
+            })
+            .inner
         });
 
     if floating {

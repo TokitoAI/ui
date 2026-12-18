@@ -15,6 +15,11 @@ impl eframe::App for ToastApp {
         let ctx = ui.ctx().clone();
         let tokens = theme::tokens(ui.ctx());
         tokito_ui::theme::apply(&ctx, &tokens);
+        // The page under the toasts: a snapshot taken once they are gone shows
+        // this page, not a blank canvas.
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, tokens.colors.background);
+        ui.label("Page content");
         self.clicks
             .extend(toast_overlay(&ctx, &tokens, &mut self.stack));
         if let Some(r) = ctx.memory(|m| m.area_rect(egui::Id::unique("tokito_ui_toasts"))) {
@@ -114,6 +119,11 @@ fn action_button_click_reports_its_tag_and_dismisses() {
         assert_eq!(clicks.len(), 1, "expected one action click, got {clicks:?}");
         assert_eq!(clicks[0].action_tag, "undo:10");
         assert!(harness.state().stack.is_empty(), "toast not dismissed");
+        assert!(
+            harness.query_by_label("Undo · back to 10").is_none(),
+            "the toast is gone"
+        );
+        testing::assert_all_visible(&harness, &["Page content"]);
         case.snapshot(
             &mut harness,
             "feedback/action_button_click_reports_its_tag_and_dismisses",
@@ -193,6 +203,11 @@ fn a_line_toast_is_one_short_row_and_a_keyed_push_never_stacks() {
         assert_eq!(clicks.len(), 1);
         assert_eq!(clicks[0].action_tag, "undo:10");
         assert!(harness.state().stack.is_empty(), "Undo left the toast up");
+        assert!(
+            harness.query_by_label("Undo").is_none(),
+            "the toast is gone"
+        );
+        testing::assert_all_visible(&harness, &["Page content"]);
         case.snapshot(
             &mut harness,
             "feedback/a_line_toast_is_one_short_row_and_a_keyed_push_never_stacks",

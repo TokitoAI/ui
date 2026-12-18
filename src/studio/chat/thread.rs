@@ -9,7 +9,7 @@ use crate::studio::labels::StudioLabels;
 use crate::studio::roving::TabStop;
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
-use egui::{pos2, vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
+use egui::{pos2, vec2, Color32, Response, Sense, Stroke, TextStyle, Ui, Vec2};
 
 type Actions<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
@@ -355,10 +355,14 @@ pub fn thread_row_with(
         .gamma_multiply(dim),
     );
     if let Some(actions) = actions {
+        // The slot is the target square at the row's end edge; the gap to the
+        // row stays empty. A control that is wider than the slot is held to
+        // it, so it never reaches into the row or past the list.
+        let side = slot_w - t.spacing.s1;
         let slot = if rtl {
-            egui::Rect::from_min_size(outer.min, vec2(slot_w, outer.height()))
+            egui::Rect::from_min_size(outer.min, vec2(side, outer.height()))
         } else {
-            egui::Rect::from_min_max(pos2(outer.right() - slot_w, outer.top()), outer.max)
+            egui::Rect::from_min_max(pos2(outer.right() - side, outer.top()), outer.max)
         };
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -366,7 +370,12 @@ pub fn thread_row_with(
                 .layout(egui::Layout::centered_and_justified(
                     egui::Direction::TopDown,
                 )),
-            actions,
+            |ui| {
+                ui.set_clip_rect(slot.intersect(ui.clip_rect()));
+                ui.spacing_mut().button_padding = Vec2::ZERO;
+                ui.spacing_mut().interact_size = Vec2::splat(side);
+                actions(ui)
+            },
         );
     }
     ThreadRowResponse { response }

@@ -2,7 +2,7 @@
 use super::*;
 
 use crate::{icons, Tokens};
-use egui::{pos2, vec2, Align2, Rect, Response, Sense, Ui};
+use egui::{pos2, vec2, Align2, Rect, Response, Sense, Stroke, Ui};
 
 /// The account entry at the top of a settings sidebar: a 46 pt row with a
 /// 26 pt avatar, the name (the email's local part when there is none) over
@@ -91,8 +91,16 @@ pub fn nav_account_item(
                 pos2(run.x(), rect.center().y),
                 vec2(t.spacing.s5 + t.spacing.half, t.spacing.s5 + t.spacing.half),
             );
+            // `muted` with a hairline holds the disc against both pages: the
+            // hover fill is the page colour itself in one theme or the other.
+            let radius = t.typography.label;
             ui.painter()
-                .circle_filled(disc.center(), t.typography.label, t.colors.card_hover);
+                .circle_filled(disc.center(), radius, t.colors.muted);
+            ui.painter().circle_stroke(
+                disc.center(),
+                radius - t.sizes.stroke * 0.5,
+                Stroke::new(t.sizes.stroke, t.colors.border),
+            );
             ui.painter().text(
                 disc.center(),
                 Align2::CENTER_CENTER,

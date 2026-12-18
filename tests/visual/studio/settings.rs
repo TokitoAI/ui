@@ -92,6 +92,11 @@ fn field_modal(
         .with_size(egui::vec2(700.0, 500.0))
         .build_ui_state(
             move |ui: &mut Ui, s: &mut FieldState| {
+                // The page the modal opens over: once it closes, the picture
+                // shows the page, not an empty canvas.
+                ui.painter()
+                    .rect_filled(ui.max_rect(), 0.0, t.colors.background);
+                ui.label("Project page");
                 let status = status_of(s.status);
                 let mut open = s.open;
                 modal_with(
@@ -180,6 +185,8 @@ fn the_bar_modal_closes_from_its_x() {
             h.step();
         }
         assert!(!h.state().open);
+        assert!(h.query_by_label("Close").is_none(), "the dialog is gone");
+        testing::assert_all_visible(&h, &["Project page"]);
         case.snapshot(&mut h, "studio/the_bar_modal_closes_from_its_x");
     });
 }

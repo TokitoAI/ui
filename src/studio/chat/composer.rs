@@ -135,10 +135,11 @@ pub fn chat_composer_editor_height(ui: &Ui, t: &Tokens, text: &str, wrap_width: 
             wrap_width.max(1.0),
         )
     });
-    (galley.size().y + line * 0.25).clamp(
-        t.studio.chat_composer_editor_min_height,
-        t.studio.chat_composer_editor_max_height,
-    )
+    let min = t.studio.chat_composer_editor_min_height;
+    // A scrolled draft keeps its last line at the bottom, so a viewport of
+    // whole lines also cuts the first visible line cleanly, never through half.
+    let max = ((t.studio.chat_composer_editor_max_height / line).floor() * line).max(min);
+    (galley.size().y + line * 0.25).clamp(min, max)
 }
 
 /// Draw a multi-line chat composer with a Send / Stop button. `hint` is the
@@ -190,7 +191,8 @@ pub fn chat_composer(
     let mut action = None;
     let labels = StudioLabels::get(ui.ctx());
 
-    egui::Frame::new()
+    let mut edit_response = None;
+    let card = egui::Frame::new()
         .fill(t.colors.card)
         .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
         .corner_radius(t.radius.rounding_lg())
@@ -234,7 +236,7 @@ pub fn chat_composer(
             }
             let send_side = t.sizes.row_height;
             let attach_w = if state.attach_enabled {
-                t.sizes.target_size + t.spacing.s2
+                send_side + t.spacing.s2
             } else {
                 0.0
             };
@@ -263,14 +265,15 @@ pub fn chat_composer(
                         });
                     }
                     if state.attach_enabled {
-                        let r = crate::components::icon_button(
-                            ui,
-                            t,
-                            icons::ph::PAPERCLIP,
-                            t.sizes.target_size,
-                            t.colors.subtle_foreground,
-                        )
-                        .on_hover_text(&labels.attach_file);
+                        // Same side as Send and the same bottom edge, so the two
+                        // buttons share one centre line.
+                        let r = crate::components::Button::icon(icons::ph::PAPERCLIP)
+                            .frame(crate::components::ButtonFrame::OnHover)
+                            .height(send_side)
+                            .ink(t.colors.subtle_foreground)
+                            .glyph_size(t.sizes.icon_md)
+                            .show(ui, t)
+                            .on_hover_text(&labels.attach_file);
                         crate::a11y::button(&r, &labels.attach_file);
                         if r.clicked() {
                             action = Some(ComposerAction::AttachClicked);
@@ -312,7 +315,7 @@ pub fn chat_composer(
                         .show(&mut edit_ui, |ui| ui.add(edit))
                         .inner;
 
-                    crate::focus::ring_at(ui, &resp, edit_rect);
+                    edit_response = Some(resp.clone());
                     crate::a11y::node(&resp, |n| {
                         n.set_label(if hint.is_empty() {
                             labels.message.as_str()
@@ -356,6 +359,13 @@ pub fn chat_composer(
                 },
             );
         });
+    // The ring hugs the card, not the bare editor inside it.
+    if edit_response
+        .as_ref()
+        .is_some_and(|resp| crate::focus::is_focus_visible(ui, resp))
+    {
+        crate::focus::paint_ring_inset(ui, card.response.rect, t.radius.rounding_lg());
+    }
 
     action
 }

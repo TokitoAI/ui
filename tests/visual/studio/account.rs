@@ -143,10 +143,17 @@ fn a_picture_does_not_move_or_resize_anything() {
         case.render(
             "studio/a_picture_does_not_move_or_resize_anything",
             [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
+            {
+                // The handle must outlive the frame it is painted in, or the
+                // texture is freed before the renderer draws it.
+                let kept: std::cell::RefCell<Option<egui::TextureHandle>> =
+                    std::cell::RefCell::new(None);
+                move |ui, t| {
+                    let mut kept = kept.borrow_mut();
+                    let tex = kept.get_or_insert_with(|| test_texture(ui.ctx(), 32, 16));
+                    let picture = Some(AvatarPicture::of(tex));
+                    avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
+                }
             },
         );
     });
@@ -167,14 +174,37 @@ fn the_chip_and_the_sidebar_row_draw_the_picture() {
         assert!(has_texture_mesh(&chip, tex.id()));
         let (nav, _) = paint_frame(&ctx, |ui| nav_account_item(ui, &t, Some(&info), false).rect);
         assert!(has_texture_mesh(&nav, tex.id()));
-        case.render(
+        // The handle must outlive the frame it is painted in, or the texture
+        // is freed before the renderer draws it.
+        let kept: std::rc::Rc<std::cell::RefCell<Option<egui::TextureHandle>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let held = kept.clone();
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([360.0, 100.0])
+            .build_ui(move |ui| {
+                let mut kept = held.borrow_mut();
+                let tex = kept.get_or_insert_with(|| test_texture(ui.ctx(), 32, 16));
+                let mut info = AccountInfo::new("Ada Lovelace", "a@x.dev", &[]);
+                info.picture = Some(AvatarPicture::of(tex));
+                let _ = account_chip(ui, &t, &info);
+                let _ = nav_account_item(ui, &t, Some(&info), false);
+            });
+        h.run_steps(3);
+        let mut shapes = Vec::new();
+        testing::visit_shapes(h.output(), |shape| shapes.push(shape.clone()));
+        let id = kept
+            .borrow()
+            .as_ref()
+            .expect("the frame made a texture")
+            .id();
+        assert!(
+            has_texture_mesh(&shapes, id),
+            "the avatar paints its picture, not an empty ring"
+        );
+        case.snapshot(
+            &mut h,
             "studio/the_chip_and_the_sidebar_row_draw_the_picture",
-            [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
-            },
         );
     });
 }
@@ -211,9 +241,15 @@ impl eframe::App for SlotApp {
         } else {
             AccountSlot::SignedOut
         };
-        if let Some(a) = account_slot(ui, &t, "acct", &slot) {
-            self.last = Some(a);
-        }
+        // The app's own page, and room round the slot for its focus ring.
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, t.colors.background);
+        let margin = egui::Margin::same(tokito_ui::focus::reach(&t).ceil() as i8 + 2);
+        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+            if let Some(a) = account_slot(ui, &t, "acct", &slot) {
+                self.last = Some(a);
+            }
+        });
     }
 }
 

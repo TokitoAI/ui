@@ -268,37 +268,18 @@ pub fn gate_overlay_with(
                                 .color(t.colors.subtle_foreground),
                         );
                         ui.add_space(t.spacing.s5);
-                        let r = ui
-                            .add_enabled_ui(!busy, |ui| {
-                                if busy {
-                                    text_button_state(
-                                        ui,
-                                        t,
-                                        ButtonKind::Primary,
-                                        ButtonSize::Md,
-                                        button_label,
-                                        ButtonState::busy(),
-                                    )
-                                } else if button_icon.is_empty() {
-                                    text_button(
-                                        ui,
-                                        t,
-                                        ButtonKind::Primary,
-                                        button_label,
-                                        t.sizes.control_lg,
-                                    )
-                                } else {
-                                    icon_text_button(
-                                        ui,
-                                        t,
-                                        ButtonKind::Primary,
-                                        button_icon,
-                                        button_label,
-                                        t.sizes.control_lg,
-                                    )
-                                }
-                            })
-                            .inner;
+                        // Ready and busy are one button at one height; busy only
+                        // adds the spinner and drops the click.
+                        let mut action = Button::new(button_label)
+                            .variant(ActionVariant::Default)
+                            .height(t.sizes.control_lg)
+                            .busy(busy);
+                        if !button_icon.is_empty() {
+                            action = action
+                                .leading_icon(button_icon)
+                                .glyph_size(t.sizes.control_lg * 0.46);
+                        }
+                        let r = action.show(ui, t);
                         if busy {
                             crate::a11y::busy(&r);
                             crate::a11y::disabled(&r);

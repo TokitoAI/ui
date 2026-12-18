@@ -544,7 +544,14 @@ impl MessageScroller<'_> {
         let mut heights_out = HashMap::new();
         let mut laid_out = 0;
         let mut spacer_out = 0.0;
-        let out = sa.show(ui, |ui| {
+        // The transcript keeps off the viewport's edge by the focus ring's
+        // reach, so the ring has its own gutter and no row runs under it.
+        let mut scroll_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(area.shrink(crate::focus::reach(t)))
+                .layout(*ui.layout()),
+        );
+        let out = sa.show(&mut scroll_ui, |ui| {
             if hide {
                 ui.set_opacity(0.0);
             }
@@ -593,6 +600,7 @@ impl MessageScroller<'_> {
             heights_out = tr.heights;
             laid_out = tr.laid_out;
         });
+        ui.advance_cursor_after_rect(area);
 
         let offset = out.state.clamped_offset().y;
         let view_h = out.inner_rect.height();
@@ -769,7 +777,7 @@ impl MessageScroller<'_> {
             jump = Some(r);
         }
         if crate::focus::is_focus_visible(ui, &viewport) {
-            crate::focus::paint_ring(ui, area.shrink(t.sizes.ring_offset), t.radius.rounding_sm());
+            crate::focus::paint_ring_inset(ui, area, t.radius.rounding_sm());
         }
         let following = state.following;
         store(&ctx, id, state);

@@ -112,3 +112,6 @@ fn info_banners_take_the_info_colour() {
 
 #[path = "feedback/direction.rs"]
 mod direction;
+
+#[path = "feedback/polish.rs"]
+mod polish;
