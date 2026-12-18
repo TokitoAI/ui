@@ -17,7 +17,7 @@ pub fn llms(_c: &Content) -> String {
     format!(
         "# TokitoUI\n\n\
 > TokitoUI is a component library for egui 0.38, the immediate-mode GUI library for Rust. It has {components} components in six families, {blocks} example screens, one theme value with four presets, and keyboard and screen reader support through AccessKit. MIT licence. The crate is `tokito_ui`.\n\n\
-TokitoUI is part of Tokito, a desktop app for designing circuit boards. It is not on crates.io yet; install it as a Git dependency, as the README shows. It needs Rust 1.95 or newer.\n\n\
+TokitoUI is part of Tokito, a desktop app for designing circuit boards. Run `cargo add tokito_ui` to install it from crates.io. It needs Rust 1.95 or newer.\n\n\
 ## Docs\n\n\
 - [This page as Markdown]({BASE_URL}/index.md): what TokitoUI is, the components, theming, accessibility and the FAQ\n\
 - [README]({readme}): install, quick start, theming, components, blocks, accessibility and testing\n\

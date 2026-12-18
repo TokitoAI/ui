@@ -2,38 +2,16 @@
 
 All notable changes to TokitoUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## Unreleased
 
-### Fixed
-
-- Code blocks keep the file name and Copy button, hiding the language badge when the file name has an extension. Syntax highlighting and the accessible description still use the language.
-- Forms distinguish hover from press and show which overlapping range handle has keyboard focus. Menus and dialogs leave room for focus rings, including inside narrow layouts.
-- Charts keep additional rings visible and ignore clicks on axis labels and slice gaps. Data grids and workspace controls keep focus visible.
-- Studio preserves line breaks in licence notices, keeps one-line toasts compact and leaves room for keyboard focus in chat.
-- Horizontal and vertical scrollbars follow the theme in blocks, Studio and the live demos. The Dual pane list leaves room for the resize grip, and the Dashboard no longer scrolls sideways just to fit its frame.
-
-- A focused command palette or combobox search field no longer shows a second line under its focus ring. The row's hairline stuck out past the ring's rounded corners; it is now drawn only while the ring is not.
-- The library no longer panics in the browser. It read the clock through `std::time::Instant`, which panics on `wasm32-unknown-unknown`, so the first toast or settings status crashed a web app. It now uses `web_time::Instant`, which is std's type on native, so no signature changes there. `just ci` fails when `src/` names std's `Instant` or `SystemTime::now`.
-- Tab no longer wraps back to the top of the page when it lands on a slider, a range slider, a `segmented` control or a field label. These widgets asked egui to ignore focus after egui had already handed it to them, which dropped focus, so nothing after them could be reached with the keyboard. Each of them now takes clicks and drags without being a Tab stop. Only the selected `segmented` segment is a Tab stop, as its documentation says. This also changes what opens focused: a sheet, dialog, drawer or popover whose first focusable item is a field label, a slider rail or an unselected segment now focuses that control when it opens, where before it opened with nothing focused. Clicking an enabled field label now reliably moves focus to its control, as its documentation says, and the label keeps its accessible bounds and click action.
-- Visual polish, part one, the shared foundation. Every snapshot changes once, because of three of these fixes (the icon centring, the opaque snapshot canvas and the stroke rule):
-  - Icons are centred on the point they are painted at. egui-phosphor draws every glyph a tenth of its size low, and an icon beside a label now shares the centre of the label's capitals.
-  - egui's own buttons and menu rows use the token fills on hover, press and open, and a focused field shows focus only through the ring. The text caret is the foreground colour. A pressed control has its own fill, where it used to look the same as hover. The light card hover fill is now visible on a card.
-  - The dialog, sheet, drawer and alert dialog share one header: the close button is centred on the title, the description and body mirror in right-to-left text, and the close button stays at the end edge when the body widens the dialog. A narrow footer gives equal-width buttons, and the small alert dialog centres its footer.
-  - Bordered controls draw their stroke inside the allocated rectangle, where it used to sit half a point outside.
-  - A small icon button keeps a legible glyph, and an icon-size button with a label is as wide as its label.
-  - `warning_soft` is opaque in both palettes.
-
-### Added
-
-- `focus::reach`, `focus::ring_inset` and `focus::ring_circle` are public, for rings that must stay inside a clipped or bordered container or wrap a round control. `theme::row` and `theme::horizontal_end` are library layout helpers, and a row is never shorter than the control target.
-- The test harness fills every snapshot with the background colour, so no snapshot shows black outside its content. It also refuses two consecutive snapshots that are byte for byte the same, unless the test says why through `Steps::snapshot_same`. `testing::ink_rect`, `testing::ring_rects` and `testing::assert_all_visible` measure what is painted.
-
-## [1.0.0] - 2026-12-17
+## [1.0.0] - 2026-12-18
 
 The first public release. It has buttons, forms, overlays, layout, data views and feedback components. They share one theme and work with the keyboard and screen readers. From here on, the public API outside the `studio` feature changes only in a major version.
 
 ### Added
 
+- `focus::reach`, `focus::ring_inset` and `focus::ring_circle` are public, for rings that must stay inside a clipped or bordered container or wrap a round control. `theme::row` and `theme::horizontal_end` are library layout helpers, and a row is never shorter than the control target.
+- The test harness fills every snapshot with the background colour, so no snapshot shows black outside its content. It also refuses two consecutive snapshots that are byte for byte the same, unless the test says why through `Steps::snapshot_same`. `testing::ink_rect`, `testing::ring_rects` and `testing::assert_all_visible` measure what is painted.
 - By pull request:
   - Foundation ([#89](https://github.com/TokitoAI/ui/pull/89)): egui 0.38 and egui-phosphor 0.15, with egui_kittest 0.38 for tests. It adds the `Tokens` theme with four presets (`dark`, `light`, `high_contrast_dark` and `high_contrast_light`), `theme::apply`, `theme::follow_system` and `theme::set_direction`. It also adds the shared focus ring, the keyboard and accessibility helpers, the `testing` harness and the `studio` feature.
   - Actions ([#90](https://github.com/TokitoAI/ui/pull/90)): builders for `Button` with its variants and sizes, `ButtonGroup`, `ToggleButton`, `ToggleGroup`, `Kbd`, `Badge`, `Separator`, `TypeText`, `Progress`, `LoadingSpinner`, `SkeletonView` and `AspectRatio`. The existing free functions stay.
@@ -98,6 +76,22 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 
 ### Fixed
 
+- Code blocks keep the file name and Copy button, hiding the language badge when the file name has an extension. Syntax highlighting and the accessible description still use the language.
+- Forms distinguish hover from press and show which overlapping range handle has keyboard focus. Menus and dialogs leave room for focus rings, including inside narrow layouts.
+- Charts keep additional rings visible and ignore clicks on axis labels and slice gaps. Data grids and workspace controls keep focus visible.
+- Studio preserves line breaks in licence notices, keeps one-line toasts compact and leaves room for keyboard focus in chat.
+- Horizontal and vertical scrollbars follow the theme in blocks, Studio and the live demos. The Dual pane list leaves room for the resize grip, and the Dashboard no longer scrolls sideways just to fit its frame.
+
+- A focused command palette or combobox search field no longer shows a second line under its focus ring. The row's hairline stuck out past the ring's rounded corners; it is now drawn only while the ring is not.
+- The library no longer panics in the browser. It read the clock through `std::time::Instant`, which panics on `wasm32-unknown-unknown`, so the first toast or settings status crashed a web app. It now uses `web_time::Instant`, which is std's type on native, so no signature changes there. `just ci` fails when `src/` names std's `Instant` or `SystemTime::now`.
+- Tab no longer wraps back to the top of the page when it lands on a slider, a range slider, a `segmented` control or a field label. These widgets asked egui to ignore focus after egui had already handed it to them, which dropped focus, so nothing after them could be reached with the keyboard. Each of them now takes clicks and drags without being a Tab stop. Only the selected `segmented` segment is a Tab stop, as its documentation says. This also changes what opens focused: a sheet, dialog, drawer or popover whose first focusable item is a field label, a slider rail or an unselected segment now focuses that control when it opens, where before it opened with nothing focused. Clicking an enabled field label now reliably moves focus to its control, as its documentation says, and the label keeps its accessible bounds and click action.
+- Visual polish, part one, the shared foundation. Every snapshot changes once, because of three of these fixes (the icon centring, the opaque snapshot canvas and the stroke rule):
+  - Icons are centred on the point they are painted at. egui-phosphor draws every glyph a tenth of its size low, and an icon beside a label now shares the centre of the label's capitals.
+  - egui's own buttons and menu rows use the token fills on hover, press and open, and a focused field shows focus only through the ring. The text caret is the foreground colour. A pressed control has its own fill, where it used to look the same as hover. The light card hover fill is now visible on a card.
+  - The dialog, sheet, drawer and alert dialog share one header: the close button is centred on the title, the description and body mirror in right-to-left text, and the close button stays at the end edge when the body widens the dialog. A narrow footer gives equal-width buttons, and the small alert dialog centres its footer.
+  - Bordered controls draw their stroke inside the allocated rectangle, where it used to sit half a point outside.
+  - A small icon button keeps a legible glyph, and an icon-size button with a label is as wide as its label.
+  - `warning_soft` is opaque in both palettes.
 - After the toaster's hotkey moves focus to a notification, a click elsewhere on the page clears the saved focus position. If you then tab into a notification and press Tab on its last button, focus moves to the next control on the page. It no longer jumps back to where focus was before the hotkey.
 - Every component, studio controls included, follows `theme::set_direction`.
   - In a right-to-left layout, text, labels, descriptions and error messages start at the right edge. They stuck to the left before.
@@ -126,5 +120,4 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - `ai_helper_rail` is `kit.rail_collapsed_width` or `kit.rail_expanded_width` wide, or the room the host leaves if that is less. In a wide host both states used to fill it.
 - `drag_source` draws the lifted body at `kit.drag_grab_alpha` (0.5 by default). It was fully opaque.
 
-[Unreleased]: https://github.com/TokitoAI/ui/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/TokitoAI/ui/releases/tag/v1.0.0
+[1.0.0]: https://crates.io/crates/tokito_ui/1.0.0

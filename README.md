@@ -19,7 +19,7 @@ The optional `studio` feature holds controls that only make sense inside Tokito:
 
 ## Install
 
-Add TokitoUI to your Cargo.toml under `[dependencies]`.
+Run `cargo add tokito_ui` to install [TokitoUI from crates.io](https://crates.io/crates/tokito_ui), or add this to `Cargo.toml`.
 
 ```toml
 [dependencies]
@@ -94,7 +94,7 @@ The second command adds Tokito's own controls.
 
 ## Documentation
 
-Every public item has API docs, and most have an example. Build the docs locally from a clone or from a project that depends on TokitoUI.
+Every public item has API docs, and most have an example. Read the [API documentation on docs.rs](https://docs.rs/tokito_ui) or build it locally from a clone or a project that depends on TokitoUI.
 
 ```sh
 cargo doc --open --all-features -p tokito_ui

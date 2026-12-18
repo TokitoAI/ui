@@ -459,7 +459,7 @@ impl Content {
             install: Install {
                 heading: heading("Install", "Get started", None),
                 steps: vec![
-                    Step { text: r("Add the dependency. TokitoUI is not on crates.io yet, so add it from Git:"), code: Some(("toml", install_toml())) },
+                    Step { text: r("Run `cargo add tokito_ui` to install [TokitoUI from crates.io](https://crates.io/crates/tokito_ui), or add this to `Cargo.toml`."), code: Some(("toml", install_toml())) },
                     Step { text: r("Use egui 0.38 and egui-phosphor 0.15, and eframe 0.38 if your app runs on eframe. Upgrade egui, eframe and TokitoUI together."), code: None },
                     Step { text: r("Install the theme and the icon font, then call components:"), code: Some(("rust", QUICK_START.to_owned())) },
                     Step { text: r("See every component:"), code: Some(("sh", RUN_EXAMPLES.to_owned())) },
@@ -473,7 +473,7 @@ impl Content {
                 ],
                 lines: vec![
                     r("TokitoUI needs Rust 1.95 or newer. CI runs on Linux and also builds for `wasm32-unknown-unknown`."),
-                    r(&format!("TokitoUI isn't on docs.rs yet. Build the API docs with `{DOC_COMMAND}`.")),
+                    r(&format!("Read the [API docs on docs.rs](https://docs.rs/tokito_ui) or build them locally with `{DOC_COMMAND}`.")),
                 ],
             },
             testing: Testing {

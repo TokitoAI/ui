@@ -103,6 +103,15 @@ fn the_code_equals_the_readme() {
 }
 
 #[test]
+fn the_install_line_uses_the_library_version_on_every_surface() {
+    let line = format!(r#"tokito_ui = "{LIB_VERSION}""#);
+    let c = Content::build();
+    assert_eq!(c.hero.install, line);
+    assert!(content::install_toml().ends_with(&line));
+    assert!(c.faq.iter().any(|item| item.answer.plain().contains(&line)));
+}
+
+#[test]
 fn nothing_names_a_library_tag_while_the_ref_is_master() {
     if LIB_REF != "master" {
         return;

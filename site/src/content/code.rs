@@ -1,14 +1,10 @@
 //! The code the page shows. `tests/content.rs` checks each snippet against the README.
 
-use crate::config::{DEFAULT_BRANCH, LIB_REF, REPO};
+use crate::config::LIB_VERSION;
 
-/// The Cargo dependency line. The default branch needs no `tag`; any other library revision is a tag.
+/// Cargo dependency for the published library, independent of the site version.
 pub fn install_line() -> String {
-    if LIB_REF == DEFAULT_BRANCH {
-        format!(r#"tokito_ui = {{ git = "{REPO}" }}"#)
-    } else {
-        format!(r#"tokito_ui = {{ git = "{REPO}", tag = "{LIB_REF}" }}"#)
-    }
+    format!(r#"tokito_ui = "{LIB_VERSION}""#)
 }
 
 /// The Cargo dependency block, as the README gives it.

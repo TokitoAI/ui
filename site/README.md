@@ -20,10 +20,10 @@ All the copy is in `src/content.rs` and `src/content/`. The same Rust values pro
   the exception; the media-query breakpoints sit in the generator),
 - the Inter font, served from `assets/` with `font-display: swap`; it is the file the library bundles.
 
-`src/config.rs` holds `LIB_REF`, the library revision that the install line and every source link name. It
+`src/config.rs` holds `LIB_REF`, the revision used for repository source links. It
 is `master` until a library tag exists. When it becomes a tag, set it there; the release step refuses to
 publish if that tag does not resolve in git, and `check-site.py` refuses a page that names a tag while
-`LIB_REF` is `master`. The library version in the structured data comes from the root `Cargo.toml`.
+`LIB_REF` is `master`. The Cargo install line and structured data use the library version from the root `Cargo.toml`.
 
 `tests/content.rs` ties the prose to the library: the component counts, the families, the install and
 quick start code and the block text must equal what the README and the blocks guide say.

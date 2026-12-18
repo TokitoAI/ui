@@ -29,6 +29,8 @@ import urllib.request
 ALLOWED = [
     "https://github.com/TokitoAI/ui",
     "https://tokito.dev",
+    "https://crates.io/crates/tokito_ui",
+    "https://docs.rs/tokito_ui",
     "https://github.com/emilk/egui",
     "https://www.w3.org/WAI/ARIA/apg/",
     "https://ui.shadcn.com",
@@ -544,7 +546,7 @@ def walk(root):
 def fetch_status(url):
     """The HTTP status of a URL: HEAD first, then GET when HEAD is refused."""
     for method in ("HEAD", "GET"):
-        request = urllib.request.Request(url, method=method, headers={"User-Agent": "docs-check"})
+        request = urllib.request.Request(url, method=method, headers={"User-Agent": "docs-check", "Accept": "text/html, */*;q=0.8"})
         try:
             with urllib.request.urlopen(request, timeout=15) as response:
                 return response.status
