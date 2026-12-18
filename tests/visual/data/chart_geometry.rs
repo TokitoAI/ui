@@ -620,12 +620,17 @@ fn narrow_radar_keeps_side_labels_inside_the_figure() {
     });
 }
 
-fn check_empty_space(kind: ChartKind) {
+fn check_empty_space(kind: ChartKind, wide_slice: bool) {
     let t = Tokens::dark();
     let mut h = testing::builder(t).with_size([420., 420.]).build_ui_state(
         move |ui, s: &mut (ChartState, bool, bool)| {
             let data = ["Jan", "Feb", "Mar", "Apr"].map(|s| ChartDatum::new(Id::unique(s), s));
-            let series = [ChartSeries::new(Id::unique("s"), "S", &[Some(1.); 4])];
+            let values = if wide_slice {
+                [Some(3.), Some(1.), None, None]
+            } else {
+                [Some(1.); 4]
+            };
+            let series = [ChartSeries::new(Id::unique("s"), "S", &values)];
             let radial =
                 ["A", "B", "C", "D"].map(|s| ChartSeries::new(Id::unique(s), s, &[Some(1.); 4]));
             let series: &[_] = if kind == ChartKind::Radial {
@@ -651,6 +656,9 @@ fn check_empty_space(kind: ChartKind) {
     let figure = h.get_by_role(egui::Role::ListBox).rect();
     let pos = if kind == ChartKind::Bar {
         testing::ink_rect(&h, "Jan").center()
+    } else if wide_slice {
+        // On the bisector of the 270-degree wedge, inside its unpainted tip.
+        figure.center() + egui::vec2(0.25, 0.25)
     } else {
         figure.center() + egui::vec2(figure.height() * 0.35, 0.)
     };
@@ -678,11 +686,12 @@ fn check_empty_space(kind: ChartKind) {
 
 #[test]
 fn separators_ignore_pointer_input() {
+    check_empty_space(ChartKind::Pie, true);
     for kind in [ChartKind::Pie, ChartKind::Donut, ChartKind::Radial] {
-        check_empty_space(kind);
+        check_empty_space(kind, false);
     }
 }
 #[test]
 fn cartesian_axis_labels_ignore_pointer_input() {
-    check_empty_space(ChartKind::Bar);
+    check_empty_space(ChartKind::Bar, false);
 }
