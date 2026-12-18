@@ -39,6 +39,8 @@ mod data_table;
 #[path = "data/category_axis.rs"]
 mod category_axis;
 
+#[path = "data/chart_geometry.rs"]
+mod chart_geometry;
 #[path = "data/charts.rs"]
 mod charts;
 #[path = "data/explorer.rs"]

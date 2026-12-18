@@ -911,8 +911,10 @@ pub struct Opacity {
     pub stat_border: f32,
     /// Alpha of a highlighted stat tile's border while hovered (0.8).
     pub stat_border_hover: f32,
-    /// How far a pressed card or stat tile fades toward `background`, and how far the outer rings of a pie or donut chart fade toward `card`, 0 to 1 (0.35).
+    /// How far a pressed card or stat tile fades toward `background`, 0 to 1 (0.35).
     pub stat_dim: f32,
+    /// How far each further ring of a stacked pie or donut chart is mixed from its category colour toward `card`, per ring, 0 to 1 (0.3). The mix is opaque, so every ring is a solid colour.
+    pub ring_step: f32,
     /// How far a slider stop inside the filled range is mixed from the fill toward the thumb colour, 0 to 1 (0.35).
     pub slider_stop: f32,
     /// Alpha of the scroll bar handle at rest (0.8).
@@ -942,6 +944,7 @@ impl Default for Opacity {
             stat_border: 0.45,
             stat_border_hover: 0.8,
             stat_dim: 0.35,
+            ring_step: 0.3,
             slider_stop: 0.35,
             scroll_handle: 0.8,
             gate_glow_edge: 0.3,
