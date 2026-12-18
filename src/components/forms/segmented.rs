@@ -132,7 +132,7 @@ pub fn segmented(
             TextStyle::Button.resolve(ui.style()),
             ink,
         );
-        crate::focus::ring_at(ui, &r, seg.shrink(t.sizes.ring_offset + t.sizes.ring_width));
+        crate::focus::ring_inset(ui, &r, seg.shrink(t.sizes.stroke));
     }
     response
 }

@@ -453,15 +453,25 @@ fn range_thumbs_keep_their_identity_and_bounds() {
         h.key_press(Key::End);
         h.run_steps(2);
         assert_eq!(h.state().0, 7.0);
+        let marker_offset = |h: &egui_kittest::Harness<'_, (f64, f64, f64)>| {
+            let mut markers = Vec::new();
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Circle(circle) = shape {
+                    if circle.fill == t.colors.background {
+                        markers.push(circle.center);
+                    }
+                }
+            });
+            assert_eq!(markers.len(), 1);
+            markers[0].x - h.get_by_label("Minimum").rect().center().x
+        };
+        assert!(marker_offset(&h) < 0.0);
         case.snapshot(&mut h, "forms/range-touching");
         h.key_press(Key::Tab);
         h.run_steps(2);
         assert!(h.get_by_label("Maximum").is_focused());
-        case.snapshot_same(
-            &mut h,
-            "forms/range-upper-focus",
-            "the two thumbs are on the same stop, so the ring on either one is the same picture",
-        );
+        assert!(marker_offset(&h) > 0.0);
+        case.snapshot(&mut h, "forms/range-upper-focus");
         h.key_press(Key::ArrowLeft);
         h.run_steps(2);
         assert_eq!(h.state().1, 7.0);
@@ -885,6 +895,7 @@ fn pointer_and_keyboard_frames_for_individual_controls() {
             h.get_by_label(label).hover();
             h.run_steps(2);
             case.snapshot(&mut h, &format!("forms/{kind}-pointer-hover"));
+            let hover = testing::snapshot_image(&mut h, &t);
             h.hover_at(egui::pos2(255.0, 135.0));
             h.get_by_label(label).focus();
             h.run_steps(2);
@@ -899,6 +910,10 @@ fn pointer_and_keyboard_frames_for_individual_controls() {
             });
             h.run_steps(1);
             case.snapshot(&mut h, &format!("forms/{kind}-pointer-down"));
+            assert!(
+                hover != testing::snapshot_image(&mut h, &t),
+                "{kind} must visibly distinguish pointer down from hover"
+            );
         }
     });
 }

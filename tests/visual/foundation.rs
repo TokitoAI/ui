@@ -495,36 +495,41 @@ fn stroked(h: &egui_kittest::Harness<'_>, colour: Color32) -> Vec<egui::epaint::
 fn a_control_stroke_ends_on_its_bounds() {
     use tokito_ui::components::*;
     for t in [Tokens::dark(), Tokens::light()] {
+        let quantity = std::cell::Cell::new(egui::Rect::NOTHING);
         let mut h = testing::builder(t)
             .with_size([360.0, 200.0])
-            .build_ui(move |ui| {
+            .build_ui(|ui| {
                 ui.horizontal(|ui| {
                     text_button_sized(ui, &t, ButtonKind::Secondary, ButtonSize::Md, "Cancel");
-                    let _ = number_input(
-                        ui,
-                        &t,
-                        "quantity",
-                        "Quantity",
-                        3,
-                        0,
-                        10,
-                        120.0,
-                        NumberInputStyle::Field,
-                    );
+                    // The editor can shift for text centring. Measure the allocated frame.
+                    let frame = ui
+                        .scope(|ui| {
+                            let _ = number_input(
+                                ui,
+                                &t,
+                                "quantity",
+                                "Quantity",
+                                3,
+                                0,
+                                10,
+                                120.0,
+                                NumberInputStyle::Field,
+                            );
+                        })
+                        .response
+                        .rect;
+                    quantity.set(frame);
                     let _ = select(ui, &t, "size", "Medium", 120.0, |_| {});
                 });
             });
         h.run_steps(3);
+        assert_eq!(quantity.get().size(), egui::vec2(120.0, t.sizes.control_md));
+        assert!(quantity
+            .get()
+            .contains_rect(h.get_by_label("Quantity").rect()));
         for (label, bounds) in [
             ("Cancel", h.get_by_label("Cancel").rect()),
-            // The number input's node is its inner editor, so its frame is checked by size.
-            (
-                "Quantity",
-                egui::Rect::from_center_size(
-                    h.get_by_label("Quantity").rect().center(),
-                    egui::vec2(120.0, t.sizes.control_md),
-                ),
-            ),
+            ("Quantity", quantity.get()),
             ("Medium", h.get_by_role(egui::Role::ComboBox).rect()),
         ] {
             let outer = stroked(&h, t.colors.border)

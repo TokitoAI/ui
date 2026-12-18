@@ -5,7 +5,6 @@
 //! a text box on screen. When the box needs a visible label, a description,
 //! validation or a size, use [`input`](fn@crate::components::input) with a
 //! [`Control`](super::Control) instead.
-use crate::icons;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Align, Rect, Response, Sense, Stroke, TextStyle, Ui, UiBuilder};
 use std::hash::Hash;
@@ -52,7 +51,6 @@ pub fn text_input(
         value,
         hint,
         width,
-        None,
         false,
         1,
     )
@@ -87,7 +85,6 @@ pub fn text_input_with_rows(
         value,
         hint,
         width,
-        None,
         false,
         rows.max(2),
     )
@@ -122,13 +119,12 @@ pub fn secret_input(
         value,
         hint,
         width,
-        None,
         true,
         1,
     )
 }
 
-/// Shared implementation behind [`text_input`], [`search_field`] and
+/// Shared implementation behind [`text_input`] and
 /// [`secret_input`].
 pub(super) fn bordered_input(
     ui: &mut Ui,
@@ -137,7 +133,6 @@ pub(super) fn bordered_input(
     value: &mut String,
     hint: &str,
     width: f32,
-    leading_glyph: Option<&str>,
     mask: bool,
     rows: usize,
 ) -> Response {
@@ -158,46 +153,23 @@ pub(super) fn bordered_input(
         egui::StrokeKind::Inside,
     );
     let rtl = crate::theme::is_rtl(ui.ctx());
-    let start_inset = if leading_glyph.is_some() {
-        t.spacing.s6
-    } else {
-        t.typography.caption
-    };
-    if let Some(glyph) = leading_glyph {
-        let (pos, anchor) = if rtl {
-            (
-                pos2(rect.right() - t.spacing.s3, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-            )
-        } else {
-            (
-                pos2(rect.left() + t.spacing.s3, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-            )
-        };
-        ui.painter().text(
-            pos,
-            anchor,
-            glyph,
-            icons::font(t.sizes.icon_base),
-            t.colors.muted_foreground,
-        );
-    }
+    let start_inset = t.typography.caption;
     let end_inset = t.spacing.s2 + t.sizes.stroke;
     let (left_inset, right_inset) = if rtl {
         (end_inset, start_inset)
     } else {
         (start_inset, end_inset)
     };
+    // A multi-line box lets its text scroll under the border, so the scroll fade runs to the
+    // border; the padding is part of the scrolled content instead of the clip.
+    let (top, bottom) = if rows > 1 {
+        (rect.top() + t.sizes.stroke, rect.bottom() - t.sizes.stroke)
+    } else {
+        (rect.top(), rect.bottom())
+    };
     let edit_rect = Rect::from_min_max(
-        pos2(
-            rect.left() + left_inset,
-            rect.top() + if rows > 1 { t.spacing.s3 } else { 0.0 },
-        ),
-        pos2(
-            rect.right() - right_inset,
-            rect.bottom() - if rows > 1 { t.spacing.s3 } else { 0.0 },
-        ),
+        pos2(rect.left() + left_inset, top),
+        pos2(rect.right() - right_inset, bottom),
     );
     let mut edit_ui = ui.new_child(UiBuilder::new().max_rect(edit_rect).layout(if rows == 1 {
         crate::theme::horizontal(ui.ctx(), Align::Center)
@@ -232,12 +204,24 @@ pub(super) fn bordered_input(
     let response = if rows == 1 {
         edit_ui.add(edit)
     } else {
-        egui::ScrollArea::vertical()
-            .id_salt(id.with("multiline_scroll"))
-            .max_height(edit_rect.height())
-            .min_scrolled_height(edit_rect.height())
-            .auto_shrink([false, false])
-            .show(&mut edit_ui, |ui| ui.add(edit))
+        // The fade at the scroll edges blends into the nearest frame fill, so give the area
+        // the field's own fill.
+        egui::Frame::NONE
+            .fill(t.colors.popover)
+            .show(&mut edit_ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt(id.with("multiline_scroll"))
+                    .max_height(edit_rect.height())
+                    .min_scrolled_height(edit_rect.height())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::symmetric(0, t.spacing.s3 as i8))
+                            .show(ui, |ui| ui.add(edit))
+                            .inner
+                    })
+                    .inner
+            })
             .inner
     };
     crate::a11y::node(&response, |node| {
@@ -248,8 +232,6 @@ pub(super) fn bordered_input(
         });
         if mask {
             node.set_role(egui::Role::PasswordInput);
-        } else if leading_glyph.is_some() {
-            node.set_role(egui::Role::SearchInput);
         }
     });
     crate::focus::ring_at(ui, &response, rect);

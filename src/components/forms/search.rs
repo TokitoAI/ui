@@ -4,7 +4,6 @@
 //! label or validation, use [`input`](fn@crate::components::input) with
 //! [`InputKind::Search`](crate::components::InputKind::Search).
 use super::*;
-use crate::icons;
 use crate::tokens::Tokens;
 use egui::{Response, Ui};
 use std::hash::Hash;
@@ -22,7 +21,7 @@ use std::hash::Hash;
 ///
 /// # Accessibility
 ///
-/// The role is `SearchInput`, named by `hint` (or "Text" when `hint` is empty).
+/// The role is `SearchInput`, named by `hint` (or "Search" when `hint` is empty).
 ///
 /// ```
 /// # use tokito_ui::{components::*, Tokens};
@@ -47,15 +46,13 @@ pub fn search_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    bordered_input(
+    let name = if hint.is_empty() { "Search" } else { hint };
+    input(
         ui,
         t,
-        egui::Id::unique(id_source),
+        InputOptions::new(Control::new(egui::Id::unique(id_source), name).width(width))
+            .kind(InputKind::Search)
+            .hint(hint),
         query,
-        hint,
-        width,
-        Some(icons::ph::MAGNIFYING_GLASS),
-        false,
-        1,
     )
 }

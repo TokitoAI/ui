@@ -10,7 +10,7 @@ use crate::components::overlays::engine::floating::Floating;
 use crate::components::overlays::engine::trigger::wire_trigger;
 use crate::components::overlays::engine::{surface_frame, Align, Open, Placement, Surface};
 use crate::{a11y, focus, keyboard, Tokens};
-use egui::{Id, Key, Modifiers, Response, Role, Ui};
+use egui::{AtomExt, Id, Key, Modifiers, Rect, Response, Role, Ui};
 use std::hash::Hash;
 
 /// The options for [`native_select`]: the control and its placeholder.
@@ -107,6 +107,9 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
     let invalid = c.validation.message().is_some();
     let mut r = ui
         .scope_builder(egui::UiBuilder::new().scope_id(c.id), |ui| {
+            // The label is painted below, so the button has no text to pad around: its height is
+            // the control's height, as for a number field.
+            ui.spacing_mut().button_padding.y = 0.0;
             let mut button = egui::Button::new("").min_size(size);
             if invalid {
                 button = button.stroke(egui::Stroke::NONE);
@@ -200,8 +203,11 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
             accept = !open;
         }
     }
-    if open || invalid {
-        let fill = if open {
+    let pressed = writable && r.is_pointer_button_down_on();
+    if open || invalid || pressed {
+        let fill = if pressed {
+            crate::theme::pressed(t.colors.card_hover, t)
+        } else if open {
             t.colors.card_hover
         } else {
             egui::Color32::TRANSPARENT
@@ -284,20 +290,31 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
         egui::ScrollArea::vertical()
             .max_height(t.sizes.menu_scroll_height)
             .show(ui, |ui| {
-                let mut rows = |ui: &mut Ui, rows: &[Choice<'_, K>]| {
-                    for choice in rows {
+                // Every row reserves the same gutter for the check, so a checked label does not
+                // shift against its unchecked neighbours, and group headings start at the label.
+                let gutter = t.sizes.icon_sm;
+                let label_inset =
+                    ui.spacing().button_padding.x + gutter + ui.spacing().icon_spacing;
+                let mut rows = |ui: &mut Ui, rows: &[Choice<'_, K>], heading: Option<Rect>| {
+                    for (position, choice) in rows.iter().enumerate() {
                         let highlighted = enabled.get(active).is_some_and(|v| v.key == choice.key);
+                        let mark = if Some(choice.key) == *selected {
+                            crate::icons::ph::CHECK
+                        } else {
+                            ""
+                        };
                         let option = ui
                             .push_id(choice.key, |ui| {
                                 ui.add_enabled(
                                     choice.enabled,
                                     egui::Button::selectable(
                                         highlighted,
-                                        if Some(choice.key) == *selected {
-                                            format!("{}  {}", crate::icons::ph::CHECK, choice.label)
-                                        } else {
-                                            choice.label.to_owned()
-                                        },
+                                        (
+                                            egui::RichText::new(mark)
+                                                .font(crate::icons::font(gutter))
+                                                .atom_size(egui::vec2(gutter, gutter)),
+                                            choice.label,
+                                        ),
                                     )
                                     .min_size(focus::target(
                                         t,
@@ -312,7 +329,13 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
                         if highlighted {
                             a11y::set_active_descendant(ui.ctx(), r.id, option.id);
                             if previous_active != Some(c.id.with(choice.key)) {
-                                option.scroll_to_me(None);
+                                // The first row of a group scrolls its heading into view too.
+                                match heading.filter(|_| position == 0) {
+                                    Some(heading) => {
+                                        ui.scroll_to_rect(option.rect.union(heading), None)
+                                    }
+                                    None => option.scroll_to_me(None),
+                                }
                             }
                         }
                         if option.clicked() {
@@ -325,11 +348,18 @@ pub fn native_select<K: Copy + Eq + Hash + std::fmt::Debug>(
                 for block in choices.chunk_by(|a, b| a.group == b.group) {
                     if let Some(title) = block[0].group {
                         a11y::group(ui, popup_id.with(block[0].key), Role::Group, title, |ui| {
-                            ui.strong(title);
-                            rows(ui, block);
+                            let heading = egui::Frame::NONE
+                                .inner_margin(egui::Margin {
+                                    left: label_inset.round() as i8,
+                                    ..Default::default()
+                                })
+                                .show(ui, |ui| ui.strong(title))
+                                .response
+                                .rect;
+                            rows(ui, block, Some(heading));
                         });
                     } else {
-                        rows(ui, block);
+                        rows(ui, block, None);
                     }
                 }
             });

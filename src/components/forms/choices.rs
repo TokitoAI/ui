@@ -7,7 +7,7 @@
 //! same [`Choice`] values.
 use super::Control;
 use crate::{a11y, focus, keyboard, theme, Tokens};
-use egui::{Align, Response, Role, Ui};
+use egui::{pos2, vec2, Align, Rect, Response, Role, Sense, Stroke, TextStyle, Ui};
 use std::hash::Hash;
 
 /// The value of a [`check_field`].
@@ -170,11 +170,11 @@ pub fn switch_field(
     let pos = if rtl { 1.0 - on } else { on };
     let mut painter = ui.painter().clone();
     painter.multiply_opacity(if r.enabled() { 1.0 } else { t.opacity.disabled });
-    painter.rect_filled(
-        rail,
-        rail.height() / 2.0,
-        crate::lerp_color(t.colors.border_strong, t.colors.primary, on),
-    );
+    let mut fill = crate::lerp_color(t.colors.border_strong, t.colors.primary, on);
+    if !c.read_only && r.is_pointer_button_down_on() {
+        fill = theme::pressed(fill, t);
+    }
+    painter.rect_filled(rail, rail.height() / 2.0, fill);
     if c.validation.message().is_some() || (r.hovered() && !c.read_only) {
         painter.rect_stroke(
             rail,
@@ -266,6 +266,76 @@ impl<'a, K> Choice<'a, K> {
         self
     }
 }
+/// One radio button: a circle and its label, painted the way a checkbox is. The circle sits on the
+/// inline start side, so in a right-to-left layout it is to the right of the label.
+fn radio_button(ui: &mut Ui, t: &Tokens, c: Control<'_>, selected: bool, label: &str) -> Response {
+    let side = t.sizes.icon_button;
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        TextStyle::Body.resolve(ui.style()),
+        t.colors.foreground,
+    );
+    let size = focus::target(
+        t,
+        vec2(
+            side + t.spacing.s2_5 + galley.size().x,
+            c.size.height(t).max(galley.size().y),
+        ),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let on = crate::motion::animate(ui.ctx(), response.id, selected, t.motion.fast);
+    let hover = crate::motion::hover(ui, response.id.with("hover"), response.hovered());
+    let rtl = theme::is_rtl(ui.ctx());
+    let circle = Rect::from_min_size(
+        pos2(
+            if rtl {
+                rect.right() - side
+            } else {
+                rect.left()
+            },
+            rect.center().y - side / 2.0,
+        ),
+        egui::Vec2::splat(side),
+    );
+    let border = crate::lerp_color(
+        crate::lerp_color(t.colors.border, t.colors.border_strong, hover),
+        t.colors.primary,
+        on,
+    );
+    let painter = ui.painter();
+    let mut fill = crate::lerp_color(t.colors.card, t.colors.primary, on);
+    if !c.read_only && response.is_pointer_button_down_on() {
+        fill = theme::pressed(fill, t);
+    }
+    painter.circle_filled(circle.center(), side / 2.0, fill);
+    painter.circle_stroke(
+        circle.center(),
+        side / 2.0 - t.sizes.stroke / 2.0,
+        Stroke::new(t.sizes.stroke, c.validation.border(t, border)),
+    );
+    if on > 0.01 {
+        painter.circle_filled(
+            circle.center(),
+            side * 0.2,
+            t.colors.primary_foreground.gamma_multiply(on),
+        );
+    }
+    let text_x = if rtl {
+        rect.left()
+    } else {
+        rect.left() + side + t.spacing.s2_5
+    };
+    painter.galley(
+        pos2(text_x, rect.center().y - galley.size().y / 2.0),
+        galley,
+        t.colors.foreground,
+    );
+    response
+}
+
 /// Draws a group of radio buttons, one per choice, and stores the picked key
 /// in `selected`. `None` means nothing is picked yet. Returns the group's
 /// response; `.changed()` is true on the frame the pick changes.
@@ -344,12 +414,10 @@ pub fn radio_group<K: Copy + Eq + Hash + std::fmt::Debug>(
                                     visual.bg_stroke.color = t.colors.destructive;
                                 }
                             }
-                            ui.spacing_mut().interact_size =
-                                focus::target(t, egui::vec2(0.0, c.size.height(t)));
-                            ui.add_enabled(
-                                choice.enabled,
-                                egui::RadioButton::new(*selected == Some(choice.key), choice.label),
-                            )
+                            ui.add_enabled_ui(choice.enabled, |ui| {
+                                radio_button(ui, t, c, *selected == Some(choice.key), choice.label)
+                            })
+                            .inner
                         })
                         .inner;
                     if r.clicked() && !c.read_only {
