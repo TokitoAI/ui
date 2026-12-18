@@ -198,12 +198,7 @@ async function checkCommandShortcut(where, page, expected) {
   await page.keyboard.press("Control+k");
   await frames(page);
   if (await page.evaluate(() => window.commandKey?.defaultPrevented) !== expected) {
-    fail(where, expected ? "Ctrl+K also ran browser search" : "Ctrl+K blocked browser search outside the palette demo");
-  }
-  if (expected) {
-    await page.waitForSelector("#app-root input:focus", { state: "attached", timeout: 5000 });
-    await page.keyboard.press("Escape");
-    await frames(page);
+    fail(where, expected ? "Ctrl+K also ran browser search" : "Ctrl+K blocked browser search while the shortcut was inactive");
   }
 }
 
@@ -308,7 +303,15 @@ for (const scheme of ["light", "dark"]) {
     await page.mouse.click(block.at.x, block.at.y);
     await page.waitForTimeout(600);
     if (block.name === "Dashboard" || block.name === "Command palette") {
-      await checkCommandShortcut(where, page, block.name === "Command palette");
+      const opens = block.name === "Command palette";
+      await checkCommandShortcut(where, page, opens);
+      if (opens) {
+        await page.waitForSelector("#app-root input:focus", { state: "attached", timeout: 5000 });
+        // The open dialog disables the palette shortcut until it closes.
+        await checkCommandShortcut(where, page, false);
+        await page.keyboard.press("Escape");
+        await frames(page);
+      }
     }
   }
   await page.waitForTimeout(1500);
