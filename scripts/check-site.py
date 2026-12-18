@@ -155,7 +155,7 @@ def style_problems(label, text, naming=True):
             out.append(f"{label}:{number}: emoji")
         if docs.MARKER_RE.search(line):
             out.append(f"{label}:{number}: TODO-style marker")
-        if naming and docs.NAMING_RE.search(line):
+        if naming and docs.NAMING_RE.search(docs.strip_targets(line)):
             out.append(f"{label}:{number}: write TokitoUI in prose; tokito_ui is for code")
         for pattern, message in docs.LEAKS:
             if re.search(pattern, line):

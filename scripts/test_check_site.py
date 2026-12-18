@@ -136,6 +136,12 @@ class Style(unittest.TestCase):
     def test_code_is_not_style_checked(self):
         self.assertEqual(run({"index.html": page(body_extra="<pre><code>robust!</code></pre>")}), [])
 
+    def test_registry_urls_are_not_prose_but_link_labels_are(self):
+        url = "https://crates.io/crates/tokito_ui"
+        self.assertEqual(check_site.style_problems("install", f"[TokitoUI]({url})"), [])
+        errors = check_site.style_problems("install", f"[tokito_ui]({url})")
+        self.assertTrue(any("TokitoUI in prose" in error for error in errors))
+
     def test_the_crate_name_in_prose_is_reported(self):
         self.assertTrue(any("TokitoUI in prose" in p for p in run({"index.md": "# TokitoUI\n\nUse tokito_ui here.\n"})))
 

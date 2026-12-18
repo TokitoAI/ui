@@ -3,7 +3,6 @@ use super::code::install_line;
 use super::families::components_total;
 use super::rich::Rich;
 use crate::catalog::BlockId;
-use crate::config::{DEFAULT_BRANCH, LIB_REF};
 
 /// A question and its answer.
 #[derive(Clone, Debug)]
@@ -77,12 +76,10 @@ pub fn faq() -> Vec<Faq> {
     ]
 }
 
-/// The install answer. It says how to depend on the library today, which is through Git.
+/// The install answer shares the dependency line with the copy button.
 fn install_answer() -> String {
-    let line = install_line();
-    if LIB_REF == DEFAULT_BRANCH {
-        format!("It is not on crates.io yet. Add it as a Git dependency: `{line}`. That follows the `{LIB_REF}` branch. Add a `rev` with a commit hash to pin it.")
-    } else {
-        format!("It is not on crates.io yet. Add it as a Git dependency: `{line}`.")
-    }
+    format!(
+        "Add `{}` under `[dependencies]` in Cargo.toml. Cargo downloads TokitoUI from crates.io.",
+        install_line()
+    )
 }
