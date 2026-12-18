@@ -4,14 +4,14 @@
 # nothing published.
 
 steps:
-  - wait: ~
-
   # There is no block step. Pushing the tag is the deliberate act, and asking the same person the
   # same question again is a habit, not a safety control. What guards production is downstream and
   # automatic: the deploy host verifies the tarball's .sha256 before it extracts anything, probes
   # the new site after the swap and rolls back on any failure. A tag that does not match the site
   # tag pattern publishes nothing.
   - label: ":package: site release"
+    # Dynamic uploads can be inserted in reverse order. Name both prerequisites.
+    depends_on: [ci, site-audit]
     command: .buildkite/steps/site-release.sh
     # Keep publication serialized with earlier releases during the rollout.
     concurrency: 1
