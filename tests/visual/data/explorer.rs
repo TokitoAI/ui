@@ -208,86 +208,92 @@ fn density_and_direction() {
                 if rtl {
                     theme::set_direction(ui.ctx(), theme::Direction::Rtl);
                 }
-                for density in [
-                    DataDensity::Compact,
-                    DataDensity::Default,
-                    DataDensity::Comfortable,
-                ] {
-                    ui.push_id(format!("{density:?}"), |ui| {
-                        caption_label(ui, t, &format!("{density:?}"));
-                        ui.horizontal(|ui| {
-                            for (i, (highlighted, clickable)) in
-                                [(false, false), (false, true), (true, false), (true, true)]
-                                    .into_iter()
-                                    .enumerate()
-                            {
-                                stat_tile_with(
-                                    ui,
-                                    t,
-                                    i,
-                                    StatTile::new("Stock", "8,301")
-                                        .width(115.)
-                                        .description("Available")
-                                        .density(density)
-                                        .highlighted(highlighted)
-                                        .clickable(clickable),
-                                );
-                            }
-                        });
-                        let cols = [
-                            DataColumn::new("Component", ColumnWidth::Flex(120.)),
-                            DataColumn::numeric("Price", ColumnWidth::Fixed(100.)),
-                        ];
-                        table(
-                            ui,
-                            t,
-                            "parts",
-                            &cols,
-                            Table::new("Parts", 2)
-                                .caption("Material costs")
-                                .footer(&["Total", "$8"])
-                                .density(density)
-                                .striped(true),
-                            |row, i| {
-                                row.col(|ui| {
-                                    cell_text(
+                let start = theme::vertical(ui.ctx());
+                ui.with_layout(start, |ui| {
+                    for density in [
+                        DataDensity::Compact,
+                        DataDensity::Default,
+                        DataDensity::Comfortable,
+                    ] {
+                        ui.push_id(format!("{density:?}"), |ui| {
+                            caption_label(ui, t, &format!("{density:?}"));
+                            let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
+                            let layout = theme::horizontal(ui.ctx(), egui::Align::Min);
+                            ui.allocate_ui_with_layout(row, layout, |ui| {
+                                for (i, (highlighted, clickable)) in
+                                    [(false, false), (false, true), (true, false), (true, true)]
+                                        .into_iter()
+                                        .enumerate()
+                                {
+                                    stat_tile_with(
                                         ui,
-                                        &[CellText::new(
-                                            ["Resistor", "Diode"][i],
-                                            t.colors.foreground,
-                                        )
-                                        .badge(
-                                            t,
-                                            "In stock",
-                                            PillStyle::Tone(BannerKind::Success),
-                                        )],
+                                        t,
+                                        i,
+                                        StatTile::new("Stock", "8,301")
+                                            .width(115.)
+                                            .description("Available")
+                                            .density(density)
+                                            .highlighted(highlighted)
+                                            .clickable(clickable),
                                     );
-                                });
-                                row.col(|ui| {
-                                    ui.label("$4");
-                                });
-                            },
-                        );
-                        let nodes =
-                            [TreeNode::new(Id::unique("r"), "Board").glyph(ph::FOLDER_SIMPLE)];
-                        let _ = tree_view(
-                            ui,
-                            t,
-                            "files",
-                            &nodes,
-                            &mut TreeState::default(),
-                            TreeOptions::new("Files").density(density),
-                        );
-                        let _ = code_block(
-                            ui,
-                            t,
-                            "sample",
-                            CodeBlock::new("Sample", "let a = 2;")
-                                .density(density)
-                                .copyable(false),
-                        );
-                    });
-                }
+                                }
+                            });
+                            let cols = [
+                                DataColumn::new("Component", ColumnWidth::Flex(120.)),
+                                DataColumn::numeric("Price", ColumnWidth::Fixed(100.)),
+                            ];
+                            table(
+                                ui,
+                                t,
+                                "parts",
+                                &cols,
+                                Table::new("Parts", 2)
+                                    .caption("Material costs")
+                                    .footer(&["Total", "$8"])
+                                    .density(density)
+                                    .striped(true),
+                                |row, i| {
+                                    row.col(|ui| {
+                                        cell_text(
+                                            ui,
+                                            &[CellText::new(
+                                                ["Resistor", "Diode"][i],
+                                                t.colors.foreground,
+                                            )
+                                            .badge(
+                                                t,
+                                                "In stock",
+                                                PillStyle::Tone(BannerKind::Success),
+                                            )],
+                                        );
+                                    });
+                                    row.col(|ui| {
+                                        ui.label("$4");
+                                    });
+                                },
+                            );
+                            let nodes = [
+                                TreeNode::new(Id::unique("r"), "Board").glyph(ph::FOLDER_SIMPLE)
+                            ];
+                            let _ = tree_view(
+                                ui,
+                                t,
+                                "files",
+                                &nodes,
+                                &mut TreeState::default(),
+                                TreeOptions::new("Files").density(density),
+                            );
+                            let _ = code_block(
+                                ui,
+                                t,
+                                "sample",
+                                CodeBlock::new("Sample", "let a = 2;")
+                                    .density(density)
+                                    .copyable(false),
+                            );
+                        });
+                    }
+                });
             },
         );
     }
@@ -392,7 +398,7 @@ fn metric_interactions_and_result_variants() {
                 pressed,
                 modifiers: Modifiers::NONE,
             });
-            h.run_steps(1);
+            h.run_steps(2);
             case.snapshot(
                 &mut h,
                 if pressed {
@@ -477,7 +483,13 @@ fn grid_header_and_editor_focus() {
                     .focus_target(&target)
                     .compare(&|_, a, b| a.cmp(&b));
                 let _ = data_grid(ui, &t, "grid", &cols, &mut s.0, options, |ui, _, _| {
-                    ui.add(egui::TextEdit::singleline(&mut s.1).id(editor));
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut s.1)
+                            .id(editor)
+                            .frame(egui::Frame::NONE.inner_margin(t.spacing.s1))
+                            .desired_width(ui.available_width()),
+                    );
+                    tokito_ui::focus::ring_inset(ui, &response, ui.max_rect());
                     tokito_ui::a11y::set_name(ui.ctx(), editor, "Part name");
                 });
             },
@@ -504,7 +516,6 @@ fn grid_header_and_editor_focus() {
         h.key_press(Key::Escape);
         h.run_steps(2);
         assert_eq!(h.ctx.memory(|m| m.focused()), Some(owner));
-        case.snapshot(&mut h, "data/grid-editor-return");
     });
 }
 

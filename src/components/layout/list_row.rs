@@ -45,8 +45,13 @@ use egui::{pos2, vec2, Color32, Response, Sense, Ui};
 pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: bool) -> Response {
     let enabled = ui.is_enabled();
     let label_text = crate::a11y::name(&job.text);
+    let (icon, job) = split_leading_icon(job);
     let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let height = (galley.size().y + t.spacing.s2).max(t.spacing.s6);
+    let icon = icon.map(|job| ui.fonts_mut(|f| f.layout_job(job)));
+    let content_h = icon
+        .as_ref()
+        .map_or(galley.size().y, |i| galley.size().y.max(i.size().y));
+    let height = (content_h + t.spacing.s2).max(t.spacing.s6);
     let sense = if enabled {
         Sense::click()
     } else {
@@ -80,7 +85,7 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     } else if pressed {
         t.colors.row_selected
     } else {
-        t.colors.card_hover.gamma_multiply(hv)
+        t.colors.row_hover.gamma_multiply(hv)
     };
     if bg.a() > 0 {
         ui.painter().rect_filled(rect, t.radius.rounding_sm(), bg);
@@ -90,15 +95,69 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     } else {
         t.colors.disabled_foreground
     };
-    let x = if crate::theme::is_rtl(ui.ctx()) {
-        rect.right() - t.spacing.s2_5 - galley.size().x
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let start = if rtl {
+        rect.right() - t.spacing.s2_5
     } else {
         rect.left() + t.spacing.s2_5
     };
-    let pos = pos2(x, rect.center().y - galley.size().y / 2.0);
+    let place = |from: f32, width: f32| if rtl { from - width } else { from };
+    let mut cursor = start;
+    if let Some(icon) = icon {
+        let pos = pos2(
+            place(cursor, icon.size().x),
+            rect.center().y - icon.size().y / 2.0,
+        );
+        let advance = icon.size().x + t.spacing.s2;
+        ui.painter().galley(pos, icon, ink);
+        cursor += if rtl { -advance } else { advance };
+    }
+    let pos = pos2(
+        place(cursor, galley.size().x),
+        rect.center().y - galley.size().y / 2.0,
+    );
     ui.painter().galley(pos, galley, ink);
     if enabled && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response
+}
+
+/// Splits the icon that [`icons::icon_text`](crate::icons::icon_text) puts first off `job`, so the
+/// row can place it at the start edge in either direction. The text left behind starts flush.
+fn split_leading_icon(
+    job: egui::text::LayoutJob,
+) -> (Option<egui::text::LayoutJob>, egui::text::LayoutJob) {
+    use egui::text::{ByteIndex, LayoutSection};
+    let leads_with_icon = job.sections.len() > 1
+        && job.sections[0].format.font_id.family == crate::icons::font(0.0).family;
+    if !leads_with_icon {
+        return (None, job);
+    }
+    let cut = job.sections[0].byte_range.end.0;
+    let mut icon = egui::text::LayoutJob {
+        text: job.text[..cut].to_owned(),
+        ..Default::default()
+    };
+    icon.sections.push(LayoutSection::new(
+        ByteIndex(0)..ByteIndex(cut),
+        job.sections[0].format.clone(),
+    ));
+    let mut rest = egui::text::LayoutJob {
+        text: job.text[cut..].to_owned(),
+        ..job
+    };
+    rest.sections = rest
+        .sections
+        .drain(1..)
+        .map(|section| LayoutSection {
+            byte_range: ByteIndex(section.byte_range.start.0 - cut)
+                ..ByteIndex(section.byte_range.end.0 - cut),
+            ..section
+        })
+        .collect();
+    if let Some(first) = rest.sections.first_mut() {
+        first.leading_space = 0.0;
+    }
+    (Some(icon), rest)
 }

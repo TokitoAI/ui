@@ -29,6 +29,9 @@ fn shoot<S: 'static>(scene: &Scene<S>, act: impl Fn(&mut Harness<'static, S>)) {
         h.run_steps(4);
         act(&mut h);
         h.run_steps(4);
+        if name.contains("questionnaire") {
+            testing::assert_all_visible(&h, &["Submit"]);
+        }
         case.snapshot(&mut h, name);
     });
 }
@@ -42,6 +45,20 @@ fn hover<S: 'static>(scene: &Scene<S>, role: Role, label: &'static str) {
 fn focus<S: 'static>(scene: &Scene<S>, role: Role, label: &'static str) {
     shoot(scene, move |h| {
         h.get_by_role_and_label(role, label).focus();
+        h.run_steps(4);
+        // The focused control and its ring are both in the picture.
+        let viewport = h.ctx.content_rect();
+        let node = h.get_by_role_and_label(role, label).rect();
+        assert!(
+            viewport.expand(0.01).contains_rect(node),
+            "`{label}` at {node:?} is outside the viewport {viewport:?}"
+        );
+        for (ring, _) in testing::ring_rects(h) {
+            assert!(
+                viewport.expand(0.01).contains_rect(ring),
+                "the focus ring {ring:?} of `{label}` leaves the picture {viewport:?}"
+            );
+        }
     });
 }
 
@@ -188,7 +205,10 @@ fn transcript(ui: &mut Ui, t: &Tokens, rows: &mut Transcript) {
     let _ = MessageScroller::new("chat").show(ui, t, |tr| {
         for n in 0..rows.0 {
             tr.item(("m", n), false, |ui| {
-                ui.label(format!("Row {n} of the transcript."));
+                // Rows start at the start edge: the left in LTR, the right in RTL.
+                ui.with_layout(theme::vertical(ui.ctx()), |ui| {
+                    ui.label(format!("Row {n} of the transcript."));
+                });
             });
         }
     });
@@ -203,7 +223,7 @@ fn hover_states() {
     hover(
         &Scene {
             name: "studio/hover-questionnaire-choice",
-            size: [460.0, 200.0],
+            size: [460.0, 360.0],
             init: QuestionnaireState::new,
             ui: questionnaire,
         },
@@ -311,7 +331,7 @@ fn focus_visible_states() {
     focus(
         &Scene {
             name: "studio/focus-questionnaire-radio",
-            size: [460.0, 200.0],
+            size: [460.0, 360.0],
             init: QuestionnaireState::new,
             ui: questionnaire,
         },
@@ -321,7 +341,7 @@ fn focus_visible_states() {
     focus(
         &Scene {
             name: "studio/focus-questionnaire-checkbox",
-            size: [460.0, 200.0],
+            size: [460.0, 360.0],
             init: QuestionnaireState::new,
             ui: checkboxes,
         },

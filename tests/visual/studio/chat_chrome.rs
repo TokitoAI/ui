@@ -45,7 +45,7 @@ fn thread_rows_every_state() {
         });
         let t = case.tokens;
         let mut h = testing::builder(t)
-            .with_size([320.0, 150.0])
+            .with_size([320.0, 250.0])
             .build_ui_state(
                 move |ui, (opened, menu): &mut (Vec<String>, u32)| {
                     thread_list(ui, &t, "list", "Conversations", |list| {
@@ -86,6 +86,7 @@ fn thread_rows_every_state() {
             "Down moves focus, it does not open"
         );
         assert!(h.state().0.is_empty());
+        testing::assert_all_visible(&h, &["Alpha", "Beta", "Gamma"]);
         case.snapshot(&mut h, "studio/thread-list-focus-moved");
         h.key_press(Key::Enter);
         h.run_steps(3);

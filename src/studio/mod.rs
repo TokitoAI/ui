@@ -40,6 +40,8 @@ pub mod chat;
 pub use chat::*;
 pub mod header;
 pub use header::*;
+pub mod mirrored;
+pub use mirrored::paint_mirrored;
 pub mod notices;
 pub use notices::*;
 pub mod settings;

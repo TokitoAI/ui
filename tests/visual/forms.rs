@@ -292,6 +292,9 @@ fn typeahead_follows_the_live_timeout_token() {
 #[path = "forms/family.rs"]
 mod family;
 
+#[path = "forms/polish.rs"]
+mod polish;
+
 #[path = "forms/native_select_engine.rs"]
 mod native_select_engine;
 

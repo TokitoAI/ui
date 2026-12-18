@@ -76,9 +76,10 @@ pub fn new_tile(
     };
     paint_dashed_rect(
         ui.painter(),
-        rect.shrink(t.sizes.stroke),
+        rect,
+        t.radius.md,
         border,
-        t.sizes.stroke_medium,
+        t.sizes.stroke,
         t.spacing.s1_5,
         t.spacing.s1,
     );
@@ -151,35 +152,46 @@ pub fn new_tile(
     response
 }
 
-/// Paint a dashed rectangle outline (sharp corners).
+/// How many segments approximate each rounded corner of a dashed outline.
+const CORNER_SEGMENTS: usize = 8;
+
+/// Paints a dashed outline just inside `rect`: a rounded rectangle of corner `radius`, drawn with
+/// `thickness`-wide dashes of length `dash` and gaps of length `gap` that follow the corners.
 pub(super) fn paint_dashed_rect(
     painter: &egui::Painter,
     rect: Rect,
+    radius: f32,
     color: Color32,
     thickness: f32,
     dash: f32,
     gap: f32,
 ) {
     let stroke = Stroke::new(thickness.max(0.1), color);
-    let dash = dash.max(0.5);
-    // Guard the loop step, a non-positive (dash + gap) would never advance.
-    let step = (dash + gap).max(0.5);
-    let edge = |a: Pos2, b: Pos2| {
-        let total = (b - a).length();
-        if total <= 0.0 {
-            return;
-        }
-        let dir = (b - a) / total;
-        let mut d = 0.0;
-        while d < total {
-            let s = a + dir * d;
-            let e = a + dir * (d + dash).min(total);
-            painter.line_segment([s, e], stroke);
-            d += step;
-        }
-    };
-    edge(rect.left_top(), rect.right_top());
-    edge(rect.right_top(), rect.right_bottom());
-    edge(rect.right_bottom(), rect.left_bottom());
-    edge(rect.left_bottom(), rect.left_top());
+    let rect = rect.shrink(stroke.width * 0.5);
+    let r = radius.clamp(0.0, rect.width().min(rect.height()) * 0.5);
+    let corners = [
+        (pos2(rect.right() - r, rect.top() + r), -0.5),
+        (pos2(rect.right() - r, rect.bottom() - r), 0.0),
+        (pos2(rect.left() + r, rect.bottom() - r), 0.5),
+        (pos2(rect.left() + r, rect.top() + r), 1.0),
+    ];
+    let mut path: Vec<Pos2> = corners
+        .iter()
+        .flat_map(|&(centre, start_half_turns)| {
+            (0..=CORNER_SEGMENTS).map(move |step| {
+                let quarter = step as f32 / CORNER_SEGMENTS as f32 * 0.5;
+                let angle = (start_half_turns + quarter) * std::f32::consts::PI;
+                centre + Vec2::angled(angle) * r
+            })
+        })
+        .collect();
+    if let Some(&first) = path.first() {
+        path.push(first);
+    }
+    painter.extend(egui::Shape::dashed_line(
+        &path,
+        stroke,
+        dash.max(stroke.width),
+        gap.max(stroke.width),
+    ));
 }

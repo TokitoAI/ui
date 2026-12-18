@@ -5,6 +5,7 @@
 //! selection apart. Use [`tree_row`] when you already own the layout and only
 //! want one row drawn.
 use super::{common, DataDensity, DataSelection, DataStatus};
+use crate::components::ScrollAreaExt as _;
 use crate::tokens::Tokens;
 use crate::{a11y, keyboard, theme};
 use crate::{icons, lerp_color};
@@ -629,7 +630,7 @@ pub fn tree_view(
                     }
                 }
                 ui.spacing_mut().item_spacing.y = 0.;
-                area.show_rows(ui, height, visible.len(), |ui, range| {
+                area.show_rows_themed(ui, t, height, visible.len(), |ui, range| {
                     restore_path(ui, id, &visible, range.start);
                     for entry in &visible[range] {
                         let node = entry.node;

@@ -29,6 +29,7 @@ pub(crate) struct Floating {
     width: Option<f32>,
     min_width: Option<f32>,
     close_reason: DismissReason,
+    avoid_ancestors: bool,
 }
 
 /// What a [`Floating`] pass did.
@@ -91,6 +92,7 @@ impl Floating {
             width: None,
             min_width: None,
             close_reason: DismissReason::Programmatic,
+            avoid_ancestors: false,
         }
     }
 
@@ -148,6 +150,12 @@ impl Floating {
     /// The reason reported when the content calls `ui.close()`.
     pub fn close_reason(mut self, reason: DismissReason) -> Self {
         self.close_reason = reason;
+        self
+    }
+    /// Keep clear of the surfaces this one's parent opened from, so a nested
+    /// submenu that flips lies over its parent and no further.
+    pub fn avoid_ancestors(mut self, yes: bool) -> Self {
+        self.avoid_ancestors = yes;
         self
     }
 
@@ -264,6 +272,14 @@ impl Floating {
             crate::theme::direction(ctx),
         )
         .clip(self.clip);
+        let input = match self
+            .avoid_ancestors
+            .then(|| stack::beyond_parent(ctx, self.parent_layer))
+            .flatten()
+        {
+            Some(rect) => input.avoid(rect),
+            None => input,
+        };
         let placed = place(input, &self.placement);
         out.placed = Some(placed);
         if placed.detached && self.placement.hide_when_detached {
@@ -352,6 +368,7 @@ impl Floating {
                     anchor: self.anchor,
                     owns_keys: self.owns_keys,
                     modal: self.modal,
+                    dialog: false,
                     seen: ctx.cumulative_pass_nr(),
                 },
             );

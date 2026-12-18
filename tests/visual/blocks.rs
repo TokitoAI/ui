@@ -82,6 +82,8 @@ mod empty_states;
 mod file_tree;
 #[path = "blocks/inspector_sheet.rs"]
 mod inspector_sheet;
+#[path = "blocks/polish_d.rs"]
+mod polish_d;
 #[path = "screenshots.rs"]
 mod screenshots;
 #[path = "blocks/settings.rs"]

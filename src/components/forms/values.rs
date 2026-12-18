@@ -530,11 +530,20 @@ fn rail(
                 t.colors.slider_thumb,
                 (t.sizes.stroke, c.validation.border(t, outline)),
             );
-            focus::ring_at(
-                ui,
-                r,
-                Rect::from_center_size(center, egui::Vec2::splat(radius * 2.0)),
-            );
+            focus::ring_circle(ui, r, center, radius);
+        }
+        // When the thumbs coincide, mark the focused end inside the shared circle.
+        // Paint last so the second thumb cannot cover the lower thumb's marker.
+        if many && location(*thumbs[0].value) == location(*thumbs[1].value) {
+            for (response, direction) in responses.iter().zip([start - end, end - start]) {
+                if focus::is_focus_visible(ui, response) {
+                    painter.circle_filled(
+                        filled_start + direction.normalized() * (radius * 0.5),
+                        t.sizes.stroke_heavy,
+                        t.colors.background,
+                    );
+                }
+            }
         }
         if many {
             ui.data_mut(|d| d.insert_temp(c.id.with("focus-target"), responses[active].id));

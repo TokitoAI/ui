@@ -183,17 +183,24 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
         rejected: false,
     };
     let composing = keyboard::composing(ui.ctx());
-    let r = ui
+    let (r, group_rect) = ui
         .add_enabled_ui(c.enabled, |ui| {
             // The galley and the painted cells use the same advance, keeping native
             // cursor placement, range selection and hit testing on one editor.
+            let lead = ((side - char_width) / 2.0).max(0.0);
             let mut layout = |ui: &Ui, text: &dyn TextBuffer, _: f32| {
                 let mut job = egui::text::LayoutJob::default();
                 for (i, ch) in text.as_str().chars().enumerate() {
-                    let lead = if starts_group(i) { gap } else { 0.0 };
+                    let before = if starts_group(i) {
+                        gap
+                    } else if i == 0 {
+                        lead
+                    } else {
+                        0.0
+                    };
                     job.append(
                         &ch.to_string(),
-                        lead,
+                        before,
                         egui::TextFormat {
                             font_id: font.clone(),
                             color: t.colors.foreground,
@@ -216,44 +223,108 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
             };
             let size = egui::vec2(width, height);
             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            // Cells are laid out in groups: the boxes between two separators share one bordered
+            // shape, so only the ends of a group are rounded and the boxes inside it are divided
+            // by hairlines.
+            let mut cells = Vec::with_capacity(count);
             let mut x = rect.left();
             for i in 0..count {
                 if starts_group(i) {
                     x += gap;
                 }
-                let cell =
-                    egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(side, height));
-                if cell.left() > ui.clip_rect().right() {
-                    break;
-                }
-                ui.painter().rect(
-                    cell.shrink(t.sizes.stroke / 2.0),
-                    t.radius.rounding_sm(),
-                    t.colors.card,
-                    Stroke::new(t.sizes.stroke, c.validation.border(t, t.colors.border)),
-                    egui::StrokeKind::Inside,
-                );
+                cells.push(egui::Rect::from_min_size(
+                    egui::pos2(x, rect.top()),
+                    egui::vec2(side, height),
+                ));
                 x += side;
             }
-            let margin = ((side - char_width) / 2.0).max(0.0) as i8;
+            let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
+            let mut from = 0;
+            for i in 1..=count {
+                if i == count || starts_group(i) {
+                    groups.push(from..i);
+                    from = i;
+                }
+            }
+            let radius = t.radius.rounding_sm();
+            let stroke = Stroke::new(t.sizes.stroke, c.validation.border(t, t.colors.border));
+            let bounds =
+                |group: &std::ops::Range<usize>| cells[group.start].union(cells[group.end - 1]);
+            for group in groups
+                .iter()
+                .filter(|g| bounds(g).left() <= ui.clip_rect().right())
+            {
+                ui.painter()
+                    .rect_filled(bounds(group), radius, t.colors.card);
+            }
+            let selection = ui.painter().add(egui::Shape::Noop);
+            for group in groups
+                .iter()
+                .filter(|g| bounds(g).left() <= ui.clip_rect().right())
+            {
+                ui.painter()
+                    .rect_stroke(bounds(group), radius, stroke, egui::StrokeKind::Inside);
+                for cell in &cells[group.start + 1..group.end] {
+                    ui.painter().vline(
+                        cell.left() + t.sizes.stroke / 2.0,
+                        cell.y_range().shrink(t.sizes.stroke),
+                        stroke,
+                    );
+                }
+            }
+            let caret = ui.visuals().text_cursor;
+            let selection_fill = ui.visuals().selection.bg_fill;
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(rect)
                     .layout(egui::Layout::left_to_right(Align::Center)),
             );
             child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            child.add(
+            // The editor's own caret and selection follow the letter-spaced galley, which is
+            // not what a box row should show. Both are painted per cell instead.
+            child.visuals_mut().text_cursor.stroke = Stroke::NONE;
+            child.visuals_mut().selection.bg_fill = egui::Color32::TRANSPARENT;
+            let response = child.add(
                 keyboard::guard_enter(ui.ctx(), TextEdit::singleline(&mut buf))
                     .id(c.id)
                     .align(egui::Align2::LEFT_CENTER)
-                    .frame(Frame::NONE.inner_margin(egui::Margin {
-                        left: margin,
-                        ..Default::default()
-                    }))
+                    .frame(Frame::NONE)
                     .min_size(size)
                     .desired_width(width)
                     .layouter(&mut layout),
-            )
+            );
+            let range = response
+                .has_focus()
+                .then(|| TextEdit::load_state(ui.ctx(), c.id))
+                .flatten()
+                .and_then(|state| state.cursor.char_range());
+            if let Some(range) = range {
+                let [lo, hi] = [range.primary.index.0, range.secondary.index.0];
+                let (lo, hi) = (lo.min(hi), lo.max(hi));
+                let mut fills = Vec::new();
+                let inner = (t.radius.sm - t.sizes.stroke).max(0.0) as u8;
+                for group in &groups {
+                    for i in group.clone().filter(|i| (lo..hi).contains(i)) {
+                        let (first, last) = (i == group.start, i + 1 == group.end);
+                        fills.push(egui::Shape::rect_filled(
+                            cells[i].shrink(t.sizes.stroke),
+                            egui::CornerRadius {
+                                nw: if first { inner } else { 0 },
+                                sw: if first { inner } else { 0 },
+                                ne: if last { inner } else { 0 },
+                                se: if last { inner } else { 0 },
+                            },
+                            selection_fill,
+                        ));
+                    }
+                }
+                ui.painter().set(selection, egui::Shape::Vec(fills));
+                if lo == hi && ui.input(|i| i.focused) && !c.read_only {
+                    let filled = buf.value.chars().count();
+                    paint_caret(ui, t, &caret, &cells, (lo, filled), char_width, c.id);
+                }
+            }
+            (response, rect)
         })
         .inner;
     let changed = *buf.value != old;
@@ -268,7 +339,7 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
         && r.lost_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter));
     c.decorate(ui, &r, Role::TextInput);
-    focus::ring(ui, &r);
+    focus::ring_at(ui, &r, group_rect);
     OtpResponse {
         response: r,
         changed,
@@ -276,4 +347,50 @@ pub fn input_otp(ui: &mut Ui, t: &Tokens, opts: OtpOptions<'_>, value: &mut Stri
         submitted,
         non_ascii_digits: buf.rejected,
     }
+}
+
+/// Paints the blinking caret in the cell the cursor is in: centred in an empty cell, on the
+/// leading edge of the character in an occupied one. A cursor after the last character of a
+/// full code sits just past that character.
+fn paint_caret(
+    ui: &Ui,
+    t: &Tokens,
+    style: &egui::style::TextCursorStyle,
+    cells: &[egui::Rect],
+    (index, filled): (usize, usize),
+    char_width: f32,
+    id: egui::Id,
+) {
+    let Some(last) = cells.last() else { return };
+    let (cell, x) = match cells.get(index) {
+        Some(cell) if index < filled => (cell, cell.center().x - char_width / 2.0),
+        Some(cell) => (cell, cell.center().x),
+        None => (
+            last,
+            last.center().x + char_width / 2.0 + t.sizes.stroke_heavy,
+        ),
+    };
+    let now = ui.input(|i| i.time);
+    let memo = id.with("otp_caret_since");
+    let since = ui.data_mut(|d| {
+        let (seen, since) = d.get_temp::<(usize, f64)>(memo).unwrap_or((index, now));
+        let since = if seen == index { since } else { now };
+        d.insert_temp(memo, (index, since));
+        since
+    });
+    let cycle = f64::from(style.on_duration + style.off_duration);
+    let phase = ((now - since) % cycle) as f32;
+    if style.blink {
+        let wake = if phase < style.on_duration {
+            style.on_duration - phase
+        } else {
+            style.on_duration + style.off_duration - phase
+        };
+        ui.request_repaint_after_secs(wake);
+        if phase >= style.on_duration {
+            return;
+        }
+    }
+    let line = cell.y_range().shrink(t.spacing.s2);
+    ui.painter().vline(x, line, style.stroke);
 }

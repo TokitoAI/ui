@@ -46,7 +46,7 @@ impl UsageRing<'_> {
     }
 }
 
-/// Paint a ring: a `border_strong` track, and the used arc from 12 o'clock
+/// Paint a ring: a `border` track, and the used arc from 12 o'clock
 /// clockwise with butt ends, so a part-filled ring never reads as a spinner.
 pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>) {
     let stroke_w = if ring.diameter <= t.sizes.icon_sm {
@@ -62,7 +62,7 @@ pub(super) fn paint_ring(ui: &Ui, t: &Tokens, center: Pos2, ring: &UsageRing<'_>
         (ring.used_percent.min(100) as f32 / 100.0).clamp(0.0, 1.0)
     };
     ui.painter()
-        .circle_stroke(center, r, Stroke::new(stroke_w, t.colors.border_strong));
+        .circle_stroke(center, r, Stroke::new(stroke_w, t.colors.border));
     if frac >= 0.999 {
         ui.painter()
             .circle_stroke(center, r, Stroke::new(stroke_w, ink));
@@ -196,7 +196,9 @@ pub(crate) fn usage_ring_button_width(ui: &Ui, t: &Tokens, ring: &UsageRing<'_>)
 /// Reported as an [`egui::Role::Button`]. Its name is the `credits_value`
 /// label filled with the ring's label, or the plain `credits` label when the
 /// ring has none (both [`StudioLabels`](crate::studio::StudioLabels)).
-pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, ring: UsageRing<'_>, open: bool) -> Response {
+pub fn usage_ring_button(ui: &mut Ui, t: &Tokens, mut ring: UsageRing<'_>, open: bool) -> Response {
+    // The ring lives inside the button's row: its outer edge never passes it.
+    ring.diameter = ring.diameter.min(t.sizes.control_sm);
     let label_g = ring.label.map(|l| {
         weighted_galley(
             ui,

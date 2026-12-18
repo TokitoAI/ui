@@ -123,6 +123,33 @@ fn open<S, A>(h: &mut Harness<'_, Run<S, A>>, steps: u32) -> RgbaImage {
     picture(h)
 }
 
+/// Trim only the unused rows below a block. Keep the original viewport for layout
+/// and preserve full-height surfaces such as the inspector sheet.
+fn trim_bottom(mut image: RgbaImage, margin: u32) -> RgbaImage {
+    let background = *image.get_pixel(0, 0);
+    let last = image
+        .rows()
+        .rev()
+        .position(|mut row| row.any(|p| *p != background));
+    let blank = last.expect("the block must paint visible content") as u32;
+    let height = image.height() - blank.saturating_sub(margin);
+    if height == image.height() {
+        return image;
+    }
+    let width = image.width();
+    image::imageops::crop(&mut image, 0, 0, width, height).to_image()
+}
+
+#[test]
+fn docs_crop_keeps_the_last_row_and_frame_margin() {
+    let mut image = RgbaImage::new(10, 20);
+    image.put_pixel(9, 5, image::Rgba([255; 4]));
+    let cropped = trim_bottom(image, 3);
+    assert_eq!(cropped.dimensions(), (10, 9));
+    assert_eq!(cropped.get_pixel(9, 5).0, [255; 4]);
+    assert_eq!(trim_bottom(cropped.clone(), 3), cropped);
+}
+
 /// A block in the state its docs show.
 fn block(t: Tokens, id: BlockId, ppp: f32) -> RgbaImage {
     use catalog::*;
@@ -428,7 +455,11 @@ fn docs_images_are_current() {
         harness.run_steps(3);
         record(format!("components-{theme}"), picture(&mut harness));
         for id in BlockId::ALL {
-            record(format!("blocks/{}-{theme}", id.slug()), block(t, id, 1.0));
+            let margin = (t.spacing.s4 + t.spacing.s2).round() as u32;
+            record(
+                format!("blocks/{}-{theme}", id.slug()),
+                trim_bottom(block(t, id, 1.0), margin),
+            );
         }
     }
     record("themes".to_owned(), themes());

@@ -4,7 +4,7 @@ use egui_kittest::{
     Harness,
 };
 use tokito_ui::{
-    components::{ComboItem, ComboTrigger, Combobox, PickerLabels, PickerSize},
+    components::{ComboItem, ComboTrigger, Combobox, PickerLabels, PickerSize, Select},
     testing, Tokens,
 };
 
@@ -193,9 +193,15 @@ fn combobox_keywords_disabled_and_groups() {
     testing::steps(|case| {
         let mut h = single(case.tokens, None, false);
         h.run_steps(3);
+        let trigger = super::polish::frame_rect(&h, case.tokens.colors.border);
         focus(&mut h);
         press(&mut h, Key::ArrowDown);
         assert!(expanded(&h), "Down opens the list");
+        let popup = h.get_by_role(Role::ListBox).rect();
+        assert!(
+            (popup.width() - trigger.width()).abs() <= 0.5,
+            "combobox popup {popup:?} should match trigger {trigger:?}"
+        );
         h.get_by_role_and_label(Role::Group, "Apple");
         assert!(h
             .get_by_role_and_label(Role::ListBoxOption, "Zig")
@@ -532,4 +538,121 @@ fn picker_labels_name_the_chevron_and_the_loading_row() {
         assert!(h.query_by_label("Loading").is_none());
         case.snapshot(&mut h, "overlays/combobox-labels");
     });
+}
+
+#[test]
+fn rtl_combobox_text_starts_at_the_right_edge() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = single(t, None, false);
+        tokito_ui::theme::set_direction(&h.ctx, tokito_ui::theme::Direction::Rtl);
+        h.run_steps(4);
+        let field = super::polish::frame_rect(&h, t.colors.border);
+        let (_, right) = testing::text_span(&h, "Select language");
+        let inset = field.right() - right;
+        assert!(
+            (0.0..=t.spacing.s3 + 0.5).contains(&inset),
+            "the hint ends {inset} from the field's right edge, in a field {field:?}"
+        );
+        case.snapshot(&mut h, "overlays/combobox-rtl-closed");
+    });
+}
+
+#[test]
+fn a_picked_value_is_drawn_in_the_foreground_not_as_a_hint() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = single(t, Some("go"), false);
+        h.run_steps(4);
+        assert_eq!(
+            testing::painted_text_colour(&h, "Go"),
+            Some(t.colors.foreground)
+        );
+        let mut h = single(t, None, false);
+        h.run_steps(4);
+        assert_eq!(
+            testing::painted_text_colour(&h, "Select language"),
+            Some(t.colors.muted_foreground)
+        );
+    }
+}
+
+#[test]
+fn a_multiple_combobox_with_a_full_chip_row_keeps_one_row() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size([360.0, 160.0])
+            .build_ui_state(
+                move |ui, s: &mut Multi| {
+                    ui.set_width(300.0);
+                    let items = items();
+                    let _ = Combobox::multiple("langs", &mut s.values)
+                        .items(&items)
+                        .query(&mut s.query)
+                        .label("Languages")
+                        .placeholder("Select languages")
+                        .show(ui, &t);
+                },
+                Multi {
+                    values: vec!["rust", "ruby", "go"],
+                    query: String::new(),
+                    removed: vec![],
+                },
+            );
+        h.run_steps(5);
+        let field = super::polish::frame_rect(&h, t.colors.border);
+        assert!(
+            (field.height() - t.sizes.control_md).abs() <= 1.0,
+            "a field {} tall, not one control ({})",
+            field.height(),
+            t.sizes.control_md
+        );
+        case.snapshot(&mut h, "overlays/combobox-chips-one-row");
+    });
+}
+
+#[test]
+fn combobox_and_select_triggers_share_height_and_text_inset() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size([360.0, 200.0])
+            .build_ui_state(
+                move |ui, s: &mut (Option<&'static str>, Option<&'static str>, String)| {
+                    ui.set_width(280.0);
+                    let _ = Select::new("trigger_select", &mut s.0)
+                        .label("Fruit")
+                        .placeholder("Select fruit")
+                        .show(ui, &t, |list| {
+                            list.option("apple", "Apple");
+                        });
+                    ui.add_space(12.0);
+                    let items = items();
+                    let _ = Combobox::single("trigger_combo", &mut s.1)
+                        .items(&items)
+                        .query(&mut s.2)
+                        .label("Language")
+                        .placeholder("Select language")
+                        .show(ui, &t);
+                },
+                (None, None, String::new()),
+            );
+        h.run_steps(5);
+        let select = h.get_by_role_and_label(Role::ComboBox, "Fruit").rect();
+        let field = super::polish::frames(&h, t.colors.border)
+            .into_iter()
+            .find(|r| r.top() > select.bottom())
+            .expect("the combobox field was painted below the select");
+        assert!(
+            (select.height() - field.height()).abs() <= 0.5,
+            "trigger {} tall, field {}",
+            select.height(),
+            field.height()
+        );
+        let select_inset = testing::text_span(&h, "Select fruit").0 - select.left();
+        let field_inset = testing::text_span(&h, "Select language").0 - field.left();
+        assert!(
+            (select_inset - field_inset).abs() <= 0.5,
+            "select text {select_inset} in, combobox text {field_inset} in"
+        );
+    }
 }

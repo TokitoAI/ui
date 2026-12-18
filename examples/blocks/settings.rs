@@ -110,6 +110,8 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                     action = section(ui, t, s);
                     ui.add_space(t.spacing.s3);
                     row(ui, |ui| {
+                        // The same gap as the footer buttons of the inspector sheet.
+                        ui.spacing_mut().item_spacing.x = t.spacing.s2;
                         if Button::new("Save changes").show(ui, t).clicked() {
                             s.saved = true;
                             action = Some(Action::Save);

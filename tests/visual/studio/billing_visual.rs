@@ -63,7 +63,7 @@ fn plan_row(
 #[test]
 fn billing_visual() {
     // Plan card in every billing state.
-    render("plan-states", vec2(W, 980.0), |ui, t| {
+    render("plan-states", vec2(W, 1040.0), |ui, t| {
         settings_page(ui, t, "Plan & billing", |ui| {
             settings_section_first(ui, t, "Free");
             settings_card(ui, t, |ui| {
@@ -582,7 +582,11 @@ fn billing_visual() {
 
     // Plan icons at every size, dark and light, plus the mark fallback.
     render("icons", vec2(W + 140.0, 160.0), |ui, t| {
-        ui.horizontal(|ui| {
+        // One fixed-height row, centred, so the 14 pt icons share a centre
+        // line with the 48 pt ones instead of hanging from the top.
+        let row = vec2(ui.available_width(), 48.0);
+        let layout = tokito_ui::theme::horizontal(ui.ctx(), egui::Align::Center);
+        ui.allocate_ui_with_layout(row, layout, |ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             for plan in [Plan::Free, Plan::Pro, Plan::Team] {
                 for size in [14.0, 16.0, 24.0, 28.0, 48.0] {

@@ -194,13 +194,19 @@ impl<'a> Control<'a> {
         self
     }
     pub(super) fn dimensions(self, ui: &Ui, t: &Tokens) -> egui::Vec2 {
+        // A borderless editor sits inside a group's border, which pads it vertically already.
+        let pad = if self.borderless {
+            super::editors::frame_padding_y(t)
+        } else {
+            0.0
+        };
         focus::target(
             t,
             egui::vec2(
                 self.width
                     .unwrap_or_else(|| ui.available_width())
                     .min(ui.available_width()),
-                self.size.height(t),
+                self.size.height(t) - pad,
             ),
         )
     }
@@ -467,6 +473,15 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// # });
 /// ```
 pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
+    label_row(ui, t, c, 0.0)
+}
+/// The key under which a multi-line editor records the height of its first line, so a label drawn
+/// beside it can be centred on that line rather than on the whole editor.
+pub(super) fn first_row_key(id: Id) -> Id {
+    id.with("first-row-height")
+}
+/// [`field_label`] in a row at least `min_height` tall, with the text centred in the row.
+fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32) -> Response {
     let enabled = c.enabled && ui.is_enabled();
     let color = if enabled {
         t.colors.foreground
@@ -484,7 +499,10 @@ pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
         color,
         ui.available_width(),
     );
-    let (_, rect) = ui.allocate_space(focus::target(t, galley.size()));
+    let (_, rect) = ui.allocate_space(focus::target(
+        t,
+        egui::vec2(galley.size().x, galley.size().y.max(min_height)),
+    ));
     let r = ui.interact(
         rect,
         c.id.with("label"),
@@ -586,6 +604,9 @@ pub fn field<R>(
     let mut c = opts.control;
     c.grouped = true;
     a11y::group(ui, c.id.with("field"), Role::Group, c.name, |ui| {
+        // The label, control, description and error sit close together whatever spacing the
+        // parent uses between its own children.
+        ui.spacing_mut().item_spacing.y = t.spacing.s1;
         let side = match opts.layout {
             FieldLayout::Vertical => false,
             FieldLayout::Horizontal => true,
@@ -599,12 +620,22 @@ pub fn field<R>(
                     )
                     .size()
                     .x;
-                ui.available_width()
-                    >= label_width + t.spacing.s3 + c.width.unwrap_or(t.sizes.menu_min_width)
+                let control_width = c
+                    .width
+                    .unwrap_or(t.sizes.menu_min_width)
+                    .max(t.sizes.column_narrow);
+                ui.available_width() >= label_width + t.spacing.s3 + control_width
             }
         };
         let draw = |ui: &mut Ui| {
-            field_label(ui, t, &c);
+            if side {
+                let first_row = ui
+                    .data(|d| d.get_temp::<f32>(first_row_key(c.id)))
+                    .unwrap_or_else(|| c.size.height(t));
+                label_row(ui, t, &c, first_row);
+            } else {
+                field_label(ui, t, &c);
+            }
             ui.with_layout(theme::vertical(ui.ctx()), |ui| {
                 let inner = body(ui, c);
                 let target = ui

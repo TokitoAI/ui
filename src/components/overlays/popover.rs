@@ -361,10 +361,11 @@ pub fn popover(
 }
 
 /// A [`popover`] dressed as a menu: `popover` fill, 1 pt `border`, radius
-/// 12, 4 pt padding and the popup shadow, `width` wide in all (content gets
-/// `width` less the padding and border), right edges aligned with the
-/// trigger when it sits in the right half of the window. For a panel that
-/// hangs from a header button (the credits ring's summary).
+/// 12, 12 pt of padding along the sides, 4 pt above and below and the popup
+/// shadow, `width` wide in all (content gets `width` less the padding and
+/// border), right edges aligned with the trigger when it sits in the right
+/// half of the window. For a panel that hangs from a header button (the
+/// credits ring's summary).
 ///
 /// This is the legacy function. The [`Popover`] builder is the recommended
 /// API. The keyboard and accessibility behaviour is that of [`Popover`].
@@ -391,10 +392,12 @@ pub fn popover_card(
     } else {
         Align::Start
     };
+    let pad_x = t.spacing.s3;
+    let card = menu_frame(t).inner_margin(egui::Margin::symmetric(pad_x as i8, t.spacing.s1 as i8));
     let _ = Popover::new(id_source)
-        .frame(menu_frame(t))
+        .frame(card)
         .placement(Placement::below(t).align(align))
-        .width(PopoverWidth::Px(menu_inner_width(width, t)))
+        .width(PopoverWidth::Px(width - (pad_x + t.sizes.stroke) * 2.0))
         .initial_focus(InitialFocus::None)
         .dismiss(Dismiss::default())
         .show(trigger, t, |ui| {

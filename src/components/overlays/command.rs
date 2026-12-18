@@ -446,23 +446,28 @@ impl<'a> Command<'a> {
                 a11y::group(ui, list_id.with("node"), Role::ListBox, self.label, |ui| {
                     let node = ui.unique_id();
                     ui.add_space(t.spacing.s1);
-                    list.surface(ui, t, max_h, |ui| {
-                        draw_rows(
-                            ui,
-                            t,
-                            list,
-                            list_id,
-                            &rows,
-                            &ui_rec,
-                            &mut flat,
-                            !self.query.is_empty(),
-                        );
-                        if self.loading {
-                            loading_row(ui, t, &self.labels.loading);
-                        } else if flat.is_empty() {
-                            empty_state(ui, t, self.empty_text);
-                        }
-                    });
+                    // The rows, and the scroll bar with them, keep off the border.
+                    egui::Frame::new()
+                        .inner_margin(Margin::symmetric(t.spacing.s1 as i8, 0))
+                        .show(ui, |ui| {
+                            list.surface(ui, t, max_h, |ui| {
+                                draw_rows(
+                                    ui,
+                                    t,
+                                    list,
+                                    list_id,
+                                    &rows,
+                                    &ui_rec,
+                                    &mut flat,
+                                    !self.query.is_empty(),
+                                );
+                                if self.loading {
+                                    loading_row(ui, t, &self.labels.loading);
+                                } else if flat.is_empty() {
+                                    empty_state(ui, t, self.empty_text);
+                                }
+                            });
+                        });
                     ui.add_space(t.spacing.s1);
                     node
                 })
@@ -717,7 +722,8 @@ pub(super) fn input_row(
         crate::focus::target(t, vec2(ui.available_width(), t.sizes.control_md)),
         Sense::hover(),
     );
-    let flow = Flow::new(rect, crate::theme::is_rtl(ui.ctx()));
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let flow = Flow::new(rect, rtl);
     ui.painter().text(
         pos2(
             flow.at(t.spacing.s3 + t.sizes.icon_md / 2.0),
@@ -743,19 +749,25 @@ pub(super) fn input_row(
             .max_rect(edit_rect)
             .layout(crate::theme::horizontal(ui.ctx(), Align::Center)),
     );
-    edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+    // Keep the caret clear of the inset ring even when the font's line
+    // height reaches its inner edge. Keep the full editor hit target.
+    let ring = rect.shrink(t.sizes.stroke + t.spacing.s1);
+    let ink = ring.shrink(t.sizes.ring_width + t.sizes.stroke);
+    edit_ui.set_clip_rect(edit_rect.intersect(ink).intersect(ui.clip_rect()));
     let edit = crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(query))
         .id(id)
         .hint_text(egui::RichText::new(hint).color(t.colors.muted_foreground))
         .frame(egui::Frame::NONE)
+        .align(if rtl {
+            egui::Align2::RIGHT_CENTER
+        } else {
+            egui::Align2::LEFT_CENTER
+        })
         .desired_width(edit_rect.width());
     let response = edit_ui.add(edit);
     if crate::focus::is_focus_visible(ui, &response) {
-        crate::focus::paint_ring(
-            ui,
-            rect.shrink(t.sizes.ring_offset + t.sizes.ring_width),
-            t.radius.rounding_sm(),
-        );
+        // Inside the field, clear of the surface's border and the hairline.
+        crate::focus::paint_ring_inset(ui, ring, t.radius.rounding_sm());
     } else {
         // The ring marks the edge itself, so a hairline under it would be a second line.
         ui.painter().hline(
@@ -878,7 +890,7 @@ impl<'a> CommandDialog<'a> {
                 id,
                 title,
                 egui::Frame::new(),
-                ModalPlacement::Center { width: 0.0 },
+                palette_placement(ctx, t, 0.0),
             )
             .show(ctx, t, &mut Open::Controlled(open), |_| {});
             return out;
@@ -896,7 +908,7 @@ impl<'a> CommandDialog<'a> {
         }
         let width = super::overlay_tokens(ctx).command_width;
         let frame = surface_frame(t, Surface::Dialog).inner_margin(Margin::ZERO);
-        let placement = ModalPlacement::Center { width };
+        let placement = palette_placement(ctx, t, width);
         let shown = ModalSurface::new(id, title, frame, placement)
             .initial_focus(InitialFocus::Widget(input_id))
             .close_reason(DismissReason::ItemSelected)
@@ -913,6 +925,20 @@ impl<'a> CommandDialog<'a> {
             out.query_changed |= changed;
         }
         out
+    }
+}
+
+/// The palette hangs from a line near the top of the screen, so its search
+/// field stays where it is while the results come and go.
+fn palette_placement(ctx: &Context, t: &Tokens, width: f32) -> ModalPlacement {
+    let o = super::overlay_tokens(ctx);
+    let field = crate::focus::target(t, vec2(0.0, t.sizes.control_md)).y;
+    // The field, the list at its tallest with its padding, and the border.
+    let tallest = field + o.command_list_height + t.spacing.s1 * 2.0 + t.sizes.stroke * 2.0;
+    ModalPlacement::Top {
+        width,
+        top_fraction: o.command_top_fraction,
+        tallest,
     }
 }
 

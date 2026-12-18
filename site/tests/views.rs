@@ -37,6 +37,41 @@ fn picture(name: &str, size: Vec2, choice: usize, section: &str) {
 }
 
 #[test]
+fn filename_extension_hides_language_while_preserving_description() {
+    use tokito_ui::testing;
+    use tokito_ui_site::{layout::Cx, widgets::code_panel};
+
+    let mut h = testing::builder(Tokens::dark())
+        .with_size(DESKTOP)
+        .build_ui(|ui| {
+            let t = theme::tokens(ui.ctx());
+            let cx = Cx::new(&t, DESKTOP.x);
+            for (name, file, lang, source) in [
+                ("Example", "main.rs", "rust", "fn main() {}"),
+                ("Install", "Terminal", "sh", "cargo build"),
+            ] {
+                code_panel(ui, &cx, name, name, file, lang, source);
+            }
+        });
+    h.run_steps(2);
+    let code = h.get_by_role_and_label(Role::Code, "Example");
+    assert_eq!(
+        code.accesskit_node().description().as_deref(),
+        Some("main.rs rust")
+    );
+    let text = testing::painted_text(&h);
+    assert!(text.iter().any(|(label, _, _)| label == "main.rs"));
+    assert!(!text.iter().any(|(label, _, _)| label == "rust"));
+    assert!(text.iter().any(|(label, _, _)| label == "Terminal"));
+    assert!(text.iter().any(|(label, _, _)| label == "sh"));
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, "Copy code")
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn the_top_of_the_page_in_both_themes_at_three_widths() {
     for (theme_name, choice) in [("dark", DARK), ("light", LIGHT)] {
         picture(
@@ -376,4 +411,23 @@ fn tab_stays_in_the_menu_while_it_is_open() {
         );
     }
     assert!(h.ctx.memory(|m| m.focused()).is_some());
+}
+
+#[test]
+fn dashboard_scrolls_horizontally_only_on_narrow_screens() {
+    for (width, narrow) in [(1280.0, false), (1024.0, true)] {
+        let mut h = site(vec2(width, 1800.0), DARK, "");
+        h.run_steps(6);
+        let top = h
+            .get_by_role_and_label(Role::Label, "Dashboard")
+            .rect()
+            .top();
+        let bottom = top + BlockId::Dashboard.size()[1] + 60.0;
+        let bars: Vec<_> = h
+            .query_all_by_role(Role::ScrollBar)
+            .map(|node| node.rect())
+            .filter(|r| r.width() > r.height() && r.center().y > top && r.center().y < bottom)
+            .collect();
+        assert_eq!(!bars.is_empty(), narrow, "{width}: {bars:?}");
+    }
 }

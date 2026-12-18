@@ -5,7 +5,8 @@
 //! [`Control`](super::Control) for identity, name and state, and sit well
 //! inside [`field`](fn@crate::components::field) or an [`input_group`](fn@crate::components::input_group).
 //! Use [`input`] for names, secrets and search boxes, [`textarea`] for notes.
-use super::Control;
+use super::{field::first_row_key, Control};
+use crate::components::ScrollAreaExt as _;
 use crate::{focus, keyboard, theme, Tokens};
 use egui::{Frame, Response, RichText, Role, Stroke, TextBuffer, TextEdit, Ui};
 use std::num::NonZeroUsize;
@@ -92,6 +93,34 @@ pub(super) fn frame(t: &Tokens, c: Control<'_>) -> Frame {
             ))
     }
 }
+/// The box around a [`textarea`]: the same border and fill as [`frame`], but padded `s2` on every
+/// side so the first line does not hug the top edge.
+fn textarea_frame(t: &Tokens, c: Control<'_>) -> Frame {
+    if c.borderless {
+        Frame::NONE
+    } else {
+        frame(t, c).inner_margin(egui::Margin::same(t.spacing.s2 as i8))
+    }
+}
+/// Extra room, in points, to take from the bottom of a single-line field so its text sits on a
+/// whole pixel. The editor centres its line box in the `room` its margins leave; when that leaves
+/// half a pixel above the box the glyphs round down onto the next pixel row and read as low.
+/// Taking one unit from the bottom moves the box up by half a pixel onto the grid.
+pub(super) fn centring_nudge(ui: &Ui, room: f32) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let line = ui
+        .painter()
+        .layout_no_wrap("H".to_owned(), font, egui::Color32::WHITE)
+        .size()
+        .y;
+    let pixels = (room - line) / 2.0 * ui.ctx().pixels_per_point();
+    f32::from((pixels.fract().abs() - 0.5).abs() < 1e-3)
+}
+/// How much a [`frame`] adds to the height of the editor inside it: the vertical margin and the
+/// border on both sides.
+pub(super) fn frame_padding_y(t: &Tokens) -> f32 {
+    2.0 * (t.spacing.half + t.sizes.stroke)
+}
 fn hover_border(ui: &Ui, t: &Tokens, c: Control<'_>, r: &Response, rect: egui::Rect) {
     if c.borderless || matches!(c.validation, super::Validation::Invalid(_)) {
         return;
@@ -162,9 +191,13 @@ pub fn input(ui: &mut Ui, t: &Tokens, opts: InputOptions<'_>, value: &mut String
     let response = ui
         .add_enabled_ui(c.enabled, |ui| {
             text_buffer(value, c.read_only, |buf| {
+                let mut surface = frame(t, c);
+                let nudge = centring_nudge(ui, size.y - surface.total_margin().sum().y);
+                surface.inner_margin.bottom =
+                    surface.inner_margin.bottom.saturating_add(nudge as i8);
                 let mut edit = keyboard::guard_enter(ui.ctx(), TextEdit::singleline(buf))
                     .id(c.id)
-                    .frame(frame(t, c))
+                    .frame(surface)
                     .hint_text(opts.hint)
                     .desired_width(size.x)
                     .min_size(size)
@@ -300,7 +333,7 @@ pub fn textarea(
     value: &mut String,
 ) -> Response {
     let c = opts.control;
-    let outer = frame(t, c);
+    let outer = textarea_frame(t, c);
     let width = (c.dimensions(ui, t).x - outer.total_margin().sum().x).max(t.sizes.target_size);
     let font = egui::TextStyle::Body.resolve(ui.style());
     let line = ui.text_style_height(&egui::TextStyle::Body);
@@ -315,33 +348,43 @@ pub fn textarea(
             .clamp(line * min.get() as f32, line * max.max(min).get() as f32)
             .max(c.size.height(t)),
     };
-    let body = outer.show(ui, |ui| {
-        ui.set_width(width);
-        ui.add_enabled_ui(c.enabled, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt(c.id.with("scroll"))
-                .max_height(height)
-                .min_scrolled_height(height)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(width);
-                    text_buffer(value, c.read_only, |buf| {
-                        ui.add(
-                            TextEdit::multiline(buf)
+    let rtl = theme::is_rtl(ui.ctx());
+    let first_row = outer.total_margin().sum().y + line;
+    let key = first_row_key(c.id);
+    if ui.data(|d| d.get_temp::<f32>(key)) != Some(first_row) {
+        ui.data_mut(|d| d.insert_temp(key, first_row));
+        ui.request_repaint();
+    }
+    let body = ui
+        .add_enabled_ui(c.enabled, |ui| {
+            outer.show(ui, |ui| {
+                ui.set_width(width);
+                egui::ScrollArea::vertical()
+                    .id_salt(c.id.with("scroll"))
+                    .max_height(height)
+                    .min_scrolled_height(height)
+                    .auto_shrink([false, false])
+                    .show_themed(ui, t, |ui| {
+                        ui.set_width(width);
+                        text_buffer(value, c.read_only, |buf| {
+                            let mut edit = TextEdit::multiline(buf)
                                 .id(c.id)
                                 .desired_rows(1)
                                 .desired_width(width)
                                 .frame(Frame::NONE)
                                 .margin(0)
                                 .hint_text(opts.hint)
-                                .min_size(egui::vec2(width, height)),
-                        )
+                                .min_size(egui::vec2(width, height));
+                            if rtl {
+                                edit = edit.align(egui::Align2::RIGHT_TOP);
+                            }
+                            ui.add(edit)
+                        })
                     })
-                })
-                .inner
+                    .inner
+            })
         })
-        .inner
-    });
+        .inner;
     let r = body.inner;
     hover_border(ui, t, c, &r, body.response.rect);
     c.decorate(ui, &r, Role::MultilineTextInput);

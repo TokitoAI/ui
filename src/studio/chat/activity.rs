@@ -61,7 +61,7 @@ pub fn chat_activity(
                 let time = crate::motion::time(ui);
                 ui.allocate_ui_with_layout(
                     vec2(content_width, 0.0),
-                    crate::theme::vertical(ui.ctx()).with_cross_justify(true),
+                    crate::theme::vertical(ui.ctx()),
                     |ui| {
                         ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Center), |ui| {
                             badge(ui, t, label);
@@ -88,11 +88,16 @@ pub fn chat_activity(
 }
 
 fn activity_dots(ui: &mut Ui, t: &Tokens, time: f32) -> Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(t.sizes.control_md, t.spacing.s3_5), Sense::hover());
+    // The slot is exactly as wide as the dots at their largest, so the pill
+    // pads both ends by its own margin and nothing more.
+    let reach = t.spacing.half + t.studio.chat_wave_growth;
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(2.0 * reach + 2.0 * t.spacing.s2_5, t.spacing.s3_5),
+        Sense::hover(),
+    );
     let painter = ui.painter();
     for i in 0..3 {
-        let inset = (t.spacing.s2 - t.sizes.stroke) + i as f32 * t.spacing.s2_5;
+        let inset = reach + i as f32 * t.spacing.s2_5;
         let x = crate::theme::start_x(crate::theme::is_rtl(ui.ctx()), rect, inset, 0.0);
         let wave = ((time * t.studio.chat_wave_rate + i as f32 * t.studio.chat_wave_phase).sin()
             * 0.5

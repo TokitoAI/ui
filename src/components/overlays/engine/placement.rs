@@ -138,6 +138,7 @@ pub struct Placement {
     /// How the surface lines up with the anchor edge.
     pub align: Align,
     /// Gap between the anchor and the surface (the arrow adds its height).
+    /// [`Placement::new`] leaves room for the anchor's focus ring.
     pub side_offset: f32,
     /// Moves the surface along the anchor edge, away from the aligned edge.
     pub align_offset: f32,
@@ -158,12 +159,13 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// A surface on `side`, centred, with the theme's gap and padding.
+    /// A surface on `side`, centred, with the theme's gap (`spacing.s1` past
+    /// the anchor's focus ring) and padding.
     pub fn new(t: &Tokens, side: Side) -> Self {
         Self {
             side,
             align: Align::Center,
-            side_offset: t.spacing.s1,
+            side_offset: t.spacing.s1 + crate::focus::reach(t),
             align_offset: 0.0,
             avoid_collisions: true,
             collision_padding: t.spacing.s2,
@@ -253,6 +255,9 @@ pub struct PlaceInput {
     pub bounds: Rect,
     /// The text direction, which resolves `Start` and `End`.
     pub direction: Direction,
+    /// A region a surface beside its anchor must not cover: the menus a
+    /// nested submenu's parent opened from.
+    pub avoid: Option<Rect>,
 }
 
 impl PlaceInput {
@@ -266,7 +271,16 @@ impl PlaceInput {
             size,
             bounds,
             direction,
+            avoid: None,
         }
+    }
+    /// Keep a surface beside its anchor off `rect`. When its side would cover
+    /// `rect`, it slides along the main axis until it clears it, so it lies
+    /// over the anchor's own surface and no further.
+    #[must_use]
+    pub fn avoid(mut self, rect: Rect) -> Self {
+        self.avoid = Some(rect);
+        self
     }
     /// Set the anchor's visible region.
     #[must_use]
@@ -309,6 +323,7 @@ pub fn place(input: PlaceInput, p: &Placement) -> Placed {
         mut size,
         bounds,
         direction,
+        avoid,
     } = input;
     let gap = p.side_offset + p.arrow.map_or(0.0, |a| a.height);
     let padded = bounds.shrink(p.collision_padding);
@@ -380,6 +395,10 @@ pub fn place(input: PlaceInput, p: &Placement) -> Placed {
             cross = cross.clamp(lo - len + keep, (hi - keep).max(lo - len + keep));
         }
     }
+    let main = match avoid.filter(|_| !side.vertical()) {
+        Some(avoid) => clear_of(main, size.x, side, avoid),
+        None => main,
+    };
     let min = if side.vertical() {
         pos2(cross, main)
     } else {
@@ -412,6 +431,19 @@ pub fn place(input: PlaceInput, p: &Placement) -> Placed {
         arrow_at,
         available,
         detached: !clip.intersects(anchor) && clip.area() > 0.0,
+    }
+}
+
+/// The left edge of a surface `width` wide beside its anchor, moved off `avoid`
+/// when `main` would cover it: a surface on the left starts where `avoid`
+/// ends, and one on the right ends where `avoid` starts.
+fn clear_of(main: f32, width: f32, side: Side, avoid: Rect) -> f32 {
+    if main + width <= avoid.left() || main >= avoid.right() {
+        main
+    } else if side == Side::Right {
+        avoid.left() - width
+    } else {
+        avoid.right()
     }
 }
 

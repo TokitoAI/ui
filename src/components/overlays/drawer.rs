@@ -6,7 +6,10 @@ use super::overlay_tokens;
 use super::sheet::SheetSide;
 use crate::tokens::Tokens;
 use egui::accesskit::Role as AkRole;
-use egui::{vec2, Context, CornerRadius, Id, Key, Margin, Modifiers, Rect, Sense, Ui, Vec2};
+use egui::{
+    pos2, vec2, Color32, Context, CornerRadius, Id, Key, Margin, Mesh, Modifiers, Rect, Sense,
+    Shape, Ui, Vec2,
+};
 use std::cell::Cell;
 use std::hash::Hash;
 
@@ -245,6 +248,7 @@ impl<'a> Drawer<'a> {
             _ => CornerRadius::ZERO,
         };
         let narrow = false;
+        let surface_fill = frame.fill;
         let Self {
             id,
             title,
@@ -310,7 +314,18 @@ impl<'a> Drawer<'a> {
                         inset: Margin::ZERO,
                         footer_align: FooterAlign::End,
                     };
-                    body_and_footer(ui, t, &spec, add, None)
+                    let fill = surface_fill;
+                    body_and_footer(
+                        ui,
+                        t,
+                        &spec,
+                        |ui| {
+                            let out = add(ui);
+                            fade_clipped_edges(ui, t, fill);
+                            out
+                        },
+                        None,
+                    )
                 });
         let mut st = next.get();
         let open_now = output.open;
@@ -327,6 +342,32 @@ impl<'a> Drawer<'a> {
             opened: output.opened,
             closed: output.closed,
         }
+    }
+}
+
+/// Fades the body into the surface where it runs on past the edge of its
+/// viewport, so a half-clipped line of text at a snap point does not show as
+/// dust. It paints only on an edge that hides content.
+fn fade_clipped_edges(ui: &Ui, t: &Tokens, fill: Color32) {
+    let view = ui.clip_rect();
+    let content = ui.min_rect();
+    let depth = t.spacing.s3;
+    let clear = fill.gamma_multiply(0.0);
+    let fade = |near: f32, far: f32| {
+        let mut mesh = Mesh::default();
+        for (y, colour) in [(near, fill), (far, clear)] {
+            mesh.colored_vertex(pos2(view.left(), y), colour);
+            mesh.colored_vertex(pos2(view.right(), y), colour);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        ui.painter().add(Shape::mesh(mesh));
+    };
+    if content.bottom() > view.bottom() + 0.5 {
+        fade(view.bottom(), view.bottom() - depth);
+    }
+    if content.top() < view.top() - 0.5 {
+        fade(view.top(), view.top() + depth);
     }
 }
 
@@ -419,6 +460,8 @@ fn drag_handle(
     } else {
         vec2(o.drawer_handle.y, o.drawer_handle.x)
     };
+    // Centre the bar and its ring together in the frame margin, leaving
+    // padding on both the outer edge and the body side.
     let bar = Rect::from_center_size(strip.center(), bar);
     let ink = if response.hovered() || response.dragged() {
         t.colors.subtle_foreground
@@ -430,7 +473,7 @@ fn drag_handle(
         CornerRadius::same((bar.width().min(bar.height()) / 2.0) as u8),
         ink,
     );
-    crate::focus::ring_at(ui, &response, bar.expand(t.spacing.s1));
+    crate::focus::ring_inset(ui, &response, bar.expand(crate::focus::reach(t)));
     if response.hovered() || response.dragged() {
         let icon = if matches!(side, Side::Top | Side::Bottom) {
             egui::CursorIcon::ResizeVertical

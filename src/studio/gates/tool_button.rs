@@ -43,6 +43,9 @@ pub struct CadToolButtonOptions<'a> {
     disabled: bool,
     /// `false` for a tool that is not its rail's Tab stop.
     tab_stop: bool,
+    /// The tooltip opens beside the tool, not below it: the tool is in a
+    /// vertical rail, where below is the next tool.
+    beside: bool,
 }
 
 impl<'a> CadToolButtonOptions<'a> {
@@ -56,6 +59,7 @@ impl<'a> CadToolButtonOptions<'a> {
             size: CadToolSize::Md,
             disabled: false,
             tab_stop: true,
+            beside: false,
         }
     }
     /// The key that picks this tool, such as "W". It shows in the tooltip and
@@ -247,7 +251,7 @@ where
             rect,
             t.radius.rounding_sm(),
             stroke,
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
     }
 
@@ -267,12 +271,41 @@ where
         Some(key) => format!("{} ({key})", opts.name),
         None => opts.name.to_owned(),
     };
-    if response.has_focus() && crate::focus::is_focus_visible(ui, &response) {
+    let focused = response.has_focus() && crate::focus::is_focus_visible(ui, &response);
+    if opts.beside {
+        let show =
+            focused || (response.enabled() && egui::Tooltip::should_show_tooltip(&response, false));
+        side_tooltip(ui, &response, show, &tip);
+        response
+    } else if focused {
         response.show_tooltip_text(&tip);
         response
     } else {
         response.on_hover_text(tip)
     }
+}
+
+/// A tooltip at the end side of a tool in a vertical rail, so it never covers
+/// the next tool below.
+fn side_tooltip(ui: &Ui, response: &Response, show: bool, tip: &str) {
+    let (side, other) = if crate::theme::is_rtl(ui.ctx()) {
+        (egui::RectAlign::LEFT, egui::RectAlign::RIGHT)
+    } else {
+        (egui::RectAlign::RIGHT, egui::RectAlign::LEFT)
+    };
+    let alternatives = [other];
+    egui::Popup::from_response(response)
+        .kind(egui::PopupKind::Tooltip)
+        .align(side)
+        .align_alternatives(&alternatives)
+        .gap(crate::theme::tokens(ui.ctx()).spacing.s1)
+        .width(ui.style().spacing.tooltip_width)
+        .sense(egui::Sense::hover())
+        .open(show)
+        .show(|ui| {
+            ui.style_mut().interaction.selectable_labels = false;
+            ui.label(tip)
+        });
 }
 
 /// The tools of a [`cad_tool_rail`].
@@ -281,6 +314,7 @@ pub struct CadToolRail<'u> {
     t: &'u Tokens,
     id: Id,
     items: Vec<(Id, String, bool, bool)>,
+    vertical: bool,
 }
 
 impl CadToolRail<'_> {
@@ -295,6 +329,7 @@ impl CadToolRail<'_> {
         let widget = self.ui.make_persistent_id(id);
         let mut opts = opts;
         opts.tab_stop = TabStop::new(self.id).is_stop(self.ui.ctx(), widget);
+        opts.beside = self.vertical;
         let r = cad_tool_button_with(self.ui, self.t, id, opts, paint_icon);
         self.items.push((r.id, name, enabled, selected));
         r
@@ -358,6 +393,7 @@ pub fn cad_tool_rail<R>(
                 t,
                 id,
                 items: Vec::new(),
+                vertical,
             };
             out = Some(add(&mut rail));
             let items = std::mem::take(&mut rail.items);

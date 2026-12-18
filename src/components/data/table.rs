@@ -4,6 +4,7 @@
 //! clicks rows, and [`data_grid`](super::data_grid) when the table also needs
 //! a keyboard cursor, filtering and paging (it is built on this module).
 use super::*;
+use crate::components::ScrollAreaExt as _;
 use crate::tokens::Tokens;
 use crate::{a11y, theme};
 use egui::{
@@ -340,6 +341,8 @@ pub struct DataRow<'u> {
     grid: bool,
     active: Option<usize>,
     focused: bool,
+    editing: bool,
+    cell_padding: f32,
     clicked_col: Option<usize>,
     owner: Option<Id>,
     names: &'u [DataColumn<'u>],
@@ -367,11 +370,13 @@ impl DataRow<'_> {
         if self.grid && self.ui.is_enabled() && self.ui.rect_contains_pointer(rect) {
             self.clicked_col = Some(col);
         }
-        if self.focused && self.active == Some(col) {
-            crate::focus::paint_ring(
+        if self.focused && !self.editing && self.active == Some(col) {
+            let t = crate::theme::tokens(self.ui.ctx());
+            crate::focus::paint_ring_inset(
                 self.ui,
-                rect.shrink(crate::theme::tokens(self.ui.ctx()).sizes.ring_offset),
-                crate::theme::tokens(self.ui.ctx()).radius.rounding_sm(),
+                rect.expand2(vec2(self.cell_padding, 0.0))
+                    .shrink(t.sizes.stroke),
+                t.radius.rounding_sm(),
             );
         }
         cell_ui(self.ui, rect, numeric, cell_id, role, |ui| {
@@ -635,7 +640,7 @@ pub fn data_table(
         if width > ui.available_width() {
             egui::ScrollArea::horizontal()
                 .id_salt(id.with("horizontal"))
-                .show(ui, paint)
+                .show_themed(ui, t, paint)
                 .inner
         } else {
             paint(ui)
@@ -655,6 +660,7 @@ pub(super) struct GridView<'a> {
     pub tone: &'a dyn Fn(usize) -> RowTone,
     pub active: Option<(usize, usize)>,
     pub focused: bool,
+    pub editing: bool,
     pub multiple: bool,
     pub clicked_col: &'a mut Option<usize>,
 }
@@ -809,9 +815,9 @@ fn paint_table(
         if let Some(v) = view.as_ref().filter(|v| v.header == Some(col)) {
             a11y::set_active_descendant(ui.ctx(), v.owner, resp.id);
             if v.focused {
-                crate::focus::paint_ring(
+                crate::focus::paint_ring_inset(
                     ui,
-                    hit.shrink(t.sizes.ring_offset + t.sizes.ring_width),
+                    hit.shrink(t.sizes.stroke),
                     t.radius.rounding_sm(),
                 );
             }
@@ -906,10 +912,16 @@ fn paint_table(
                     t.colors.card_hover.gamma_multiply(hv * t.opacity.row_hover),
                 );
             }
-            if i + 1 < row_count || !framed || footer_h > 0.0 {
+            let rule = rect.bottom() - 0.5;
+            let clear_of_header = rule - body.top() >= crate::focus::reach(t);
+            let clear_of_footer = footer_h == 0.0 || body.bottom() - rule >= crate::focus::reach(t);
+            if (i + 1 < row_count || !framed || footer_h > 0.0)
+                && clear_of_header
+                && clear_of_footer
+            {
                 p.hline(
                     rect.x_range(),
-                    rect.bottom() - 0.5,
+                    rule,
                     Stroke::new(t.sizes.stroke, t.colors.border),
                 );
             }
@@ -939,6 +951,8 @@ fn paint_table(
                 grid,
                 active,
                 focused: view.as_ref().is_some_and(|v| v.focused),
+                editing: view.as_ref().is_some_and(|v| v.editing),
+                cell_padding,
                 clicked_col: None,
                 names: columns,
                 column_key: view.as_ref().map(|v| v.column_key),
@@ -960,6 +974,8 @@ fn paint_table(
     );
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
     body_ui.spacing_mut().item_spacing = Vec2::ZERO;
+    body_ui.spacing_mut().scroll.bar_outer_margin =
+        t.spacing.s1 + if framed { t.sizes.stroke } else { 0.0 };
     if scroll {
         let mut area = egui::ScrollArea::vertical()
             .id_salt(id.with("scroll"))
@@ -971,7 +987,7 @@ fn paint_table(
                     .clamp(0., (row_count as f32 * row_height - body.height()).max(0.)),
             );
         }
-        area.show_rows(&mut body_ui, row_height, row_count, paint_rows);
+        area.show_rows_themed(&mut body_ui, t, row_height, row_count, paint_rows);
     } else {
         let clip = body_ui.clip_rect();
         let first = ((clip.top() - body.top()) / row_height).floor() as usize;
@@ -1000,7 +1016,7 @@ fn paint_table(
             rect.top() + 0.5,
             Stroke::new(t.sizes.stroke, t.colors.border),
         );
-        let inner = rect.shrink2(vec2(cell_padding * 2.0, 0.0));
+        let inner = rect.shrink2(vec2(cell_padding, 0.0));
         let mut child = ui.new_child(
             UiBuilder::new()
                 .id_salt(id.with("footer"))
@@ -1114,7 +1130,7 @@ pub fn table(
                     ui.available_width(),
                 );
                 config = config.footer(height, move |ui| {
-                    let mut x = ui.max_rect().left() - pad * 2.;
+                    let mut x = ui.max_rect().left() - pad;
                     for (i, ((value, w), column)) in
                         opts.footer.iter().zip(widths).zip(columns).enumerate()
                     {

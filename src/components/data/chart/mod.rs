@@ -8,12 +8,14 @@
 //! polar renderer (pie, donut, radar, radial), so keyboard and screen reader
 //! behaviour is the same for every kind.
 use super::{table, ColumnWidth, DataColumn, DataStatus, Table};
+use crate::components::{slider_field, Control, SliderOptions};
 use crate::{a11y, focus, icons, keyboard, theme, Tokens};
 use egui::{
-    vec2, Align2, Color32, FontId, Id, Key, Painter, Pos2, Rect, Response, Role, Sense, Stroke, Ui,
+    vec2, Align2, Color32, FontId, Id, Painter, Pos2, Rect, Response, Role, Sense, Stroke, Ui,
 };
 use std::{collections::HashSet, ops::Range};
 mod cartesian;
+mod label;
 mod polar;
 
 /// The shape a chart is drawn in.
@@ -88,11 +90,12 @@ pub enum ChartGrid {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Mark {
-    /// No dots, except on a chart with a single sample.
+    /// No dots, except on a Line or Area sample with no neighbour to join, which would otherwise not show.
     None,
-    /// A dot on every sample, in its series colour.
+    /// A dot on every Area and Line sample, in its series colour. Bars have no dots.
     Dot,
-    /// A dot on every sample, coloured by its category instead of its series.
+    /// Colours each sample by its category instead of its series, and puts a dot on every Area
+    /// and Line sample. Bars take the colour and have no dots.
     PerDatum,
     /// Every sample is painted by [`ChartOptions::paint_mark`].
     Custom,
@@ -209,7 +212,7 @@ impl<'a> ChartDatum<'a> {
         self
     }
     setters!(
-        /// Set an icon glyph shown in place of the label on a radar axis and in the legend of a one-series pie or donut.
+        /// Set an icon glyph shown before the label on a radar axis and in place of the marker in the legend of a one-series pie or donut.
         icon: &'a str
     );
 }
@@ -469,6 +472,8 @@ struct Sample {
     key: ChartPoint,
     s: usize,
     d: usize,
+    /// The position of the sample's category among the visible ones.
+    x: usize,
     value: f64,
     at: Pos2,
     color: Color32,
@@ -488,8 +493,10 @@ impl View<'_> {
         if matches!(self.opts.kind, ChartKind::Pie | ChartKind::Donut) {
             // Keep a category's hue across rings and across legend toggles.
             let color = ink(self.t, self.data[d].slot.unwrap_or(d));
-            let depth = s as f32 / self.series.len().saturating_sub(1).max(1) as f32;
-            crate::lerp_color(color, self.t.colors.card, depth * self.t.opacity.stat_dim)
+            // Reserve one step of category colour for the innermost ring.
+            // Use all series so hiding a ring never recolours the others.
+            let step = self.t.opacity.ring_step.min(1. / self.series.len() as f32);
+            crate::lerp_color(color, self.t.colors.card, s as f32 * step)
         } else if self.opts.mark == Mark::PerDatum
             || self.opts.kind == ChartKind::Radial && self.series.len() == 1
         {
@@ -506,6 +513,7 @@ impl View<'_> {
             },
             s,
             d,
+            x: self.rows.iter().position(|row| *row == d).unwrap_or(0),
             value,
             at,
             color: self.color(s, d),
@@ -516,6 +524,45 @@ impl View<'_> {
         self.opts
             .label_format
             .map_or_else(|| s.value.to_string(), |f| f(s.key, s.value))
+    }
+    /// The names the legend lists: the categories of a one-series pie or donut, else the series.
+    /// Whether any visible sample has something to draw: a value, and for the polar kinds a
+    /// positive one.
+    fn has_values(&self) -> bool {
+        let polar = !matches!(
+            self.opts.kind,
+            ChartKind::Area | ChartKind::Line | ChartKind::Bar
+        );
+        self.cols.iter().any(|&s| {
+            self.rows
+                .iter()
+                .any(|&d| self.series[s].values[d].is_some_and(|value| !polar || value > 0.))
+        })
+    }
+    fn legend_names(&self) -> Vec<&str> {
+        if self.slices {
+            self.data.iter().map(|d| d.label).collect()
+        } else {
+            self.series.iter().map(|s| s.name).collect()
+        }
+    }
+    /// The size of the legend entry for `name`: its marker, the name and a gap, at least a target.
+    fn legend_item_size(&self, ui: &Ui, name: &str) -> egui::Vec2 {
+        let t = self.t;
+        let text = ui.painter().layout_no_wrap(
+            name.to_owned(),
+            FontId::proportional(t.typography.body),
+            Color32::PLACEHOLDER,
+        );
+        let width = t.sizes.icon_base + t.spacing.s1_5 + text.size().x + t.spacing.s2;
+        focus::target(t, vec2(width, t.sizes.control_sm))
+    }
+    /// How wide a legend column must be to hold its widest entry.
+    fn legend_column_width(&self, ui: &Ui) -> f32 {
+        self.legend_names()
+            .into_iter()
+            .map(|name| self.legend_item_size(ui, name).x)
+            .fold(self.t.sizes.menu_min_width, f32::max)
     }
     fn legend(&self, ui: &mut Ui, state: &mut ChartState) {
         let mut item = |ui: &mut Ui, id: Id, name: &str, icon: &str, slot: usize| {
@@ -535,11 +582,7 @@ impl View<'_> {
                     t.colors.muted_foreground
                 },
             );
-            let width = t.sizes.icon_base + t.spacing.s1_5 + text.size().x + t.spacing.s2;
-            let (rect, _) = ui.allocate_exact_size(
-                focus::target(t, vec2(width, t.sizes.control_sm)),
-                Sense::hover(),
-            );
+            let (rect, _) = ui.allocate_exact_size(self.legend_item_size(ui, name), Sense::hover());
             let r = ui.interact(rect, ui.make_persistent_id(("legend", id)), Sense::click());
             a11y::describe(&r, Role::CheckBox, name);
             a11y::checked(&r, shown);
@@ -583,6 +626,13 @@ impl View<'_> {
                     }
                     shape => {
                         let sides = if shape == 2 { 3 } else { 4 };
+                        // A triangle's points reach `radius` up but only half as far down; lower
+                        // it so that the box around it is centred on the entry.
+                        let center = if sides == 3 {
+                            center + vec2(0., radius * 0.25)
+                        } else {
+                            center
+                        };
                         let points = (0..sides)
                             .map(|i| {
                                 center
@@ -706,6 +756,7 @@ fn source_table(ui: &mut Ui, v: &View<'_>) {
     });
 }
 fn range_controls(ui: &mut Ui, v: &View<'_>, state: &mut ChartState) {
+    let t = v.t;
     let len = v.data.len();
     let min = if v.opts.kind == ChartKind::Radar {
         3
@@ -715,6 +766,22 @@ fn range_controls(ui: &mut Ui, v: &View<'_>, state: &mut ChartState) {
     let mut range = state.range.clone().unwrap_or(0..len);
     range.end = range.end.clamp(min, len);
     range.start = range.start.min(range.end - min);
+    // Both captions take the width of the widest one so the rails line up.
+    let font = FontId::proportional(t.typography.body);
+    let caption = v
+        .data
+        .iter()
+        .map(|d| {
+            ui.painter()
+                .layout_no_wrap(
+                    format!("Through {}", d.label),
+                    font.clone(),
+                    t.colors.foreground,
+                )
+                .size()
+                .x
+        })
+        .fold(0., f32::max);
     ui.add_enabled_ui(len > min, |ui| {
         let mut last = range.end - 1;
         let last_min = range.start + min - 1;
@@ -722,25 +789,37 @@ fn range_controls(ui: &mut Ui, v: &View<'_>, state: &mut ChartState) {
             ("From", &mut range.start, 0..=range.end - min),
             ("Through", &mut last, last_min..=len - 1),
         ] {
-            let endpoint = v.data[(*value).min(len - 1)].label;
-            let r = ui.add(
-                egui::Slider::new(value, limits.clone())
-                    .show_value(false)
-                    .text(format!("{name} {endpoint}"))
-                    .custom_formatter(|n, _| v.data[n as usize].label.to_string()),
-            );
-            a11y::describe(&r, Role::Slider, name);
-            focus::ring(ui, &r);
-            if r.has_focus() {
-                ui.input_mut(|i| {
-                    if i.consume_key(egui::Modifiers::NONE, Key::Home) {
-                        *value = *limits.start();
-                    }
-                    if i.consume_key(egui::Modifiers::NONE, Key::End) {
-                        *value = *limits.end();
-                    }
-                });
+            // A rail with one reachable value has nothing to choose.
+            if limits.start() == limits.end() {
+                continue;
             }
+            let endpoint = v.data[(*value).min(len - 1)].label;
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), t.sizes.control_sm),
+                theme::horizontal(ui.ctx(), egui::Align::Center),
+                |ui| {
+                    ui.allocate_ui_with_layout(
+                        vec2(caption, t.sizes.control_sm),
+                        theme::horizontal(ui.ctx(), egui::Align::Center),
+                        |ui| ui.label(format!("{name} {endpoint}")),
+                    );
+                    let mut position = *value as f64;
+                    let id = ui.make_persistent_id(("range", name));
+                    let r = slider_field(
+                        ui,
+                        t,
+                        SliderOptions::new(
+                            Control::new(id, name),
+                            *limits.start() as f64..=*limits.end() as f64,
+                        )
+                        .step(1.),
+                        &mut position,
+                    );
+                    if r.changed() {
+                        *value = position.round() as usize;
+                    }
+                },
+            );
         }
         range.end = (last + 1).max(range.start + min);
     });
@@ -846,8 +925,10 @@ pub fn chart(
         if opts.interactive {
             range_controls(ui, &view, state);
         }
+        let legend_width = view.legend_column_width(ui);
         let side = matches!(opts.legend, LegendPosition::Start | LegendPosition::End)
-            && ui.available_width() >= t.sizes.menu_min_width * 2.;
+            && ui.available_width() - legend_width - ui.spacing().item_spacing.x
+                >= t.sizes.menu_min_width;
         if opts.legend == LegendPosition::Top || (!side && opts.legend == LegendPosition::Start) {
             view.legend(ui, state);
         }
@@ -862,29 +943,70 @@ pub fn chart(
             ChartSize::Compact => t.sizes.menu_width,
             ChartSize::Default => t.sizes.panel_width,
             ChartSize::Large => t.sizes.panel_width + t.sizes.header_height,
-            ChartSize::Fit => ui.available_height().max(t.sizes.menu_min_width),
+            ChartSize::Fit => {
+                // The rows below the plot: the value list, a legend under it, the data disclosure.
+                let row = |h: f32| h + ui.spacing().item_spacing.y;
+                let below = row(ui.spacing().interact_size.y.max(t.sizes.target_size))
+                    + if opts.labels == LabelMode::List {
+                        row(ui.spacing().interact_size.y)
+                    } else {
+                        0.
+                    }
+                    + if opts.legend == LegendPosition::Bottom
+                        || (!side && opts.legend == LegendPosition::End)
+                    {
+                        row(focus::target(t, vec2(0., t.sizes.control_sm)).y)
+                    } else {
+                        0.
+                    };
+                (ui.available_height() - below).max(t.sizes.menu_min_width)
+            }
         };
         let mut samples = Vec::new();
         let mut draw = |ui: &mut Ui, state: &mut ChartState| {
+            let mut plot_rect = None;
             if !view.cols.is_empty() && !view.rows.is_empty() {
-                let rect = match opts.kind {
-                    ChartKind::Area | ChartKind::Line | ChartKind::Bar => {
-                        cartesian::paint(ui, id, height, &view, &mut samples)
+                if view.has_values() {
+                    let (rect, ring) = match opts.kind {
+                        ChartKind::Area | ChartKind::Line | ChartKind::Bar => {
+                            cartesian::paint(ui, id, height, &view, &mut samples)
+                        }
+                        _ => {
+                            let rect = polar::paint(ui, height, &view, &mut samples);
+                            (rect, rect)
+                        }
+                    };
+                    plot_rect = Some(rect);
+                    if !samples.is_empty() {
+                        (hovered, activated) =
+                            explore(ui, id, (rect, ring), &view, state, &samples);
                     }
-                    _ => polar::paint(ui, height, &view, &mut samples),
-                };
-                if !samples.is_empty() {
-                    (hovered, activated) = explore(ui, id, rect, &view, state, &samples);
+                } else {
+                    // Nothing to draw: the message takes the place of the plot.
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                    plot_rect = Some(rect);
                 }
             }
             if samples.is_empty() {
-                ui.colored_label(t.colors.muted_foreground, "No visible values");
+                match plot_rect {
+                    Some(rect) => {
+                        ui.scope_builder(
+                            egui::UiBuilder::new().max_rect(rect).layout(
+                                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                            ),
+                            |ui| ui.colored_label(t.colors.muted_foreground, "No visible values"),
+                        );
+                    }
+                    None => {
+                        ui.colored_label(t.colors.muted_foreground, "No visible values");
+                    }
+                }
                 state.active = None;
                 state.pinned = false;
             }
         };
         if side {
-            let legend_width = t.sizes.menu_min_width;
             let width = ui.available_width() - legend_width - ui.spacing().item_spacing.x;
             let legend = |ui: &mut Ui, state: &mut ChartState| {
                 ui.allocate_ui_with_layout(
@@ -945,7 +1067,7 @@ pub fn chart(
 fn explore(
     ui: &mut Ui,
     id: Id,
-    rect: Rect,
+    (rect, ring): (Rect, Rect),
     v: &View<'_>,
     state: &mut ChartState,
     samples: &[Sample],
@@ -956,9 +1078,10 @@ fn explore(
     let r = ui.interact(rect, owner, Sense::click());
     a11y::describe(&r, Role::ListBox, &format!("{} values", opts.name));
     a11y::node(&r, |n| n.set_size_of_set(samples.len()));
-    focus::ring(ui, &r);
+    focus::ring_inset(ui, &r, ring);
     let hover = r
         .hover_pos()
+        .filter(|p| rect.contains(*p))
         .and_then(|p| {
             samples
                 .iter()
@@ -1009,12 +1132,11 @@ fn explore(
     {
         state.active = hover;
     }
-    if r.clicked() {
-        let chosen = if r.clicked_by(egui::PointerButton::Primary) && hover.is_some() {
-            hover
-        } else {
-            state.active
-        };
+    // Pointer clicks need a painted target. Keyboard and accessibility
+    // activations use the focused sample regardless of pointer position.
+    let pointer_click = r.clicked_by(egui::PointerButton::Primary);
+    if r.clicked() && (!pointer_click || hover.is_some()) {
+        let chosen = if pointer_click { hover } else { state.active };
         state.pinned = !state.pinned || state.active != chosen;
         state.active = chosen;
         activated = chosen;
@@ -1026,6 +1148,15 @@ fn explore(
     }
     let painter = ui.painter_at(rect);
     let parent = ui.new_child(a11y::parent(egui::UiBuilder::new().max_rect(rect), owner));
+    let axis_labels = if opts.kind == ChartKind::Radar {
+        polar::radar_layout(&painter, rect, v)
+            .labels
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect()
+    } else {
+        Vec::new()
+    };
     for (i, s) in samples.iter().enumerate() {
         let selected = state.active == Some(s.key);
         let node = parent.interact(
@@ -1049,7 +1180,9 @@ fn explore(
         let dot = Rect::from_center_size(s.at, vec2(t.sizes.icon_sm, t.sizes.icon_sm));
         if let Some(mark) = opts.paint_mark.filter(|_| opts.mark == Mark::Custom) {
             mark(&painter, dot, s.key, t);
-        } else if opts.mark != Mark::None || samples.len() == 1 {
+        } else if opts.kind != ChartKind::Bar
+            && (opts.mark != Mark::None || lone(samples, i, opts.kind))
+        {
             painter.circle_filled(s.at, t.sizes.slider_marker_radius, s.color);
         }
         if selected {
@@ -1067,40 +1200,183 @@ fn explore(
             }
         }
         if matches!(opts.labels, LabelMode::Value | LabelMode::Custom) {
-            let pos = rect
-                .shrink(t.spacing.s3)
-                .clamp(s.at - vec2(0., t.spacing.s3));
             let custom = opts
                 .paint_label
                 .filter(|_| opts.labels == LabelMode::Custom);
-            if let Some(paint) = custom {
-                let slot =
-                    Rect::from_center_size(pos, vec2(t.sizes.target_size, t.sizes.target_size));
-                paint(&painter, slot, s.key, t);
+            let text = v.label(s);
+            let ink = if matches!(
+                opts.kind,
+                ChartKind::Pie | ChartKind::Donut | ChartKind::Radial
+            ) {
+                label::ink_on(t, s.color)
             } else {
-                painter.text(
-                    pos,
-                    Align2::CENTER_CENTER,
-                    v.label(s),
-                    FontId::proportional(t.typography.small),
-                    t.colors.foreground,
-                );
+                t.colors.foreground
+            };
+            let galley =
+                painter.layout_no_wrap(text, FontId::proportional(t.typography.small), ink);
+            let size = if custom.is_some() {
+                vec2(t.sizes.target_size, t.sizes.target_size)
+            } else {
+                galley.size()
+            };
+            let pos = label_centre(v, rect, samples, i, size, &axis_labels);
+            if let Some(paint) = custom {
+                paint(&painter, Rect::from_center_size(pos, size), s.key, t);
+            } else {
+                painter.galley(Rect::from_center_size(pos, size).min, galley, ink);
             }
         }
     }
     (hover, activated)
 }
+/// Whether sample `i` of a Line or Area chart has no neighbour in its series to join, so
+/// nothing but a dot would show it.
+fn lone(samples: &[Sample], i: usize, kind: ChartKind) -> bool {
+    let next_to = |other: Option<&Sample>| {
+        other.is_some_and(|o| o.s == samples[i].s && o.x.abs_diff(samples[i].x) == 1)
+    };
+    matches!(kind, ChartKind::Area | ChartKind::Line)
+        && !next_to(i.checked_sub(1).and_then(|j| samples.get(j)))
+        && !next_to(samples.get(i + 1))
+}
+/// The centre of the value label of sample `i`.
+///
+/// A bar's label sits just above its top. A slice's label sits in the middle of the slice. A
+/// line's or radar polygon's label moves off the line, to the outside of its bend, until its
+/// box clears the segments of the series (and, on a radar, the axis labels).
+fn label_centre(
+    v: &View<'_>,
+    rect: Rect,
+    samples: &[Sample],
+    i: usize,
+    size: egui::Vec2,
+    axes: &[Rect],
+) -> Pos2 {
+    let t = v.t;
+    let s = &samples[i];
+    let bounds = rect.shrink(t.spacing.s3);
+    let up = vec2(0., -1.);
+    let neighbour = |j: Option<usize>| {
+        j.and_then(|j| samples.get(j))
+            .filter(|o| o.s == s.s && o.x.abs_diff(s.x) == 1)
+            .map(|o| o.at)
+    };
+    let same_series: Vec<&Sample> = samples.iter().filter(|o| o.s == s.s).collect();
+    let mut segments: Vec<(Pos2, Pos2)> = same_series
+        .windows(2)
+        .filter(|w| w[0].x.abs_diff(w[1].x) == 1)
+        .map(|w| (w[0].at, w[1].at))
+        .collect();
+    match v.opts.kind {
+        ChartKind::Bar => bounds.clamp(s.at - vec2(0., t.spacing.s3)),
+        ChartKind::Pie | ChartKind::Donut | ChartKind::Radial => bounds.clamp(s.at),
+        ChartKind::Radar => {
+            if let (Some(first), Some(last)) = (same_series.first(), same_series.last()) {
+                segments.push((last.at, first.at));
+            }
+            let outward = (s.at - rect.center()).normalized();
+            let outward = if outward.is_finite() { outward } else { up };
+            let sideways = outward.rot90();
+            label::clear_spot(
+                s.at,
+                size,
+                &[outward, -outward, sideways, -sideways, up, -up],
+                t.spacing.s1,
+                bounds,
+                &label::Obstacles {
+                    segments: &segments,
+                    rects: axes,
+                },
+            )
+        }
+        _ => {
+            let before = neighbour(i.checked_sub(1));
+            let after = neighbour(Some(i + 1));
+            let tangent = after.unwrap_or(s.at) - before.unwrap_or(s.at);
+            let normal = vec2(tangent.y, -tangent.x).normalized();
+            let normal = if !normal.is_finite() {
+                up
+            } else if normal.y > 0. {
+                -normal
+            } else {
+                normal
+            };
+            // The label goes on the outside of the bend: above a peak, below a trough.
+            let peak = match (before, after) {
+                (Some(a), Some(b)) => s.at.y <= (a.y + b.y) * 0.5,
+                _ => true,
+            };
+            let (near, far) = if peak {
+                ([normal, up], [-normal, -up])
+            } else {
+                ([-normal, -up], [normal, up])
+            };
+            label::clear_spot(
+                s.at,
+                size,
+                &[near[0], near[1], far[0], far[1]],
+                t.spacing.s1,
+                bounds,
+                &label::Obstacles {
+                    segments: &segments,
+                    rects: &[],
+                },
+            )
+        }
+    }
+}
 fn tooltip(ui: &Ui, id: Id, s: &Sample, v: &View<'_>, tip: &ChartTooltip<'_>, samples: &[Sample]) {
     let t = v.t;
     egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("tip"), s.at).show(|ui| {
         let label = v.data[s.d].label;
-        if tip.label {
-            ui.strong(tip.title.map_or_else(|| label.into(), |f| f(label)));
+        let rows: Vec<&Sample> = samples.iter().filter(|x| x.d == s.d).collect();
+        let value = |sample: &Sample| {
+            tip.value
+                .map_or_else(|| sample.value.to_string(), |f| f(sample.key, sample.value))
+        };
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let wide = |text: String, font: &FontId| {
+            ui.painter()
+                .layout_no_wrap(text, font.clone(), Color32::PLACEHOLDER)
+                .size()
+                .x
+        };
+        let gap = ui.spacing().item_spacing.x;
+        let heading = tip
+            .label
+            .then(|| tip.title.map_or_else(|| label.to_owned(), |f| f(label)));
+        // The name column, the value column and what leads each row set the width of all rows.
+        let lead = |sample: &Sample| {
+            let series = &v.series[sample.s];
+            if tip.icons && !series.icon.is_empty() {
+                wide(series.icon.to_owned(), &icons::font(t.sizes.icon_base)) + gap
+            } else if tip.indicator != Indicator::Hidden {
+                t.sizes.icon_sm + gap
+            } else {
+                0.
+            }
+        };
+        let width = rows
+            .iter()
+            .map(|r| {
+                lead(r)
+                    + wide(v.series[r.s].name.to_owned(), &font)
+                    + t.spacing.s4
+                    + wide(value(r), &font)
+            })
+            .chain(
+                heading
+                    .as_ref()
+                    .map(|h| wide(h.clone(), &egui::TextStyle::Body.resolve(ui.style()))),
+            )
+            .fold(0., f32::max);
+        if let Some(heading) = heading {
+            ui.strong(heading);
         }
-        for sample in samples.iter().filter(|x| x.d == s.d) {
+        for sample in rows {
             let series = &v.series[sample.s];
             ui.allocate_ui_with_layout(
-                vec2(ui.available_width(), t.sizes.target_size),
+                vec2(width, t.sizes.control_sm),
                 theme::horizontal(ui.ctx(), egui::Align::Center),
                 |ui| {
                     if tip.icons && !series.icon.is_empty() {
@@ -1143,12 +1419,9 @@ fn tooltip(ui: &Ui, id: Id, s: &Sample, v: &View<'_>, tip: &ChartTooltip<'_>, sa
                         }
                     }
                     ui.label(series.name);
-                    ui.monospace(
-                        tip.value.map_or_else(
-                            || sample.value.to_string(),
-                            |f| f(sample.key, sample.value),
-                        ),
-                    );
+                    ui.with_layout(theme::horizontal_end(ui.ctx(), egui::Align::Center), |ui| {
+                        ui.label(value(sample))
+                    });
                 },
             );
         }

@@ -286,6 +286,46 @@ fn tooltip_start_side_follows_the_text_direction() {
     });
 }
 
+/// Right-to-left: the tooltip hugs its text instead of taking the whole room
+/// it is offered, and stays on the screen.
+#[test]
+fn an_rtl_tooltip_is_as_wide_as_its_text() {
+    for tokens in [Tokens::dark(), Tokens::light()] {
+        for shortcut in [None, Some("Ctrl S")] {
+            let mut h = bench(tokens, move |ui, t, rects| {
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+                let trigger = button_at(ui, 60.0, "Trigger");
+                rects.push(trigger.rect);
+                let mut tip = Tooltip::new("Save").side(Side::Bottom);
+                if let Some(keys) = shortcut {
+                    tip = tip.shortcut(keys);
+                }
+                tip.show(&trigger, t);
+            });
+            h.get_by_label("Trigger").focus();
+            h.run_steps(6);
+            let card = h.get_by_role(Role::Tooltip).rect();
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(420.0, 200.0));
+            assert!(
+                screen.contains_rect(card),
+                "{shortcut:?}: tooltip {card:?} leaves the screen"
+            );
+            let t = tokens;
+            let (mut left, mut right) = testing::text_span(&h, "Save");
+            if let Some(keys) = shortcut {
+                let (l, r) = testing::text_span(&h, keys);
+                left = left.min(l);
+                right = right.max(r);
+            }
+            let slack = t.spacing.s3 + t.spacing.s2 + t.spacing.s1;
+            assert!(
+                left - card.left() <= slack && card.right() - right <= slack,
+                "{shortcut:?}: tooltip {card:?} is wider than its text ({left}..{right})"
+            );
+        }
+    }
+}
+
 /// The extension method puts a default tooltip on any response.
 #[test]
 fn tooltip_ext_adds_a_default_tooltip() {

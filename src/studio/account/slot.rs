@@ -406,7 +406,7 @@ fn slot_widths_bare(ui: &Ui, t: &Tokens, slot: &AccountSlot<'_>, spacing: f32) -
             let org = info.active_org().map(|o| {
                 weighted_galley(
                     ui,
-                    &format!("· {}", o.name),
+                    &super::chip::org_text(crate::theme::is_rtl(ui.ctx()), o.name),
                     t.typography.compact,
                     t.typography.weight_regular,
                     Color32::PLACEHOLDER,

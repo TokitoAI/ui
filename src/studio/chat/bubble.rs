@@ -155,7 +155,14 @@ pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(
                     // The user row runs towards the end edge only to anchor the
                     // bubble. Its content starts at the start edge, in the
                     // reading direction.
-                    ui.with_layout(crate::theme::vertical(ui.ctx()), body);
+                    ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
+                        // Lines of one reply sit a line apart, not a paragraph
+                        // apart; a panel keeps the gap between its blocks.
+                        if kind != BubbleKind::AssistantPanel {
+                            ui.spacing_mut().item_spacing.y = t.spacing.half;
+                        }
+                        body(ui)
+                    });
                 });
         });
     });

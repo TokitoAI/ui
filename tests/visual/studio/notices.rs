@@ -1,5 +1,6 @@
 use egui::Color32;
 use egui_kittest::{kittest::Queryable, Harness};
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::testing::inspect::*;
 use tokito_ui::testing::painted_text;
 use tokito_ui::{testing, Tokens};
@@ -211,7 +212,7 @@ fn notices_harness(
             if offset > 0.0 {
                 area = area.vertical_scroll_offset(offset);
             }
-            area.show(ui, |ui| {
+            area.show_themed(ui, &t, |ui| {
                 tokito_ui::studio::settings::notices_view(ui, &t, notices)
             });
         });
@@ -331,11 +332,13 @@ fn scrollable_notices(
     let mut h = testing::builder(palette)
         .with_size(egui::vec2(700.0, 400.0))
         .build_ui(move |ui| {
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .vertical_scroll_offset(offset.get())
-                .show(ui, |ui| {
+                .show_themed(ui, &t, |ui| {
                     tokito_ui::studio::settings::notices_view(ui, &t, notices)
                 });
+            // Feed back egui's clamped offset instead of forcing the overshoot every frame.
+            offset.set(area.state.clamped_offset().y);
         });
     for _ in 0..4 {
         h.step();
@@ -365,6 +368,13 @@ fn a_notice_rows_ids_survive_scrolling_an_expanded_row_away() {
         for _ in 0..3 {
             h.step();
         }
+        assert!(offset.get() < 9_000.0);
+        // The expanded row above the viewport uses an estimated height.
+        // A late row must actually be painted, not just present in AccessKit.
+        let viewport = h.ctx.content_rect();
+        assert!(painted_text(&h).iter().any(|(text, pos, _)| {
+            text.starts_with("crate 5") && text.len() == "crate 59".len() && viewport.contains(*pos)
+        }));
         assert_eq!(
             near,
             ids(&h),
@@ -587,5 +597,19 @@ fn a_notice_rows_id_is_the_same_after_filtering() {
             &mut h,
             "studio/a_notice_rows_id_is_the_same_after_filtering",
         );
+    });
+}
+
+#[test]
+fn expanded_notice_preserves_host_line_breaks() {
+    use tokito_ui::studio::notices::Notice;
+    const TEXT: &str = "COPYRIGHT NOTICE\nCopyright 2026 Example\nAll rights reserved.";
+    static NOTICES: [Notice<'static>; 1] = [Notice::new("Example", "Custom license", TEXT)];
+    testing::steps(|case| {
+        let mut h = notices_harness(case.tokens, &NOTICES, 0.0);
+        h.get_by_label("Example").click();
+        h.run_steps(3);
+        assert!(painted_text(&h).iter().any(|(text, _, _)| text == TEXT));
+        case.snapshot(&mut h, "studio/notice-host-line-breaks");
     });
 }

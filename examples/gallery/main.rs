@@ -5,6 +5,7 @@
 
 use eframe::egui;
 use tokito_ui::components as c;
+use tokito_ui::components::ScrollAreaExt as _;
 use tokito_ui::{icons, Tokens};
 
 fn main() -> eframe::Result<()> {
@@ -148,7 +149,7 @@ impl eframe::App for Gallery {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_themed(ui, &t, |ui| {
                         ui.horizontal(|ui| {
                             ui.heading("TokitoUI");
                             ui.with_layout(

@@ -254,10 +254,12 @@ fn paint_for(t: &Tokens, opts: &BubbleOptions) -> Paint {
     let line = Stroke::new(t.sizes.stroke, t.colors.border);
     let (fill, ink, stroke) = match opts.variant {
         BubbleVariant::Default => (t.colors.primary, t.colors.primary_foreground, Stroke::NONE),
+        // On the light page the fill alone is within a few percent of the
+        // background, so the bubble keeps a hairline to hold its edge.
         BubbleVariant::Secondary => (
             t.studio.chat.bubble_bg_user,
             t.colors.foreground,
-            Stroke::NONE,
+            if t.colors.dark { Stroke::NONE } else { line },
         ),
         BubbleVariant::Muted => (t.colors.muted, t.colors.muted_foreground, Stroke::NONE),
         BubbleVariant::Tinted => (t.colors.primary_soft, t.colors.foreground, Stroke::NONE),
@@ -511,6 +513,8 @@ pub fn bubble<R>(
         .map_or(0.0, |_| {
             t.studio.kit.reaction_height - t.studio.kit.reaction_overlap
         });
+    let hug_id = id.with("hugged_width");
+    let hugged: Option<f32> = ui.ctx().data(|d| d.get_temp(hug_id));
     let mut inner = None;
     let mut expanded_state = None;
     let mut surface = None;
@@ -536,17 +540,33 @@ pub fn bubble<R>(
                     ui.set_max_width(max_w);
                     frame.show(ui, |ui| {
                         ui.visuals_mut().override_text_color = Some(paint.ink);
-                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
-                            if opts.variant == BubbleVariant::Destructive {
-                                ui.with_layout(
-                                    crate::theme::horizontal(ui.ctx(), Align::Min),
-                                    |ui| {
+                        // A scope hugs its content; `with_layout` would claim
+                        // the whole `max_w` and leave an empty tail. A column
+                        // grows from its start edge, so under an end-aligned
+                        // frame it has to begin one body-width before the end:
+                        // the width it hugged last frame says how far.
+                        let vertical = crate::theme::vertical(ui.ctx());
+                        let avail = ui.available_rect_before_wrap();
+                        let area = match hugged {
+                            Some(w) if align == MessageAlign::End => {
+                                let shift = (avail.width() - w).max(0.0);
+                                avail.translate(vec2(if rtl { -shift } else { shift }, 0.0))
+                            }
+                            _ => avail,
+                        };
+                        let body_scope = ui.scope_builder(
+                            egui::UiBuilder::new().layout(vertical).max_rect(area),
+                            |ui| {
+                                if opts.variant == BubbleVariant::Destructive {
+                                    let row = crate::theme::horizontal(ui.ctx(), Align::Min);
+                                    ui.scope_builder(UiBuilder::new().layout(row), |ui| {
                                         ui.label(icons::icon(
                                             icons::ph::WARNING_CIRCLE,
                                             t.typography.body,
                                             paint.ink,
                                         ));
-                                        ui.with_layout(crate::theme::vertical(ui.ctx()), |ui| {
+                                        let column = crate::theme::vertical(ui.ctx());
+                                        ui.scope_builder(UiBuilder::new().layout(column), |ui| {
                                             inner = Some(expandable_body(
                                                 ui,
                                                 t,
@@ -556,19 +576,24 @@ pub fn bubble<R>(
                                                 body,
                                             ));
                                         });
-                                    },
-                                );
-                            } else {
-                                inner = Some(expandable_body(
-                                    ui,
-                                    t,
-                                    id,
-                                    opts.expandable,
-                                    &mut expanded_state,
-                                    body,
-                                ));
-                            }
-                        });
+                                    });
+                                } else {
+                                    inner = Some(expandable_body(
+                                        ui,
+                                        t,
+                                        id,
+                                        opts.expandable,
+                                        &mut expanded_state,
+                                        body,
+                                    ));
+                                }
+                            },
+                        );
+                        let width = body_scope.response.rect.width();
+                        if hugged.is_none_or(|w| (w - width).abs() > 0.5) {
+                            ui.ctx().data_mut(|d| d.insert_temp(hug_id, width));
+                            ui.ctx().request_repaint();
+                        }
                     })
                 })
             })

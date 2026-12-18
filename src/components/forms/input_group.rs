@@ -224,6 +224,10 @@ pub fn input_group<R>(
     let surface = frame(t, c);
     let width = (c.dimensions(ui, t).x - surface.total_margin().sum().x).max(t.sizes.target_size);
     c.borderless = true;
+    // The shared border already pads the rows vertically, so the rows give back that padding to
+    // keep the group exactly as tall as a plain input.
+    let row_height =
+        (c.size.height(t) - super::editors::frame_padding_y(t)).max(t.sizes.target_size);
     let mut body = crate::a11y::group(ui, c.id.with("addons"), Role::Group, c.name, |ui| {
         if !c.enabled {
             ui.disable();
@@ -236,6 +240,12 @@ pub fn input_group<R>(
                         Addon::Button(b) => {
                             let r = ui
                                 .push_id(b.id, |ui| {
+                                    // A button never grows the row past the input's own height.
+                                    let fit = (row_height
+                                        - ui.text_style_height(&egui::TextStyle::Button))
+                                        / 2.0;
+                                    let padding = &mut ui.spacing_mut().button_padding.y;
+                                    *padding = padding.min(fit.max(0.0));
                                     ui.add_enabled(
                                         b.enabled,
                                         egui::Button::new(a.content(t))
@@ -244,7 +254,7 @@ pub fn input_group<R>(
                                 })
                                 .inner;
                             crate::a11y::button(&r, b.name);
-                            focus::ring(ui, &r);
+                            focus::ring_inset(ui, &r, r.rect.shrink(t.sizes.stroke));
                             if r.clicked() {
                                 clicked = Some(b.id);
                             }
@@ -280,7 +290,7 @@ pub fn input_group<R>(
                     }
                 }
             };
-            let row = egui::vec2(width, c.size.height(t));
+            let row = egui::vec2(width, row_height);
             let layout = theme::horizontal(ui.ctx(), Align::Center);
             if opts
                 .addons

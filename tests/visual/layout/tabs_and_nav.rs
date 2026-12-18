@@ -291,7 +291,7 @@ fn tabs_variants_orientation_and_roving() {
 
         // RTL tabs: inline-start sits right, ArrowLeft advances forward.
         let mut rh = testing::builder(t)
-            .with_size(vec2(460.0, 140.0))
+            .with_size(vec2(460.0, 200.0))
             .build_ui_state(
                 |ui, active: &mut String| {
                     theme::set_direction(ui.ctx(), theme::Direction::Rtl);
@@ -314,6 +314,15 @@ fn tabs_variants_orientation_and_roving() {
             .get_by_role_and_label(egui::accesskit::Role::Tab, "Third")
             .rect();
         assert!(first_r.left() > third_r.right());
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(460.0, 200.0));
+        assert!(
+            screen.contains_rect(first_r) && screen.contains_rect(third_r),
+            "the RTL strip lies inside the viewport: {third_r:?} .. {first_r:?}"
+        );
+        assert!(
+            (first_r.right() - (screen.right() - 8.0)).abs() <= 12.0,
+            "the RTL strip ends at the container's right edge: {first_r:?}"
+        );
         rh.get_by_role_and_label(egui::accesskit::Role::Tab, "First")
             .focus();
         rh.run_steps(2);

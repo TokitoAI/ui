@@ -299,19 +299,12 @@ impl<'a> ToggleGroup<'a> {
         } else {
             pressed.iter().position(|on| *on).unwrap_or(0).min(n - 1)
         };
+        let tab_stop = crate::keyboard::RovingFocus::tab_stop(ui.ctx(), &meta, anchor);
         let axis = if horizontal {
             crate::keyboard::Axis::Horizontal
         } else {
             crate::keyboard::Axis::Vertical
         };
-        if let Some(next) =
-            crate::keyboard::RovingFocus::new(self.id, axis).update(ui.ctx(), &meta, anchor)
-        {
-            if single && live && next != *selected {
-                *selected = next;
-                response.mark_changed();
-            }
-        }
         let focused = ui.memory(|m| m.focused());
         if live {
             if let Some(i) = ids.iter().position(|id| Some(*id) == focused) {
@@ -362,12 +355,15 @@ impl<'a> ToggleGroup<'a> {
                 Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), extent))
             };
             let item_live = live && !item.disabled;
-            let sense = if item_live {
-                Sense::click()
-            } else {
-                Sense::hover()
+            let sense = match (item_live, tab_stop == Some(i)) {
+                (false, _) => Sense::hover(),
+                (true, true) => Sense::click(),
+                (true, false) => Sense::CLICK,
             };
             let row = child.interact(seg, ids[i], sense);
+            if row.clicked() {
+                child.memory_mut(|m| m.request_focus(ids[i]));
+            }
             let on = if single {
                 i == *selected
             } else {
@@ -394,16 +390,28 @@ impl<'a> ToggleGroup<'a> {
                 crate::a11y::disabled(&row);
             }
             let hv = crate::motion::hover(ui, ids[i], item_live && row.hovered());
+            let item_opacity = if item_live {
+                opacity
+            } else {
+                t.opacity.disabled
+            };
             let fill = if on {
-                t.colors.primary.gamma_multiply(opacity)
+                t.colors.primary.gamma_multiply(item_opacity)
             } else if self.variant == ToggleVariant::Outline {
                 t.colors.card.gamma_multiply(opacity)
             } else {
                 t.colors.card_hover.gamma_multiply(hv * opacity)
             };
-            ui.painter()
-                .rect_filled(seg.shrink(t.sizes.stroke), t.radius.rounding_sm(), fill);
-            let ink = if !item_live {
+            // The pill sits inside the group's border on both axes, whichever way the group runs.
+            ui.painter().rect_filled(
+                seg.shrink(t.sizes.stroke + t.spacing.half),
+                t.radius.rounding_sm(),
+                fill,
+            );
+            let ink = if !item_live && on {
+                // A pale pill carries the theme's own text colour: the disabled grey would vanish.
+                t.colors.foreground
+            } else if !item_live {
                 t.colors.disabled_foreground
             } else if on {
                 t.colors.primary_foreground
@@ -418,20 +426,23 @@ impl<'a> ToggleGroup<'a> {
                 Some(item.label)
             };
             let rtl_item = crate::theme::is_rtl(ui.ctx());
-            let content_w = text
-                .map(|s| {
-                    ui.painter()
-                        .layout_no_wrap(
-                            s.to_owned(),
-                            egui::TextStyle::Button.resolve(ui.style()),
-                            Color32::PLACEHOLDER,
-                        )
-                        .size()
-                        .x
-                })
-                .unwrap_or(0.0)
+            let icon_room = if glyph.is_some() {
+                icon_px + t.spacing.s1
+            } else {
+                0.0
+            };
+            let label_galley = text.map(|s| {
+                crate::components::elided(
+                    ui,
+                    s,
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    Color32::PLACEHOLDER,
+                    (seg.width() - self.size.pad(t) * 2.0 - icon_room).max(0.0),
+                )
+            });
+            let content_w = label_galley.as_ref().map_or(0.0, |g| g.size().x)
                 + if glyph.is_some() { icon_px } else { 0.0 }
-                + if glyph.is_some() && text.is_some() {
+                + if glyph.is_some() && label_galley.is_some() {
                     t.spacing.s1
                 } else {
                     0.0
@@ -459,18 +470,12 @@ impl<'a> ToggleGroup<'a> {
                     x += icon_px + t.spacing.s1;
                 }
             }
-            if let Some(label) = text {
-                ui.painter_at(seg).text(
-                    pos2(x, seg.center().y),
-                    if rtl_item {
-                        egui::Align2::RIGHT_CENTER
-                    } else {
-                        egui::Align2::LEFT_CENTER
-                    },
-                    label,
-                    egui::TextStyle::Button.resolve(ui.style()),
-                    ink,
+            if let Some(galley) = label_galley {
+                let pos = pos2(
+                    if rtl_item { x - galley.size().x } else { x },
+                    seg.center().y - galley.size().y * 0.5,
                 );
+                ui.painter_at(seg).galley(pos, galley, ink);
             }
             if item.icon_only {
                 if item_live {
@@ -480,6 +485,16 @@ impl<'a> ToggleGroup<'a> {
                 }
             }
             rings.push((row, seg));
+        }
+        // The Tab stop was chosen before the items were drawn; this moves focus between them.
+        if let Some(next) =
+            crate::keyboard::RovingFocus::new(self.id, axis).update(ui.ctx(), &meta, anchor)
+        {
+            ui.ctx().request_repaint();
+            if single && live && next != *selected {
+                *selected = next;
+                response.mark_changed();
+            }
         }
         for (row, seg) in rings {
             group::ring_above(ui, &row, seg);

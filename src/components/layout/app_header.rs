@@ -9,7 +9,8 @@
 use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{
-    pos2, vec2, Align, Key, Layout, Modifiers, Response, Sense, Stroke, TextEdit, TextStyle, Ui,
+    pos2, vec2, Align, Key, Layout, Modifiers, Rect, Response, Sense, Stroke, TextEdit, TextStyle,
+    Ui, UiBuilder,
 };
 use std::hash::Hash;
 
@@ -103,19 +104,53 @@ impl<'a> AppHeader<'a> {
                 .fill(t.colors.popover)
                 .inner_margin(egui::Margin::symmetric(t.spacing.s3 as i8, 0))
                 .show(ui, |ui| {
-                    ui.set_height(height);
-                    ui.with_layout(crate::theme::horizontal(ui.ctx(), Align::Center), |ui| {
-                        l_out = Some(leading(ui));
-                        c_out = Some(centre(ui));
-                        let trailing_layout = if crate::theme::is_rtl(ui.ctx()) {
-                            Layout::left_to_right(Align::Center)
-                        } else {
-                            Layout::right_to_left(Align::Center)
-                        };
-                        ui.with_layout(trailing_layout, |ui| {
-                            r_out = Some(trailing(ui));
-                        });
-                    });
+                    let (row, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                    let ctx = ui.ctx().clone();
+                    let rtl = crate::theme::is_rtl(&ctx);
+
+                    let mut leading_ui = ui.new_child(
+                        UiBuilder::new()
+                            .id_salt(self.id.with("leading"))
+                            .max_rect(row)
+                            .layout(crate::theme::horizontal(&ctx, Align::Center)),
+                    );
+                    l_out = Some(leading(&mut leading_ui));
+
+                    // The centre slot is centred on the bar, whatever the slots beside it hold.
+                    // Its width is last frame's, so the first frame draws it a little off centre.
+                    let centre_key = self.id.with("centre_w");
+                    let prev_w = ui.data(|d| d.get_temp::<f32>(centre_key).unwrap_or(0.0));
+                    let centre_rect = if rtl {
+                        Rect::from_min_max(row.min, pos2(row.center().x + prev_w * 0.5, row.max.y))
+                    } else {
+                        Rect::from_min_max(pos2(row.center().x - prev_w * 0.5, row.min.y), row.max)
+                    };
+                    let mut centre_ui = ui.new_child(
+                        UiBuilder::new()
+                            .id_salt(self.id.with("centre"))
+                            .max_rect(centre_rect)
+                            .layout(crate::theme::horizontal(&ctx, Align::Center)),
+                    );
+                    c_out = Some(centre(&mut centre_ui));
+                    let measured_w = centre_ui.min_rect().width();
+                    if (measured_w - prev_w).abs() > 0.5 {
+                        ui.data_mut(|d| d.insert_temp(centre_key, measured_w));
+                        ctx.request_repaint();
+                    }
+
+                    let trailing_layout = if rtl {
+                        Layout::left_to_right(Align::Center)
+                    } else {
+                        Layout::right_to_left(Align::Center)
+                    };
+                    let mut trailing_ui = ui.new_child(
+                        UiBuilder::new()
+                            .id_salt(self.id.with("trailing"))
+                            .max_rect(row)
+                            .layout(trailing_layout),
+                    );
+                    r_out = Some(trailing(&mut trailing_ui));
                 });
             if self.bordered {
                 let rect = frame_resp.response.rect;
@@ -216,12 +251,27 @@ pub fn editable_title(
         });
         crate::keyboard::claim_escape(ui.ctx(), edit_id);
         let edit_w = max_width.max(t.sizes.menu_min_width);
+        // The editor draws the title exactly as it rests: the same inset and the same weight.
+        let size = TextStyle::Body.resolve(ui.style()).size;
+        let ink = ui.visuals().text_color();
+        let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
+            let mut job = egui::text::LayoutJob::single_section(
+                text.as_str().to_owned(),
+                crate::theme::text_format(size, ink, t.typography.weight_semibold),
+            );
+            job.wrap.max_width = wrap_width;
+            ui.fonts_mut(|f| f.layout_job(job))
+        };
         let edit = crate::keyboard::guard_enter(
             ui.ctx(),
             TextEdit::singleline(value)
                 .id(edit_id)
                 .desired_width(edit_w)
-                .font(TextStyle::Body),
+                .margin(egui::Margin::symmetric(
+                    t.spacing.s1_5 as i8,
+                    t.spacing.half as i8,
+                ))
+                .layouter(&mut layouter),
         );
         let resp = ui.add(edit);
         crate::a11y::describe(&resp, egui::Role::TextInput, accessible_name);
@@ -345,9 +395,9 @@ pub fn editable_title(
     }
 }
 
-/// Product-neutral header. Draw leading content, the centre contents and
-/// finally the trailing slot against the opposite edge. Each slot receives
-/// the remaining space so applications can budget for their own controls.
+/// Draw the leading and trailing slots against opposite edges and centre the
+/// middle slot on the bar. To size content from the space left after a logo,
+/// draw both in the leading slot and leave the centre slot empty.
 ///
 /// A shorthand for [`AppHeader`] with the default height and a divider off.
 ///

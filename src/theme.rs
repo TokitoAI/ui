@@ -543,6 +543,13 @@ fn install(ctx: &Context, t: &Tokens) {
         style.spacing.window_margin = egui::Margin::same(t.spacing.s2 as i8);
         style.spacing.menu_margin = egui::Margin::same(t.spacing.s2 as i8);
         style.spacing.indent = t.spacing.s4 + t.spacing.half;
+
+        // Native scroll areas (including nested site and Studio views) use the
+        // text foreground for both axes. Keep a hovered thumb quieter than text.
+        let scroll = &mut style.spacing.scroll;
+        scroll.bar_width = t.sizes.scrollbar_width;
+        scroll.bar_outer_margin = t.spacing.half;
+        scroll.interact_handle_opacity = t.opacity.scroll_interact;
     });
 }
 

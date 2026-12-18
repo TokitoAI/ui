@@ -46,7 +46,7 @@ impl UsageLevel {
     /// The colour of a bar or an arc at this level.
     pub fn ink(self, t: &Tokens) -> Color32 {
         match self {
-            UsageLevel::Quiet => t.colors.subtle_foreground,
+            UsageLevel::Quiet => t.colors.foreground,
             UsageLevel::Accent => t.colors.primary,
             UsageLevel::Warning => t.colors.warning,
             UsageLevel::Danger => t.colors.destructive,

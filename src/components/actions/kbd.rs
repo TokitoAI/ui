@@ -29,7 +29,14 @@ impl<'a> Kbd<'a> {
     /// Allocate the keycap and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
-        let response = keycap(ui, t, self.label, false);
+        // The same row slot as `kbd_row`, so a lone key and a row of keys share a baseline.
+        let response = ui
+            .allocate_ui_with_layout(
+                vec2(0.0, t.sizes.control_xs),
+                crate::theme::horizontal(ui.ctx(), egui::Align::Center),
+                |ui| keycap(ui, t, self.label, false),
+            )
+            .inner;
         crate::a11y::describe(&response, egui::Role::Label, self.label);
         response
     }
@@ -51,29 +58,39 @@ impl<'a> Kbd<'a> {
 #[must_use]
 pub fn kbd_row(ui: &mut Ui, t: &Tokens, keys: &[&str]) -> Response {
     let name = keys.join("+");
+    // In a trailing slot the parent flows opposite to the reading direction.
+    // Reserve only the keycaps' width so they stay beside the preceding control.
+    let width = keys
+        .iter()
+        .map(|key| key_galley(ui, t, key).size().x + t.spacing.s2 * 2.0)
+        .sum::<f32>()
+        + keys.len().saturating_sub(1) as f32 * t.spacing.s1;
     let response = ui
-        .allocate_ui(vec2(ui.available_width(), t.sizes.control_xs), |ui| {
-            ui.with_layout(
-                crate::theme::horizontal(ui.ctx(), egui::Align::Center),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = t.spacing.s1;
-                    for key in keys {
-                        let _ = keycap(ui, t, key, true);
-                    }
-                },
-            );
-        })
+        .allocate_ui_with_layout(
+            vec2(width, t.sizes.control_xs),
+            crate::theme::horizontal(ui.ctx(), egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                for key in keys {
+                    let _ = keycap(ui, t, key, true);
+                }
+            },
+        )
         .response;
     crate::a11y::describe(&response, egui::Role::Label, &name);
     response
 }
 
-fn keycap(ui: &mut Ui, t: &Tokens, label: &str, hidden: bool) -> Response {
-    let galley = ui.painter().layout_no_wrap(
+fn key_galley(ui: &Ui, t: &Tokens, label: &str) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout_no_wrap(
         label.to_owned(),
         egui::FontId::monospace(t.typography.mono),
         Color32::PLACEHOLDER,
-    );
+    )
+}
+
+fn keycap(ui: &mut Ui, t: &Tokens, label: &str, hidden: bool) -> Response {
+    let galley = key_galley(ui, t, label);
     let size = vec2(
         galley.size().x + t.spacing.s2 * 2.0,
         galley.size().y + t.spacing.s1 * 2.0,

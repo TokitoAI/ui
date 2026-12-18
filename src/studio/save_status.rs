@@ -311,12 +311,16 @@ pub(crate) fn save_status_with(
 
     if ui.is_rect_visible(rect) {
         let hv = crate::motion::hover(ui, response.id, response.hovered());
+        // The trigger keeps its hover fill while its popover is open, however
+        // it was opened and wherever the pointer is.
+        let open = crate::motion::animate(ui.ctx(), id.with("open"), view.open, t.motion.fast);
+        let fill = hv.max(open);
         let painter = ui.painter();
-        if hv > 0.0 {
+        if fill > 0.0 {
             painter.rect_filled(
                 rect,
                 t.radius.rounding_sm(),
-                t.colors.card_hover.gamma_multiply(hv),
+                t.colors.card_hover.gamma_multiply(fill),
             );
         }
         let cy = rect.center().y;

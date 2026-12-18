@@ -263,18 +263,20 @@ impl<'a> Tabs<'a> {
             TabsOrientation::Horizontal => crate::keyboard::Axis::Horizontal,
             TabsOrientation::Vertical => crate::keyboard::Axis::Vertical,
         };
-        let roving_next = crate::keyboard::RovingFocus::new(self.id.with("roving"), axis).update(
-            ui.ctx(),
-            &tab_ids,
-            selected_idx,
-        );
+        // One tab is a Tab stop; the rest are drawn without `FOCUSABLE` and reached by arrow keys.
+        let tab_stop = crate::keyboard::RovingFocus::tab_stop(ui.ctx(), &tab_ids, selected_idx);
+        let settle_focus = |ui: &Ui, next_active: &mut Option<usize>| {
+            let roving_next = crate::keyboard::RovingFocus::new(self.id.with("roving"), axis)
+                .update(ui.ctx(), &tab_ids, selected_idx);
+            if let Some(idx) = roving_next {
+                ui.ctx().request_repaint();
+                if self.activation == TabsActivation::Automatic {
+                    *next_active = Some(idx);
+                }
+            }
+        };
 
         let mut next_active: Option<usize> = None;
-        if let Some(idx) = roving_next {
-            if self.activation == TabsActivation::Automatic {
-                next_active = Some(idx);
-            }
-        }
 
         let panel_id = self.id.with("panel");
         let draw_list = |ui: &mut Ui, next_active: &mut Option<usize>| -> Response {
@@ -311,6 +313,7 @@ impl<'a> Tabs<'a> {
                                 self.variant,
                                 self.size,
                                 self.orientation,
+                                tab_stop == Some(idx),
                             );
                             if clicked && enabled {
                                 *next_active = Some(idx);
@@ -328,8 +331,10 @@ impl<'a> Tabs<'a> {
 
                     let frame_resp = inner_frame.show(ui, |ui| match self.orientation {
                         TabsOrientation::Horizontal => {
+                            // The strip starts at the inline-start edge of the full width, so a
+                            // right-to-left strip grows leftwards from the container's right.
                             ui.allocate_ui_with_layout(
-                                vec2(0.0, self.size.height(t)),
+                                vec2(ui.available_width(), self.size.height(t)),
                                 crate::theme::horizontal(ui.ctx(), Align::Center),
                                 |ui| {
                                     ui.spacing_mut().item_spacing.x = t.spacing.s1;
@@ -381,6 +386,7 @@ impl<'a> Tabs<'a> {
         match self.orientation {
             TabsOrientation::Horizontal => {
                 list_response = Some(draw_list(ui, &mut next_active));
+                settle_focus(ui, &mut next_active);
                 let mut changed = false;
                 if let Some(idx) = next_active {
                     if let Some(tab) = tabs.get(idx) {
@@ -461,6 +467,7 @@ impl<'a> Tabs<'a> {
                         )
                         .inner;
                     list_response = Some(list_r);
+                    settle_focus(ui, &mut next_active);
 
                     if let Some(idx) = next_active {
                         if let Some(tab) = tabs.get(idx) {
@@ -549,6 +556,7 @@ fn draw_tabs_trigger(
     variant: TabsVariant,
     size: TabsSize,
     orientation: TabsOrientation,
+    tab_stop: bool,
 ) -> bool {
     let font = TextStyle::Body.resolve(ui.style());
     let pad_x = size.pad_x(t);
@@ -576,13 +584,16 @@ fn draw_tabs_trigger(
         TabsOrientation::Horizontal => vec2(content_w, h),
         TabsOrientation::Vertical => vec2(ui.available_width().max(content_w), h),
     };
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
+    let sense = match (enabled, tab_stop) {
+        (false, _) => Sense::hover(),
+        (true, true) => Sense::click(),
+        (true, false) => Sense::CLICK,
     };
     let (rect, _) = ui.allocate_exact_size(crate::focus::target(t, desired), Sense::hover());
     let response = ui.interact(rect, id, sense);
+    if response.clicked() {
+        ui.memory_mut(|m| m.request_focus(id));
+    }
 
     let full_name = match tab.badge {
         Some(b) => format!("{} ({b})", tab.label),

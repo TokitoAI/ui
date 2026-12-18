@@ -17,7 +17,7 @@ pub(super) fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) ->
     let (fill, ink, border) = if b.enabled {
         button_visuals(t, b.kind, hv)
     } else {
-        (t.colors.card_hover, t.colors.disabled_foreground, None)
+        (t.colors.card_hover, t.colors.muted_foreground, None)
     };
     paint_button_chrome(ui, rect, t, fill, border);
     let wgt = if b.kind == ButtonKind::Secondary || !b.enabled {

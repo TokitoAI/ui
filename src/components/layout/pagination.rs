@@ -340,6 +340,10 @@ impl<'a> Pagination<'a> {
                     crate::theme::horizontal(ui.ctx(), Align::Center),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                        if !self.show_edges && !self.labels.previous.is_empty() {
+                            // The Previous caption sits on the content edge: its padding hangs out.
+                            ui.add_space(-button_pad(t, true));
+                        }
                         let prev_glyph =
                             crate::theme::directional_icon(ui.ctx(), icons::ph::CARET_LEFT);
                         let next_glyph =
@@ -517,6 +521,15 @@ impl<'a> Pagination<'a> {
     }
 }
 
+/// The horizontal padding of a page button, which is wider when it pairs a caption with an icon.
+fn button_pad(t: &Tokens, caption_and_icon: bool) -> f32 {
+    if caption_and_icon {
+        t.spacing.s2_5
+    } else {
+        t.spacing.s2
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_page_button(
     ui: &mut Ui,
@@ -552,11 +565,10 @@ fn draw_page_button(
         )
     });
     let icon_size = t.sizes.icon_sm;
-    let pad_x = if label.is_some() && (leading_icon.is_some() || trailing_icon.is_some()) {
-        t.spacing.s2_5
-    } else {
-        t.spacing.s2
-    };
+    let pad_x = button_pad(
+        t,
+        label.is_some() && (leading_icon.is_some() || trailing_icon.is_some()),
+    );
     let mut content_w = 0.0;
     if leading_icon.is_some() {
         content_w += icon_size;

@@ -1,7 +1,7 @@
 //! The understated text link that sits beside a button.
 use crate::theme::weighted_galley;
 use crate::{lerp_color, Tokens};
-use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
+use egui::{pos2, vec2, Color32, Response, Sense, Stroke, Ui};
 
 /// A quiet text link: 12.5 in `subtle_foreground` with a `border_strong` underline 3 pt
 /// below the baseline; `foreground` on hover. Beside a button in a row or a gate
@@ -42,11 +42,14 @@ pub fn quiet_link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
     response.widget_info(|| crate::a11y::labelled(egui::Role::Link, true, label));
     let hv = crate::motion::hover(ui, response.id, response.hovered());
     let ink = lerp_color(t.colors.subtle_foreground, t.colors.foreground, hv);
-    let base = rect.top() + g.rows.first().map_or(g.size().y, |r| r.row.height())
-        - t.typography.compact * 0.24;
-    ui.painter().galley(rect.min, g, ink);
+    // The text and its underline sit in the middle of the target.
+    let pos = pos2(rect.left(), rect.center().y - g.size().y / 2.0);
+    let base =
+        pos.y + g.rows.first().map_or(g.size().y, |r| r.row.height()) - t.typography.compact * 0.24;
+    let text_w = g.size().x;
+    ui.painter().galley(pos, g, ink);
     ui.painter().hline(
-        rect.left()..=rect.right(),
+        rect.left()..=(rect.left() + text_w),
         (base + (t.spacing.s1 - t.sizes.stroke)).round() + 0.5,
         Stroke::new(
             t.sizes.stroke,

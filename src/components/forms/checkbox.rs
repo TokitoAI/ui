@@ -148,6 +148,9 @@ pub(super) fn check_row(
     );
     let hv = crate::motion::hover(ui, response.id.with("hover"), response.hovered());
 
+    // The box centres on the first line of text; a description below does not pull it down.
+    let text_top = rect.top() + (row_h - text_h) / 2.0;
+    let box_centre_y = (text_top + label_h / 2.0).max(rect.top() + box_side / 2.0);
     let box_rect = Rect::from_min_size(
         pos2(
             if crate::theme::is_rtl(ui.ctx()) {
@@ -155,17 +158,18 @@ pub(super) fn check_row(
             } else {
                 rect.left()
             },
-            rect.center().y - box_side / 2.0,
+            box_centre_y - box_side / 2.0,
         ),
         Vec2::splat(box_side),
     );
     // A checkbox box reads as a square, `radius_sm` on an 18 pt box looks
     // like a circle, so use the tighter `radius_xs`.
-    ui.painter().rect_filled(
-        box_rect,
-        t.radius.rounding_xs(),
-        lerp_color(t.colors.card, t.colors.primary, on),
-    );
+    let mut fill = lerp_color(t.colors.card, t.colors.primary, on);
+    if response.is_pointer_button_down_on() {
+        fill = crate::theme::pressed(fill, t);
+    }
+    ui.painter()
+        .rect_filled(box_rect, t.radius.rounding_xs(), fill);
     let border = lerp_color(
         lerp_color(t.colors.border, t.colors.border_strong, hv),
         t.colors.primary,
@@ -213,7 +217,6 @@ pub(super) fn check_row(
     } else {
         rect.left() + box_side + gap
     };
-    let text_top = rect.top() + (row_h - text_h) / 2.0;
     ui.painter()
         .galley(pos2(text_x, text_top), label_galley, t.colors.foreground);
     if let Some(g) = desc_galley {

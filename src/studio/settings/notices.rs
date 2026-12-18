@@ -342,7 +342,8 @@ fn paint_notice(
         ui.painter()
             .rect_filled(rect, radius, t.colors.row_hover.gamma_multiply(hv));
     }
-    crate::focus::ring(ui, &response);
+    // Rows touch the card's border, so the ring goes inside the row.
+    crate::focus::ring_inset(ui, &response, rect.shrink(t.sizes.stroke));
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -427,7 +428,10 @@ fn paint_notice(
         t.typography.weight_regular,
     );
     fmt.font_id = egui::FontId::monospace(t.typography.micro);
-    let tg = fit_galley(ui, notice.text, fmt, inner_w - t.spacing.s5, usize::MAX);
+    // Wrap to the viewport without discarding line breaks supplied by the host.
+    let mut job = egui::text::LayoutJob::single_section(notice.text.to_owned(), fmt);
+    job.wrap.max_width = (inner_w - t.spacing.s3 * 2.0).max(t.spacing.half);
+    let tg = ui.fonts_mut(|fonts| fonts.layout_job(job));
     let rest_h = rest_g.as_ref().map_or(0.0, |g| g.size().y + t.spacing.s3);
     let panel_h = tg.size().y + t.spacing.s5;
     let body_h = t.spacing.s1 + rest_h + panel_h + t.spacing.s4;
@@ -453,7 +457,8 @@ fn paint_notice(
         Stroke::new(t.sizes.stroke, t.colors.border),
         StrokeKind::Inside,
     );
-    let text_x = start_edge(ui, panel, t.spacing.s3);
+    // Licence text is Latin prose: it reads from the left in either direction.
+    let text_x = panel.left() + t.spacing.s3;
     ui.painter().galley(
         pos2(text_x, panel.top() + t.spacing.s3),
         tg,

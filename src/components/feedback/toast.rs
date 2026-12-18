@@ -24,7 +24,7 @@ use web_time::Instant;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToastKind {
-    /// A neutral message: `primary` accent, info icon. Expires after [`ToastStack::DEFAULT_TTL`]. The default.
+    /// A neutral message: `info` accent, info icon. Expires after [`ToastStack::DEFAULT_TTL`]. The default.
     #[default]
     Info,
     /// A completed action: `success` accent, check icon. Expires after [`ToastStack::DEFAULT_TTL`].
@@ -49,7 +49,7 @@ impl ToastKind {
     /// The kind's accent colour (icon, border).
     fn accent(self, t: &Tokens) -> Color32 {
         match self {
-            ToastKind::Info => t.colors.primary,
+            ToastKind::Info => t.colors.info,
             ToastKind::Success => t.colors.success,
             ToastKind::Warning => t.colors.warning,
             ToastKind::Error => t.colors.destructive,
@@ -1006,36 +1006,57 @@ fn button(
         });
     }
 }
-fn card(
-    ui: &mut Ui,
-    t: &Tokens,
-    toast: &Toast,
-    opts: &Toaster<'_>,
-    controls: &mut Vec<(Id, u64)>,
-    out: &mut ToasterResponse,
-) -> Response {
+/// The room a toast has on this screen, without its own margins.
+fn available_width(ctx: &egui::Context, t: &Tokens) -> f32 {
+    (ctx.content_rect().width() - t.spacing.s8 * 2.).max(t.sizes.target_size)
+}
+/// The sizes a toast's layout follows from, shared by the card and by the stack
+/// that aligns the cards.
+struct Measure {
+    compact: bool,
+    loading: bool,
+    neutral: bool,
+    close: bool,
+    padding: f32,
+    width: f32,
+    icon: f32,
+    icon_space: f32,
+    close_space: f32,
+    action_space: f32,
+    inline: bool,
+    message: Option<std::sync::Arc<egui::Galley>>,
+}
+impl Measure {
+    /// The width of the toast inside its margins, when it is as wide as its content.
+    fn inline_width(&self) -> f32 {
+        self.icon_space
+            + self.close_space
+            + self.action_space
+            + self.message.as_ref().map_or(0., |m| m.size().x)
+    }
+    /// The width of the card with its margins and border.
+    fn outer_width(&self, t: &Tokens) -> f32 {
+        let inner = if self.inline {
+            self.inline_width()
+        } else {
+            self.width
+        };
+        inner + 2. * (t.spacing.s3 + t.sizes.stroke)
+    }
+}
+fn measure(ui: &Ui, t: &Tokens, toast: &Toast, opts: &Toaster<'_>) -> Measure {
     let compact = toast.style == ToastStyle::Line;
     let loading = toast.extra.tone == Some(ToastTone::Loading);
     let neutral = toast.extra.tone == Some(ToastTone::Default);
-    let accent = if neutral {
-        t.colors.muted_foreground
-    } else {
-        toast.kind.accent(t)
-    };
-    let rich = match toast.kind {
-        ToastKind::Info => t.colors.info_soft,
-        ToastKind::Success => t.colors.success_soft,
-        ToastKind::Warning => t.colors.warning_soft,
-        ToastKind::Error => t.colors.destructive_soft,
-    };
     let close = toast.dismissible()
         && (toast.until.is_none() || opts.close_button && !(opts.legacy && compact));
+    // A compact toast keeps the focus ring of its buttons inside the card.
     let padding = if compact {
-        t.spacing.s1
+        focus::reach(t) + t.spacing.half
     } else {
         t.spacing.s2_5
     };
-    let available = (ui.ctx().content_rect().width() - t.spacing.s8 * 2.).max(t.sizes.target_size);
+    let available = available_width(ui.ctx(), t);
     let width = available.min(t.feedback.toast_width);
     let icon = if compact {
         t.spacing.s3_5
@@ -1058,6 +1079,64 @@ fn card(
         && toast.extra.description.is_empty()
         && toast.extra.cancel.is_none()
         && inline_text_width >= t.sizes.control_lg;
+    // An inline toast is as wide as its text, up to the text width.
+    let message = inline.then(|| {
+        elided(
+            ui,
+            &toast.message,
+            egui::FontId::proportional(t.typography.label),
+            t.colors.foreground,
+            inline_text_width,
+        )
+    });
+    Measure {
+        compact,
+        loading,
+        neutral,
+        close,
+        padding,
+        width,
+        icon,
+        icon_space,
+        close_space,
+        action_space,
+        inline,
+        message,
+    }
+}
+fn card(
+    ui: &mut Ui,
+    t: &Tokens,
+    toast: &Toast,
+    opts: &Toaster<'_>,
+    controls: &mut Vec<(Id, u64)>,
+    out: &mut ToasterResponse,
+) -> Response {
+    let Measure {
+        compact,
+        loading,
+        neutral,
+        close,
+        padding,
+        width,
+        icon,
+        icon_space,
+        close_space,
+        action_space,
+        inline,
+        message,
+    } = measure(ui, t, toast, opts);
+    let accent = if neutral {
+        t.colors.muted_foreground
+    } else {
+        toast.kind.accent(t)
+    };
+    let rich = match toast.kind {
+        ToastKind::Info => t.colors.info_soft,
+        ToastKind::Success => t.colors.success_soft,
+        ToastKind::Warning => t.colors.warning_soft,
+        ToastKind::Error => t.colors.destructive_soft,
+    };
     let frame = egui::Frame::popup(ui.style())
         .fill(if opts.rich_colors && !neutral {
             t.colors.card.blend(rich)
@@ -1079,36 +1158,77 @@ fn card(
             ui.set_width(width);
         }
         let message_w = (width - icon_space - close_space).max(t.sizes.target_size);
-        let inline_width = icon_space + close_space + action_space + inline_text_width;
+        let inline_width =
+            icon_space + close_space + action_space + message.as_ref().map_or(0., |m| m.size().x);
+        // The header row is as tall as the message line or a control,
+        // whichever is more. The first line of text sits in its middle, and
+        // the icon and the close button centre on that line's capitals.
+        // Measure the actual elided line. Hidden lines must not grow the card.
+        let probe = message.clone().unwrap_or_else(|| {
+            ui.painter().layout_no_wrap(
+                toast.message.lines().next().unwrap_or_default().to_owned(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                t.colors.foreground,
+            )
+        });
+        let line_h = probe.size().y;
+        let row_h = line_h.max(focus::target(t, Vec2::ZERO).y).max(if inline {
+            t.feedback.toast_button_height
+        } else {
+            0.
+        });
+        let lead = (row_h - line_h) / 2.;
+        let cap_y = theme::cap_center_y(&probe, egui::pos2(0., lead));
+        // A slot `w` wide and a row tall; the content starts `top` down.
+        let slot = |ui: &mut Ui, w: f32, top: f32, add: &mut dyn FnMut(&mut Ui)| {
+            ui.allocate_ui_with_layout(vec2(w, row_h), Layout::top_down(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.y = 0.;
+                ui.add_space(top.max(0.));
+                add(ui);
+            });
+        };
         ui.allocate_ui_with_layout(
-            vec2(
-                if inline { inline_width } else { width },
-                t.feedback.toast_button_height,
-            ),
-            theme::horizontal(ui.ctx(), if inline { Align::Center } else { Align::Min }),
+            vec2(if inline { inline_width } else { width }, row_h),
+            theme::horizontal(ui.ctx(), Align::Min),
             |ui| {
                 ui.spacing_mut().item_spacing.x = t.spacing.s2;
                 if loading {
-                    spinner(ui, t, icon);
+                    let d = t.spacing.s3;
+                    slot(ui, icon, cap_y - d / 2., &mut |ui| {
+                        spinner(ui, t, d);
+                    });
                 } else if !neutral {
-                    ui.label(
-                        RichText::new(toast.kind.icon())
-                            .color(accent)
-                            .font(icons::font(icon)),
+                    let (slot_rect, _) =
+                        ui.allocate_exact_size(vec2(icon, row_h), egui::Sense::hover());
+                    ui.painter().text(
+                        egui::pos2(slot_rect.center().x, slot_rect.top() + cap_y),
+                        Align2::CENTER_CENTER,
+                        toast.kind.icon(),
+                        icons::font(icon),
+                        accent,
                     );
                 }
-                if inline {
-                    let message = elided(
-                        ui,
-                        &toast.message,
-                        egui::FontId::proportional(t.typography.label),
-                        t.colors.foreground,
-                        inline_text_width,
+                if let Some(message) = message.clone() {
+                    let text_w = message.size().x;
+                    ui.allocate_ui_with_layout(
+                        vec2(text_w, row_h),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.add_space(lead);
+                            let label = ui.add(egui::Label::new(message).selectable(false));
+                            let _ = Tooltip::new(toast.message.as_str()).show(&label, t);
+                        },
                     );
-                    let label = ui.add(egui::Label::new(message).selectable(false));
-                    let _ = Tooltip::new(toast.message.as_str()).show(&label, t);
                     if let Some(action) = &toast.action {
-                        button(ui, t, toast, action, controls, &mut out.actions);
+                        let top = (row_h - t.feedback.toast_button_height) / 2.;
+                        let (width, _) = {
+                            let galley =
+                                button_galley(ui, t, ButtonKind::Secondary, None, &action.0);
+                            (label_text_button_width(t, None, &galley), ())
+                        };
+                        slot(ui, width, top, &mut |ui| {
+                            button(ui, t, toast, action, controls, &mut out.actions);
+                        });
                     }
                 } else {
                     let align = if theme::is_rtl(ui.ctx()) {
@@ -1121,6 +1241,8 @@ fn card(
                         Layout::top_down(align),
                         |ui| {
                             ui.set_width(message_w);
+                            ui.spacing_mut().item_spacing.y = 0.;
+                            ui.add_space(lead);
                             ui.add(
                                 egui::Label::new(
                                     RichText::new(&toast.message).color(t.colors.foreground),
@@ -1128,6 +1250,7 @@ fn card(
                                 .wrap(),
                             );
                             if !toast.extra.description.is_empty() {
+                                ui.add_space(t.spacing.s1);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(&toast.extra.description)
@@ -1136,39 +1259,53 @@ fn card(
                                     .wrap(),
                                 );
                             }
+                            ui.add_space(lead);
                         },
                     );
                 }
                 if close {
                     let side = t.sizes.target_size;
-                    let r = Button::icon(icons::ph::X)
-                        .frame(ButtonFrame::OnHover)
-                        .height(side)
-                        .ink(t.colors.muted_foreground)
-                        .glyph_size(side * 0.5)
-                        .tab_stop(focus::notice_tab_stop(ui))
-                        .show(ui, t);
-                    a11y::button(&r, "Dismiss notification");
-                    controls.push((r.id, toast.id));
-                    if Tooltip::new("Dismiss notification").show(&r, t).clicked() {
-                        out.dismissed.push(toast.id);
-                    }
+                    slot(ui, side, cap_y - side / 2., &mut |ui| {
+                        let r = Button::icon(icons::ph::X)
+                            .frame(ButtonFrame::OnHover)
+                            .height(side)
+                            .ink(t.colors.muted_foreground)
+                            .glyph_size(side * 0.5)
+                            .tab_stop(focus::notice_tab_stop(ui))
+                            .show(ui, t);
+                        a11y::button(&r, "Dismiss notification");
+                        controls.push((r.id, toast.id));
+                        if Tooltip::new("Dismiss notification").show(&r, t).clicked() {
+                            out.dismissed.push(toast.id);
+                        }
+                    });
                 }
             },
         );
         if !inline && (toast.action.is_some() || toast.extra.cancel.is_some()) {
-            ui.allocate_ui_with_layout(
-                vec2(width, t.feedback.toast_button_height),
-                theme::horizontal(ui.ctx(), Align::Center).with_main_wrap(true),
-                |ui| {
-                    if let Some(action) = &toast.action {
-                        button(ui, t, toast, action, controls, &mut out.actions);
-                    }
-                    if let Some(cancel) = &toast.extra.cancel {
-                        button(ui, t, toast, cancel, controls, &mut out.cancelled);
-                    }
-                },
-            );
+            // The buttons line up with the message, under it.
+            let avail = ui.available_rect_before_wrap();
+            let area = if theme::is_rtl(ui.ctx()) {
+                egui::Rect::from_min_max(
+                    avail.min,
+                    egui::pos2(avail.max.x - icon_space, avail.max.y),
+                )
+            } else {
+                egui::Rect::from_min_max(
+                    egui::pos2(avail.min.x + icon_space, avail.min.y),
+                    avail.max,
+                )
+            };
+            let layout = theme::horizontal(ui.ctx(), Align::Center).with_main_wrap(true);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(layout), |ui| {
+                ui.set_height(t.feedback.toast_button_height);
+                if let Some(action) = &toast.action {
+                    button(ui, t, toast, action, controls, &mut out.actions);
+                }
+                if let Some(cancel) = &toast.extra.cancel {
+                    button(ui, t, toast, cancel, controls, &mut out.cancelled);
+                }
+            });
         }
     });
     let r = shown.response;
@@ -1340,11 +1477,19 @@ pub fn toaster(
         .show(ctx, |ui| {
             a11y::group(ui, id.with("region"), Role::Region, opts.name, |ui| {
                 ui.spacing_mut().item_spacing.y = t.spacing.s2;
-                for toast in visible {
-                    ui.push_id(toast.id, |ui| {
-                        card(ui, t, toast, &opts, &mut controls, &mut out);
-                    });
-                }
+                // A narrower card hugs the edge the stack is anchored to. The
+                // stack is as wide as its widest card.
+                let widest = visible
+                    .iter()
+                    .map(|toast| measure(ui, t, toast, &opts).outer_width(t))
+                    .fold(0., f32::max);
+                ui.allocate_ui_with_layout(vec2(widest, 0.), Layout::top_down(anchor.x()), |ui| {
+                    for toast in visible {
+                        ui.push_id(toast.id, |ui| {
+                            card(ui, t, toast, &opts, &mut controls, &mut out);
+                        });
+                    }
+                });
             });
         });
     out.response = Some(area.response);

@@ -133,14 +133,9 @@ fn avatar_draws_the_picture_instead_of_initials_once_loaded() {
         });
         assert!(has_texture_mesh(&shapes, tex.id()), "picture is drawn");
         assert!(!has_text(&shapes), "no initials over a picture");
-        case.render(
+        snapshot_picture(
+            case,
             "actions/avatar_draws_the_picture_instead_of_initials_once_loaded",
-            [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
-            },
         );
     });
 }
@@ -169,14 +164,9 @@ fn a_wide_picture_is_cropped_to_a_centred_square() {
         for v in &mesh.vertices {
             assert!((v.pos - pos2(20.0, 20.0)).length() <= 20.51);
         }
-        case.render(
+        snapshot_picture(
+            case,
             "actions/a_wide_picture_is_cropped_to_a_centred_square",
-            [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
-            },
         );
     });
 }
@@ -197,14 +187,9 @@ fn the_feather_is_half_a_physical_pixel_at_any_scale() {
                 .fold(0.0_f32, f32::max);
             assert!((far - (20.0 + 0.5 / ppp)).abs() < 0.01, "ppp {ppp}: {far}");
         }
-        case.render(
+        snapshot_picture(
+            case,
             "actions/the_feather_is_half_a_physical_pixel_at_any_scale",
-            [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
-            },
         );
     });
 }
@@ -253,18 +238,38 @@ fn a_picture_is_feathered_and_ringed_at_the_scale_it_is_painted_at() {
                 .any(|s| matches!(s, Shape::Circle(c) if c.stroke.width > 0.0)),
             "no ring without a picture"
         );
-        case.render(
+        snapshot_picture(
+            case,
             "actions/a_picture_is_feathered_and_ringed_at_the_scale_it_is_painted_at",
-            [360.0, 100.0],
-            |ui, t| {
-                let tex = test_texture(ui.ctx(), 32, 16);
-                let picture = Some(AvatarPicture::of(&tex));
-                avatar_with_picture(ui, t, "ada@example.com", "Ada Lovelace", picture, 40.0);
-            },
         );
     });
 }
 
 fn has_text(shapes: &[egui::Shape]) -> bool {
     shapes.iter().any(|s| matches!(s, egui::Shape::Text(_)))
+}
+
+/// Records an avatar that shows a picture. The texture handle outlives the frames, so the
+/// picture is really there, and the frame is checked for it before it is recorded.
+fn snapshot_picture(case: &mut testing::Steps, name: &str) {
+    let t = case.tokens;
+    let texture = std::cell::RefCell::new(None);
+    let mut h = testing::builder(t)
+        .with_size(vec2(360.0, 100.0))
+        .build_ui(|ui| {
+            let mut slot = texture.borrow_mut();
+            let tex = slot.get_or_insert_with(|| test_texture(ui.ctx(), 32, 16));
+            let picture = Some(AvatarPicture::of(tex));
+            avatar_with_picture(ui, &t, "ada@example.com", "Ada Lovelace", picture, 40.0);
+        });
+    h.run_steps(3);
+    let id = texture.borrow().as_ref().expect("texture").id();
+    let mut drawn = false;
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Mesh(m) = shape {
+            drawn |= m.texture_id == id;
+        }
+    });
+    assert!(drawn, "{name}: the picture is in the frame");
+    case.snapshot(&mut h, name);
 }

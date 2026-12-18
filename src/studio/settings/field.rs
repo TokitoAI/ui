@@ -118,10 +118,10 @@ pub fn inline_text_field(
         t.colors.border
     };
     ui.painter().rect_stroke(
-        rect.shrink(t.sizes.stroke * 0.5),
+        rect,
         r,
         Stroke::new(t.sizes.stroke, border),
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
 
     let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
@@ -234,6 +234,20 @@ pub fn inline_text_field(
             pos2(edit_end.x().max(rect.left() + t.spacing.s7), rect.bottom()),
         )
     };
+    // Centre the capitals, not the line box: the line box reserves room for
+    // descenders, which sits the ink about a pixel high.
+    let probe = ui.fonts_mut(|f| {
+        f.layout_no_wrap(
+            "H".to_owned(),
+            egui::FontId::proportional(t.typography.label),
+            egui::Color32::PLACEHOLDER,
+        )
+    });
+    let line_top = edit_rect.center().y - probe.size().y / 2.0;
+    let edit_rect = edit_rect.translate(vec2(
+        0.0,
+        rect.center().y - crate::theme::cap_center_y(&probe, pos2(0.0, line_top)),
+    ));
     let mut edit_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(edit_rect)
@@ -241,9 +255,11 @@ pub fn inline_text_field(
     );
     edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
     let mut edit = crate::keyboard::guard_enter(ui.ctx(), egui::TextEdit::singleline(value));
-    if rtl {
-        edit = edit.align(egui::Align2::RIGHT_CENTER);
-    }
+    edit = edit.align(if rtl {
+        egui::Align2::RIGHT_CENTER
+    } else {
+        egui::Align2::LEFT_CENTER
+    });
     let response = edit_ui.add(
         edit.clip_text(true)
             .id(id)
@@ -254,6 +270,7 @@ pub fn inline_text_field(
                     .color(t.colors.muted_foreground),
             )
             .frame(egui::Frame::NONE)
+            .min_size(edit_rect.size())
             .desired_width(edit_rect.width()),
     );
     crate::a11y::node(&response, |n| {

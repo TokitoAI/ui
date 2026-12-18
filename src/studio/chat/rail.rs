@@ -227,28 +227,46 @@ fn expanded_rail(
                         },
                     );
 
-                    // Composer at bottom, push to bottom of available space.
-                    ui.with_layout(
-                        Layout::bottom_up(Align::Min).with_cross_justify(true),
-                        |ui| {
-                            if let Some(action) =
+                    // The composer sits at the bottom of the rail. Its own stack
+                    // reads top-down, so the bottom-anchored slot is sized from
+                    // the card's height on the previous frame.
+                    let ctx = ui.ctx().clone();
+                    let height_id = ui.scope_id().with("ai_helper_composer_height");
+                    let known = ctx
+                        .data(|d| d.get_temp::<f32>(height_id))
+                        .unwrap_or_else(|| {
+                            chat_composer_card_height(t, t.studio.chat_composer_editor_min_height)
+                        });
+                    ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                        let width = ui.available_width();
+                        let slot = ui.allocate_ui_with_layout(
+                            vec2(width, known),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.set_width(width);
                                 chat_composer(ui, t, composer, &labels.ai_helper_composer_hint)
-                            {
-                                match action {
-                                    ComposerAction::Submit(s) => {
-                                        out = Some(AiHelperRailAction::Submit(s))
-                                    }
-                                    ComposerAction::Stop => out = Some(AiHelperRailAction::Stop),
-                                    ComposerAction::RemoveAttachment(id) => {
-                                        out = Some(AiHelperRailAction::RemoveAttachment(id))
-                                    }
-                                    ComposerAction::AttachClicked => {
-                                        out = Some(AiHelperRailAction::AttachClicked)
-                                    }
+                            },
+                        );
+                        let height = slot.response.rect.height();
+                        if (height - known).abs() > 0.5 {
+                            ctx.data_mut(|d| d.insert_temp(height_id, height));
+                            ctx.request_repaint();
+                        }
+                        if let Some(action) = slot.inner {
+                            match action {
+                                ComposerAction::Submit(s) => {
+                                    out = Some(AiHelperRailAction::Submit(s))
+                                }
+                                ComposerAction::Stop => out = Some(AiHelperRailAction::Stop),
+                                ComposerAction::RemoveAttachment(id) => {
+                                    out = Some(AiHelperRailAction::RemoveAttachment(id))
+                                }
+                                ComposerAction::AttachClicked => {
+                                    out = Some(AiHelperRailAction::AttachClicked)
                                 }
                             }
-                        },
-                    );
+                        }
+                    });
                 },
             )
         });

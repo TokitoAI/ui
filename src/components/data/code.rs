@@ -4,6 +4,7 @@
 //! the active theme tokens, so a theme switch recolours the block without
 //! parsing the source again.
 use super::DataDensity;
+use crate::components::ScrollAreaExt as _;
 use crate::{
     a11y,
     components::{text_button, ButtonKind},
@@ -165,9 +166,10 @@ impl<'a> CodeBlock<'a> {
     }
     setters!(
         /// Set the language to colour the source as, by name or file extension (`"Rust"`, `"rs"`).
-        /// An unknown or empty language shows plain text. It is also shown in the header.
+        /// An unknown or empty language shows plain text. A nonempty language appears
+        /// as a badge when the file name has no extension.
         language: &'a str,
-        /// Set a file name shown in the header beside the language. Empty shows none.
+        /// Set the file name shown in the header. A file extension hides the language badge.
         filename: &'a str,
         /// Set whether long lines wrap instead of scrolling sideways. Default: `false`.
         wrap: bool,
@@ -289,13 +291,20 @@ pub fn code_block(
                                     },
                                 );
                             }
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(format!("{}  {}", opts.filename, opts.language))
-                                        .color(t.colors.muted_foreground),
-                                )
-                                .truncate(),
-                            );
+                            if !opts.filename.is_empty() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(opts.filename)
+                                            .color(t.colors.muted_foreground),
+                                    )
+                                    .truncate(),
+                                );
+                            }
+                            let named_by_extension =
+                                std::path::Path::new(opts.filename).extension().is_some();
+                            if !opts.language.is_empty() && !named_by_extension {
+                                crate::components::badge(ui, t, opts.language);
+                            }
                         },
                     );
                     ui.separator();
@@ -353,7 +362,7 @@ pub fn code_block(
                     .id_salt(id.with("code"))
                     .max_height(opts.max_height)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| {
+                    .show_themed(ui, t, |ui| {
                         // Source order and the line-number gutter stay LTR in both locales.
                         ui.spacing_mut().item_spacing.y = 0.;
                         for (i, line) in opts.source.split('\n').enumerate() {
