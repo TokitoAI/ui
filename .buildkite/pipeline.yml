@@ -18,9 +18,10 @@ steps:
   - label: ":rust: ci"
     key: ci
     command: .buildkite/steps/ci.sh
-    # Keep the queue limit during rollout. Each agent now has its own target cache.
-    concurrency: 1
-    concurrency_group: "tokito-ui/target-volume"
+    # Each agent has its own Cargo target. Use a new group so legacy jobs
+    # sharing one volume keep their original single-job limit.
+    concurrency: 2
+    concurrency_group: "tokito-ui/agent-builds"
 
   # Runs after `ci`, so the build cache has the wasm. Fails on any axe violation, keyboard trap,
   # console error or content security policy violation, and attaches the screenshots.
@@ -28,5 +29,5 @@ steps:
     depends_on: ci
     command: .buildkite/steps/site-audit.sh
     # Limit demand on the same build hosts as ci.
-    concurrency: 1
-    concurrency_group: "tokito-ui/target-volume"
+    concurrency: 2
+    concurrency_group: "tokito-ui/agent-builds"
