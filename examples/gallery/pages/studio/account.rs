@@ -28,7 +28,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
 
     ui.label("Read-only memberships and a switcher with a plan line");
     ui.horizontal(|ui| {
-        let memberships = info.clone().allow_org_switching(false);
+        let memberships = info.allow_org_switching(false);
         let plain = account_chip(ui, t, &memberships);
         if let Some(action) = account_menu(&plain, t, "gallery_account_menu", &memberships) {
             last_choice(ui, "account_menu", Some(format!("{action:?}")));
