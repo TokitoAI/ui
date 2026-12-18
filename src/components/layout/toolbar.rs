@@ -308,13 +308,17 @@ impl<'a> Toolbar<'a> {
 
                 frame.show(ui, |ui| match self.orientation {
                     ToolbarOrientation::Horizontal => {
+                        let row_h_key = self.id.with("row_h");
+                        let tallest_before =
+                            ui.data(|d| d.get_temp::<f32>(row_h_key).unwrap_or(0.0));
                         let row_h = self
                             .height
                             .unwrap_or(t.sizes.control_md)
-                            .max(t.sizes.target_size);
+                            .max(t.sizes.target_size)
+                            .max(tallest_before);
                         let (row, _) = ui
                             .allocate_exact_size(vec2(ui.available_width(), row_h), Sense::hover());
-                        let clip = row.intersect(ui.clip_rect());
+                        let clip = ring_clip(ui, t, row);
                         let rtl = crate::theme::is_rtl(ui.ctx());
                         let end_w_key = self.id.with("end_w");
                         let prev_end_w = ui.data(|d| d.get_temp::<f32>(end_w_key).unwrap_or(0.0));
@@ -333,7 +337,7 @@ impl<'a> Toolbar<'a> {
                                 .max_rect(start_rect)
                                 .layout(crate::theme::horizontal(ui.ctx(), Align::Center)),
                         );
-                        start_ui.set_clip_rect(start_rect.intersect(clip));
+                        start_ui.set_clip_rect(ring_clip(ui, t, start_rect).intersect(clip));
                         start_ui.spacing_mut().item_spacing.x = t.spacing.s2;
                         {
                             let mut slot = ToolbarSlot {
@@ -382,8 +386,14 @@ impl<'a> Toolbar<'a> {
                         }
 
                         let measured_end_w = end_ui.min_rect().width();
-                        if (measured_end_w - prev_end_w).abs() > 0.5 {
-                            ui.data_mut(|d| d.insert_temp(end_w_key, measured_end_w));
+                        let tallest = start_ui.min_rect().height().max(end_ui.min_rect().height());
+                        if (measured_end_w - prev_end_w).abs() > 0.5
+                            || (tallest - tallest_before).abs() > 0.5
+                        {
+                            ui.data_mut(|d| {
+                                d.insert_temp(end_w_key, measured_end_w);
+                                d.insert_temp(row_h_key, tallest);
+                            });
                             ui.ctx().request_repaint();
                         }
                     }
@@ -491,10 +501,12 @@ pub fn toolbar_labeled(
         crate::a11y::node_by_id(ui.ctx(), uid, |n| {
             n.set_orientation(egui::accesskit::Orientation::Horizontal);
         });
-        let row_h = height.max(t.sizes.target_size);
+        let row_h_key = id.with("row_h");
+        let tallest_before = ui.data(|d| d.get_temp::<f32>(row_h_key).unwrap_or(0.0));
+        let row_h = height.max(t.sizes.target_size).max(tallest_before);
         let (row, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::hover());
-        let clip = row.intersect(ui.clip_rect());
+        let clip = ring_clip(ui, t, row);
         let rtl = crate::theme::is_rtl(ui.ctx());
         let right_w_key = id.with("right_w");
         let prev_right_w = ui.data(|d| d.get_temp::<f32>(right_w_key).unwrap_or(0.0));
@@ -518,7 +530,7 @@ pub fn toolbar_labeled(
                 .max_rect(left_rect)
                 .layout(crate::theme::horizontal(ui.ctx(), Align::Center)),
         );
-        left.set_clip_rect(left_rect.intersect(clip));
+        left.set_clip_rect(ring_clip(ui, t, left_rect).intersect(clip));
         left.spacing_mut().item_spacing.x = t.spacing.s2;
         add_left(&mut left);
 
@@ -539,8 +551,12 @@ pub fn toolbar_labeled(
         add_right(&mut right);
 
         let measured_right_w = right.min_rect().width();
-        if (measured_right_w - prev_right_w).abs() > 0.5 {
-            ui.data_mut(|d| d.insert_temp(right_w_key, measured_right_w));
+        let tallest = left.min_rect().height().max(right.min_rect().height());
+        if (measured_right_w - prev_right_w).abs() > 0.5 || (tallest - tallest_before).abs() > 0.5 {
+            ui.data_mut(|d| {
+                d.insert_temp(right_w_key, measured_right_w);
+                d.insert_temp(row_h_key, tallest);
+            });
             ui.ctx().request_repaint();
         }
         response
@@ -577,4 +593,11 @@ pub fn toolbar(
     add_right: impl FnOnce(&mut Ui),
 ) -> Response {
     toolbar_labeled(ui, t, None, height, add_left, add_right)
+}
+
+/// The clip for the controls in `area`: the area grown by the focus ring's reach, so a ring or a
+/// trigger at the edge of the row is not cut, and held inside the clip of the enclosing ui.
+fn ring_clip(ui: &Ui, t: &Tokens, area: Rect) -> Rect {
+    area.expand(crate::focus::reach(t))
+        .intersect(ui.clip_rect())
 }

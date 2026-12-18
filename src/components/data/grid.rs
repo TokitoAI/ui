@@ -5,13 +5,16 @@
 //! selection) in a [`GridState`] and asks you only for the data: row keys, a
 //! comparison, a search test and a closure that draws one cell.
 use super::*;
-use crate::components::{Select, SelectPosition};
+use crate::components::{
+    engine::Align as PopupAlign, CheckState, DropdownMenu, MenuItem, Placement, Select,
+    SelectPosition,
+};
 use crate::{
     a11y,
     components::{checkbox, search_field, text_button, ButtonKind},
     keyboard, theme, Tokens,
 };
-use egui::{Id, Key, Response, Ui};
+use egui::{Align, Id, Key, Response, Ui};
 use std::{cmp::Ordering, collections::HashSet, num::NonZeroUsize, ops::Range};
 
 /// The part of a grid that outlives one frame. Keep one per [`data_grid`].
@@ -231,7 +234,12 @@ fn pager(ui: &mut Ui, t: &Tokens, state: &mut GridState, sizes: &[NonZeroUsize])
     if total == 0 {
         return;
     }
-    ui.horizontal_wrapped(|ui| {
+    let layout = theme::horizontal(ui.ctx(), Align::Center).with_main_wrap(true);
+    let row = egui::vec2(
+        ui.available_width(),
+        ui.spacing().interact_size.y.max(t.sizes.control_sm),
+    );
+    ui.allocate_ui_with_layout(row, layout, |ui| {
         ui.label(format!(
             "{} selected · {} results",
             state.selected.len(),
@@ -400,31 +408,37 @@ pub fn data_grid(
                     );
                 }
                 if opts.columns_menu && !columns.is_empty() {
-                    let r = ui.menu_button("Columns", |ui| {
-                        for col in columns {
-                            let mut shown = !state.hidden.contains(&col.id);
-                            let last = shown
-                                && columns
-                                    .iter()
-                                    .filter(|c| !state.hidden.contains(&c.id))
-                                    .count()
-                                    == 1;
-                            if ui
-                                .add_enabled_ui(col.hideable && !last, |ui| {
-                                    checkbox(ui, t, &mut shown, col.column.label, None)
-                                })
-                                .inner
-                                .changed()
-                            {
-                                if shown {
-                                    state.hidden.remove(&col.id);
-                                } else {
-                                    state.hidden.insert(col.id);
+                    let trigger =
+                        text_button(ui, t, ButtonKind::Secondary, "Columns", t.sizes.control_sm);
+                    let _ = DropdownMenu::new(ui.scope_id().with("columns"))
+                        .placement(
+                            Placement::below(t)
+                                .align(PopupAlign::Start)
+                                .side_offset(t.spacing.s1 + crate::focus::reach(t)),
+                        )
+                        .show(&trigger, t, |m| {
+                            for col in columns {
+                                let mut shown = !state.hidden.contains(&col.id);
+                                let last = shown
+                                    && columns
+                                        .iter()
+                                        .filter(|c| !state.hidden.contains(&c.id))
+                                        .count()
+                                        == 1;
+                                let mut check = CheckState::from(shown);
+                                let item = MenuItem::new(col.column.label)
+                                    .disabled(!col.hideable || last)
+                                    .keep_open(true);
+                                if m.checkbox_item_with(item, &mut check).changed() {
+                                    shown = check == CheckState::On;
+                                    if shown {
+                                        state.hidden.remove(&col.id);
+                                    } else {
+                                        state.hidden.insert(col.id);
+                                    }
                                 }
                             }
-                        }
-                    });
-                    crate::focus::ring(ui, &r.response);
+                        });
                 }
             });
             if !ready || columns.is_empty() {
@@ -574,7 +588,7 @@ pub fn data_grid(
                 let mut all = count > 0 && count == eligible_keys.len();
                 let r = ui
                     .add_enabled_ui(!eligible_keys.is_empty(), |ui| {
-                        checkbox(ui, t, &mut all, "Select page", None)
+                        theme::row(ui, |ui| checkbox(ui, t, &mut all, "Select page", None)).inner
                     })
                     .inner;
                 if r.changed() {
@@ -652,6 +666,7 @@ pub fn data_grid(
                 active,
                 header: state.header.then_some(col),
                 focused,
+                editing: state.editing,
                 multiple: opts.selection == DataSelection::Multiple,
                 clicked_col: &mut clicked_col,
                 owner,

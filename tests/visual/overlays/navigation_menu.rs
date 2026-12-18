@@ -56,21 +56,29 @@ fn bar(
     viewport: bool,
     rtl: bool,
 ) -> Harness<'static, Bar> {
-    let mut h = testing::builder(t)
-        .with_size(vec2(560.0, 320.0))
-        .build_ui_state(
-            move |ui, b: &mut Bar| {
-                if rtl {
-                    theme::set_direction(ui.ctx(), theme::Direction::Rtl);
-                }
-                ui.add_space(8.0);
-                menu(ui, &t, b, orientation, viewport);
-            },
-            Bar {
-                open: None,
-                clicked: vec![],
-            },
-        );
+    bar_in(t, orientation, viewport, rtl, vec2(560.0, 320.0))
+}
+
+fn bar_in(
+    t: Tokens,
+    orientation: NavigationOrientation,
+    viewport: bool,
+    rtl: bool,
+    size: egui::Vec2,
+) -> Harness<'static, Bar> {
+    let mut h = testing::builder(t).with_size(size).build_ui_state(
+        move |ui, b: &mut Bar| {
+            if rtl {
+                theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+            }
+            ui.add_space(8.0);
+            menu(ui, &t, b, orientation, viewport);
+        },
+        Bar {
+            open: None,
+            clicked: vec![],
+        },
+    );
     h.run_steps(4);
     h
 }
@@ -296,5 +304,33 @@ fn navigation_menu_vertical_opens_beside_the_bar() {
         let panel = h.get_by_role_and_label(Role::Link, "Tooltip").rect();
         assert!(panel.left() > second.right(), "{panel:?} beside {second:?}");
         case.snapshot(&mut h, "overlays/navigation-vertical-open");
+    });
+}
+
+/// A vertical bar in a window with little room beside it: the panel is cut
+/// down to the room, so it never runs off the window.
+#[test]
+fn a_vertical_navigation_panel_stays_inside_a_narrow_window() {
+    testing::steps(|case| {
+        let size = vec2(300.0, 320.0);
+        let mut h = bar_in(
+            case.tokens,
+            NavigationOrientation::Vertical,
+            true,
+            false,
+            size,
+        );
+        h.get_by_label("Components").focus();
+        h.run_steps(2);
+        h.key_press(Key::ArrowRight);
+        h.run_steps(8);
+        assert_eq!(h.state().open, Some(1));
+        let panel = h.get_by_role_and_label(Role::Group, "Components").rect();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        assert!(
+            screen.expand(0.5).contains_rect(panel),
+            "panel {panel:?} runs out of the window {screen:?}"
+        );
+        case.snapshot(&mut h, "overlays/navigation-vertical-narrow");
     });
 }

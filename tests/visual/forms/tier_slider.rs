@@ -493,3 +493,26 @@ fn a_single_stop_or_none_renders_without_panicking() {
         );
     });
 }
+
+/// V34: the hover ghost on a stop is outlined in `border_strong`, so it shows on a light card.
+#[test]
+fn the_hover_ghost_has_a_visible_outline() {
+    let palette = Tokens::light();
+    let mut h = harness(palette, &[1, 10, 100], 1);
+    h.run_steps(2);
+    let y = track_y(palette, &h);
+    h.hover_at(pos2(stop_x(palette, &h, 2) - 2.0, y));
+    h.run_steps(2);
+    let ghost_outline = {
+        let mut found = false;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Circle(c) = shape {
+                found |= c.stroke.color == palette.colors.border_strong
+                    && (c.radius - palette.sizes.slider_thumb_radius).abs() < 1e-3
+                    && (c.stroke.width - palette.sizes.stroke).abs() < 1e-3;
+            }
+        });
+        found
+    };
+    assert!(ghost_outline, "no border_strong outline on the ghost thumb");
+}

@@ -46,6 +46,9 @@ mod card_hit_target;
 #[path = "layout/docked_footer.rs"]
 mod docked_footer;
 
+#[path = "layout/polish_d.rs"]
+mod polish_d;
+
 #[path = "layout/tab_bar.rs"]
 mod tab_bar;
 

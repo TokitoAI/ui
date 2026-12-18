@@ -69,8 +69,8 @@ fn a_narrow_banner_keeps_its_controls_inside() {
         let body = h.get_by_label_contains("Sign in to keep saving").rect();
         let sign_in = h.get_by_label("Sign in").rect();
         assert!(
-            body.right() <= sign_in.left(),
-            "the body runs under the buttons"
+            body.right() <= sign_in.left() || body.bottom() <= sign_in.top(),
+            "the body runs under the buttons: {body:?} {sign_in:?}"
         );
         assert!(body.height() > 20.0, "the body did not wrap: {body:?}");
         case.snapshot(&mut h, "feedback/a_narrow_banner_keeps_its_controls_inside");

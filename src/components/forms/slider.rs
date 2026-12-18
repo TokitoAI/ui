@@ -547,6 +547,11 @@ pub(super) fn tier_control(
                 t.sizes.slider_thumb_radius,
                 t.colors.primary_soft,
             );
+            painter.circle_stroke(
+                pos2(xs[i], track_y),
+                t.sizes.slider_thumb_radius,
+                Stroke::new(t.sizes.stroke, t.colors.border_strong),
+            );
         }
 
         // Thumb, with a focus ring.

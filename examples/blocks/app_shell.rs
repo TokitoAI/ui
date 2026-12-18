@@ -1,7 +1,7 @@
 //! An app shell: a sidebar that collapses to an icon rail, a header with a breadcrumb and a page of items.
 use tokito_ui::components::*;
 use tokito_ui::icons::ph;
-use tokito_ui::Tokens;
+use tokito_ui::{focus, theme, Tokens};
 
 use super::command_palette::{Command, Palette};
 
@@ -121,7 +121,9 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
             |sb| {
                 let collapsed = sb.is_icon_collapsed();
                 sb.header(|ui| {
-                    ui.horizontal(|ui| {
+                    let size = egui::vec2(ui.available_width(), t.sizes.control_md);
+                    let layout = theme::horizontal(ui.ctx(), egui::Align::Center);
+                    ui.allocate_ui_with_layout(size, layout, |ui| {
                         let _ = icon_avatar(ui, t, ph::CIRCUITRY, t.sizes.control_md);
                         if !collapsed {
                             ui.strong("Workbench");
@@ -180,6 +182,10 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                             },
                             |_| {},
                             |ui| {
+                                // The sidebar trigger at the start edge has an invisible hit
+                                // box around its glyph; give the end the same inset.
+                                let side = egui::vec2(t.sizes.control_sm, t.sizes.control_sm);
+                                ui.add_space((focus::target(t, side).x - t.sizes.icon_md) / 2.0);
                                 let _ = avatar(ui, t, "Jane Lee", t.sizes.control_md);
                                 let _ = kbd_row(ui, t, &["Ctrl", "K"]);
                             },

@@ -78,6 +78,17 @@ pub fn chip_layout(t: &Tokens, max_w: f32, avatar: f32, name_w: f32, org_w: f32)
     }
 }
 
+/// The org beside the name, with its separator dot on the side that faces the
+/// name: before the org in left-to-right text, after it in right-to-left text,
+/// where the name sits to its right.
+pub(super) fn org_text(rtl: bool, org: &str) -> String {
+    if rtl {
+        format!("{org} ·")
+    } else {
+        format!("· {org}")
+    }
+}
+
 /// One line of `text` no wider than `max_w`, ending in "…" when cut.
 pub(crate) fn elided_galley(
     ui: &Ui,
@@ -208,7 +219,9 @@ pub fn account_chip_attention(
     attention: bool,
 ) -> Response {
     let label = info.label();
-    let org = info.active_org().map(|o| format!("· {}", o.name));
+    let org = info
+        .active_org()
+        .map(|o| org_text(crate::theme::is_rtl(ui.ctx()), o.name));
     let name_g = weighted_galley(
         ui,
         &label,

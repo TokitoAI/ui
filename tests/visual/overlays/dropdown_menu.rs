@@ -55,7 +55,7 @@ fn account_menu(m: &mut MenuUi<'_>, s: &mut St) {
     });
     m.separator();
     m.group(Some("Team"), |m| {
-        m.item(MenuItem::new("Team"));
+        m.item(MenuItem::new("Team").inset(true));
         m.sub_menu(MenuItem::new("Invite users").icon(ph::USER_PLUS), |m| {
             if m.item(MenuItem::new("Email")).clicked() {
                 s.picked.push("Email");
@@ -65,7 +65,7 @@ fn account_menu(m: &mut MenuUi<'_>, s: &mut St) {
                 m.item(MenuItem::new("Slack"));
             });
         });
-        m.item(MenuItem::new("New team").shortcut("⌘+T"));
+        m.item(MenuItem::new("New team").inset(true).shortcut("⌘+T"));
     });
     m.separator();
     m.checkbox_item("Status bar", &mut s.status_bar);
@@ -693,14 +693,17 @@ fn menu_labels_name_every_separator_including_a_submenus() {
                         m.group(None, |m| {
                             m.item(MenuItem::new("Billing"));
                             m.separator();
+                            m.item(MenuItem::new("Invoices"));
                         });
                         m.scroll("rows", |m| {
                             m.item(MenuItem::new("Scrolled"));
                             m.separator();
+                            m.item(MenuItem::new("Archived"));
                         });
                         m.sub_menu(MenuItem::new("Invite"), |m| {
                             m.item(MenuItem::new("Email"));
                             m.separator();
+                            m.item(MenuItem::new("Phone"));
                         });
                     });
             });

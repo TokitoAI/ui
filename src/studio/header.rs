@@ -276,11 +276,10 @@ pub fn studio_header_with(
                 Stroke::new(t.sizes.stroke, t.colors.border),
             );
             ui.add_space(t.spacing.s3);
-        },
-        |ui| {
-            // Budget the row before drawing it (see `header_budget` for the
-            // shrink order). The slot keeps its room, so it is never
-            // overlapped or pushed off; the name and status give way.
+
+            // The name and status share the leading row with the brand. Budget
+            // from the divider to the far edge, reserving the account slot
+            // before drawing either label (see `header_budget`).
             let sp = ui.spacing().item_spacing.x;
             let avail = ui.available_width();
             let (acct_full, acct_least) =
@@ -315,8 +314,18 @@ pub fn studio_header_with(
             });
             let name_cap =
                 (avail - status_budget - budget.account_w - sp).clamp(0.0, t.sizes.panel_width);
-            // Too little room for even "a…": the name is not drawn.
-            let show_name = name_cap >= t.studio.project_name_hide_width;
+            // Too little room for three glyphs and the ellipsis: a fragment like
+            // "A v…" says nothing, so the name is not drawn at all.
+            let hide_width = {
+                let font = TextStyle::Body.resolve(ui.style());
+                let widest = ui.fonts_mut(|f| {
+                    f.layout_no_wrap("MMM…".to_owned(), font, egui::Color32::PLACEHOLDER)
+                        .size()
+                        .x
+                });
+                widest.max(t.studio.project_name_hide_width)
+            };
+            let show_name = name_cap >= hide_width;
             if !show_name {
                 // nothing to draw
             } else if *is_editing {
@@ -346,21 +355,26 @@ pub fn studio_header_with(
                     resp.request_focus();
                 }
             } else {
+                // The editor pads its text by this much; the label does the
+                // same, so starting a rename moves nothing.
+                let pad = vec2(t.spacing.s2, t.spacing.s1);
                 let galley = crate::studio::account::elided_galley(
                     ui,
                     project_name.as_str(),
                     TextStyle::Body.resolve(ui.style()),
                     t.colors.subtle_foreground,
-                    name_cap,
+                    (name_cap - 2.0 * pad.x).max(0.0),
                 );
-                let (rect, resp) =
-                    ui.allocate_exact_size(crate::focus::target(t, galley.size()), Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(
+                    crate::focus::target(t, galley.size() + 2.0 * pad),
+                    Sense::click(),
+                );
                 crate::focus::ring(ui, &resp);
                 resp.widget_info(|| {
                     crate::a11y::labelled(egui::Role::Button, true, project_name.as_str())
                 });
-                ui.painter()
-                    .galley(rect.min, galley, t.colors.subtle_foreground);
+                let pos = rect.center() - galley.size() / 2.0;
+                ui.painter().galley(pos, galley, t.colors.subtle_foreground);
                 if resp.clicked() {
                     *is_editing = true;
                 }
@@ -385,6 +399,7 @@ pub fn studio_header_with(
                 }
             }
         },
+        |_| {},
         |ui| {
             let out = crate::studio::account::account_slot_with(
                 ui,

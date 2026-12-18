@@ -176,13 +176,15 @@ fn integer_editor(
         Stroke::new(t.sizes.stroke, validation.border(t, border)),
         egui::StrokeKind::Inside,
     );
-    let edit_rect = rect.shrink2(vec2(t.spacing.s2, 0.0));
+    let mut edit_rect = rect.shrink2(vec2(t.spacing.s2, 0.0));
+    edit_rect.max.y -= super::editors::centring_nudge(ui, edit_rect.height());
     let mut edit_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(edit_rect)
             .layout(Layout::right_to_left(Align::Center)),
     );
-    edit_ui.set_clip_rect(edit_rect.intersect(ui.clip_rect()));
+    // The text is laid out inside `edit_rect`, but the caret at its end needs room beyond it.
+    edit_ui.set_clip_rect(rect.shrink(t.sizes.stroke).intersect(ui.clip_rect()));
     let mut immutable = buf.as_str();
     let edit_buffer: &mut dyn egui::TextBuffer = if readonly { &mut immutable } else { &mut buf };
     let response = edit_ui.add(

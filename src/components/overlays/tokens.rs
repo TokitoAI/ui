@@ -63,6 +63,10 @@ pub struct OverlayTokens {
     pub command_width: f32,
     /// The tallest the command palette's result list grows before it scrolls.
     pub command_list_height: f32,
+    /// How far down the screen the command palette's top edge sits, as a
+    /// fraction of the screen height. The palette hangs from this line, so it
+    /// does not re-centre as the results change.
+    pub command_top_fraction: f32,
     /// Calendar day cell side.
     pub calendar_cell: f32,
 }
@@ -106,6 +110,7 @@ impl OverlayTokens {
             enter_scale: 0.95,
             command_width: t.sizes.panel_width + t.spacing.s7 + t.spacing.s1,
             command_list_height: t.sizes.menu_scroll_height + t.sizes.menu_row_height * 2.5,
+            command_top_fraction: 0.15,
             calendar_cell: t.sizes.control_md - t.spacing.half,
         }
     }

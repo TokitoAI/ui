@@ -1,5 +1,6 @@
 //! The settings dialog's frame: a sidebar beside a scrolling content area.
 use super::start_of;
+use crate::components::ScrollAreaExt as _;
 use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::{pos2, vec2, Rect, Sense, Stroke, Ui, UiBuilder};
@@ -118,7 +119,7 @@ pub fn settings_shell(
     egui::ScrollArea::vertical()
         .id_salt(egui::Id::unique(content_id))
         .auto_shrink([false, false])
-        .show(&mut main_ui, |ui| {
+        .show_themed(&mut main_ui, t, |ui| {
             egui::Frame::new()
                 .inner_margin(egui::Margin {
                     left: t.studio.settings_pad_x as i8,

@@ -386,10 +386,10 @@ pub fn attachment(
         let h = k.attachment_progress_height;
         let inset = t.radius.md + t.sizes.stroke;
         let span = (width - inset * 2.0).max(0.0);
-        let y = rect.bottom() - h - t.sizes.stroke;
+        let y = rect.bottom() - h - t.sizes.stroke - t.spacing.half;
         let track = Rect::from_min_size(pos2(rect.left() + inset, y), vec2(span, h));
         ui.painter()
-            .rect_filled(track, t.radius.full, t.colors.muted);
+            .rect_filled(track, t.radius.full, t.colors.border);
         let fill_w = span * p.clamp(0.0, 1.0);
         let bar = if rtl {
             Rect::from_min_size(pos2(track.right() - fill_w, y), vec2(fill_w, h))
@@ -411,13 +411,16 @@ pub fn attachment(
 
     let mut actions = Vec::with_capacity(opts.actions.len());
     for (n, (glyph, name)) in opts.actions.iter().enumerate() {
+        // On a tile the plate sits in the card's top corner, clear of the
+        // thumbnail's glyph, which is centred in the media.
+        let edge = if vertical { t.spacing.s1 } else { pad };
         let x = if rtl {
-            rect.left() + pad + action_side * n as f32
+            rect.left() + edge + action_side * n as f32
         } else {
-            rect.right() - pad - action_side * (n as f32 + 1.0)
+            rect.right() - edge - action_side * (n as f32 + 1.0)
         };
         let y = if vertical {
-            rect.top() + pad
+            rect.top() + edge
         } else {
             rect.center().y - action_side * 0.5
         };
@@ -477,9 +480,11 @@ pub fn attachment(
     }
 }
 
-fn fade(ui: &Ui, rect: Rect, color: Color32, towards_right: bool) {
+/// A fade over the edge of the row: `color` at the row's outer edge, clearing
+/// toward its inside. `at_left` says which physical edge it covers.
+fn fade(ui: &Ui, rect: Rect, color: Color32, at_left: bool) {
     let clear = color.gamma_multiply(0.0);
-    let (a, b) = if towards_right {
+    let (a, b) = if at_left {
         (color, clear)
     } else {
         (clear, color)
@@ -493,6 +498,10 @@ fn fade(ui: &Ui, rect: Rect, color: Color32, towards_right: bool) {
     mesh.add_triangle(0, 2, 3);
     ui.painter().add(Shape::mesh(mesh));
 }
+
+/// What a measured right-to-left row gets beyond its content, so it never wraps. It is not
+/// content, so it never counts as hidden.
+const RTL_SLACK: f32 = 1.0;
 
 /// Width an unmeasured right-to-left row is laid out in, once.
 const RTL_UNMEASURED_ROOM: f32 = 100_000.0;
@@ -572,7 +581,7 @@ fn group_inner<R>(
             // The first frame has no measure yet: give it room to spare, so
             // nothing runs off the left edge of a bounded layout.
             let room = if known_w > 0.0 {
-                known_w.max(view_w) + 1.0
+                known_w.max(view_w) + RTL_SLACK
             } else {
                 RTL_UNMEASURED_ROOM
             };
@@ -618,19 +627,20 @@ fn group_inner<R>(
         ),
     );
     let offset = scroll.state.clamped_offset().x;
-    let max = (scroll.content_size.x - rect.width()).max(0.0);
+    let slack = if rtl && known_w > 0.0 { RTL_SLACK } else { 0.0 };
+    let max = (scroll.content_size.x - slack - rect.width()).max(0.0);
     let fade_w = t.studio.kit.fade_width;
     // The fades follow what is hidden at each physical edge.
     if offset > 0.5 {
         let side = Rect::from_min_size(rect.min, vec2(fade_w, rect.height()));
-        fade(ui, side, fade_color, false);
+        fade(ui, side, fade_color, true);
     }
     if offset < max - 0.5 {
         let side = Rect::from_min_size(
             pos2(rect.right() - fade_w, rect.top()),
             vec2(fade_w, rect.height()),
         );
-        fade(ui, side, fade_color, true);
+        fade(ui, side, fade_color, false);
     }
     if let Some(r) = &focus {
         if crate::focus::is_focus_visible(ui, r) {

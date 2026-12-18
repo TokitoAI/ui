@@ -36,7 +36,7 @@ pub fn floating_help_button(ui: &mut Ui, t: &Tokens) -> Response {
     let side = t.spacing.s6;
     let (rect, response) =
         ui.allocate_exact_size(crate::focus::target(t, Vec2::splat(side)), Sense::click());
-    crate::focus::ring(ui, &response);
+    crate::focus::ring_circle(ui, &response, rect.center(), side * 0.5);
     let help = crate::studio::labels::StudioLabels::get(ui.ctx())
         .help
         .clone();

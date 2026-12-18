@@ -1,6 +1,7 @@
 //! The twelve blocks, each running at its designed size.
 use egui::{vec2, Ui};
 use tokito_ui::components as c;
+use tokito_ui::components::ScrollAreaExt as _;
 
 use super::{band, Tone};
 use crate::app::Page;
@@ -64,7 +65,7 @@ fn viewer(ui: &mut Ui, cx: &Cx, page: &mut Page) {
             .auto_shrink([false, false])
             .max_height(design_height)
             .id_salt(("block-viewer", block.slug()))
-            .show(ui, |ui| {
+            .show_themed(ui, t, |ui| {
                 ui.set_min_size(vec2(
                     design_width.min(width.max(design_width)),
                     design_height,

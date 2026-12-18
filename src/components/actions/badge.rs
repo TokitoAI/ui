@@ -4,7 +4,7 @@
 //! shared variants and an icon, and a [`BadgeVariant::Link`](super::BadgeVariant::Link) badge is a link. For a
 //! tone wash that reports a state, use [`status_badge`](super::status_badge).
 use crate::tokens::Tokens;
-use egui::{vec2, Color32, Response, Sense, Stroke, TextStyle, Ui};
+use egui::{vec2, Color32, Rect, Response, Sense, Stroke, TextStyle, Ui};
 
 /// A small bordered pill, a count or status chip, e.g. next to a heading.
 ///
@@ -141,12 +141,15 @@ impl<'a> Badge<'a> {
         size.x += icon_w;
         let link = self.variant == super::BadgeVariant::Link;
         let sense = if link { Sense::click() } else { Sense::hover() };
-        let allocated = if link {
-            crate::focus::target(t, size)
+        // The badge keeps its own size in the layout; a link only grows its hit area to a target.
+        let id = ui.next_auto_id();
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let hit = if link {
+            Rect::from_center_size(rect.center(), crate::focus::target(t, size))
         } else {
-            size
+            rect
         };
-        let (rect, mut response) = ui.allocate_exact_size(allocated, sense);
+        let mut response = ui.interact(hit, id, sense);
         if link && ui.input(|i| i.key_pressed(egui::Key::Space) && !i.key_pressed(egui::Key::Enter))
         {
             response.flags -= egui::response::Flags::FAKE_PRIMARY_CLICKED;

@@ -204,9 +204,7 @@ pub(super) fn toggle_popup(
     } else {
         Align::Start
     };
-    let placement = Placement::below(&t)
-        .align(align)
-        .side_offset(t.spacing.s1_5);
+    let placement = Placement::below(&t).align(align);
     let style = menu_surface::Style {
         width: MenuWidth::Auto,
         min_width: look.width,

@@ -279,6 +279,24 @@ fn the_switching_label_can_be_translated() {
         open_menu(&mut h);
         assert!(has(&h, "Changement…"));
         assert!(!has(&h, "Switching…"));
+        let mut spinner_left = None;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Circle(circle) = shape {
+                if circle.stroke.color
+                    == case
+                        .tokens
+                        .colors
+                        .primary
+                        .gamma_multiply(case.tokens.opacity.spinner_track)
+                {
+                    spinner_left =
+                        Some(circle.center.x - circle.radius - circle.stroke.width * 0.5);
+                }
+            }
+        });
+        let gap =
+            spinner_left.expect("switching spinner") - testing::text_span(&h, "Acme Robotics").1;
+        assert!(gap >= case.tokens.spacing.s3 - 0.5, "org gap {gap}");
         case.snapshot(&mut h, "studio/org_switcher-switching-translated");
     });
 }

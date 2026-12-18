@@ -54,7 +54,7 @@ impl Gallery {
         let [width, height] = id.size();
         egui::ScrollArea::horizontal()
             .id_salt("gallery_block_scroll")
-            .show(ui, |ui| {
+            .show_themed(ui, t, |ui| {
                 egui::Frame::new()
                     .stroke(egui::Stroke::new(t.sizes.stroke, t.colors.border))
                     .show(ui, |ui| {

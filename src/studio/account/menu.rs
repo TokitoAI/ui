@@ -113,9 +113,16 @@ pub fn account_menu_with(
             } else {
                 String::new()
             };
+            // MenuRow paints the spinner s3 from the hint, but budgets s1_5
+            // for that space and s2_5 before the spinner. Reserve s3 on both
+            // sides for a switching org, leaving the name to elide first.
+            let mut row_tokens = *t;
+            if org.switching {
+                row_tokens.spacing.s1_5 = t.spacing.s3 * 2.0 - t.spacing.s2_5;
+            }
             let row = menu_row(
                 ui,
-                t,
+                &row_tokens,
                 MenuRow {
                     mark: Some(org.name),
                     label: org.name,
@@ -190,17 +197,36 @@ pub fn account_menu_with(
 /// # });
 /// ```
 pub fn menu_item_with_hint(ui: &mut Ui, t: &Tokens, glyph: &str, label: &str, hint: &str) -> bool {
-    menu_row(
+    // "Sign out" has an arrow that leaves to the right and no mirrored twin in
+    // the icon font. The row reserves the icon's slot and the glyph is painted
+    // reflected over it.
+    let mirrored = glyph == icons::ph::SIGN_OUT && crate::theme::is_rtl(ui.ctx());
+    let response = menu_row(
         ui,
         t,
         MenuRow {
-            icon: Some(glyph),
+            icon: if mirrored { None } else { Some(glyph) },
+            indent: mirrored,
             label,
             hint,
             ..Default::default()
         },
-    )
-    .clicked()
+    );
+    if mirrored {
+        let side = t.sizes.icon_md;
+        let centre = egui::pos2(
+            response.rect.right() - t.spacing.s2 - side * 0.5,
+            response.rect.center().y,
+        );
+        crate::studio::mirrored::paint_mirrored(
+            ui.painter(),
+            centre,
+            glyph,
+            icons::font(side),
+            t.colors.subtle_foreground,
+        );
+    }
+    response.clicked()
 }
 
 const ORG_DIGITS: [egui::Key; 9] = [

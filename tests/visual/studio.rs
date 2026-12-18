@@ -174,3 +174,6 @@ mod tokens_wired;
 
 #[path = "studio/direction.rs"]
 mod direction;
+
+#[path = "studio/polish.rs"]
+mod polish;

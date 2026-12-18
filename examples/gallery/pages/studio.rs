@@ -218,7 +218,7 @@ impl Gallery {
                                 .id_salt("gallery_chat_history")
                                 .auto_shrink([false, false])
                                 .max_height(180.0)
-                                .show(ui, |ui| {
+                                .show_themed(ui, t, |ui| {
                                     tokito_ui::studio::chat_bubble(ui, t, tokito_ui::studio::BubbleKind::Assistant, |ui| {
                                         ui.label(
                                             egui::RichText::new(

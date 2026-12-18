@@ -531,6 +531,7 @@ impl<'a> Carousel<'a> {
                                 UiBuilder::new()
                                     .id_salt(sid)
                                     .max_rect(srect)
+                                    .layout(crate::theme::vertical(ui.ctx()))
                                     .accessibility_role(egui::Role::Group),
                             );
                             child.set_clip_rect(srect.intersect(vp_rect).intersect(ui.clip_rect()));
@@ -992,13 +993,10 @@ fn draw_carousel_btn_at(
     } else {
         0.0
     };
-    let fill = if !enabled {
-        t.colors.card.gamma_multiply(t.opacity.disabled)
-    } else {
-        lerp_color(t.colors.card, t.colors.card_hover, hv)
-    };
+    // Opaque in every state: the arrows float over a slide, and a see-through disc reads as hollow.
+    let fill = lerp_color(t.colors.popover, t.colors.card_hover, hv);
     let border = if !enabled {
-        t.colors.border.gamma_multiply(t.opacity.disabled)
+        lerp_color(t.colors.popover, t.colors.border, t.opacity.disabled)
     } else {
         lerp_color(t.colors.border, t.colors.border_strong, hv)
     };

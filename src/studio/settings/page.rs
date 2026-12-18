@@ -209,7 +209,7 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
             t.colors.subtle_foreground,
             t.typography.weight_regular,
         ),
-        ui.available_width() - t.spacing.s1,
+        ui.available_width(),
         usize::MAX,
     );
     let (rect, response) =
@@ -217,7 +217,7 @@ pub fn settings_footnote(ui: &mut Ui, t: &Tokens, text: &str) {
     // A note is text, not a heading: it would crowd the page's outline.
     crate::a11y::describe(&response, egui::Role::Label, text);
     ui.painter().galley(
-        pos2(start_edge(ui, rect, t.spacing.half), rect.top()),
+        pos2(start_edge(ui, rect, 0.0), rect.top()),
         g,
         t.colors.subtle_foreground,
     );

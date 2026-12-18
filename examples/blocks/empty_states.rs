@@ -131,17 +131,12 @@ fn no_results(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
     if matches.is_empty() {
         let heading = format!("No parts match \"{}\"", s.query.trim());
         let mut clear = false;
-        empty_panel(
-            ui,
-            t,
-            "no_results",
-            ph::MAGNIFYING_GLASS,
-            &heading,
-            "Check the spelling or clear the search.",
-            |ui| {
+        let _ = Empty::new(ui, "no_results", &heading)
+            .media_icon(ph::MAGNIFYING_GLASS, EmptyMediaVariant::Icon)
+            .description("Check the spelling or clear the search.")
+            .show_with_content(ui, t, |ui| {
                 clear = link(ui, t, "Clear search").clicked();
-            },
-        );
+            });
         if clear {
             s.query.clear();
             action = Some(Action::ClearSearch);

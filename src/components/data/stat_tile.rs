@@ -140,7 +140,11 @@ pub fn stat_tile_with(
         description,
     } = opts;
     let width = width.min(ui.available_width()).max(t.sizes.target_size);
-    let pad = density.pad(t);
+    let pad = match density {
+        DataDensity::Compact => t.spacing.s3,
+        DataDensity::Default => t.spacing.s4,
+        DataDensity::Comfortable => t.spacing.s5,
+    };
     let cap = elided(
         ui,
         caption,
@@ -151,7 +155,7 @@ pub fn stat_tile_with(
     let val = elided(
         ui,
         value,
-        egui::FontId::proportional(t.typography.label),
+        egui::FontId::proportional(t.typography.title),
         t.colors.foreground,
         width - pad * 2.0,
     );
@@ -197,13 +201,14 @@ pub fn stat_tile_with(
     } else {
         (0.0, false)
     };
-    let (mut fill, border) = if highlighted {
+    let (mut fill, wash, border) = if highlighted {
         (
-            lerp_color(
+            t.colors.card,
+            Some(lerp_color(
                 t.colors.primary_soft.gamma_multiply(t.opacity.selection),
                 t.colors.primary_soft,
                 hv,
-            ),
+            )),
             Some(t.colors.primary.gamma_multiply(egui::lerp(
                 t.opacity.stat_border..=t.opacity.stat_border_hover,
                 hv,
@@ -212,19 +217,23 @@ pub fn stat_tile_with(
     } else if hv > 0.001 {
         (
             lerp_color(t.colors.card, t.colors.card_hover, hv),
+            None,
             Some(t.colors.border.gamma_multiply(hv)),
         )
     } else {
-        (t.colors.card, None)
+        (t.colors.card, None, None)
     };
     if pressed {
         fill = lerp_color(fill, t.colors.background, t.opacity.stat_dim);
     }
-    ui.painter().rect_filled(rect, t.radius.rounding_sm(), fill);
+    ui.painter().rect_filled(rect, t.radius.rounding_md(), fill);
+    if let Some(wash) = wash {
+        ui.painter().rect_filled(rect, t.radius.rounding_md(), wash);
+    }
     if let Some(b) = border {
         ui.painter().rect_stroke(
-            rect.shrink(t.sizes.stroke * 0.5),
-            t.radius.rounding_sm(),
+            rect,
+            t.radius.rounding_md(),
             Stroke::new(t.sizes.stroke, b),
             egui::StrokeKind::Inside,
         );

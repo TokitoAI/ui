@@ -153,7 +153,7 @@ impl ChatColors {
     pub fn light() -> Self {
         Self {
             bubble_bg: Color32::from_rgb(0xff, 0xff, 0xff),
-            bubble_bg_user: Color32::from_rgb(0xf0, 0xfa, 0xf7),
+            bubble_bg_user: Color32::from_rgb(0xdc, 0xf0, 0xea),
             avatar_bg: Color32::from_rgb(0xd8, 0xef, 0xea),
             avatar_bg_user: Color32::from_rgb(0xe6, 0xea, 0xef),
         }
@@ -191,7 +191,7 @@ impl Default for StudioOpacity {
             activity_dot: 0.75,
             activity_rest: 0.35,
             activity_peak: 0.9,
-            plan_border: 0.45,
+            plan_border: 0.75,
             plan_inner_border: 0.10,
             pill_hover_gain: 0.5,
             send_hover_gain: 0.15,
@@ -326,7 +326,7 @@ pub struct StudioTokens {
     pub opacity: StudioOpacity,
     /// The width, in points, the project name in [`studio_header`](crate::studio::studio_header) keeps while the account chip and the status label shrink first. Only when that is not enough does the name shrink below it.
     pub project_name_min_width: f32,
-    /// Below this width, in points, the header drops the project name box altogether.
+    /// Below this width, in points, or below the width of three wide glyphs and an ellipsis if that is more, the header drops the project name box altogether.
     pub project_name_hide_width: f32,
     /// The height of one collapsed licence notice row, in points.
     pub notice_row_height: f32,

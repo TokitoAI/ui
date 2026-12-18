@@ -58,11 +58,14 @@ pub fn toggle(ui: &mut Ui, t: &Tokens, value: &mut bool, label: &str) -> Respons
 
     let rtl = crate::theme::is_rtl(ui.ctx());
     let track_rect = Rect::from_min_size(
-        if rtl {
-            pos2(rect.right() - track.x, rect.top())
-        } else {
-            rect.min
-        },
+        pos2(
+            if rtl {
+                rect.right() - track.x
+            } else {
+                rect.left()
+            },
+            rect.center().y - track.y / 2.0,
+        ),
         track,
     );
     ui.painter().rect_filled(

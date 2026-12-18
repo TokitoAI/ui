@@ -98,35 +98,61 @@ impl Menubar {
             .inner_margin(egui::Margin::same(t.spacing.s1 as i8))
             .shadow(t.elevation.sm);
         let row_height = crate::focus::target(t, vec2(0.0, t.sizes.control_compact)).y;
-        let (inner, mut state, items) = frame
-            .show(ui, |ui| {
-                ui.scope_builder(
-                    UiBuilder::new()
-                        .id_salt(id)
-                        .accessibility_role(Role::MenuBar),
-                    |ui| {
-                        let size = vec2(ui.available_width(), row_height);
-                        let layout = crate::theme::horizontal(&ctx, Cross::Center);
-                        ui.allocate_ui_with_layout(size, layout, |ui| {
-                            ui.spacing_mut().item_spacing.x = t.spacing.s1;
-                            let mut bar = MenubarUi {
-                                ui,
-                                t,
-                                id,
-                                state,
-                                index: 0,
-                                items: Vec::new(),
-                                labels,
-                            };
-                            let r = add(&mut bar);
-                            (r, bar.state, bar.items)
-                        })
-                        .inner
-                    },
-                )
+        // Under RTL the row of triggers starts at the right, so it cannot
+        // shrink to its content by itself: remember its width and give the
+        // bar that much, against the end edge.
+        let rtl = crate::theme::is_rtl(&ctx);
+        let width_key = id.with("tokito_ui.bar_width");
+        let known: Option<f32> = ctx.data(|d| d.get_temp(width_key));
+        let pad = frame.total_margin().sum().x;
+        let mut used = 0.0;
+        let draw = |ui: &mut Ui| {
+            frame
+                .show(ui, |ui| {
+                    ui.scope_builder(
+                        UiBuilder::new()
+                            .id_salt(id)
+                            .accessibility_role(Role::MenuBar),
+                        |ui| {
+                            let size = vec2(ui.available_width(), row_height);
+                            let layout = crate::theme::horizontal(&ctx, Cross::Center);
+                            let row = ui.allocate_ui_with_layout(size, layout, |ui| {
+                                ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                                let mut bar = MenubarUi {
+                                    ui,
+                                    t,
+                                    id,
+                                    state,
+                                    index: 0,
+                                    items: Vec::new(),
+                                    labels,
+                                };
+                                let r = add(&mut bar);
+                                (r, bar.state, bar.items)
+                            });
+                            used = row.response.rect.width();
+                            row.inner
+                        },
+                    )
+                    .inner
+                })
                 .inner
-            })
-            .inner;
+        };
+        let (inner, mut state, items) = match known.filter(|_| rtl) {
+            Some(width) => {
+                ui.with_layout(egui::Layout::top_down(Cross::Max), |ui| {
+                    let layout = egui::Layout::top_down(Cross::Min);
+                    ui.allocate_ui_with_layout(vec2(width + pad, 0.0), layout, draw)
+                        .inner
+                })
+                .inner
+            }
+            None => draw(ui),
+        };
+        if rtl && known.is_none_or(|w| (w - used).abs() > 0.5) {
+            ctx.data_mut(|d| d.insert_temp(width_key, used));
+            ctx.request_discard("menubar width changed");
+        }
         move_between_menus(&ctx, &mut state, &items);
         let enabled: Vec<_> = items
             .iter()
@@ -214,10 +240,7 @@ impl MenubarUi<'_> {
         }
         let mut open = self.state.open == Some(index) && enabled;
         let gap = t.spacing.s1;
-        let placement = Placement::below(t)
-            .align(Align::Start)
-            .side_offset(t.spacing.s2)
-            .align_offset(-gap);
+        let placement = Placement::below(t).align(Align::Start).align_offset(-gap);
         let out = DropdownMenu::from_id(menu)
             .modal(false)
             .placement(placement)
@@ -255,7 +278,6 @@ fn bar_trigger(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool, open: bool) 
             Sense::hover()
         },
     );
-    crate::focus::ring(ui, &response);
     crate::a11y::describe(&response, Role::MenuItem, label);
     crate::a11y::set_has_popup(&response.ctx, response.id, egui::accesskit::HasPopup::Menu);
     if !enabled {
@@ -271,6 +293,7 @@ fn bar_trigger(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool, open: bool) 
         t.radius.rounding_sm(),
         t.colors.row_hover.gamma_multiply(hv),
     );
+    crate::focus::ring_inset(ui, &response, rect);
     let ink = if enabled {
         t.colors.foreground
     } else {

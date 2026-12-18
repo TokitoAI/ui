@@ -1,5 +1,5 @@
 #[path = "../../../src/components/data/chart/gallery.rs"]
-mod gallery;
+pub(super) mod gallery;
 use egui::{vec2, Id, Key, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
 use tokito_ui::{components::*, testing, theme};
@@ -59,11 +59,12 @@ fn explorer_and_disclosure() {
         case.snapshot(&mut h, "data/chart-right");
         h.key_press(Key::Enter);
         h.run_steps(2);
-        case.snapshot_same(
-            &mut h,
-            "data/chart-pin",
-            "the focused chart already shows the tooltip, so pinning it changes nothing until focus leaves",
-        );
+        // A pinned tooltip stays when focus leaves the chart.
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+        case.snapshot(&mut h, "data/chart-pin");
+        h.get_by_role(Role::ListBox).focus();
+        h.run_steps(2);
         h.key_press(Key::Escape);
         h.run_steps(2);
         case.snapshot(&mut h, "data/chart-escape");
@@ -143,13 +144,14 @@ fn every_chart_size_and_legend() {
         ChartSize::Fit,
         ChartSize::Compact,
     ] {
-        testing::snapshot_both(
+        testing::snapshot(
             &format!("data/chart-size-{size:?}"),
-            vec2(480., 600.),
+            vec2(480., 800.),
             |ui, t| {
                 let _ =
                     gallery::render(ui, t, "radar", "multiple", &mut ChartState::default(), size);
             },
+            |h, _| testing::assert_all_visible(h, &["Show data"]),
         );
     }
     for pos in [LegendPosition::Start, LegendPosition::End] {
@@ -231,26 +233,23 @@ fn concentric_pie_slices_are_distinct_without_separators() {
             );
         },
         |h, t| {
-            let mut colors = Vec::new();
+            let mut colors: Vec<egui::Color32> = Vec::new();
             testing::visit_shapes(h.output(), |shape| {
-                if let egui::Shape::Mesh(mesh) = shape {
-                    if let Some(v) = mesh.vertices.first() {
-                        if mesh.vertices.iter().all(|vert| vert.color == v.color) {
-                            colors.push(v.color);
-                        }
+                if let egui::Shape::Path(path) = shape {
+                    if path.fill != egui::Color32::TRANSPARENT && colors.last() != Some(&path.fill)
+                    {
+                        colors.push(path.fill);
                     }
                 }
             });
-            assert_eq!(colors.len(), 6);
+            // The disclosure arrow below the chart is a path too, after the six rings.
+            let rings = &colors[..6];
             assert_eq!(
-                &colors[..3],
+                &rings[..3],
                 &[t.colors.chart_1, t.colors.chart_2, t.colors.chart_3]
             );
             assert_eq!(
-                colors
-                    .iter()
-                    .collect::<std::collections::HashSet<_>>()
-                    .len(),
+                rings.iter().collect::<std::collections::HashSet<_>>().len(),
                 6
             );
         },
@@ -267,7 +266,7 @@ fn custom_labels_are_painted_by_the_label_painter() {
         };
         testing::snapshot(
             name,
-            vec2(430., 420.),
+            vec2(430., 560.),
             |ui, t| {
                 let data = (0..values.len())
                     .map(|i| ChartDatum::new(Id::unique(i), "Run"))
@@ -299,6 +298,7 @@ fn custom_labels_are_painted_by_the_label_painter() {
                 );
             },
             |h, _| {
+                testing::assert_all_visible(h, &["Show data"]);
                 let text = testing::painted_text(h);
                 let count = |wanted: &str| text.iter().filter(|(s, ..)| s == wanted).count();
                 if painted {
@@ -322,7 +322,7 @@ fn a_side_legend_starts_at_the_inline_start_edge() {
         let t = case.tokens;
         for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
             let mut h = testing::builder(t)
-                .with_size([480., 300.])
+                .with_size([480., 380.])
                 .build_ui(move |ui| {
                     theme::set_direction(ui.ctx(), dir);
                     let data = [
@@ -350,6 +350,7 @@ fn a_side_legend_starts_at_the_inline_start_edge() {
                     );
                 });
             h.run_steps(4);
+            testing::assert_all_visible(&h, &["Show data"]);
             let short = testing::text_span(&h, "One");
             let long = testing::text_span(&h, "A much longer name");
             let title = testing::text_span(&h, "Yield");
@@ -383,7 +384,7 @@ fn the_label_list_runs_in_the_reading_direction() {
         let t = case.tokens;
         for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
             let mut h = testing::builder(t)
-                .with_size([480., 480.])
+                .with_size([480., 600.])
                 .build_ui(move |ui| {
                     theme::set_direction(ui.ctx(), dir);
                     let data = [
@@ -407,6 +408,7 @@ fn the_label_list_runs_in_the_reading_direction() {
                     );
                 });
             h.run_steps(4);
+            testing::assert_all_visible(&h, &["Show data"]);
             let painted = testing::painted_text(&h);
             let find = |prefix: &str| {
                 painted

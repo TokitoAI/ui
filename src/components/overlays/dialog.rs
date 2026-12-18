@@ -718,7 +718,7 @@ pub(crate) fn body_and_footer<R>(
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, !spec.fill])
                 .scroll_bar_visibility(ScrollBarVisibility::VisibleWhenNeeded)
-                .show(ui, |ui| {
+                .show_themed(ui, t, |ui| {
                     ui.set_width(ui.available_width());
                     ui.with_layout(crate::theme::vertical(ui.ctx()), add).inner
                 })

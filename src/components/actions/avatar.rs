@@ -242,6 +242,25 @@ pub(crate) fn paint_avatar(
     initials_of: &str,
     picture: Option<AvatarPicture>,
 ) {
+    paint_avatar_coloured(
+        ui,
+        t,
+        rect,
+        avatar_color(t, colour_seed),
+        initials_of,
+        picture,
+    );
+}
+
+/// [`paint_avatar`] with the disc colour chosen by the caller.
+fn paint_avatar_coloured(
+    ui: &Ui,
+    t: &Tokens,
+    rect: Rect,
+    fill: Color32,
+    initials_of: &str,
+    picture: Option<AvatarPicture>,
+) {
     if let Some(pic) = picture {
         let ppp = ui.ctx().pixels_per_point().max(1.0);
         ui.painter()
@@ -258,8 +277,7 @@ pub(crate) fn paint_avatar(
         return;
     }
     let d = rect.width();
-    ui.painter()
-        .circle_filled(rect.center(), d * 0.5, avatar_color(t, colour_seed));
+    ui.painter().circle_filled(rect.center(), d * 0.5, fill);
     let g = weighted_galley(
         ui,
         &initials(initials_of),
@@ -272,6 +290,17 @@ pub(crate) fn paint_avatar(
         g,
         t.colors.avatar_foreground,
     );
+}
+
+/// The colour for `seed`, moved on one palette entry when it equals the `previous` disc's.
+fn distinct_colour(t: &Tokens, seed: &str, previous: Option<Color32>) -> Color32 {
+    let base = avatar_color(t, seed);
+    if previous != Some(base) {
+        return base;
+    }
+    let palette = &t.colors.avatar_palette;
+    let at = palette.iter().position(|c| *c == base).unwrap_or(0);
+    palette[(at + 1) % palette.len()]
 }
 
 /// One member of an [`avatar_group`]. Pictures are supplied by the caller.
@@ -316,7 +345,8 @@ impl<'a> AvatarMember<'a> {
 ///
 /// `max_visible` members are drawn; any others collapse into one "+N" disc.
 /// Each disc is at least `sizes.target_size` wide (24 pt by default) and
-/// overlaps the next by `spacing.s2` (8 pt). An empty list allocates no space.
+/// overlaps the next by `sizes.avatar_overlap_ratio` of its diameter, and a disc that would
+/// match the colour of the one before it takes the next palette colour. An empty list allocates no space.
 ///
 /// # Accessibility
 ///
@@ -345,7 +375,7 @@ pub fn avatar_group(
     let hidden = members.len() - visible;
     let count = visible + usize::from(hidden > 0);
     let side = diameter.max(t.sizes.target_size.max(Tokens::MIN_TARGET));
-    let step = (side - t.spacing.s2).max(side * 0.5);
+    let step = side * (1.0 - t.sizes.avatar_overlap_ratio);
     let size = if count == 0 {
         egui::Vec2::ZERO
     } else {
@@ -359,6 +389,7 @@ pub fn avatar_group(
     ));
     let rtl = crate::theme::is_rtl(ui.ctx());
     let shown = &members[..visible];
+    let mut previous_fill = None;
     for i in 0..count {
         let offset = if rtl { count - 1 - i } else { i };
         let disc = Rect::from_min_size(
@@ -378,7 +409,9 @@ pub fn avatar_group(
                 member.name
             };
             crate::a11y::describe(&image, egui::Role::Image, name);
-            paint_avatar(ui, t, disc, member.colour_seed, name, member.picture);
+            let fill = distinct_colour(t, member.colour_seed, previous_fill);
+            previous_fill = Some(fill);
+            paint_avatar_coloured(ui, t, disc, fill, name, member.picture);
         } else {
             crate::a11y::describe(&image, egui::Role::Image, &format!("{hidden} more"));
             ui.painter()

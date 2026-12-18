@@ -113,8 +113,30 @@ impl Collapsible {
         let (trigger_response, toggled) =
             draw_disclosure_trigger(ui, t, self.id.with("trigger"), label, open, enabled);
         crate::a11y::set_controls(ui.ctx(), trigger_response.id, &[body_id]);
+        // The body lines up under the label, which sits one caret past the start edge.
+        let indent = t.spacing.s4_5 as i8;
+        let margin = if crate::theme::is_rtl(ui.ctx()) {
+            egui::Margin {
+                right: indent,
+                ..Default::default()
+            }
+        } else {
+            egui::Margin {
+                left: indent,
+                ..Default::default()
+            }
+        };
         let body_response =
-            draw_animated_body(ui, t, body_id, trigger_response.id, label, *open, add_body);
+            draw_animated_body(ui, t, body_id, trigger_response.id, label, *open, |ui| {
+                egui::Frame::new()
+                    .inner_margin(margin)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.with_layout(crate::theme::vertical(ui.ctx()), add_body)
+                            .inner
+                    })
+                    .inner
+            });
         CollapsibleResponse {
             trigger_response,
             body_response,
@@ -245,17 +267,14 @@ fn draw_disclosure_trigger(
     let rtl = crate::theme::is_rtl(ui.ctx());
     if rtl {
         ui.painter().text(
-            pos2(rect.right() - t.spacing.s2, rect.center().y),
+            pos2(rect.right() - t.spacing.half, rect.center().y),
             egui::Align2::RIGHT_CENTER,
             caret,
             icons::font(t.typography.label),
             ink,
         );
         ui.painter().text(
-            pos2(
-                rect.right() - t.spacing.s4_5 - t.spacing.s1,
-                rect.center().y,
-            ),
+            pos2(rect.right() - t.spacing.s4_5, rect.center().y),
             egui::Align2::RIGHT_CENTER,
             label,
             font,

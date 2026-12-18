@@ -175,6 +175,9 @@ mod buttons;
 #[path = "actions/parity.rs"]
 mod parity;
 
+#[path = "actions/polish_d.rs"]
+mod polish_d;
+
 #[path = "actions/review.rs"]
 mod review;
 

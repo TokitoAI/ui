@@ -83,7 +83,7 @@ fn account_controls_are_named_and_a_gate_is_a_group() {
         let t = case.tokens;
         let mut code = String::from("1234");
         let mut h = testing::builder(t)
-            .with_size([360.0, 260.0])
+            .with_size([360.0, 320.0])
             .build_ui(move |ui| {
                 let _ = provider_button(
                     ui,
@@ -130,6 +130,7 @@ fn account_controls_are_named_and_a_gate_is_a_group() {
             Some("8 digits")
         );
         h.get_by_role_and_label(Role::Group, "Out of credits");
+        testing::assert_all_visible(&h, &["Upgrade"]);
         case.snapshot(&mut h, "studio/semantics-account");
     });
 }

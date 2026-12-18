@@ -545,7 +545,7 @@ pub struct Sizes {
     pub sidebar_icon_width: f32,
     /// Available width below which the sidebar switches to its modal sheet layout (768 pt).
     pub sidebar_mobile_breakpoint: f32,
-    /// Width of the scroll bar in `scrollable_content` (8 pt).
+    /// Width of an expanded scroll bar on either axis (8 pt).
     pub scrollbar_width: f32,
     /// Thickness of the draggable handle between resizable panels and on the sidebar edge (8 pt).
     pub resize_handle_hit: f32,
@@ -591,6 +591,8 @@ pub struct Sizes {
     pub icon_lg: f32,
     /// Smallest pointer target in points (24 pt, [`Tokens::MIN_TARGET`]); `crate::focus::target` grows a smaller control to at least this.
     pub target_size: f32,
+    /// How much of its diameter an avatar in an avatar group is covered by the next one (0.2).
+    pub avatar_overlap_ratio: f32,
     /// Stroke width of medium emphasis lines (1.5 pt): the switch outline, slider markers, new-tile and empty-state borders.
     pub stroke_medium: f32,
     /// Stroke width of heavy lines (2 pt): slider tracks, chart lines, the tab indicator, checkmarks and larger spinners.
@@ -655,6 +657,7 @@ impl Default for Sizes {
             icon_md: 16.0,
             icon_lg: 20.0,
             target_size: Tokens::MIN_TARGET,
+            avatar_overlap_ratio: 0.2,
             stroke_medium: 1.5,
             stroke_heavy: 2.0,
             stroke_active: 1.2,
@@ -911,12 +914,16 @@ pub struct Opacity {
     pub stat_border: f32,
     /// Alpha of a highlighted stat tile's border while hovered (0.8).
     pub stat_border_hover: f32,
-    /// How far a pressed card or stat tile fades toward `background`, and how far the outer rings of a pie or donut chart fade toward `card`, 0 to 1 (0.35).
+    /// How far a pressed card or stat tile fades toward `background`, 0 to 1 (0.35).
     pub stat_dim: f32,
+    /// How far each further ring of a stacked pie or donut chart is mixed from its category colour toward `card`, per ring, 0 to 1 (0.3). The mix is opaque, so every ring is a solid colour.
+    pub ring_step: f32,
     /// How far a slider stop inside the filled range is mixed from the fill toward the thumb colour, 0 to 1 (0.35).
     pub slider_stop: f32,
-    /// Alpha of the scroll bar handle at rest (0.8).
+    /// Opacity of a themed scroll handle at rest (0.8).
     pub scroll_handle: f32,
+    /// Opacity of the text colour used by native floating thumbs on hover and drag (0.65).
+    pub scroll_interact: f32,
     /// Alpha of the outer edge of the glow behind a `gate` (0.3).
     pub gate_glow_edge: f32,
 }
@@ -942,8 +949,10 @@ impl Default for Opacity {
             stat_border: 0.45,
             stat_border_hover: 0.8,
             stat_dim: 0.35,
+            ring_step: 0.3,
             slider_stop: 0.35,
             scroll_handle: 0.8,
+            scroll_interact: 0.65,
             gate_glow_edge: 0.3,
         }
     }
@@ -1177,6 +1186,7 @@ impl Tokens {
         c.border_strong = ink;
         c.ring = ink;
         c.switch_thumb = surface;
+        self.opacity.scroll_interact = 1.0;
         self.sizes.ring_width = 3.0;
         self
     }

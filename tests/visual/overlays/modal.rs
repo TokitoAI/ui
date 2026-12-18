@@ -3,6 +3,18 @@ use tokito_ui::{components::*, testing, theme};
 
 use egui_kittest::{kittest::Queryable, Harness};
 
+/// The workspace behind the dialog: a snapshot of the dismissed modal shows
+/// this page, not a blank window.
+const PAGE: &str = "Workspace overview";
+
+fn page(ui: &mut Ui, t: &tokito_ui::Tokens) {
+    ui.add_space(t.spacing.s4);
+    ui.heading(PAGE);
+    ui.label("Boards, nets and zones open in this workspace.");
+    ui.add_space(t.spacing.s2);
+    let _ = ui.button("Open board");
+}
+
 #[derive(Default)]
 struct ModalApp {
     open: bool,
@@ -14,9 +26,11 @@ struct ModalApp {
 
 impl eframe::App for ModalApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx();
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
         let tokens = theme::tokens(ui.ctx());
         tokito_ui::theme::apply(ctx, &tokens);
+        page(ui, &tokens);
         modal(ctx, &tokens, &mut self.open, "Settings", 360.0, |ui| {
             let response = ui.button("Interactive setting");
             self.button_center = Some(response.rect.center());
@@ -88,6 +102,11 @@ fn modal_controls_remain_clickable_after_escape_and_reopen() {
             1,
             "closed modal swallowed workspace input"
         );
+        harness.get_by_label(PAGE);
+        assert!(
+            harness.query_by_label("Interactive setting").is_none(),
+            "the dismissed dialog left its body behind"
+        );
         case.snapshot(
             &mut harness,
             "overlays/modal_controls_remain_clickable_after_escape_and_reopen",
@@ -100,6 +119,8 @@ struct SelectInModalApp {
     picked: Option<usize>,
     trigger: Option<Rect>,
     rows: Vec<Rect>,
+    priority: String,
+    keepout: bool,
 }
 
 const NETS: [&str; 4] = ["GND", "+3V3", "+5V", "VBUS"];
@@ -109,6 +130,7 @@ impl eframe::App for SelectInModalApp {
         let ctx = ui.ctx().clone();
         let tokens = theme::tokens(ui.ctx());
         tokito_ui::theme::apply(&ctx, &tokens);
+        page(ui, &tokens);
         let current = self.picked.map_or("Choose a net", |i| NETS[i]);
         let mut rows = Vec::new();
         let mut picked = None;
@@ -128,8 +150,19 @@ impl eframe::App for SelectInModalApp {
             });
             trigger = Some(response.rect);
             // Priority / connection fields sit under the net picker in
-            // the real Create Zone dialog; the open list overlaps them.
-            ui.add_space(160.0);
+            // the real Create Zone dialog; the open list overlaps them, and
+            // the dialog is as tall as they make it.
+            ui.add_space(tokens.spacing.s3);
+            ui.label("Priority");
+            text_input(ui, &tokens, "zone_priority", &mut self.priority, "0", 288.0);
+            ui.add_space(tokens.spacing.s3);
+            checkbox(
+                ui,
+                &tokens,
+                &mut self.keepout,
+                "Keepout zone",
+                Some("Block copper and tracks inside the zone."),
+            );
         });
         self.rows = rows;
         self.trigger = trigger;
@@ -166,12 +199,14 @@ fn select_options_open_above_modal() {
                 picked: None,
                 trigger: None,
                 rows: Vec::new(),
+                priority: String::new(),
+                keepout: false,
             });
         harness.run();
         let trigger = harness.state().trigger.expect("select drawn").center();
         click_at(&mut harness, trigger);
 
-        case.snapshot(&mut harness, "overlays/above-dialog");
+        case.snapshot(&mut harness, "overlays/select_options_open_above_modal");
         let rows = harness.state().rows.clone();
         assert_eq!(rows.len(), NETS.len(), "select did not open");
         let popup = egui::Id::unique("zone_net");
@@ -199,11 +234,25 @@ fn select_options_open_above_modal() {
             "picking a net hands focus back to the select"
         );
 
+        let dialog = harness.get_by_role(egui::accesskit::Role::Dialog).rect();
+        let last = harness.get_by_label("Keepout zone").rect();
+        assert!(
+            dialog.bottom() - last.bottom() <= palette.spacing.s6 + palette.spacing.s4,
+            "the dialog {dialog:?} has dead space under its last field {last:?}"
+        );
         case.snapshot(&mut harness, "overlays/net-selected");
         // Escape still dismisses the modal after the popup closed.
         harness.key_press(egui::Key::Escape);
         harness.run();
         assert!(!harness.state().open);
-        case.snapshot(&mut harness, "overlays/select_options_open_above_modal");
+        harness.get_by_label(PAGE);
+        assert!(
+            harness.query_by_label("Create zone").is_none(),
+            "the dismissed dialog left its title behind"
+        );
+        case.snapshot(
+            &mut harness,
+            "overlays/select_options_open_above_modal-dismissed",
+        );
     });
 }

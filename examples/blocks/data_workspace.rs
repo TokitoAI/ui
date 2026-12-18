@@ -148,12 +148,16 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let before = (s.stock, s.query.clone());
+            // The toolbar clips each slot, so reserve ring space inside the row.
+            let reach = tokito_ui::focus::reach(t);
             let _ = Toolbar::new(ui, "part_list_actions")
                 .accessible_label("Part list actions")
+                .height(t.sizes.control_md.max(t.sizes.target_size) + 2.0 * reach)
                 .show(
                     ui,
                     t,
                     |slot| {
+                        slot.ui().add_space(reach);
                         let control = Control::new(Id::unique("part_search"), "Search parts")
                             .width(t.sizes.sidebar_width);
                         let _ = slot.add(|ui| {
@@ -186,6 +190,7 @@ pub fn show(ui: &mut egui::Ui, t: &Tokens, s: &mut State) -> Option<Action> {
                     |slot| {
                         let add = slot
                             .add(|ui| Button::new("Add part").leading_icon(ph::PLUS).show(ui, t));
+                        slot.ui().add_space(reach);
                         if add.clicked() {
                             action = Some(Action::AddPart);
                         }

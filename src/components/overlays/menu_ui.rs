@@ -275,7 +275,8 @@ impl<'u> MenuUi<'u> {
             surface::frame(t),
         )
         .trigger(Some(response.id))
-        .toggle(false);
+        .toggle(false)
+        .avoid_ancestors(true);
         let trigger = response.id;
         let out = surface::show(floating, &ctx, t, sub, &style, &mut open, |ui, _| {
             let r = add(&mut MenuUi::new(ui, t, sub, labels));

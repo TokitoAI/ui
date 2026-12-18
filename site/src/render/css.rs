@@ -172,6 +172,7 @@ pub fn stylesheet(font: &str) -> String {
 const RULES: &str = r#"
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (forced-colors:none){html,pre,.scroll{scrollbar-color:var(--border-strong) var(--card)}}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--weight-regular) var(--text-body)/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 img,picture{display:block;max-width:100%}

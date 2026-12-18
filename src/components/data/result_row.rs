@@ -4,7 +4,6 @@
 //! to fill the list while a search is still running.
 use super::*;
 use crate::components::*;
-use crate::lerp_color;
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Rect, Response, Sense, TextStyle, Ui};
 use std::hash::Hash;
@@ -312,16 +311,7 @@ pub fn result_row_skeleton(ui: &mut Ui, t: &Tokens, index: usize) -> Response {
     // Stagger rows so the list shimmers rather than blinking in unison.
     let pulse =
         0.5 + 0.5 * (time * t.motion.pulse_rate - index as f32 * t.motion.pulse_stagger).sin();
-    let base = if t.colors.dark {
-        t.colors.card_hover
-    } else {
-        t.colors.border
-    };
-    let fill = lerp_color(
-        base,
-        t.colors.border_strong,
-        pulse * t.opacity.skeleton_pulse,
-    );
+    let fill = crate::components::skeleton_fill(t, pulse);
     let pad = t.spacing.s3;
     // Vary the bar lengths a little per row.
     let vary = [1.0, 0.8, 0.9, 0.7][index % 4];

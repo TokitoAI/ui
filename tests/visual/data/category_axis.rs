@@ -43,9 +43,15 @@ fn labels(
             let _ = chart(ui, &t, "axis", &data, &series, &mut state, options);
         });
         h.run_steps(4);
+        testing::assert_all_visible(&h, &["Show data"]);
         found.clear();
         for (text, pos, width) in testing::painted_text(&h) {
-            if let Some(index) = names.iter().position(|n| *n == text) {
+            let whole = |n: &&str| *n == text;
+            let shortened = |n: &&str| {
+                text.strip_suffix('…')
+                    .is_some_and(|prefix| !prefix.is_empty() && n.starts_with(prefix))
+            };
+            if let Some(index) = names.iter().position(|n| whole(n) || shortened(n)) {
                 let height = t.typography.body;
                 found.push((index, egui::Rect::from_min_size(pos, vec2(width, height))));
             }
@@ -85,12 +91,25 @@ fn every_category_is_labelled_when_the_labels_fit() {
 }
 
 #[test]
-fn crowded_labels_are_thinned_evenly_not_dropped_at_random() {
+fn crowded_labels_are_shortened_before_any_is_dropped() {
     let found = labels(
         "bars-crowded",
         ChartKind::Bar,
         &NAMES,
         vec2(420.0, 420.0),
+        false,
+    );
+    assert_eq!(found.len(), NAMES.len(), "every category keeps a label");
+    assert_even_and_apart(&found, NAMES.len());
+}
+
+#[test]
+fn labels_too_crowded_even_when_shortened_are_thinned_evenly() {
+    let found = labels(
+        "bars-very-crowded",
+        ChartKind::Bar,
+        &NAMES,
+        vec2(200.0, 420.0),
         false,
     );
     assert!(found.len() < NAMES.len() && found.len() >= 2, "{found:?}");
@@ -111,7 +130,7 @@ fn horizontal_bars_label_each_row() {
         "bars-horizontal",
         ChartKind::Bar,
         &NAMES[..4],
-        vec2(420.0, 320.0),
+        vec2(420.0, 420.0),
         true,
     );
     assert_eq!(found.len(), 4);

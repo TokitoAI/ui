@@ -39,7 +39,7 @@ fn grid_page_size_picker_runs_on_the_overlay_engine() {
                         .size(DialogSize::Sm)
                         .open(open)
                         .show(ui.ctx(), &t, |ui| {
-                            ui.allocate_ui(vec2(320.0, 150.0), |ui| {
+                            ui.allocate_ui(vec2(320.0, t.sizes.control_md * 9.0), |ui| {
                                 let _ = data_grid(
                                     ui,
                                     &t,
@@ -73,6 +73,8 @@ fn grid_page_size_picker_runs_on_the_overlay_engine() {
             "the dialog's inner edge is {inner}, the close button ends at {}",
             close.right()
         );
+        // V78: the allocation fits a whole page, so the fifth row is on screen.
+        testing::assert_all_visible(&h, &["R4"]);
         let rows =
             |h: &egui_kittest::Harness<'_, S>| h.query_all_by_role(Role::ListBoxOption).count();
         assert_eq!(rows(&h), 0);
@@ -92,19 +94,15 @@ fn grid_page_size_picker_runs_on_the_overlay_engine() {
         );
         case.snapshot(&mut h, "data/grid-page-size-in-dialog-open");
 
-        let dialog = h.state().dialog.expect("the dialog is drawn");
+        // The dialog now holds a whole page, so the list opens inside its bounds; the click
+        // below still proves it draws above the dialog and takes the pointer.
         let all = h.get_by_role_and_label(Role::ListBoxOption, "All rows");
-        assert!(
-            all.rect().top() > dialog.bottom(),
-            "All rows lies below the dialog: {:?} vs {dialog:?}",
-            all.rect()
-        );
         all.click();
         h.run_steps(4);
         assert_eq!(
             h.state().grid.page_size,
             None,
-            "a click below the dialog registers"
+            "a click on the list registers"
         );
         assert_eq!(rows(&h), 0, "a pick closes the list");
         assert!(h.state().open, "a pick keeps the dialog open");

@@ -562,22 +562,26 @@ impl Questionnaire<'_> {
                         egui::FontId::new(t.typography.subtitle, egui::FontFamily::Proportional),
                         ui.available_width(),
                     );
+                    // The ring sits round the heading, not on its ink: the room
+                    // above and below it is part of the heading's own height.
+                    let breathe = vec2(t.spacing.s1_5, t.spacing.s1);
                     let (rect, _) = ui.allocate_exact_size(
-                        vec2(ui.available_width(), title.size().y),
+                        vec2(ui.available_width(), title.size().y + 2.0 * breathe.y),
                         Sense::hover(),
                     );
                     let fr = ui.interact(rect, focus_id, Sense::focusable_noninteractive());
                     crate::a11y::heading(&fr, item.prompt, 2);
+                    let ink_top = rect.top() + breathe.y;
                     ui.painter().galley(
                         if rtl {
-                            pos2(rect.right() - title.size().x, rect.top())
+                            pos2(rect.right() - title.size().x, ink_top)
                         } else {
-                            rect.min
+                            pos2(rect.left(), ink_top)
                         },
                         title,
                         t.colors.foreground,
                     );
-                    crate::focus::ring(ui, &fr);
+                    crate::focus::ring_inset(ui, &fr, rect.expand2(vec2(breathe.x, 0.0)));
                     if state.focus == Some(FocusRequest::Item) {
                         ui.memory_mut(|m| m.request_focus(focus_id));
                     }
@@ -1155,9 +1159,9 @@ fn choice_row(
         let kr = Rect::from_center_size(
             pos2(
                 if rtl {
-                    rect.left() + pad + t.spacing.s2
+                    rect.left() + pad + t.spacing.s5 * 0.5
                 } else {
-                    rect.right() - pad - t.spacing.s2
+                    rect.right() - pad - t.spacing.s5 * 0.5
                 },
                 rect.center().y,
             ),

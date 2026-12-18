@@ -20,7 +20,7 @@ fn variants() -> [BubbleVariant; 7] {
 #[test]
 fn bubble_variants_and_alignment() {
     testing::steps(|case| {
-        case.render("studio/bubble-variants", [560.0, 640.0], |ui, t| {
+        case.render("studio/bubble-variants", [560.0, 760.0], |ui, t| {
             for (i, v) in variants().into_iter().enumerate() {
                 for (j, align) in [MessageAlign::Start, MessageAlign::End]
                     .into_iter()
@@ -108,6 +108,10 @@ fn bubble_reactions_group_and_rtl() {
                 );
             });
         h.run_steps(3);
+        testing::assert_all_visible(&h, &["Start edge, mirrored", "End edge, mirrored"]);
+        let start = testing::text_span(&h, "Start edge, mirrored");
+        let end = testing::text_span(&h, "End edge, mirrored");
+        assert!(end.1 < start.0, "RTL bubbles must hug opposite edges");
         case.snapshot(&mut h, "studio/bubble-rtl");
         // The reactions row is one named image, not three glyphs.
         let mut h = testing::builder(case.tokens)
@@ -141,7 +145,7 @@ fn bubble_button_link_and_expandable() {
     testing::steps(|case| {
         let t = case.tokens;
         let mut h = testing::builder(t)
-            .with_size([420.0, 330.0])
+            .with_size([420.0, 420.0])
             .build_ui_state(
                 move |ui, (clicks, expanded): &mut (u32, Option<bool>)| {
                     let r = bubble(
@@ -218,6 +222,10 @@ fn bubble_button_link_and_expandable() {
             .data()
             .is_expanded()
             .unwrap_or(false));
+        testing::assert_all_visible(
+            &h,
+            &["Show less", "Line 6 of a long reply that can collapse."],
+        );
         case.snapshot(&mut h, "studio/bubble-expanded");
     });
 }

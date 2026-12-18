@@ -9,6 +9,7 @@
 //! [`List::option`] inside [`List::surface`], then calls [`List::end`].
 use crate::theme::{elided_weighted_galley, weighted_galley};
 use crate::{icons, Tokens};
+use egui::style::ScrollAnimation;
 use egui::{
     pos2, vec2, Align2, Color32, Context, Id, Key, Modifiers, Rect, Response, Role, Sense, Ui,
 };
@@ -287,6 +288,7 @@ impl List {
         let out = ui
             .scope(|ui| {
                 ui.spacing_mut().scroll = egui::style::ScrollStyle {
+                    bar_width: t.sizes.scrollbar_width,
                     dormant_handle_opacity: t.opacity.scroll_handle,
                     dormant_background_opacity: 0.0,
                     ..egui::style::ScrollStyle::thin()
@@ -389,7 +391,11 @@ impl List {
         if spec.enabled {
             match hl {
                 Some(h) if h == idx && reveal == Reveal::Nearest => {
-                    response.scroll_to_me(None);
+                    // At once, and before anything is shown: the area takes the
+                    // new offset after its rows are drawn, so a pass that is
+                    // shown now would leave the highlight a row off the list.
+                    response.scroll_to_me_animation(None, ScrollAnimation::none());
+                    ctx.request_discard("the list scrolled to its highlight");
                     self.with(&ctx, |f| f.reveal = Reveal::Idle);
                 }
                 None if spec.selected
@@ -397,7 +403,18 @@ impl List {
                         std::mem::replace(&mut f.scrolled_to_selected, true)
                     }) =>
                 {
-                    response.scroll_to_me(Some(egui::Align::Center));
+                    // Bring the selection near the middle, with a row's top on
+                    // the viewport's top edge: a row cut off there reads as a
+                    // blank band, where a row cut off at the bottom still shows.
+                    let view = ui.clip_rect().height();
+                    let above = (((view - rect.height()) / 2.0) / rect.height())
+                        .floor()
+                        .max(0.0);
+                    ui.scroll_to_rect_animation(
+                        rect.translate(vec2(0.0, -above * rect.height())),
+                        Some(egui::Align::TOP),
+                        ScrollAnimation::none(),
+                    );
                 }
                 _ => {}
             }

@@ -173,6 +173,8 @@ impl<'a> Breadcrumb<'a> {
                     crate::theme::horizontal(ui.ctx(), Align::Center),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = t.spacing.s1;
+                        // The first crumb's text sits on the content edge: its padding hangs out.
+                        ui.add_space(-t.spacing.s1);
                         let total_slots = match &collapse {
                             Some((hidden, _)) => items.len() - hidden.len() + 1,
                             None => items.len(),
@@ -236,7 +238,7 @@ impl<'a> Breadcrumb<'a> {
                                     ui,
                                     item.label,
                                     font.clone(),
-                                    t.colors.foreground,
+                                    egui::Color32::PLACEHOLDER,
                                     (room - icon_w).max(t.spacing.s5),
                                 );
                                 let pad = vec2(t.spacing.s1, t.spacing.half);
@@ -271,7 +273,7 @@ impl<'a> Breadcrumb<'a> {
                                     ui.painter().rect_filled(
                                         rect,
                                         t.radius.rounding_xs(),
-                                        t.colors.card_hover.gamma_multiply(hv),
+                                        t.colors.row_hover.gamma_multiply(hv),
                                     );
                                 }
                                 let ink = if !enabled {
@@ -376,7 +378,7 @@ impl<'a> Breadcrumb<'a> {
                                     if is_open {
                                         t.colors.row_selected
                                     } else {
-                                        t.colors.card_hover.gamma_multiply(hv)
+                                        t.colors.row_hover.gamma_multiply(hv)
                                     },
                                 );
                             }
