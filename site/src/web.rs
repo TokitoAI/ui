@@ -42,9 +42,28 @@ impl WebHandle {
             .start(
                 canvas,
                 eframe::WebOptions::default(),
-                Box::new(move |cc| Ok(Box::new(Web(SiteApp::new(&cc.egui_ctx, options))))),
+                Box::new(move |cc| {
+                    Ok(Box::new(Web {
+                        site: SiteApp::new(&cc.egui_ctx, options),
+                        ctx: cc.egui_ctx.clone(),
+                    }))
+                }),
             )
             .await
+    }
+
+    /// Only reserve the browser shortcut while a mounted demo handles it.
+    pub fn has_command_shortcut(&self) -> bool {
+        use crate::catalog::BlockId;
+
+        self.runner.app_mut::<Web>().is_some_and(|app| {
+            if tokito_ui::components::overlays::any_modal_open(&app.ctx) {
+                return false;
+            }
+            let page = &app.site.page;
+            matches!(page.block, BlockId::AppShell | BlockId::CommandPalette)
+                || crate::content::FAMILIES[page.family].folder == "overlays"
+        })
     }
 
     /// Stops the app and frees the canvas.
@@ -58,10 +77,17 @@ impl WebHandle {
     }
 }
 
-struct Web(SiteApp);
+struct Web {
+    site: SiteApp,
+    ctx: egui::Context,
+}
 
 impl eframe::App for Web {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.0.show(ui);
+        self.site.show(ui);
     }
 }
