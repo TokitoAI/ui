@@ -1,7 +1,8 @@
 //! A small card anchored to a canvas item, for a hint the host must show.
+use crate::components::engine::{surface_frame, Surface};
 use crate::components::{Dismiss, InitialFocus, Link, Placement, Popover, PopoverWidth, Side};
 use crate::tokens::Tokens;
-use egui::{Context, Id, Rect};
+use egui::{Context, Id, Margin, Rect};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// What [`canvas_hint`] shows: one line and at most one action.
@@ -15,6 +16,9 @@ pub struct CanvasHintView<'a> {
     pub action: Option<&'a str>,
     /// Close by itself after this long; `None` waits for a click elsewhere.
     pub ttl: Option<std::time::Duration>,
+    /// Which hint this is. A new `key` is a new hint even with the same text:
+    /// give each new hint a new `key` (a counter on the host).
+    pub key: u64,
 }
 
 impl<'a> CanvasHintView<'a> {
@@ -24,12 +28,19 @@ impl<'a> CanvasHintView<'a> {
             text,
             action: None,
             ttl: None,
+            key: 0,
         }
     }
 
     /// Set the action.
     pub fn action(mut self, action: Option<&'a str>) -> Self {
         self.action = action;
+        self
+    }
+
+    /// Set the key. Default 0.
+    pub fn key(mut self, key: u64) -> Self {
+        self.key = key;
         self
     }
 
@@ -55,6 +66,8 @@ pub struct CanvasHintResponse {
 
 #[derive(Clone, Copy)]
 struct HintState {
+    /// The host's key: a new key is a new hint.
+    key: u64,
     /// Hash of the text: a new text is a new hint.
     text: u64,
     /// Counts the hints shown under one `id_source`, so each gets a fresh popover.
@@ -64,11 +77,12 @@ struct HintState {
 }
 
 /// A small card anchored to a canvas item, for a hint the host must show. One
-/// at a time: give every hint the same `id_source` and a new hint replaces the
-/// old. Call it every frame while the hint should exist; once it reports
+/// at a time: use the same `id_source` for every hint; give each new hint a
+/// new `key`. A new `key` or new text replaces the old hint, and reopens one
+/// that was dismissed. Call it every frame while the hint should exist; once it reports
 /// `dismissed`, stop calling it. It never takes focus, and it only reads a
 /// press or Escape, so a press outside closes it and still reaches the
-/// canvas. A press or Escape in the frame the hint first appears is not a
+/// canvas, and Escape is left for the host. A press or Escape in the frame the hint first appears is not a
 /// dismissal; counting starts the next frame.
 ///
 /// ```
@@ -96,14 +110,16 @@ pub fn canvas_hint(
     let text = hasher.finish();
     let previous = ctx.data_mut(|d| d.get_temp::<HintState>(key));
     let mut st = match previous {
-        Some(s) if s.text == text => s,
+        Some(s) if s.text == text && s.key == view.key => s,
         other => HintState {
+            key: view.key,
             text,
             generation: other.map_or(0, |s| s.generation + 1),
             since: now,
             closed: false,
         },
     };
+    let first = !matches!(previous, Some(s) if s.text == text && s.key == view.key);
     if st.closed {
         ctx.data_mut(|d| d.insert_temp(key, st));
         return CanvasHintResponse::default();
@@ -124,17 +140,20 @@ pub fn canvas_hint(
     let (mut action, mut engine_closed) = (false, false);
     if !timed_out {
         let mut open = true;
+        let card = surface_frame(t, Surface::Popover)
+            .inner_margin(Margin::symmetric(t.spacing.s3 as i8, t.spacing.s2 as i8));
         let shown = Popover::new(id.with(("hint", st.generation)))
             .placement(Placement::below(t).side(Side::Top))
             .width(PopoverWidth::Fit)
             .initial_focus(InitialFocus::None)
-            .dismiss(Dismiss::default())
+            .dismiss(Dismiss::default().escape(false))
+            .frame(card)
             .accessible_name(view.text)
             .open(&mut open)
             .show_at(ctx, anchor, t, |ui| {
                 ui.set_max_width(t.studio.presence.hint_max_width);
-                crate::theme::row(ui, |ui| {
-                    ui.label(view.text);
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(view.text).wrap());
                     view.action
                         .is_some_and(|a| Link::new(a).nowrap().show(ui, t).clicked())
                 })
@@ -143,7 +162,8 @@ pub fn canvas_hint(
         action = shown.inner == Some(true);
         engine_closed = shown.closed.is_some();
     }
-    let dismissed = action || engine_closed || timed_out;
+    let esc = !first && !timed_out && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let dismissed = action || engine_closed || timed_out || esc;
     st.closed = dismissed;
     ctx.data_mut(|d| d.insert_temp(key, st));
     CanvasHintResponse {

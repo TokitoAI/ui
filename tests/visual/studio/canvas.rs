@@ -398,6 +398,110 @@ fn a_new_text_replaces_the_hint_under_the_same_id() {
     assert!(h.query_all_by_label("Ada moved this").next().is_some());
 }
 
+/// State for the key and Escape tests: whether to call, the key, the last
+/// response and whether Escape was still unconsumed after the call.
+#[derive(Default)]
+struct KeyScene {
+    show: bool,
+    key: u64,
+    last: CanvasHintResponse,
+    esc_left_for_host: bool,
+}
+
+fn key_harness(text: &'static str) -> Harness<'static, KeyScene> {
+    let t = Tokens::dark();
+    testing::builder(t)
+        .with_size(vec2(420.0, 200.0))
+        .with_step_dt(0.05)
+        .build_ui_state(
+            move |ui, st: &mut KeyScene| {
+                if st.show {
+                    st.last = canvas_hint(
+                        ui.ctx(),
+                        &t,
+                        "hint",
+                        anchor(),
+                        &CanvasHintView::new(text).key(st.key),
+                    );
+                    if ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
+                        st.esc_left_for_host = true;
+                    }
+                }
+            },
+            KeyScene::default(),
+        )
+}
+
+#[test]
+fn a_new_key_reopens_a_dismissed_hint_with_the_same_text() {
+    let mut h = key_harness("Afnan moved this");
+    h.state_mut().show = true;
+    h.run_steps(4);
+    assert!(h.state().last.open);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().last.open, "dismissed");
+    // The host stops calling for a frame, then shows the same text again.
+    h.state_mut().show = false;
+    h.run_steps(1);
+    h.state_mut().show = true;
+    h.state_mut().key = 1;
+    h.run_steps(3);
+    assert!(h.state().last.open, "a new key is a new hint");
+}
+
+#[test]
+fn the_same_key_and_text_stays_closed_after_a_dismissal() {
+    let mut h = key_harness("Afnan moved this");
+    h.state_mut().show = true;
+    h.run_steps(4);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().last.open);
+    h.state_mut().show = false;
+    h.run_steps(1);
+    h.state_mut().show = true;
+    h.run_steps(3);
+    assert!(!h.state().last.open, "same key, same text: still closed");
+}
+
+#[test]
+fn escape_dismisses_the_hint_and_is_left_for_the_host() {
+    let mut h = key_harness("Afnan moved this");
+    h.state_mut().show = true;
+    h.run_steps(4);
+    assert!(h.state().last.open);
+    h.state_mut().esc_left_for_host = false;
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(!h.state().last.open, "Escape closed it");
+    assert!(
+        h.state().esc_left_for_host,
+        "and the press was not consumed"
+    );
+}
+
+#[test]
+fn a_long_hint_wraps_inside_its_max_width() {
+    let t = Tokens::dark();
+    let mut h = key_harness(
+        "Afnan moved this resistor and then the capacitor next to it and then the whole power section of the board",
+    );
+    h.state_mut().show = true;
+    h.run_steps(6);
+    let card = h
+        .get_by_role_and_label(
+            Role::Dialog,
+            "Afnan moved this resistor and then the capacitor next to it and then the whole power section of the board",
+        )
+        .rect();
+    let limit = t.studio.presence.hint_max_width + 2.0 * t.spacing.s3 + 2.0 * t.sizes.stroke;
+    assert!(
+        card.width() <= limit + 0.5,
+        "card {card:?} is wider than {limit}"
+    );
+}
+
 // ---- follow ----
 
 #[derive(Default)]
