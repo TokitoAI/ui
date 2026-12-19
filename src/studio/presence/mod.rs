@@ -11,9 +11,12 @@
 //! | Item | Reach for it to |
 //! | --- | --- |
 //! | [`presence_avatar`] | draw one member as a clickable avatar |
+//! | [`presence_stack`] | show everyone else as overlapping avatars, a "+N" disc and the people list |
 //! | [`presence_note`] | name a teammate beside a field |
 //! | [`presence_ink`] | pick the text colour that reads on a presence colour |
 mod avatar;
 mod note;
+mod stack;
 pub use avatar::*;
 pub use note::*;
+pub use stack::*;

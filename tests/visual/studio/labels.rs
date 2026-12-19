@@ -592,6 +592,103 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         &mut shown,
     );
 
+    // The presence stack: the group, the tooltip, "+N", the people list, the
+    // greyed eye's reason and the hidden-cursors button.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label_contains("Afnan Khan").hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The hidden-cursors button.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label(pseudo().presence_show_cursors.as_str())
+                .hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The people list and the greyed eye's reason.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label(pseudo().presence_more.replace("{n}", "3").as_str())
+                .click();
+            h.run_steps(6);
+            h.get_by_label(
+                pseudo()
+                    .presence_follow_name
+                    .replace("{name}", "Edsger Dijkstra")
+                    .as_str(),
+            )
+            .hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The avatar menu: Jump, Follow and the private-view note.
+    scene(
+        Tokens::light(),
+        [460.0, 300.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let mut t = *t;
+            t.studio.presence.max_visible = 6;
+            let _ = presence_stack(ui, &t, "labels_menu", &PresenceStack::new(&members));
+        },
+        |h| {
+            h.get_by_label_contains("Edsger Dijkstra").focus();
+            h.run_steps(2);
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        },
+        &mut shown,
+    );
+
     // Nothing the library invented may be left in English.
     let english = StudioLabels::default();
     let mut leaked = Vec::new();

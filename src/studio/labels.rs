@@ -281,6 +281,28 @@ labels! {
     presence_editing: "editing",
     /// Accessible-name suffix of someone following you.
     presence_following_you: "following you",
+    /// Accessible name of the presence stack.
+    presence_group: "People in this design",
+    /// First line of an avatar's tooltip. `{name}` and `{where}` are filled by the widget.
+    presence_tooltip: "{name} · {where}",
+    /// Second line of the tooltip of someone following you. `{name}` is filled by the widget.
+    presence_follows_you: "{name} is following you",
+    /// Accessible name of the "+N" disc of the presence stack. `{n}` is filled by the widget.
+    presence_more: "{n} more",
+    /// Heading and accessible name of the people list.
+    presence_list: "People here",
+    /// Menu item that moves the camera to a person; the name of their row in the people list. `{name}` is filled by the widget.
+    presence_jump_to: "Jump to {name}",
+    /// Menu item and eye button that follow a person. `{name}` is filled by the widget.
+    presence_follow_name: "Follow {name}",
+    /// Note and tooltip for a person whose view is private. `{name}` is filled by the widget.
+    presence_view_private: "{name}'s view is private",
+    /// The people-list row for another device of yours. `{where}` is filled by the widget.
+    presence_own_device: "You · {where}",
+    /// Tooltip of the button that shows teammates' cursors again.
+    presence_cursors_hidden: "Teammates' cursors hidden · Shift+C to show",
+    /// Accessible name of the button that shows teammates' cursors again.
+    presence_show_cursors: "Show teammates' cursors",
 }
 
 /// Fill the `{placeholders}` of a label in one left-to-right pass, so a value
