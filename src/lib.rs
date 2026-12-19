@@ -34,6 +34,7 @@ pub mod icons;
 pub mod menu;
 pub mod notices;
 pub mod settings;
+pub mod splash;
 #[cfg(test)]
 mod tests_billing_visual;
 #[cfg(test)]
@@ -44,6 +45,7 @@ pub mod tokens;
 pub use brand::{brand_mark, brand_tile, plan_icon, Plan, PlanIcon};
 
 pub use notices::{Notice, THIRD_PARTY_NOTICES};
+pub use splash::{SplashIntro, SplashStatus};
 pub use tokens::Tokens;
 
 /// Linear-interpolate between two colours (channel-wise, non-premultiplied).
