@@ -183,3 +183,6 @@ mod presence_palette;
 
 #[path = "studio/presence.rs"]
 mod presence;
+
+#[path = "studio/presence_header.rs"]
+mod presence_header;

@@ -1,9 +1,9 @@
-//! Presence parts: the avatar in each of its states, the stack with its people list, and the note beside a field.
+//! Presence parts: the avatar in each of its states, the stack with its people list, the header with people in it, and the note beside a field.
 use super::super::super::c;
-use super::last_choice;
+use super::{last_choice, with_state};
 use eframe::egui;
 use tokito_ui::studio::*;
-use tokito_ui::Tokens;
+use tokito_ui::{icons, Tokens};
 
 pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     c::section_header(ui, t, "Presence", None);
@@ -49,6 +49,36 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         &PresenceStack::new(&crowd).cursors_hidden(true),
     );
     last_choice(ui, "presence", out.action.map(|a| format!("{a:?}")));
+    ui.add_space(t.spacing.s2);
+    ui.label("The header with people in it: the stack sits left of the account slot");
+    let orgs = [AccountOrg::new("personal", "Personal", true)];
+    let status = SaveStatusView::new(
+        icons::ph::CLOUD_CHECK,
+        Some("Saved"),
+        SaveTone::Neutral,
+        false,
+    );
+    with_state(ui, "presence_header", |ui, h: &mut (String, bool)| {
+        if h.0.is_empty() {
+            h.0 = "Power supply".to_owned();
+        }
+        let out = studio_header_with_presence(
+            ui,
+            t,
+            &mut h.0,
+            &mut h.1,
+            Some(&status),
+            "gallery_presence_header",
+            &AccountSlot::SignedIn(AccountInfo::new("Joel Libni", "joel@example.com", &orgs)),
+            &AccountExtras::default(),
+            &PresenceStack::new(&crowd),
+        );
+        last_choice(
+            ui,
+            "presence_header",
+            out.presence.map(|a| format!("{a:?}")),
+        );
+    });
     ui.add_space(t.spacing.s2);
     ui.label("The note beside a field");
     let _ = presence_note(ui, t, s[1], "Afnan Khan is editing this too");

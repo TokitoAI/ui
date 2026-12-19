@@ -4,7 +4,8 @@
 //! Reach for [`studio_header`] at the top of an editor window. It budgets its
 //! row so a narrow window drops the least important part first, and it
 //! reports what happened as an [`AppHeaderActions`] value. Use
-//! [`studio_header_with`] when the account slot also shows billing extras.
+//! [`studio_header_with`] when the account slot also shows billing extras, and
+//! [`studio_header_with_presence`] to show who else is in the design.
 use crate::components::*;
 use crate::icons;
 use crate::tokens::Tokens;
@@ -38,6 +39,9 @@ pub struct AppHeaderActions {
     pub open_billing: bool,
     /// The usage ring's response, when it was drawn ([`studio_header_with`]).
     pub usage_response: Option<Response>,
+    /// What was chosen in the presence stack, when one was passed
+    /// ([`studio_header_with_presence`]).
+    pub presence: Option<PresenceAction>,
 }
 
 /// A shorter form of a status label, cut only at an explicit break (a comma,
@@ -62,6 +66,15 @@ enum StatusStep {
     Hidden,
 }
 
+/// How much of the presence stack the header shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PresenceStep {
+    /// Up to `presence.max_visible` avatars, then "+N".
+    Full,
+    /// One avatar, then "+N".
+    Compact,
+}
+
 /// What the header gives each part, decided from settled widths only (so the
 /// choice is stable while a status fades).
 #[derive(Clone, Copy, Debug)]
@@ -69,20 +82,27 @@ struct HeaderBudget {
     step: StatusStep,
     /// Width kept for the account slot.
     account_w: f32,
+    /// How much of the presence stack is shown.
+    presence: PresenceStep,
+    /// Width kept for the stack and its gap (0.0 with no stack).
+    presence_w: f32,
 }
 
 /// Decide the header's shrink order for `avail` points: the project name is
-/// elided down to `studio.project_name_min_width`; then the account chip collapses; then the
-/// status label shortens, then goes; then the name shrinks below its minimum
-/// down to hidden; then the status glyph goes. The slot's room is reserved
-/// first, and every other part is clamped to what remains.
+/// elided down to `studio.project_name_min_width`; then the presence stack
+/// goes compact (one avatar and "+N"); then the account chip collapses; then
+/// the status label shortens, then goes; then the name shrinks below its
+/// minimum down to hidden; then the status glyph goes. The presence stack
+/// never goes below compact. The slot's room is reserved first, and every
+/// other part is clamped to what remains.
 fn header_budget(
     t: &Tokens,
     avail: f32,
     gap: f32,
     account_full: f32,
     account_least: f32,
-    status_widths: Option<[f32; 3]>, // full, short, glyph-only
+    status_widths: Option<[f32; 3]>,   // full, short, glyph-only
+    presence_widths: Option<[f32; 2]>, // full, compact; each with its gap
 ) -> HeaderBudget {
     let status_w = |step: StatusStep| match (step, status_widths) {
         (StatusStep::Full, Some(w)) => w[0] + gap,
@@ -90,19 +110,29 @@ fn header_budget(
         (StatusStep::GlyphOnly, Some(w)) => w[2] + gap,
         _ => 0.0,
     };
-    let need = |step: StatusStep, account: f32| {
-        t.studio.project_name_min_width + gap + status_w(step) + account
+    let presence_w = |p: PresenceStep| match (p, presence_widths) {
+        (PresenceStep::Full, Some(w)) => w[0],
+        (PresenceStep::Compact, Some(w)) => w[1],
+        _ => 0.0,
+    };
+    let need = |step: StatusStep, account: f32, p: PresenceStep| {
+        t.studio.project_name_min_width + gap + status_w(step) + account + presence_w(p)
     };
     let mut step = if status_widths.is_some() {
         StatusStep::Full
     } else {
         StatusStep::Hidden
     };
+    let mut presence = PresenceStep::Full;
     let mut account_w = account_full;
-    let mut deficit = need(step, account_w) - avail;
+    let mut deficit = need(step, account_w, presence) - avail;
+    if deficit > 0.0 && presence_widths.is_some() {
+        presence = PresenceStep::Compact;
+        deficit = need(step, account_w, presence) - avail;
+    }
     if deficit > 0.0 {
         account_w = (account_full - deficit).max(account_least);
-        deficit = need(step, account_w) - avail;
+        deficit = need(step, account_w, presence) - avail;
     }
     while deficit > 0.0 && matches!(step, StatusStep::Full | StatusStep::Short) {
         // A label with no short form goes straight from full to the glyph.
@@ -110,7 +140,7 @@ fn header_budget(
             (StatusStep::Full, Some(w)) if w[1] < w[0] => StatusStep::Short,
             _ => StatusStep::GlyphOnly,
         };
-        deficit = need(step, account_w) - avail;
+        deficit = need(step, account_w, presence) - avail;
     }
     // The name may now shrink below its minimum, down to nothing; only if
     // that is still not enough does the status glyph go.
@@ -118,7 +148,12 @@ fn header_budget(
     if deficit > 0.0 && step != StatusStep::Hidden {
         step = StatusStep::Hidden;
     }
-    HeaderBudget { step, account_w }
+    HeaderBudget {
+        step,
+        account_w,
+        presence,
+        presence_w: presence_w(presence),
+    }
 }
 
 /// The top studio header: back chevron · brand · `|` · project name · save
@@ -239,7 +274,63 @@ pub fn studio_header_with(
     account: &AccountSlot<'_>,
     extras: &crate::studio::account::AccountExtras<'_>,
 ) -> AppHeaderActions {
+    studio_header_with_presence(
+        ui,
+        t,
+        project_name,
+        is_editing,
+        status,
+        account_id,
+        account,
+        extras,
+        &PresenceStack::new(&[]),
+    )
+}
+
+/// [`studio_header_with`] with the people in the design: a presence stack
+/// left of the account slot (and left of its usage ring). The person's choice
+/// comes back in [`AppHeaderActions::presence`]. A narrow header shows one
+/// avatar and "+N" before the account chip collapses. An empty stack takes
+/// no room, and the header is then exactly [`studio_header_with`]'s.
+///
+/// ```
+/// use tokito_ui::studio::{
+///     studio_header_with_presence, AccountExtras, AccountSlot, PresenceMember,
+///     PresenceStack,
+/// };
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let s = t.studio.presence.slots;
+/// let members = [
+///     PresenceMember::person(1, "Afnan Khan", s[1]),
+///     PresenceMember::person(2, "Ada Lovelace", s[0]),
+/// ];
+/// let mut name = String::from("Bench supply");
+/// let mut editing = false;
+/// let actions = studio_header_with_presence(
+///     ui, &t, &mut name, &mut editing, None, "header", &AccountSlot::Gear,
+///     &AccountExtras::default(), &PresenceStack::new(&members),
+/// );
+/// if let Some(action) = actions.presence {
+///     // Jump or follow the person it names.
+///     let _ = action;
+/// }
+/// # });
+/// ```
+pub fn studio_header_with_presence(
+    ui: &mut Ui,
+    t: &Tokens,
+    project_name: &mut String,
+    is_editing: &mut bool,
+    status: Option<&SaveStatusView<'_>>,
+    account_id: impl Hash + std::fmt::Debug,
+    account: &AccountSlot<'_>,
+    extras: &crate::studio::account::AccountExtras<'_>,
+    presence: &PresenceStack<'_>,
+) -> AppHeaderActions {
     let mut actions = AppHeaderActions::default();
+    let presence_room = std::cell::Cell::new(0.0_f32);
+    let presence_step = std::cell::Cell::new(PresenceStep::Full);
     let height = t.sizes.header_height;
     let account_width = std::cell::Cell::new(0.0);
     let labels = crate::studio::labels::StudioLabels::get(ui.ctx());
@@ -293,8 +384,26 @@ pub fn studio_header_with(
                 };
                 [w(full_label), w(short_label), w(None)]
             });
-            let budget = header_budget(t, avail, status_gap, acct_full, acct_least, status_widths);
+            let presence_gap = t.studio.presence.header_gap + sp;
+            let compact_w = presence_stack_width(t, presence, 1);
+            let presence_widths = (compact_w > 0.0).then(|| {
+                [
+                    presence_stack_width(t, presence, t.studio.presence.max_visible) + presence_gap,
+                    compact_w + presence_gap,
+                ]
+            });
+            let budget = header_budget(
+                t,
+                avail,
+                status_gap,
+                acct_full,
+                acct_least,
+                status_widths,
+                presence_widths,
+            );
             account_width.set(budget.account_w);
+            presence_room.set(budget.presence_w);
+            presence_step.set(budget.presence);
             let shown: Option<SaveStatusView<'_>> = status.and_then(|v| match budget.step {
                 StatusStep::Full => Some(*v),
                 StatusStep::Short => Some(SaveStatusView {
@@ -312,8 +421,8 @@ pub fn studio_header_with(
                     .unwrap_or(target);
                 target.max(drawn) + status_gap
             });
-            let name_cap =
-                (avail - status_budget - budget.account_w - sp).clamp(0.0, t.sizes.panel_width);
+            let name_cap = (avail - status_budget - budget.account_w - budget.presence_w - sp)
+                .clamp(0.0, t.sizes.panel_width);
             // Too little room for three glyphs and the ellipsis: a fragment like
             // "A v…" says nothing, so the name is not drawn at all.
             let hide_width = {
@@ -386,7 +495,7 @@ pub fn studio_header_with(
                 // is clamped to it, so a sharp resize mid-fade cannot push
                 // it over the slot or out of the window. Under the glyph's
                 // own width it is not drawn this frame.
-                let room = ui.available_width() - budget.account_w - sp;
+                let room = ui.available_width() - budget.account_w - budget.presence_w - sp;
                 if room >= save_status_width(t, view.tone, 0.0, 0.0) {
                     actions.status_response = Some(save_status_with(
                         ui,
@@ -412,6 +521,15 @@ pub fn studio_header_with(
             actions.account = out.action;
             actions.open_billing = out.open_billing;
             actions.usage_response = out.usage;
+            if presence_room.get() > 0.0 {
+                ui.add_space(t.studio.presence.header_gap);
+                let max_visible = match presence_step.get() {
+                    PresenceStep::Full => t.studio.presence.max_visible,
+                    PresenceStep::Compact => 1,
+                };
+                let id = ui.make_persistent_id((&account_id, "presence"));
+                actions.presence = presence_stack_limited(ui, t, id, presence, max_visible).action;
+            }
         },
     );
 
