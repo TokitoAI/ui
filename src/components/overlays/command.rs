@@ -486,9 +486,9 @@ impl<'a> Command<'a> {
             n.set_role(Role::ComboBox);
             n.set_expanded(true);
             n.set_has_popup(egui::accesskit::HasPopup::Listbox);
-            n.set_controls(vec![node.accesskit_id()]);
             n.set_label(a11y::name(self.placeholder));
         });
+        a11y::set_controls(&ctx, field.id, &[node]);
         if self.loading {
             ctx.accesskit_node_builder(node, |n| n.set_busy());
         }

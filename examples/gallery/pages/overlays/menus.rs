@@ -1,3 +1,4 @@
+//! Menu triggers report expansion during sizing and link to the menu once it appears.
 //! The menu family: dropdown, context menu and menubar.
 use eframe::egui;
 use tokito_ui::components::{

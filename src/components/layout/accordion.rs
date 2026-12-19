@@ -342,7 +342,6 @@ impl Accordion {
                             t,
                             heading_id,
                             trigger_id,
-                            body_id,
                             &entry.trigger,
                             is_open,
                             item_enabled,
@@ -472,7 +471,6 @@ fn draw_accordion_header(
     t: &Tokens,
     heading_id: egui::Id,
     trigger_id: egui::Id,
-    body_id: egui::Id,
     label: &str,
     open: bool,
     enabled: bool,
@@ -518,7 +516,6 @@ fn draw_accordion_header(
                 let response = ui.interact(rect, trigger_id, sense);
                 crate::a11y::describe(&response, egui::Role::Button, label);
                 crate::a11y::expanded(&response, open);
-                crate::a11y::set_controls(ui.ctx(), response.id, &[body_id]);
                 if !enabled {
                     crate::a11y::disabled(&response);
                 }
