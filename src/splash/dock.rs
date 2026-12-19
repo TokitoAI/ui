@@ -29,6 +29,12 @@ fn clamp01(x: f64) -> f64 {
     x.clamp(0.0, 1.0)
 }
 
+/// Whether the dock starts at splash time `t` (the app is ready). A skip
+/// never pops the lockup: it waits for the print to end, without the delay.
+pub fn should_dock(t: f64, skip_pending: bool) -> bool {
+    t >= PRINT_END + DOCK_DELAY || (skip_pending && t >= PRINT_END)
+}
+
 /// Opacity of each part of the docking splash, `d` seconds after it started.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DockAlphas {
@@ -109,6 +115,15 @@ mod tests {
         assert!(alphas(1.4).bg.abs() < 1e-9);
         assert_eq!(alphas(1.25).mark, 1.0);
         assert!(alphas(1.45).mark.abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_early_skip_waits_for_the_print_to_end() {
+        assert!(!should_dock(2.0, true));
+        assert!(!should_dock(PRINT_END - 0.01, true));
+        assert!(should_dock(PRINT_END, true));
+        assert!(!should_dock(PRINT_END + 0.1, false));
+        assert!(should_dock(PRINT_END + DOCK_DELAY, false));
     }
 
     #[test]

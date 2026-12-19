@@ -54,6 +54,8 @@ pub struct SplashIntro {
     start: Option<f64>,
     frozen: Option<f64>,
     dock: Option<Dock>,
+    /// The user skipped while ready; the dock waits for the print to end.
+    skip_pending: bool,
     frozen_dock: Option<f64>,
     /// Decoded textures and mask from the worker thread.
     prep: Option<Arc<prep::Prep>>,
@@ -99,6 +101,7 @@ impl SplashIntro {
             start: None,
             frozen: None,
             dock: None,
+            skip_pending: false,
             frozen_dock: None,
             prep: None,
             prep_rx: Mutex::new(rx),
@@ -172,7 +175,8 @@ impl SplashIntro {
                         )
                     })
             });
-            if t >= PRINT_END + dock::DOCK_DELAY || skip {
+            self.skip_pending |= skip;
+            if dock::should_dock(t, self.skip_pending) {
                 self.dock = Some(Dock {
                     req: now,
                     start: now,
