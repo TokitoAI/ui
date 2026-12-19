@@ -1,6 +1,7 @@
 //! The Tokito brand mark and the plan icons derived from it.
 //!
-//! The mark ships as a pre-rendered PNG (`assets/tokito-mark.png`), decoded
+//! The mark ships as a pre-rendered 450x480 PNG (`assets/tokito-mark.png`,
+//! ring-free, drawn with mipmaps so it stays crisp when scaled down), decoded
 //! once per [`egui::Context`] via `ctx.data_mut` and cached as an
 //! [`egui::TextureHandle`].
 //!
@@ -40,7 +41,11 @@ fn texture(ctx: &Context) -> TextureHandle {
         .to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     let color = ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    let handle = ctx.load_texture("tokito_mark", color, TextureOptions::LINEAR);
+    let handle = ctx.load_texture(
+        "tokito_mark",
+        color,
+        TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+    );
     ctx.data_mut(|d| d.insert_temp(id, CachedMark(handle.clone())));
     handle
 }
