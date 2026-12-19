@@ -6,6 +6,8 @@ mod studio_app;
 mod studio_billing;
 #[path = "studio/chat.rs"]
 mod studio_chat;
+#[path = "studio/presence.rs"]
+mod studio_presence;
 #[path = "studio/settings.rs"]
 mod studio_settings;
 use super::super::*;
@@ -312,5 +314,6 @@ impl Gallery {
         studio_billing::show(ui, t);
         studio_settings::show(ui, t);
         studio_app::show(ui, t);
+        studio_presence::show(ui, t);
     }
 }

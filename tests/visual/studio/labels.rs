@@ -567,6 +567,31 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         );
     }
 
+    // Presence avatars: the accessible name of each state.
+    scene(
+        Tokens::light(),
+        [420.0, 60.0],
+        (),
+        |ui, t, _| {
+            let s = t.studio.presence.slots;
+            ui.horizontal(|ui| {
+                for m in [
+                    PresenceMember::person(1, "Afnan Khan", s[1])
+                        .where_text(Some("on sheet two"))
+                        .follows_you(true),
+                    PresenceMember::person(2, "Ada Lovelace", s[0])
+                        .activity(PresenceActivity::Idle),
+                    PresenceMember::person(3, "Grace Hopper", s[2]).editing(true),
+                    PresenceMember::person(4, "Alan Turing", s[3]).activity(PresenceActivity::Away),
+                ] {
+                    presence_avatar(ui, t, &m, t.studio.presence.avatar);
+                }
+            });
+        },
+        |_| {},
+        &mut shown,
+    );
+
     // Nothing the library invented may be left in English.
     let english = StudioLabels::default();
     let mut leaked = Vec::new();

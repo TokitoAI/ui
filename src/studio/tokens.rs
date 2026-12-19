@@ -159,6 +159,115 @@ impl ChatColors {
         }
     }
 }
+/// Colours and sizes for showing who else is in a design: their avatars,
+/// cursors, name tags and the follow frame. [`Default`] is the dark set and
+/// [`Presence::light`] the light one. The six `slots` are the person colours;
+/// a host gives each person one slot and keeps it. The AI never takes a slot:
+/// it is always `ai`.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Presence {
+    /// The six person colours, in slot order: sky, rose, mauve, lime, cyan, peach.
+    /// Each is at least 3:1 against the canvas and the window surfaces, and they
+    /// stay apart for colour-blind people (see the crate's presence tests).
+    pub slots: [Color32; 6],
+    /// The AI participant's colour. The same value as `colors.violet`.
+    pub ai: Color32,
+    /// Tag and initials text on a dark fill.
+    pub ink_light: Color32,
+    /// Tag and initials text on a light fill.
+    pub ink_dark: Color32,
+    /// Diameter of a header presence avatar, in points (30).
+    pub avatar: f32,
+    /// Diameter of an avatar in the people list, in points (20).
+    pub list_avatar: f32,
+    /// How far each avatar in a stack overlaps the one before it (6).
+    pub overlap: f32,
+    /// Width of the colour ring round an avatar (2).
+    pub ring: f32,
+    /// Diameter of the editing dot on an avatar (6).
+    pub edit_dot: f32,
+    /// Avatars a stack shows before the rest go into a "+N" disc (4).
+    pub max_visible: usize,
+    /// Opacity of someone idle for a minute (0.5).
+    pub idle_opacity: f32,
+    /// Opacity of someone away (0.4).
+    pub away_opacity: f32,
+    /// Gap between the header's presence stack and the account slot (12).
+    pub header_gap: f32,
+    /// Content width of the people list (260).
+    pub list_width: f32,
+    /// Side of the eye button that follows a person in the people list (28).
+    pub list_eye: f32,
+    /// Tallest the people list grows, in points, before its rows scroll (360).
+    pub list_max_height: f32,
+    /// Longest name-tag text before it is cut with "…" (160).
+    pub tag_max_width: f32,
+    /// Longest line of a canvas hint before it wraps (320).
+    pub hint_max_width: f32,
+    /// Width of the frame round the workspace while following (2).
+    pub follow_frame: f32,
+    /// Diameter of the colour dot in the follow pill (8).
+    pub follow_dot: f32,
+    /// How long a teammate's change glows on the canvas (1.2 s). The host's canvas reads it.
+    pub glow: std::time::Duration,
+}
+impl Default for Presence {
+    fn default() -> Self {
+        Self {
+            slots: [
+                Color32::from_rgb(0x1F, 0x96, 0xFF), // sky
+                Color32::from_rgb(0xFB, 0x34, 0x8C), // rose
+                Color32::from_rgb(0xA2, 0x78, 0xBC), // mauve
+                Color32::from_rgb(0xA3, 0xC9, 0x3B), // lime
+                Color32::from_rgb(0x59, 0xC7, 0xE2), // cyan
+                Color32::from_rgb(0xF0, 0xAF, 0x8F), // peach
+            ],
+            ai: Color32::from_rgb(0x9d, 0xa3, 0xff),
+            ink_light: Color32::WHITE,
+            ink_dark: Color32::from_rgb(0x0C, 0x0D, 0x10),
+            avatar: 30.0,
+            list_avatar: 20.0,
+            overlap: 6.0,
+            ring: 2.0,
+            edit_dot: 6.0,
+            max_visible: 4,
+            idle_opacity: 0.5,
+            away_opacity: 0.4,
+            header_gap: 12.0,
+            list_width: 260.0,
+            list_eye: 28.0,
+            list_max_height: 360.0,
+            tag_max_width: 160.0,
+            hint_max_width: 320.0,
+            follow_frame: 2.0,
+            follow_dot: 8.0,
+            glow: std::time::Duration::from_millis(1200),
+        }
+    }
+}
+impl Presence {
+    /// The light set: darker person colours and the light violet for the AI.
+    pub fn light() -> Self {
+        Self {
+            slots: [
+                Color32::from_rgb(0x00, 0x6F, 0xC6), // sky
+                Color32::from_rgb(0x93, 0x0B, 0x56), // rose
+                Color32::from_rgb(0x5E, 0x50, 0x84), // mauve
+                Color32::from_rgb(0x60, 0x7A, 0x17), // lime
+                Color32::from_rgb(0x02, 0x96, 0xA8), // cyan
+                Color32::from_rgb(0xB0, 0x6F, 0x5A), // peach
+            ],
+            ai: Color32::from_rgb(0x44, 0x47, 0xe2),
+            ..Self::default()
+        }
+    }
+}
 /// Product-specific blend strengths, each 0..=1 unless the field says it is a
 /// gain. A hover gain is added to full intensity.
 #[cfg_attr(
@@ -408,6 +517,10 @@ pub struct StudioTokens {
     pub chat: ChatColors,
     /// The sizes and timings of the chat kit.
     pub kit: KitMetrics,
+    /// The presence colours and sizes: avatars, name tags, the follow frame.
+    pub presence: Presence,
+    /// Height of the bar across the top of a canvas (36).
+    pub canvas_top_bar_height: f32,
 }
 impl Default for StudioTokens {
     fn default() -> Self {
@@ -455,6 +568,8 @@ impl Default for StudioTokens {
             schematic: Schematic::default(),
             chat: ChatColors::default(),
             kit: KitMetrics::default(),
+            presence: Presence::default(),
+            canvas_top_bar_height: 36.0,
         }
     }
 }
@@ -464,6 +579,7 @@ impl StudioTokens {
         Self {
             schematic: Schematic::light(),
             chat: ChatColors::light(),
+            presence: Presence::light(),
             ..Self::default()
         }
     }

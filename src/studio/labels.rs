@@ -270,14 +270,47 @@ labels! {
     needs_attention: "needs attention",
     /// Name of the save status when it has no text.
     save_status: "Save status",
+    // Presence and following.
+    /// Accessible name of a presence avatar that says where the person is. `{name}` and `{where}` are filled by the widget.
+    presence_member: "{name}, {where}",
+    /// Accessible-name suffix of someone idle for a minute.
+    presence_idle: "idle",
+    /// Accessible-name suffix of someone away.
+    presence_away: "away",
+    /// Accessible-name suffix of someone in the middle of an edit.
+    presence_editing: "editing",
+    /// Accessible-name suffix of someone following you.
+    presence_following_you: "following you",
 }
 
-/// Fill the `{placeholders}` of a label.
+/// Fill the `{placeholders}` of a label in one left-to-right pass, so a value
+/// that itself contains `{x}` is never expanded. An unknown `{x}` and a lone
+/// `{` stay as written.
 pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let mut out = template.to_owned();
-    for (key, value) in values {
-        out = out.replace(&format!("{{{key}}}"), value);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let value = after.find('}').and_then(|close| {
+            let key = &after[..close];
+            values
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v, close))
+        });
+        match value {
+            Some((v, close)) => {
+                out.push_str(v);
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
     }
+    out.push_str(rest);
     out
 }
 
@@ -301,5 +334,22 @@ impl StudioLabels {
     pub fn get(ctx: &egui::Context) -> Arc<StudioLabels> {
         ctx.data(|d| d.get_temp::<Arc<StudioLabels>>(key()))
             .unwrap_or_else(|| default_labels().clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    #[test]
+    fn fill_is_one_pass_so_values_are_never_expanded() {
+        assert_eq!(
+            fill("{name}, {where}", &[("name", "{where}"), ("where", "home")]),
+            "{where}, home"
+        );
+        assert_eq!(fill("{x} {", &[("y", "1")]), "{x} {");
+        assert_eq!(fill("{a}{b}", &[("a", "1"), ("b", "2")]), "12");
+        assert_eq!(fill("no braces", &[]), "no braces");
+        assert_eq!(fill("{a", &[("a", "1")]), "{a");
     }
 }

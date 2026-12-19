@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Presence avatars in `studio`: `presence_avatar` shows a person or the AI with a colour ring and its state, `presence_note` names a teammate beside a field, and `t.studio.presence` holds the six person colours and sizes. The colours are tested for contrast and for colour-blind separation. `StudioLabels` gains the avatar's state words.
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
 
 ## [1.0.0] - 2026-12-18

@@ -501,3 +501,22 @@ pub fn separator(r: &Response, label: &str, orientation: egui::accesskit::Orient
     describe(r, Role::Splitter, label);
     node(r, |n| n.set_orientation(orientation));
 }
+
+/// The WCAG 2 contrast ratio of two opaque sRGB colours, 1.0 to 21.0.
+/// The order of the arguments does not matter.
+#[cfg(any(feature = "studio", feature = "testing"))]
+pub(crate) fn contrast_ratio(fg: egui::Color32, bg: egui::Color32) -> f64 {
+    fn luminance(c: egui::Color32) -> f64 {
+        let linear = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+    }
+    let (a, b) = (luminance(fg), luminance(bg));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}

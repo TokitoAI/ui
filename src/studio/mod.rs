@@ -16,6 +16,7 @@
 //! | [`header`] | draw the editor window header |
 //! | [`save_status`](mod@crate::studio::save_status) | show sync state beside the project name |
 //! | [`account`] | show the signed-in person, switch org, sign in or out |
+//! | [`presence`] | show who else is in the design: avatars with their state |
 //! | [`billing`] | show plans, credits and usage |
 //! | [`chat`] | build an assistant conversation: messages, composer, scroller |
 //! | [`suggestion`] | let the reader approve an AI-proposed batch of edits |
@@ -29,7 +30,7 @@ pub mod labels;
 pub(crate) mod roving;
 pub use labels::StudioLabels;
 pub mod tokens;
-pub use tokens::{KitMetrics, StudioTokens};
+pub use tokens::{KitMetrics, Presence, StudioTokens};
 pub mod account;
 pub use account::*;
 pub mod billing;
@@ -44,6 +45,8 @@ pub mod mirrored;
 pub use mirrored::paint_mirrored;
 pub mod notices;
 pub use notices::*;
+pub mod presence;
+pub use presence::*;
 pub mod settings;
 pub use settings::*;
 pub mod suggestion;
