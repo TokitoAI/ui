@@ -303,6 +303,27 @@ labels! {
     presence_cursors_hidden: "Teammates' cursors hidden · Shift+C to show",
     /// Accessible name of the button that shows teammates' cursors again.
     presence_show_cursors: "Show teammates' cursors",
+    // Following.
+    /// Main text of the follow pill while you follow someone. `{name}` is filled by the widget.
+    follow_following: "Following {name}",
+    /// Muted hint in the follow pill, after the name.
+    follow_esc: "Esc to stop",
+    /// Accessible name of the pill's button that stops following.
+    follow_stop: "Stop following",
+    /// Main text of the pill shown right after you stop following. `{name}` is filled by the widget.
+    follow_stopped: "Stopped following {name}",
+    /// Link in the stopped pill that follows again.
+    follow_again: "Follow again",
+    /// Link in the stopped pill that returns to where you were.
+    follow_back: "Back to where I was",
+    /// Text of the pill shown when the person you followed disconnects. `{name}` is filled by the widget.
+    follow_left: "{name} left",
+    /// Text of the invite pill when someone asks everyone to follow. `{name}` is filled by the widget.
+    follow_invite: "{name} wants to show you something",
+    /// Button in the invite pill that accepts.
+    follow_accept: "Follow",
+    /// Button in the invite pill that declines.
+    follow_decline: "Not now",
 }
 
 /// Fill the `{placeholders}` of a label in one left-to-right pass, so a value

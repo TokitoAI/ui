@@ -186,3 +186,6 @@ mod presence;
 
 #[path = "studio/presence_header.rs"]
 mod presence_header;
+
+#[path = "studio/canvas.rs"]
+mod canvas;

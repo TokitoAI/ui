@@ -7,6 +7,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - Presence avatars in `studio`: `presence_avatar` shows a person or the AI with a colour ring and its state, `presence_note` names a teammate beside a field, and `t.studio.presence` holds the six person colours and sizes. The colours are tested for contrast and for colour-blind separation. `StudioLabels` gains the avatar's state words.
 - Presence stack in `studio`: `presence_stack` shows who is in a design as overlapping avatars with a "+N" disc that opens a people list. Clicking an avatar or a list row jumps to that person, a double click or the eye follows them, and right-click opens a Jump/Follow menu. `StudioLabels` gains the stack's words.
 - Header with people in `studio`: `studio_header_with_presence` shows the presence stack left of the account slot and reports the choice in `AppHeaderActions::presence`. A narrow header shows one avatar and "+N" before the account chip collapses, and a header with nobody else in the design is unchanged.
+- Canvas parts in `studio`: `name_tag` paints a name pill for a cursor or selection, `canvas_hint` shows a self-closing hint beside a canvas item, `follow_frame` draws the follow frame and pill (following, stopped, left, invite) and `canvas_top_bar` marks a mode such as an old version. `StudioLabels` gains the follow pill's words.
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
 
 ## [1.0.0] - 2026-12-18

@@ -17,6 +17,7 @@
 //! | [`save_status`](mod@crate::studio::save_status) | show sync state beside the project name |
 //! | [`account`] | show the signed-in person, switch org, sign in or out |
 //! | [`presence`] | show who else is in the design: avatars with their state |
+//! | [`canvas`] | draw name tags, hints, the follow frame and the canvas bar over a canvas |
 //! | [`billing`] | show plans, credits and usage |
 //! | [`chat`] | build an assistant conversation: messages, composer, scroller |
 //! | [`suggestion`] | let the reader approve an AI-proposed batch of edits |
@@ -37,6 +38,8 @@ pub mod billing;
 pub use billing::*;
 pub mod browser;
 pub use browser::*;
+pub mod canvas;
+pub use canvas::*;
 pub mod chat;
 pub use chat::*;
 pub mod header;

@@ -689,6 +689,32 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         &mut shown,
     );
 
+    // The follow pill in each of its four variants.
+    for variant in [
+        FollowVariant::Following,
+        FollowVariant::Stopped { back: true },
+        FollowVariant::Left,
+        FollowVariant::Invite,
+    ] {
+        scene(
+            Tokens::light(),
+            [460.0, 160.0],
+            (),
+            move |ui, t, _| {
+                let colour = t.studio.presence.slots[1];
+                let _ = follow_frame(
+                    ui.ctx(),
+                    t,
+                    "labels_follow",
+                    ui.max_rect(),
+                    &FollowView::new("Afnan Khan", colour, variant),
+                );
+            },
+            |_| {},
+            &mut shown,
+        );
+    }
+
     // Nothing the library invented may be left in English.
     let english = StudioLabels::default();
     let mut leaked = Vec::new();
