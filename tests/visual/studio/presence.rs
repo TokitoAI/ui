@@ -512,7 +512,7 @@ fn a_right_click_opens_the_menu_with_follow_enabled() {
 fn plus_n_opens_the_people_list() {
     testing::steps(|case| {
         let t = case.tokens;
-        let mut h = stack(t, [420.0, 420.0], others(&t), 4, false);
+        let mut h = stack(t, [420.0, 560.0], others(&t), 4, false);
         open_list(&mut h, "3 more");
         let text = painted(&h);
         for name in [
