@@ -1,3 +1,4 @@
+//! Disclosures link to their rendered region. Only the active tab controls the visible panel.
 use super::super::*;
 
 #[derive(Clone)]

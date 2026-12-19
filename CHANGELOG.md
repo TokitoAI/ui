@@ -9,6 +9,10 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - Header with people in `studio`: `studio_header_with_presence` shows the presence stack left of the account slot and reports the choice in `AppHeaderActions::presence`. A narrow header shows one avatar and "+N" before the account chip collapses, and a header with nobody else in the design is unchanged.
 - Canvas parts in `studio`: `name_tag` paints a name pill for a cursor or selection, `canvas_hint` shows a self-closing hint beside a canvas item, `follow_frame` draws the follow frame and pill (following, stopped, left, invite) and `canvas_top_bar` marks a mode such as an old version. `StudioLabels` gains the follow pill's words.
 - Presence rows in the Studio account menu: `AccountExtras::presence` (an `AccountPresence`) adds "Hide my cursor" with a caption and "Ask everyone to follow me" after the plan line, and the slot reports `AccountAction::HideMyCursor(bool)` and `AccountAction::AskToFollow`. Without it the menu is unchanged. `StudioLabels` gains the three words.
+- Set accessibility relationships after drawing their targets. The helpers now omit targets missing from the current frame, and `set_controls` requires an existing trigger.
+
+- Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.
+
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
 
 ## [1.0.0] - 2026-12-18

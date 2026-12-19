@@ -153,3 +153,7 @@ mod edge_body;
 
 #[path = "overlays/polish.rs"]
 mod polish;
+
+mod control_frames;
+#[path = "overlays/controls.rs"]
+mod controls;

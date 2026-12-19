@@ -729,3 +729,67 @@ fn a_resize_in_the_middle_of_a_fade_keeps_everything_clear_and_inside() {
         }
     });
 }
+
+#[test]
+fn account_menu_links_only_to_visible_nodes_on_first_click_and_reopen() {
+    use egui::{Event, Key, PointerButton, Pos2, RawInput};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let t = Tokens::dark();
+    theme::apply(&ctx, &t);
+    let mut pos = Pos2::ZERO;
+    for frame in 0..16 {
+        let mut input = RawInput {
+            time: Some(f64::from(frame) / 30.0),
+            ..Default::default()
+        };
+        input.events.push(Event::PointerMoved(pos));
+        if matches!(frame, 2 | 3) {
+            input.events.push(Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: frame == 2,
+                modifiers: Default::default(),
+            });
+        }
+        if matches!(frame, 6 | 7 | 12 | 13) {
+            input.events.push(Event::Key {
+                key: if frame < 12 { Key::Escape } else { Key::Enter },
+                physical_key: None,
+                pressed: matches!(frame, 6 | 12),
+                repeat: false,
+                modifiers: Default::default(),
+            });
+        }
+        let mut trigger = None;
+        let mut out = ctx.run_ui(input, |ui| {
+            let orgs = [
+                AccountOrg::new("1", "First", true),
+                AccountOrg::new("2", "Second", false),
+            ];
+            let info = AccountInfo::new("Ada", "ada@example.com", &orgs);
+            let chip = account_chip(ui, &t, &info);
+            pos = chip.rect.center();
+            trigger = Some(chip.id.accesskit_id());
+            let _ = account_menu_with(&chip, &t, "account", &info, None);
+        });
+        out.textures_delta.clear();
+        let tree = out.platform_output.accesskit_update.unwrap();
+        let (_, chip) = tree
+            .nodes
+            .iter()
+            .find(|(id, _)| Some(*id) == trigger)
+            .unwrap();
+        for target in chip.controls() {
+            assert!(
+                tree.nodes.iter().any(|(id, _)| id == target),
+                "missing menu on frame {frame}"
+            );
+        }
+        match frame {
+            5 | 15 => assert_eq!(chip.controls().len(), 1),
+            0 | 11 => assert!(chip.controls().is_empty()),
+            _ => {}
+        }
+    }
+}

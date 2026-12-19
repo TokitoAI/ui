@@ -75,3 +75,7 @@ mod oddities;
 
 #[path = "layout/direction.rs"]
 mod direction;
+
+mod control_frames;
+#[path = "layout/controls.rs"]
+mod controls;
