@@ -14,18 +14,18 @@ use std::hash::Hash;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FollowVariant {
-    /// You follow them: the frame and "● Following Afnan · Esc to stop ✕".
+    /// You follow them: the frame and "● Following Afnan, Esc to stop ✕".
     Following,
-    /// You just stopped: "Stopped following Afnan · Follow again", plus
-    /// "· Back to where I was" when `back` is true. No frame.
+    /// You just stopped: "Stopped following Afnan", then "Follow again", plus
+    /// "Back to where I was" when `back` is true. No frame.
     Stopped {
         /// Offer "Back to where I was".
         back: bool,
     },
     /// They disconnected while you followed: "Afnan left". No frame.
     Left,
-    /// They asked everyone to follow: "● Afnan wants to show you something ·
-    /// Follow · Not now". No frame.
+    /// They asked everyone to follow: "● Afnan wants to show you something",
+    /// then "Follow" and "Not now". No frame.
     Invite,
 }
 
@@ -74,8 +74,12 @@ pub struct FollowResponse {
 /// only. A pure view: the host owns every timer (3 s, 6 s, 15 s) and every way
 /// to stop following (Esc, pan, zoom, a click, a tab switch).
 ///
-/// Paints on its own `Order::Middle` layer, so a floating window that
-/// overlaps the workspace edge draws over the frame.
+/// `workspace` is the canvas's screen rect in global points; map it through
+/// `layer_transform_to_global` if the canvas is in a transformed layer. The
+/// frame paints above the canvas and above floating windows (its own
+/// `Order::Middle` layer is not in egui's area order, so it is drawn after
+/// them). The pill is announced to a screen reader once each time the variant
+/// changes to Invite, Left or Stopped.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -112,6 +116,14 @@ pub fn follow_frame(
         FollowVariant::Left => fill(&labels.follow_left, &[("name", name)]),
         FollowVariant::Invite => fill(&labels.follow_invite, &[("name", name)]),
     };
+    // One live region: the pill's text for Invite, Left and Stopped, cleared
+    // while following. Called every frame so an unchanged text isn't read again.
+    let spoken = if view.variant == FollowVariant::Following {
+        ""
+    } else {
+        main_text.as_str()
+    };
+    a11y::announce(ctx, id.with("live"), egui::accesskit::Live::Polite, spoken);
     let main = |text: &str| RichText::new(text).color(t.colors.foreground);
     let dot = |ui: &mut Ui| {
         let (r, _) = ui.allocate_exact_size(vec2(p.follow_dot, p.follow_dot), Sense::hover());

@@ -15,13 +15,13 @@ use egui::{Response, Ui};
 /// # });
 /// ```
 pub fn quiet_line(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
-    let job = egui::text::LayoutJob::single_section(
-        text.to_owned(),
-        text_format(
-            t.typography.detail,
-            t.colors.muted_foreground,
-            t.typography.weight_regular,
-        ),
+    // Share a baseline with the links beside it in the same row.
+    let mut format = text_format(
+        t.typography.detail,
+        t.colors.muted_foreground,
+        t.typography.weight_regular,
     );
+    format.valign = ui.text_valign();
+    let job = egui::text::LayoutJob::single_section(text.to_owned(), format);
     ui.add(egui::Label::new(job).wrap())
 }

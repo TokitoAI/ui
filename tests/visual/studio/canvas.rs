@@ -507,6 +507,7 @@ fn a_long_hint_wraps_inside_its_max_width() {
 #[derive(Default)]
 struct FollowScene {
     seen: FollowResponse,
+    ws: Option<Rect>,
 }
 
 fn follow_harness(
@@ -521,6 +522,7 @@ fn follow_harness(
                 ui.painter()
                     .rect_filled(ui.max_rect(), 0.0, t.studio.schematic.canvas_bg);
                 let ws = ui.max_rect().shrink(20.0);
+                st.ws = Some(ws);
                 let r = follow_frame(
                     ui.ctx(),
                     &t,
@@ -556,6 +558,30 @@ fn following_draws_the_frame_and_the_pill() {
             }
         });
         assert_eq!(width, Some(t.studio.presence.follow_frame));
+        // The frame is the workspace rect, and the pill sits at its centre.
+        let ws = h.state().ws.expect("ws");
+        let mut frame_rect = None;
+        testing::visit_shapes(h.output(), |s| {
+            if let Shape::Rect(r) = s {
+                if r.stroke.color == colour {
+                    frame_rect = Some(r.rect);
+                }
+            }
+        });
+        assert_eq!(frame_rect, Some(ws), "the frame is exactly the workspace");
+        let mut pill = None;
+        testing::visit_shapes(h.output(), |s| {
+            if let Shape::Rect(r) = s {
+                if r.fill == t.colors.popover {
+                    pill = Some(r.rect);
+                }
+            }
+        });
+        let pill = pill.expect("the pill's surface");
+        assert!(
+            (pill.center().x - ws.center().x).abs() < 1.0,
+            "the pill {pill:?} is centred on {ws:?}"
+        );
         assert_eq!(
             h.get_by_role_and_label(Role::Group, "Following Afnan Khan")
                 .accesskit_node()
@@ -570,6 +596,51 @@ fn following_draws_the_frame_and_the_pill() {
         h.run_steps(3);
         assert!(h.state().seen.stop);
     });
+}
+
+/// The pill is announced through one live region that keeps its node while
+/// the variant holds (so it is read once, not every frame), and is empty
+/// while following.
+#[test]
+fn the_follow_pill_is_announced_once_per_variant_change() {
+    let t = Tokens::dark();
+    let colour = t.studio.presence.slots[1];
+    let mut h = testing::builder(t)
+        .with_size(vec2(640.0, 300.0))
+        .build_ui_state(
+            move |ui, st: &mut FollowVariant| {
+                let ws = ui.max_rect().shrink(20.0);
+                let _ = follow_frame(
+                    ui.ctx(),
+                    &t,
+                    "follow",
+                    ws,
+                    &FollowView::new("Afnan Khan", colour, *st),
+                );
+            },
+            FollowVariant::Following,
+        );
+    const SAID: &str = "Afnan Khan wants to show you something";
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::Status, SAID).is_none());
+    *h.state_mut() = FollowVariant::Invite;
+    h.run_steps(1);
+    let first = h
+        .get_by_role_and_label(Role::Status, SAID)
+        .accesskit_node()
+        .id();
+    h.run_steps(3);
+    let later = h
+        .get_by_role_and_label(Role::Status, SAID)
+        .accesskit_node()
+        .id();
+    assert_eq!(first, later, "the same live node, so it is not read again");
+    *h.state_mut() = FollowVariant::Left;
+    h.run_steps(2);
+    assert!(h.query_by_role_and_label(Role::Status, SAID).is_none());
+    assert!(h
+        .query_by_role_and_label(Role::Status, "Afnan Khan left")
+        .is_some());
 }
 
 #[test]
