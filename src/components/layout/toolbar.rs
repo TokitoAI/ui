@@ -559,6 +559,16 @@ pub fn toolbar_labeled(
             });
             ui.ctx().request_repaint();
         }
+        // A hover-only response reports no bounds of its own, so the group node
+        // takes the row's rect: a screen reader and a test can then locate it.
+        crate::a11y::node_by_id(ui.ctx(), uid, |n| {
+            n.set_bounds(egui::accesskit::Rect {
+                x0: row.min.x.into(),
+                y0: row.min.y.into(),
+                x1: row.max.x.into(),
+                y1: row.max.y.into(),
+            });
+        });
         response
     })
     .inner

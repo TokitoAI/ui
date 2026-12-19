@@ -1,8 +1,7 @@
 //! A slim bar across the top of a canvas for a mode the canvas is in.
 use crate::components::toolbar_labeled;
 use crate::tokens::Tokens;
-use egui::{pos2, Frame, Id, Margin, Response, Stroke, Ui};
-use std::cell::Cell;
+use egui::{pos2, Frame, Margin, Response, Stroke, Ui};
 use std::hash::Hash;
 
 /// A slim full-width bar across the top of a canvas, for a mode the canvas is
@@ -43,36 +42,17 @@ pub fn canvas_top_bar(
             .fill(t.colors.card)
             .inner_margin(Margin::symmetric(t.spacing.s3 as i8, 0))
             .show(ui, |ui| {
-                // The toolbar's node is the parent of the Ui `leading` draws in.
-                // Its response is hover-only and reports no bounds, so note the id.
-                let node: Cell<Option<Id>> = Cell::new(None);
-                let response = toolbar_labeled(
+                toolbar_labeled(
                     ui,
                     t,
                     Some(accessible_label),
                     t.studio.canvas_top_bar_height,
-                    |ui| {
-                        node.set(ui.stack().parent.as_ref().map(|p| p.unique_id));
-                        leading(ui);
-                    },
+                    leading,
                     trailing,
-                );
-                (response, node.get())
+                )
             });
         let r = inner.response.rect;
-        let (bar, node) = inner.inner;
-        // A hover-only container reports no bounds of its own, so a screen
-        // reader and a test could not locate the bar without them.
-        if let Some(node) = node {
-            crate::a11y::node_by_id(ui.ctx(), node, |n| {
-                n.set_bounds(egui::accesskit::Rect {
-                    x0: r.min.x.into(),
-                    y0: r.min.y.into(),
-                    x1: r.max.x.into(),
-                    y1: r.max.y.into(),
-                });
-            });
-        }
+        let bar = inner.inner;
         // Inside the bar: the line's centre sits half a stroke above the edge.
         let y = r.bottom() - t.sizes.stroke / 2.0;
         ui.painter().line_segment(
