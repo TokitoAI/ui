@@ -81,9 +81,13 @@ fn presence_rows_show_only_with_presence() {
 fn hide_my_cursor_reports_the_toggle() {
     let mut h = open(Tokens::dark(), Some(AccountPresence::new(false, true)));
     let row = h.get_by_label_contains(HIDE);
-    assert_ne!(
+    assert_eq!(
+        row.accesskit_node().role(),
+        egui::accesskit::Role::MenuItemCheckBox
+    );
+    assert_eq!(
         row.accesskit_node().toggled(),
-        Some(egui::accesskit::Toggled::True),
+        Some(egui::accesskit::Toggled::False),
         "unchecked while the cursor is shown"
     );
     row.click();
@@ -92,6 +96,10 @@ fn hide_my_cursor_reports_the_toggle() {
 
     let mut h = open(Tokens::dark(), Some(AccountPresence::new(true, true)));
     let row = h.get_by_label_contains(HIDE);
+    assert_eq!(
+        row.accesskit_node().role(),
+        egui::accesskit::Role::MenuItemCheckBox
+    );
     assert_eq!(
         row.accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::True),

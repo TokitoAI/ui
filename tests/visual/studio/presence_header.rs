@@ -45,16 +45,19 @@ impl eframe::App for Scene {
             false,
         );
         let extras = AccountExtras::default();
-        let a = if self.plain {
-            studio_header_with(
-                ui,
-                &t,
-                &mut self.name,
-                &mut self.editing,
-                Some(&view),
-                "hdr",
-                &slot,
-                &extras,
+        let (a, presence) = if self.plain {
+            (
+                studio_header_with(
+                    ui,
+                    &t,
+                    &mut self.name,
+                    &mut self.editing,
+                    Some(&view),
+                    "hdr",
+                    &slot,
+                    &extras,
+                ),
+                None,
             )
         } else {
             studio_header_with_presence(
@@ -70,8 +73,8 @@ impl eframe::App for Scene {
             )
         };
         self.status_rect = a.status_response.map(|r| r.rect);
-        if a.presence.is_some() {
-            self.action = a.presence;
+        if presence.is_some() {
+            self.action = presence;
         }
     }
 }
@@ -278,7 +281,7 @@ fn the_list_opens_from_the_header() {
     });
 }
 
-/// A click on an avatar in the header comes back in `AppHeaderActions::presence`.
+/// A click on an avatar in the header comes back beside `AppHeaderActions`.
 #[test]
 fn a_click_on_a_header_avatar_is_reported() {
     let t = Tokens::dark();

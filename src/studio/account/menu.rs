@@ -4,8 +4,8 @@
 //! and Sign out. Call it with the chip's [`Response`] right after drawing the
 //! chip; [`account_slot`](super::account_slot) does both for a header.
 use super::*;
-use crate::components::popup_menu;
-use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow};
+use crate::components::{popup_menu, CheckState};
+use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow, RowToggle};
 use crate::{icons, Tokens};
 use egui::{Response, Ui};
 use std::hash::Hash;
@@ -189,7 +189,11 @@ pub(super) fn account_menu_inner(
                     icon: Some(icons::ph::EYE_SLASH),
                     label: &labels.hide_my_cursor,
                     caption: &labels.hide_my_cursor_caption,
-                    checked: p.hide_cursor,
+                    toggle: Some(RowToggle::Checkbox(if p.hide_cursor {
+                        CheckState::On
+                    } else {
+                        CheckState::Off
+                    })),
                     ..Default::default()
                 },
             );

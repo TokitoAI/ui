@@ -39,9 +39,6 @@ pub struct AppHeaderActions {
     pub open_billing: bool,
     /// The usage ring's response, when it was drawn ([`studio_header_with`]).
     pub usage_response: Option<Response>,
-    /// What was chosen in the presence stack, when one was passed
-    /// ([`studio_header_with_presence`]).
-    pub presence: Option<PresenceAction>,
 }
 
 /// A shorter form of a status label, cut only at an explicit break (a comma,
@@ -285,11 +282,13 @@ pub fn studio_header_with(
         extras,
         &PresenceStack::new(&[]),
     )
+    .0
 }
 
 /// [`studio_header_with`] with the people in the design: a presence stack
 /// left of the account slot (and left of its usage ring). The person's choice
-/// comes back in [`AppHeaderActions::presence`]. A narrow header shows one
+/// comes back beside the header's actions, as the second item of the returned
+/// pair. A narrow header shows one
 /// avatar and "+N" before the account chip collapses. An empty stack takes
 /// no room, and the header is then exactly [`studio_header_with`]'s.
 ///
@@ -307,11 +306,11 @@ pub fn studio_header_with(
 /// ];
 /// let mut name = String::from("Bench supply");
 /// let mut editing = false;
-/// let actions = studio_header_with_presence(
+/// let (_actions, presence) = studio_header_with_presence(
 ///     ui, &t, &mut name, &mut editing, None, "header", &AccountSlot::Gear,
 ///     &AccountExtras::default(), &PresenceStack::new(&members),
 /// );
-/// if let Some(action) = actions.presence {
+/// if let Some(action) = presence {
 ///     // Jump or follow the person it names.
 ///     let _ = action;
 /// }
@@ -327,8 +326,9 @@ pub fn studio_header_with_presence(
     account: &AccountSlot<'_>,
     extras: &crate::studio::account::AccountExtras<'_>,
     presence: &PresenceStack<'_>,
-) -> AppHeaderActions {
+) -> (AppHeaderActions, Option<PresenceAction>) {
     let mut actions = AppHeaderActions::default();
+    let mut presence_action = None;
     let presence_room = std::cell::Cell::new(0.0_f32);
     let presence_step = std::cell::Cell::new(PresenceStep::Full);
     let height = t.sizes.header_height;
@@ -528,10 +528,10 @@ pub fn studio_header_with_presence(
                     PresenceStep::Compact => 1,
                 };
                 let id = ui.make_persistent_id((&account_id, "presence"));
-                actions.presence = presence_stack_limited(ui, t, id, presence, max_visible).action;
+                presence_action = presence_stack_limited(ui, t, id, presence, max_visible).action;
             }
         },
     );
 
-    actions
+    (actions, presence_action)
 }

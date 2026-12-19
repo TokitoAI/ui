@@ -64,7 +64,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         if h.0.is_empty() {
             h.0 = "Power supply".to_owned();
         }
-        let out = studio_header_with_presence(
+        let (_actions, chosen) = studio_header_with_presence(
             ui,
             t,
             &mut h.0,
@@ -75,11 +75,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
             &AccountExtras::default(),
             &PresenceStack::new(&crowd),
         );
-        last_choice(
-            ui,
-            "presence_header",
-            out.presence.map(|a| format!("{a:?}")),
-        );
+        last_choice(ui, "presence_header", chosen.map(|a| format!("{a:?}")));
     });
     ui.add_space(t.spacing.s2);
     ui.label("The note beside a field");
