@@ -391,6 +391,16 @@ fn dropdown_submenu_opens_with_arrows_and_closes_with_escape() {
                 .is_expanded(),
             Some(true)
         );
+        let trigger = h.get_by_role_and_label(Role::MenuItem, "Invite users");
+        let submenu = h.get_by_role_and_label(Role::Menu, "Invite users");
+        assert_eq!(
+            trigger
+                .accesskit_node()
+                .controls()
+                .map(|node| node.id())
+                .collect::<Vec<_>>(),
+            &[submenu.accesskit_node().id()]
+        );
         case.snapshot(&mut h, "overlays/dropdown-submenu-open");
         h.key_press(egui::Key::ArrowDown);
         h.key_press(egui::Key::ArrowDown);
