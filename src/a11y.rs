@@ -13,7 +13,8 @@
 //! Each `Response` helper has a `set_*` twin that takes a [`Context`] and an
 //! [`Id`], for a virtual control (such as a list option) that has no
 //! `Response`. Every setter edits the AccessKit node for that id and does
-//! nothing while AccessKit is off.
+//! nothing while AccessKit is off. Set relationships after drawing the linked
+//! nodes. A hidden or sizing target is omitted until it joins the current tree.
 //!
 //! ```
 //! # use tokito_ui::a11y;
@@ -123,6 +124,9 @@ pub fn describe(response: &Response, role: Role, label: &str) {
 /// # });
 /// ```
 pub fn set_labelled_by(ctx: &Context, id: Id, label: Id) {
+    if !ctx.has_accesskit_node(label) {
+        return;
+    }
     node_by_id(ctx, id, |n| {
         n.clear_label();
         n.push_labelled_by(label.accesskit_id());
@@ -131,14 +135,20 @@ pub fn set_labelled_by(ctx: &Context, id: Id, label: Id) {
 /// Adds the node `description` to the "described by" list of the node `id`.
 /// The list is additive, so a control can have several descriptions.
 pub fn set_described_by(ctx: &Context, id: Id, description: Id) {
+    if !ctx.has_accesskit_node(description) {
+        return;
+    }
     node_by_id(ctx, id, |n| n.push_described_by(description.accesskit_id()));
 }
 /// Marks the node `id` invalid and points it at the node `message` that
 /// explains the error.
 pub fn set_error_message(ctx: &Context, id: Id, message: Id) {
+    let visible = ctx.has_accesskit_node(message);
     node_by_id(ctx, id, |n| {
         n.set_invalid(Invalid::True);
-        n.set_error_message(message.accesskit_id());
+        if visible {
+            n.set_error_message(message.accesskit_id());
+        }
     });
 }
 /// Like [`set_labelled_by`], for the node of `r`.
@@ -374,21 +384,27 @@ pub fn set_expanded(ctx: &Context, id: Id, expanded: bool) {
 pub fn set_has_popup(ctx: &Context, id: Id, popup: egui::accesskit::HasPopup) {
     node_by_id(ctx, id, |n| n.set_has_popup(popup));
 }
-/// Lists the nodes that the node `id` controls, for example the popup a
-/// trigger opens.
+/// Links a trigger to its rendered targets. Call after drawing the targets.
+/// An open popup may still be invisible during its first sizing pass. AccessKit
+/// consumers resolve each link against this pass's tree, so omit absent nodes.
 pub fn set_controls(ctx: &Context, id: Id, controls: &[Id]) {
-    node_by_id(ctx, id, |n| {
-        n.set_controls(
-            controls
-                .iter()
-                .map(|id| id.accesskit_id())
-                .collect::<Vec<_>>(),
-        )
-    });
+    if !ctx.has_accesskit_node(id) {
+        return;
+    }
+    let targets = controls
+        .iter()
+        .copied()
+        .filter(|target| ctx.has_accesskit_node(*target))
+        .map(|target| target.accesskit_id())
+        .collect::<Vec<_>>();
+    node_by_id(ctx, id, |n| n.set_controls(targets));
 }
 /// Points the node `id` at the `active` child that holds the virtual focus,
 /// for a widget that keeps real focus on itself while a highlight moves.
 pub fn set_active_descendant(ctx: &Context, id: Id, active: Id) {
+    if !ctx.has_accesskit_node(active) {
+        return;
+    }
     node_by_id(ctx, id, |n| n.set_active_descendant(active.accesskit_id()));
 }
 /// Marks the node `id` as modal when `modal` is true and clears the mark

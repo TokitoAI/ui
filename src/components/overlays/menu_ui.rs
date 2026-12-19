@@ -215,9 +215,6 @@ impl<'u> MenuUi<'u> {
         let enabled = self.ui.is_enabled() && !row.disabled;
         let response = menu_row(self.ui, t, row);
         crate::a11y::expanded(&response, was_open);
-        if was_open {
-            crate::a11y::set_controls(&ctx, response.id, &[sub]);
-        }
         let rtl = crate::theme::is_rtl(&ctx);
         let toward = if rtl { Key::ArrowLeft } else { Key::ArrowRight };
         let away = if rtl { Key::ArrowRight } else { Key::ArrowLeft };
@@ -287,6 +284,7 @@ impl<'u> MenuUi<'u> {
             r
         });
         if out.open {
+            crate::a11y::set_controls(&ctx, response.id, &[sub]);
             crate::a11y::set_labelled_by(&ctx, sub, response.id);
             if let Some(placed) = out.placed {
                 set_open_sub(

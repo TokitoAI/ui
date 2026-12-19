@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.
+
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
 
 ## [1.0.0] - 2026-12-18

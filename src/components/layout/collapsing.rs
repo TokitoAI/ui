@@ -112,7 +112,6 @@ impl Collapsible {
         let body_id = self.id.with("body");
         let (trigger_response, toggled) =
             draw_disclosure_trigger(ui, t, self.id.with("trigger"), label, open, enabled);
-        crate::a11y::set_controls(ui.ctx(), trigger_response.id, &[body_id]);
         // The body lines up under the label, which sits one caret past the start edge.
         let indent = t.spacing.s4_5 as i8;
         let margin = if crate::theme::is_rtl(ui.ctx()) {
@@ -177,7 +176,6 @@ impl Collapsible {
             toggled = true;
         }
         crate::a11y::expanded(&trigger_response, local_open);
-        crate::a11y::set_controls(ui.ctx(), trigger_response.id, &[body_id]);
         if !enabled {
             crate::a11y::disabled(&trigger_response);
         }
@@ -312,11 +310,15 @@ pub(super) fn draw_animated_body<R>(
     if anim <= 0.0 {
         return None;
     }
+    let link_region = |ui: &Ui| {
+        crate::a11y::set_controls(ui.ctx(), trigger_id, &[ui.unique_id()]);
+        crate::a11y::set_labelled_by(ui.ctx(), ui.unique_id(), trigger_id);
+    };
     let height_key = body_id.with("measured_h");
     ui.add_space(t.spacing.s2 * anim);
     let resp = if anim >= 1.0 {
         let inner = crate::a11y::group(ui, body_id, egui::Role::Region, label, |ui| {
-            crate::a11y::set_labelled_by(ui.ctx(), ui.unique_id(), trigger_id);
+            link_region(ui);
             add_body(ui)
         });
         ui.data_mut(|d| d.insert_temp(height_key, inner.response.rect.height()));
@@ -337,6 +339,7 @@ pub(super) fn draw_animated_body<R>(
                 ))
                 .accessibility_role(egui::Role::Region),
         );
+        link_region(&child);
         child.set_clip_rect(clip_rect.intersect(ui.clip_rect()));
         let inner = add_body(&mut child);
         let full_h = child.min_rect().height();

@@ -823,3 +823,48 @@ fn an_icon_beside_a_label_shares_the_centre_of_its_capitals() {
         );
     }
 }
+
+#[test]
+fn relationships_keep_only_targets_in_the_current_pass() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for visible in [false, true, false] {
+        let mut ids = None;
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let source = ui.button("Choose").id;
+            let hint = ui.label("Help").id;
+            let target = Id::unique("option");
+            if visible {
+                a11y::node_by_id(ui.ctx(), target, |n| n.set_role(egui::Role::ListBoxOption));
+            }
+            a11y::set_controls(ui.ctx(), source, &[hint, target]);
+            a11y::set_labelled_by(ui.ctx(), source, target);
+            a11y::set_described_by(ui.ctx(), source, target);
+            a11y::set_active_descendant(ui.ctx(), source, target);
+            a11y::set_error_message(ui.ctx(), source, target);
+            ids = Some((
+                source.accesskit_id(),
+                hint.accesskit_id(),
+                target.accesskit_id(),
+            ));
+        });
+        out.textures_delta.clear();
+        let (source, hint, target) = ids.unwrap();
+        let tree = out.platform_output.accesskit_update.unwrap();
+        let (_, node) = tree.nodes.iter().find(|(id, _)| *id == source).unwrap();
+        let expected = visible.then_some(target);
+        assert_eq!(
+            node.controls(),
+            if visible {
+                vec![hint, target]
+            } else {
+                vec![hint]
+            }
+        );
+        assert_eq!(node.labelled_by(), expected.as_slice());
+        assert_eq!(node.described_by(), expected.as_slice());
+        assert_eq!(node.active_descendant(), expected);
+        assert_eq!(node.error_message(), expected);
+        assert_eq!(node.invalid(), Some(egui::accesskit::Invalid::True));
+    }
+}

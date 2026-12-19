@@ -304,7 +304,6 @@ impl<'a> Tabs<'a> {
                                 ui,
                                 t,
                                 tid,
-                                panel_id,
                                 tab,
                                 is_selected,
                                 enabled,
@@ -535,6 +534,7 @@ fn draw_tab_panel<R>(
             .accessibility_role(egui::Role::TabPanel),
         |ui| {
             let uid = ui.unique_id();
+            crate::a11y::set_controls(ui.ctx(), active_tab_id, &[uid]);
             crate::a11y::set_name(ui.ctx(), uid, label);
             crate::a11y::set_labelled_by(ui.ctx(), uid, active_tab_id);
             add_panel(ui)
@@ -547,7 +547,6 @@ fn draw_tabs_trigger(
     ui: &mut Ui,
     t: &Tokens,
     id: egui::Id,
-    panel_id: egui::Id,
     tab: &TabDef<'_>,
     selected: bool,
     enabled: bool,
@@ -608,7 +607,6 @@ fn draw_tabs_trigger(
         )
     });
     crate::a11y::selected(&response, selected);
-    crate::a11y::set_controls(ui.ctx(), response.id, &[panel_id]);
     crate::a11y::node(&response, |n| {
         n.set_position_in_set(pos_in_set);
         n.set_size_of_set(set_size);
