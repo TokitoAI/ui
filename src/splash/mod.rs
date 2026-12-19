@@ -1,17 +1,24 @@
 //! The Tokito intro: a circuit fly-out that ends in the lockup (mark plus
 //! wordmark). Port of the approved prototype (`tokito-logo-anim/web/chip`).
 //!
-//! This part covers the 2D phase (t >= 2.0). The 3D flight (t < 2.0) hooks in
-//! at [`SplashIntro::paint_3d_phase`].
+//! The 2D phase (t >= 2.0) is drawn with `egui::Painter`; the 3D flight
+//! (t < 2.0) is a glow ground plane (the die shot) under projected circuit
+//! meshes. A worker thread decodes the textures and builds the logo mask, and
+//! the clock only starts once that data has arrived.
 
+pub mod camera;
 pub mod circuits;
 pub mod geom;
+pub mod gl;
 mod paint2d;
+pub mod prep;
 pub mod rng;
 pub mod timeline;
 
 use egui::{Color32, Context, FontData, FontFamily, Shape, Ui};
 use paint2d::{Paint2d, Stage};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
 use timeline::{Lockup, PRINT_END, T3D};
 
 /// Seconds to fade to the background once the app is ready.
@@ -35,6 +42,12 @@ pub struct SplashIntro {
     frozen: Option<f64>,
     /// `ctx` time the fade to the background began.
     fade_start: Option<f64>,
+    /// Decoded textures and mask from the worker thread.
+    prep: Option<Arc<prep::Prep>>,
+    prep_rx: Mutex<Receiver<prep::Prep>>,
+    gl: gl::GlState,
+    /// The GL objects were deleted (reset when the 3D phase draws again).
+    gl_cleaned: bool,
 }
 
 impl SplashIntro {
@@ -52,6 +65,19 @@ impl SplashIntro {
             }],
         ));
         let paint = Paint2d::new(ctx, &parts, circuits.ilinks.len());
+        let (tx, rx) = channel();
+        let worker_ctx = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("splash-prep".into())
+            .spawn(move || {
+                let p = prep::prepare(&geom::parts());
+                if tx.send(p).is_ok() {
+                    worker_ctx.request_repaint();
+                }
+            });
+        if let Err(e) = spawned {
+            eprintln!("splash: could not start the prep thread: {e}");
+        }
         Self {
             parts,
             circuits,
@@ -60,7 +86,16 @@ impl SplashIntro {
             start: None,
             frozen: None,
             fade_start: None,
+            prep: None,
+            prep_rx: Mutex::new(rx),
+            gl: gl::GlState::default(),
+            gl_cleaned: false,
         }
+    }
+
+    /// Whether the worker's data arrived and the clock is running.
+    pub fn started(&self) -> bool {
+        self.start.is_some()
     }
 
     /// Freezes time at `t` (tests and the debug env var); `None` = wall clock.
@@ -74,11 +109,25 @@ impl SplashIntro {
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
         let now = ctx.input(|i| i.time);
-        let start = *self.start.get_or_insert(now);
-        let t = self.frozen.unwrap_or(now - start);
+        if self.prep.is_none() {
+            if let Ok(p) = self.prep_rx.lock().unwrap().try_recv() {
+                self.prep = Some(Arc::new(p));
+            }
+        }
 
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, paint2d::BG);
+
+        // The clock starts at the first frame after the data arrived; until
+        // then only the background is drawn.
+        if self.start.is_none() && self.prep.is_some() {
+            self.start = Some(now);
+        }
+        let t = match (self.frozen, self.start) {
+            (Some(f), _) => f,
+            (None, Some(s)) => now - s,
+            (None, None) => return SplashStatus::Showing,
+        };
 
         if self.frozen.is_none() && ready && self.fade_start.is_none() {
             let skip = ctx.input(|i| {
@@ -130,20 +179,29 @@ impl SplashIntro {
                 status = SplashStatus::Done;
             }
         }
+        if !self.gl_cleaned
+            && self.prep.is_some()
+            && ((self.frozen.is_none() && t >= T3D + 0.1) || status == SplashStatus::Done)
+        {
+            stage_painter.add(self.gl.cleanup_callback(stage.rect()));
+            self.gl_cleaned = true;
+        }
         if status == SplashStatus::Showing {
             ctx.request_repaint();
         }
         status
     }
 
-    /// Hook for the 3D flight (t < 2.0). Intentionally a no-op for now.
-    fn paint_3d_phase(
-        &mut self,
-        _ctx: &Context,
-        _painter: &egui::Painter,
-        _stage: &Stage,
-        _t: f64,
-    ) {
+    /// The 3D flight (t < 2.0): the GL ground plane, then the projected
+    /// circuit overlay. Nothing but the background until the data arrived.
+    fn paint_3d_phase(&mut self, ctx: &Context, painter: &egui::Painter, stage: &Stage, t: f64) {
+        let Some(prep) = self.prep.clone() else {
+            return;
+        };
+        self.gl_cleaned = false;
+        painter.add(self.gl.draw_callback(stage.rect(), prep, t));
+        self.paint
+            .paint_overlay_3d(ctx, painter, stage, t, &self.parts, &self.circuits);
     }
 }
 

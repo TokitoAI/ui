@@ -54,6 +54,19 @@ fn hold_then_fade_when_ready() {
     let mut intro = SplashIntro::new(&ctx);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 450.0));
     let mut statuses = Vec::new();
+    // the clock starts at the first frame after the worker's data arrived
+    // (time 0.0 here); the splash draws only the background until then
+    while intro.start.is_none() {
+        let raw = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(0.0),
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(raw, |ui| {
+            intro.ui(ui, false);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     for (k, ready) in [(0, false), (1, false), (2, true), (3, true)] {
         let raw = egui::RawInput {
             screen_rect: Some(screen),
@@ -105,4 +118,214 @@ fn splash_visual() {
         img.save(dir.join(format!("splash_{t}.png")))
             .expect("save png");
     }
+}
+
+/// Reference values from the prototype's `setCam` / `projPt`, evaluated in a
+/// browser: `[t, x, y, z, stage x, stage y, depth]`.
+const PROJ_REF: [[f64; 7]; 15] = [
+    [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        180.1024372027441,
+        219.34453468632137,
+        107.83657991435312,
+    ],
+    [0.0, 89.0, 95.0, 0.0, 800.0, 450.0, 70.00000000000004],
+    [
+        0.0,
+        200.0,
+        300.0,
+        0.0,
+        -1428.6786893287954,
+        -740.400676863652,
+        -45.84818287463739,
+    ],
+    [
+        0.0,
+        -50.0,
+        150.0,
+        1.6,
+        2618.713052579471,
+        -26.344554900549042,
+        -33.0009321458133,
+    ],
+    [
+        0.0,
+        140.0,
+        20.0,
+        0.0,
+        867.3043352327642,
+        311.03316476325,
+        151.0389734966588,
+    ],
+    [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        535.1183952622271,
+        223.2856430179934,
+        204.76923556600212,
+    ],
+    [1.0, 89.0, 95.0, 0.0, 800.0, 450.0, 167.33200530681512],
+    [
+        1.0,
+        200.0,
+        300.0,
+        0.0,
+        1732.4747403837775,
+        1766.48759560274,
+        76.15553094257793,
+    ],
+    [
+        1.0,
+        -50.0,
+        150.0,
+        1.6,
+        160.17466683359464,
+        671.8020397500243,
+        119.87564536272802,
+    ],
+    [
+        1.0,
+        140.0,
+        20.0,
+        0.0,
+        922.6044227109054,
+        276.9130678571268,
+        212.43353782739706,
+    ],
+    [
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        672.5894736842105,
+        314.0,
+        399.9999999999999,
+    ],
+    [2.0, 89.0, 95.0, 0.0, 800.0, 450.0, 399.9999999999999],
+    [
+        2.0,
+        200.0,
+        300.0,
+        0.0,
+        958.9052631578948,
+        743.4736842105264,
+        399.9999999999999,
+    ],
+    [
+        2.0,
+        -50.0,
+        150.0,
+        1.6,
+        600.2113718030014,
+        529.0530543225534,
+        398.39999999999986,
+    ],
+    [
+        2.0,
+        140.0,
+        20.0,
+        0.0,
+        873.0105263157895,
+        342.63157894736844,
+        399.9999999999999,
+    ],
+];
+
+#[test]
+fn camera_matches_prototype() {
+    for r in PROJ_REF {
+        let q = camera::project_f64(r[0], r[1], r[2], r[3]);
+        for k in 0..3 {
+            assert!(
+                (q[k] - r[4 + k]).abs() < 1e-6,
+                "t={} p=({},{},{}) comp {k}: {} vs {}",
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                q[k],
+                r[4 + k]
+            );
+        }
+    }
+}
+
+/// The 3D overlay at t = 2.0 lands on the 2D path's transform.
+#[test]
+fn overlay_hands_over_to_2d() {
+    use crate::splash::paint2d::{overlay_pos, part_xf, Stage};
+    let parts = geom::parts();
+    let stage = Stage::fit_to(egui::Rect::from_min_size(
+        egui::pos2(13.0, 7.0),
+        egui::vec2(1280.0, 720.0),
+    ));
+    let lock = Lockup::new();
+    let st = timeline::state_at(2.0, &lock);
+    let k0 = timeline::ZOOM_FROM * timeline::Z1 * f64::from(stage.fit);
+    let cam = camera::set_cam(2.0);
+    let mut rng = rng::Mulberry32::new(7);
+    let mut worst = 0.0f32;
+    for (i, part) in parts.iter().enumerate() {
+        let xf = part_xf(&stage, &st, i, part, k0);
+        for _ in 0..20 {
+            let b = part.bbox;
+            let (x, y) = (
+                b[0] + rng.next_f64() * (b[2] - b[0]),
+                b[1] + rng.next_f64() * (b[3] - b[1]),
+            );
+            let v = egui::pos2(((x - part.cx) * k0) as f32, ((y - part.cy) * k0) as f32);
+            let a = xf.apply(v);
+            let c = overlay_pos(&cam, &stage, part, i, k0, v).unwrap();
+            worst = worst.max((a - c).length());
+        }
+    }
+    assert!(worst < 0.01, "handover error {worst} pt");
+}
+
+fn mask_at(m: &[u8], x: f64, y: f64) -> [u8; 4] {
+    let k = prep::MASK_N as f64 / prep::MASK_SZ;
+    let px = ((x - prep::MASK_X0) * k).floor() as usize;
+    let py = ((y - prep::MASK_Y0) * k).floor() as usize;
+    let i = (py * prep::MASK_N + px) * 4;
+    [m[i], m[i + 1], m[i + 2], m[i + 3]]
+}
+
+#[test]
+fn mask_and_distance_field() {
+    let parts = geom::parts();
+    let m = prep::build_mask(&parts);
+    // inside: DF is 0
+    let dot = circuits::disp_point(&parts[2], geom::DOT.cx, geom::DOT.cy, &circuits::OFFS[2]);
+    let c = mask_at(&m, dot[0], dot[1]);
+    assert_eq!(c[0], 255, "coverage at the dot centre");
+    assert_eq!(c[1], 0);
+    assert_eq!(c[3], 255);
+    // 50 units left of the left part's displaced leftmost point
+    let left = parts[0]
+        .fine
+        .iter()
+        .map(|p| circuits::disp_point(&parts[0], p[0], p[1], &circuits::OFFS[0]))
+        .min_by(|a, b| a[0].total_cmp(&b[0]))
+        .unwrap();
+    let q = mask_at(&m, left[0] - 50.0, left[1]);
+    let d = f64::from(q[1]) / 255.0;
+    assert!((d - 50.0 / 300.0).abs() < 0.02, "df {d}");
+    assert_eq!(q[0], 0);
+}
+
+#[test]
+fn prep_decode_time() {
+    let s = Instant::now();
+    let p = prep::prepare(&geom::parts());
+    let ms = s.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "splash prep: {ms:.0} ms ({}x{} die, {}x{} detail, {}x{} metal)",
+        p.die.w, p.die.h, p.detail.w, p.detail.h, p.metal.w, p.metal.h
+    );
+    assert_eq!(p.mask.len(), prep::MASK_N * prep::MASK_N * 4);
 }

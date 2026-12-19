@@ -7,8 +7,10 @@
 
 #![allow(clippy::needless_range_loop, clippy::type_complexity)]
 
+use super::camera::{project_with, set_cam, smooth01, Cam};
 use super::circuits::{
-    base_at, clamp01, inter_route, lerp, mix, Circuits, PartCircuit, PulseTarget, P,
+    base_at, clamp01, disp_point, inter_route, lerp, mix, Circuits, PartCircuit, PulseTarget, OFFS,
+    P,
 };
 use super::geom::{PartGeom, LIGHT, V2};
 use super::timeline::*;
@@ -95,14 +97,14 @@ impl Stage {
 
 /// Affine map of a vector relative to a part centre to screen points.
 #[derive(Clone, Copy)]
-struct Xf {
+pub(super) struct Xf {
     t: Pos2,
     c: f32,
     s: f32,
 }
 
 impl Xf {
-    fn apply(&self, v: Pos2) -> Pos2 {
+    pub(super) fn apply(&self, v: Pos2) -> Pos2 {
         pos2(
             self.t.x + self.c * v.x - self.s * v.y,
             self.t.y + self.s * v.x + self.c * v.y,
@@ -112,7 +114,7 @@ impl Xf {
 
 /// `camera` then `partXf`: stage-level pose of part `i`, for vectors that are
 /// (local - centre) * `k` (`k` = 1 for plain mark units).
-fn part_xf(stage: &Stage, st: &StageState, i: usize, part: &PartGeom, k: f64) -> Xf {
+pub(super) fn part_xf(stage: &Stage, st: &StageState, i: usize, part: &PartGeom, k: f64) -> Xf {
     let o = &st.off[i];
     let (wx, wy) = (part.cx + o.x, part.cy + o.y);
     let t = stage.p(
@@ -127,7 +129,24 @@ fn part_xf(stage: &Stage, st: &StageState, i: usize, part: &PartGeom, k: f64) ->
     }
 }
 
-fn world_pt(stage: &Stage, st: &StageState, x: f64, y: f64) -> Pos2 {
+/// Screen position of a cached-mesh vertex (`v`: part-local mark offset from
+/// the part centre, times `k0`) in the 3D phase: undo `k0`, apply the part's
+/// displacement (`dispPoint`), project through the flight camera.
+pub(super) fn overlay_pos(
+    cam: &Cam,
+    stage: &Stage,
+    part: &PartGeom,
+    i: usize,
+    k0: f64,
+    v: Pos2,
+) -> Option<Pos2> {
+    let (x, y) = (f64::from(v.x) / k0 + part.cx, f64::from(v.y) / k0 + part.cy);
+    let w = disp_point(part, x, y, &OFFS[i]);
+    let q = project_with(cam, w[0], w[1], 0.0);
+    (q[2] > 1e-6).then(|| stage.p(q[0], q[1]))
+}
+
+pub(super) fn world_pt(stage: &Stage, st: &StageState, x: f64, y: f64) -> Pos2 {
     stage.p(SW / 2.0 + st.z * (x - st.cx), SH / 2.0 + st.z * (y - st.cy))
 }
 
@@ -491,6 +510,77 @@ impl Paint2d {
             self.paint_pulses(painter, stage, &st, t, parts, circ);
         }
         self.paint_lockup(ctx, painter, stage, &st, t, lock);
+    }
+
+    /// The 3D phase (t < T3D): the static circuit meshes, projected through
+    /// the flight camera onto the displaced parts, over the GL plane.
+    pub fn paint_overlay_3d(
+        &mut self,
+        ctx: &Context,
+        painter: &Painter,
+        stage: &Stage,
+        t: f64,
+        parts: &[PartGeom; 3],
+        circ: &Circuits,
+    ) {
+        let c = smooth01(1.0, 1.7, t);
+        if c <= 0.0 {
+            return;
+        }
+        let k0 = ZOOM_FROM * Z1 * f64::from(stage.fit);
+        self.ensure_cache(ctx.pixels_per_point(), k0, parts, circ);
+        let cache = self.cache.as_ref().unwrap();
+        let cam = set_cam(t);
+        for i in 0..3 {
+            let m = &cache.parts[i].full;
+            Self::emit_projected(painter, m, stage, &cam, &parts[i], i, k0, c as f32);
+        }
+        let seal = smooth01(1.4, 1.9, t) as f32;
+        if seal > 0.0 {
+            for i in 0..2 {
+                let m = &cache.parts[i].seal;
+                Self::emit_projected(painter, m, stage, &cam, &parts[i], i, k0, seal);
+            }
+        }
+    }
+
+    fn emit_projected(
+        painter: &Painter,
+        src: &Mesh,
+        stage: &Stage,
+        cam: &Cam,
+        part: &PartGeom,
+        i: usize,
+        k0: f64,
+        alpha: f32,
+    ) {
+        let pos: Vec<Option<Pos2>> = src
+            .vertices
+            .iter()
+            .map(|v| overlay_pos(cam, stage, part, i, k0, v.pos))
+            .collect();
+        let indices: Vec<u32> = src
+            .indices
+            .chunks(3)
+            .filter(|c| c.iter().all(|&j| pos[j as usize].is_some()))
+            .flatten()
+            .copied()
+            .collect();
+        let vertices: Vec<Vertex> = src
+            .vertices
+            .iter()
+            .zip(&pos)
+            .map(|(v, p)| Vertex {
+                pos: p.unwrap_or(Pos2::ZERO),
+                uv: v.uv,
+                color: v.color.gamma_multiply(alpha),
+            })
+            .collect();
+        painter.add(Shape::mesh(Mesh {
+            indices,
+            vertices,
+            texture_id: src.texture_id,
+        }));
     }
 
     fn emit(painter: &Painter, src: &Mesh, xf: &Xf, color: impl Fn(&Vertex) -> Color32) {

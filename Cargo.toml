@@ -14,7 +14,9 @@ categories = ["gui", "rendering::gui"]
 egui = "0.35"
 egui-phosphor = { version = "0.13", default-features = false, features = ["regular"] }
 egui_extras = "0.35"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+egui_glow = { version = "0.35", default-features = false }
+glow = "0.17"
 
 [dev-dependencies]
 egui_kittest = { version = "0.35", features = ["eframe", "wgpu", "snapshot"] }
@@ -45,3 +47,7 @@ too_many_arguments = "allow"
 [[example]]
 name = "gallery"
 path = "examples/gallery.rs"
+
+[[example]]
+name = "splash"
+path = "examples/splash.rs"
