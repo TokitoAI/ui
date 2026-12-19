@@ -336,7 +336,17 @@ labels! {
 /// Fill the `{placeholders}` of a label in one left-to-right pass, so a value
 /// that itself contains `{x}` is never expanded. An unknown `{x}` and a lone
 /// `{` stay as written.
-pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
+///
+/// # Example
+///
+/// ```
+/// use tokito_ui::studio::labels::fill;
+///
+/// assert_eq!(fill("Jump to {name}", &[("name", "Afnan")]), "Jump to Afnan");
+/// // A value that contains `{x}` is not expanded.
+/// assert_eq!(fill("Hi {name}", &[("name", "{x}"), ("x", "no")]), "Hi {x}");
+/// ```
+pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(open) = rest.find('{') {
