@@ -744,26 +744,30 @@ fn account_menu_links_only_to_visible_nodes_on_first_click_and_reopen() {
             ..Default::default()
         };
         input.events.push(Event::PointerMoved(pos));
-        if matches!(frame, 2 | 3 | 12 | 13) {
+        if matches!(frame, 2 | 3) {
             input.events.push(Event::PointerButton {
                 pos,
                 button: PointerButton::Primary,
-                pressed: matches!(frame, 2 | 12),
+                pressed: frame == 2,
                 modifiers: Default::default(),
             });
         }
-        if frame == 6 {
+        if matches!(frame, 6 | 7 | 12 | 13) {
             input.events.push(Event::Key {
-                key: Key::Escape,
+                key: if frame < 12 { Key::Escape } else { Key::Enter },
                 physical_key: None,
-                pressed: true,
+                pressed: matches!(frame, 6 | 12),
                 repeat: false,
                 modifiers: Default::default(),
             });
         }
         let mut trigger = None;
         let mut out = ctx.run_ui(input, |ui| {
-            let info = AccountInfo::new("Ada", "ada@example.com", &[]);
+            let orgs = [
+                AccountOrg::new("1", "First", true),
+                AccountOrg::new("2", "Second", false),
+            ];
+            let info = AccountInfo::new("Ada", "ada@example.com", &orgs);
             let chip = account_chip(ui, &t, &info);
             pos = chip.rect.center();
             trigger = Some(chip.id.accesskit_id());
