@@ -12,6 +12,7 @@ use super::circuits::{
     base_at, clamp01, disp_point, inter_route, lerp, mix, Circuits, PartCircuit, PulseTarget, OFFS,
     P,
 };
+use super::dock::HOLD_T;
 use super::geom::{PartGeom, LIGHT, V2};
 use super::timeline::*;
 use egui::epaint::{Mesh, PathStroke, TessellationOptions, Tessellator, Vertex};
@@ -510,6 +511,28 @@ impl Paint2d {
             self.paint_pulses(painter, stage, &st, t, parts, circ);
         }
         self.paint_lockup(ctx, painter, stage, &st, t, lock);
+    }
+
+    /// The held lockup's mark (fill plus etch) at the hold pose.
+    pub fn paint_hold_mark(
+        &mut self,
+        ctx: &Context,
+        painter: &Painter,
+        stage: &Stage,
+        lock: &Lockup,
+        parts: &[PartGeom; 3],
+        circ: &Circuits,
+    ) {
+        let k0 = ZOOM_FROM * Z1 * f64::from(stage.fit);
+        self.ensure_cache(ctx.pixels_per_point(), k0, parts, circ);
+        let st = state_at(HOLD_T, lock);
+        self.paint_fuse(painter, stage, &st, parts, k0, 1.0);
+    }
+
+    /// The held lockup's wordmark at the hold pose.
+    pub fn paint_hold_word(&self, ctx: &Context, painter: &Painter, stage: &Stage, lock: &Lockup) {
+        let st = state_at(HOLD_T, lock);
+        self.paint_lockup(ctx, painter, stage, &st, HOLD_T, lock);
     }
 
     /// The 3D phase (t < T3D): the static circuit meshes, projected through

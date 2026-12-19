@@ -49,7 +49,7 @@ fn frame_cost_2d_phase() {
 }
 
 #[test]
-fn hold_then_fade_when_ready() {
+fn hold_then_dock_when_ready() {
     let ctx = Context::default();
     let mut intro = SplashIntro::new(&ctx);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 450.0));
@@ -67,10 +67,14 @@ fn hold_then_fade_when_ready() {
         });
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    for (k, ready) in [(0, false), (1, false), (2, true), (3, true)] {
+    for (k, ready) in [(0, false), (1, false), (2, true), (3, true), (4, true)] {
         let raw = egui::RawInput {
             screen_rect: Some(screen),
-            time: Some(if k == 0 { 0.0 } else { 6.0 + k as f64 }),
+            time: Some(match k {
+                0 => 0.0,
+                4 => 9.6,
+                _ => 6.0 + k as f64,
+            }),
             ..Default::default()
         };
         let mut st = SplashStatus::Showing;
@@ -79,9 +83,11 @@ fn hold_then_fade_when_ready() {
     }
     // start = 0; t >= PRINT_END on every later frame. Not ready: holds.
     assert_eq!(statuses[1], SplashStatus::Showing);
-    // ready: fade starts at k = 2 (time 8), done 0.35 s later
-    assert_eq!(statuses[2], SplashStatus::Showing);
-    assert_eq!(statuses[3], SplashStatus::Done);
+    // ready: the dock starts at k = 2 (time 8), done 1.45 s later (no anchor
+    // here: after 0.3 s it falls back to the fixed target)
+    assert_eq!(statuses[2], SplashStatus::Docking);
+    assert_eq!(statuses[3], SplashStatus::Docking);
+    assert_eq!(statuses[4], SplashStatus::Done);
 }
 
 /// Renders frozen frames to PNGs (needs a GPU adapter):
@@ -116,6 +122,32 @@ fn splash_visual() {
         }
         let img = h.render().expect("render");
         img.save(dir.join(format!("splash_{t}.png")))
+            .expect("save png");
+    }
+    // docking frames over a stand-in app: a brand tile at the top left
+    for d in [0.3, 0.7, 1.0] {
+        let mut intro: Option<SplashIntro> = None;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1600.0, 900.0))
+            .with_pixels_per_point(1.0)
+            .wgpu()
+            .build_ui(move |ui| {
+                let intro = intro.get_or_insert_with(|| {
+                    let mut i = SplashIntro::new(ui.ctx());
+                    i.set_frozen_dock(Some(d));
+                    i
+                });
+                egui::Frame::new()
+                    .inner_margin(16.0)
+                    .show(ui, |ui| crate::brand_tile(ui, 34.0));
+                intro.ui(ui, true);
+            });
+        for _ in 0..6 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let img = h.render().expect("render");
+        img.save(dir.join(format!("splash_dock_{d}.png")))
             .expect("save png");
     }
 }

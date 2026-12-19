@@ -8,6 +8,7 @@
 
 pub mod camera;
 pub mod circuits;
+pub mod dock;
 pub mod geom;
 pub mod gl;
 mod paint2d;
@@ -15,21 +16,33 @@ pub mod prep;
 pub mod rng;
 pub mod timeline;
 
-use egui::{Color32, Context, FontData, FontFamily, Shape, Ui};
+use egui::emath::TSTransform;
+use egui::{Color32, Context, FontData, FontFamily, Id, LayerId, Order, Rect, Sense, Ui};
 use paint2d::{Paint2d, Stage};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use timeline::{Lockup, PRINT_END, T3D};
-
-/// Seconds to fade to the background once the app is ready.
-const FADE_OUT: f64 = 0.35;
 
 const KODE_MONO: &[u8] = include_bytes!("../assets/fonts/KodeMono-Bold.ttf");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SplashStatus {
     Showing,
+    /// The lockup is docking into the app's brand tile: the host must draw
+    /// the app underneath this frame.
+    Docking,
     Done,
+}
+
+/// State of a running dock (live mode).
+#[derive(Clone, Copy)]
+struct Dock {
+    /// `ctx` time the dock was requested.
+    req: f64,
+    /// `ctx` time the move began (re-based while waiting for the anchor).
+    start: f64,
+    /// Splash time when the dock was requested (for the scan line phase).
+    t0: f64,
 }
 
 pub struct SplashIntro {
@@ -40,8 +53,8 @@ pub struct SplashIntro {
     /// `ctx` time of the first `ui` call.
     start: Option<f64>,
     frozen: Option<f64>,
-    /// `ctx` time the fade to the background began.
-    fade_start: Option<f64>,
+    dock: Option<Dock>,
+    frozen_dock: Option<f64>,
     /// Decoded textures and mask from the worker thread.
     prep: Option<Arc<prep::Prep>>,
     prep_rx: Mutex<Receiver<prep::Prep>>,
@@ -85,7 +98,8 @@ impl SplashIntro {
             paint,
             start: None,
             frozen: None,
-            fade_start: None,
+            dock: None,
+            frozen_dock: None,
             prep: None,
             prep_rx: Mutex::new(rx),
             gl: gl::GlState::default(),
@@ -103,8 +117,16 @@ impl SplashIntro {
         self.frozen = t;
     }
 
+    /// Debug: with the app ready, jump straight to the docking pose `d`
+    /// seconds in and stay there (never `Done`).
+    pub fn set_frozen_dock(&mut self, d: Option<f64>) {
+        self.frozen_dock = d;
+    }
+
     /// Fills `ui.max_rect()` with #07090D and draws the intro at the current
-    /// time. `ready`: whether the app finished starting.
+    /// time. `ready`: whether the app finished starting. Once docking, it
+    /// paints on its own foreground layer over the whole window and the host
+    /// must draw the app first.
     pub fn ui(&mut self, ui: &mut Ui, ready: bool) -> SplashStatus {
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
@@ -115,8 +137,12 @@ impl SplashIntro {
             }
         }
 
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, paint2d::BG);
+        if let (Some(d), true) = (self.frozen_dock, ready) {
+            return self.paint_dock(&ctx, now, Some(d));
+        }
+        if self.dock.is_some() {
+            return self.paint_dock(&ctx, now, None);
+        }
 
         // The clock starts at the first frame after the data arrived; until
         // then only the background is drawn.
@@ -126,10 +152,13 @@ impl SplashIntro {
         let t = match (self.frozen, self.start) {
             (Some(f), _) => f,
             (None, Some(s)) => now - s,
-            (None, None) => return SplashStatus::Showing,
+            (None, None) => {
+                ui.painter_at(rect).rect_filled(rect, 0.0, paint2d::BG);
+                return SplashStatus::Showing;
+            }
         };
 
-        if self.frozen.is_none() && ready && self.fade_start.is_none() {
+        if self.frozen.is_none() && ready {
             let skip = ctx.input(|i| {
                 i.pointer.any_click()
                     || i.events.iter().any(|e| {
@@ -143,11 +172,18 @@ impl SplashIntro {
                         )
                     })
             });
-            if t >= PRINT_END || skip {
-                self.fade_start = Some(now);
+            if t >= PRINT_END + dock::DOCK_DELAY || skip {
+                self.dock = Some(Dock {
+                    req: now,
+                    start: now,
+                    t0: t,
+                });
+                return self.paint_dock(&ctx, now, None);
             }
         }
 
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, paint2d::BG);
         let stage = Stage::fit_to(rect);
         let stage_painter = painter.with_clip_rect(stage.rect().intersect(rect));
         if t < T3D {
@@ -162,34 +198,86 @@ impl SplashIntro {
                 &self.parts,
                 &self.circuits,
             );
-            if t >= PRINT_END + paint2d::SCAN_DELAY && self.fade_start.is_none() {
+            if t >= PRINT_END + paint2d::SCAN_DELAY {
                 paint2d::paint_scan_line(&stage_painter, &stage, &self.lock, t);
             }
         }
 
-        let mut status = SplashStatus::Showing;
-        if let Some(fs) = self.fade_start {
-            let k = ((now - fs) / FADE_OUT).clamp(0.0, 1.0);
-            painter.add(Shape::rect_filled(
-                rect,
-                0.0,
-                Color32::from_rgba_unmultiplied(0x07, 0x09, 0x0D, (k * 255.0).round() as u8),
-            ));
-            if k >= 1.0 {
-                status = SplashStatus::Done;
-            }
-        }
-        if !self.gl_cleaned
-            && self.prep.is_some()
-            && ((self.frozen.is_none() && t >= T3D + 0.1) || status == SplashStatus::Done)
-        {
+        let status = SplashStatus::Showing;
+        if !self.gl_cleaned && self.prep.is_some() && self.frozen.is_none() && t >= T3D + 0.1 {
             stage_painter.add(self.gl.cleanup_callback(stage.rect()));
             self.gl_cleaned = true;
         }
-        if status == SplashStatus::Showing {
-            ctx.request_repaint();
-        }
+        ctx.request_repaint();
         status
+    }
+
+    /// The docking frames: the lockup, drawn at the hold pose, is moved and
+    /// shrunk onto the app's brand mark. `frozen_d`: debug-pinned dock time.
+    fn paint_dock(&mut self, ctx: &Context, now: f64, frozen_d: Option<f64>) -> SplashStatus {
+        let rect = ctx.content_rect();
+        let stage = Stage::fit_to(rect);
+        let layer = LayerId::new(Order::Foreground, Id::new("tokito_splash_dock"));
+        let painter = ctx.layer_painter(layer).with_clip_rect(rect);
+
+        let anchor: Option<Rect> = ctx.data(|d| d.get_temp(crate::brand::brand_anchor_id()));
+        let (d, t0) = match frozen_d {
+            Some(d) => (d, dock::HOLD_T),
+            None => {
+                let dk = self.dock.as_mut().expect("dock state");
+                if anchor.is_none() && now - dk.req < dock::ANCHOR_WAIT {
+                    dk.start = now;
+                }
+                (now - dk.start, dk.t0)
+            }
+        };
+
+        // The 3D phase's GL objects are not drawn any more.
+        if !self.gl_cleaned && self.prep.is_some() {
+            painter.add(self.gl.cleanup_callback(stage.rect().intersect(rect)));
+            self.gl_cleaned = true;
+        }
+        if frozen_d.is_none() && d >= dock::DONE_AT {
+            return SplashStatus::Done;
+        }
+
+        let a = dock::alphas(d);
+        if a.bg > dock::BLOCK_ABOVE {
+            egui::Area::new(Id::new("tokito_splash_dock_block"))
+                .order(Order::Foreground)
+                .fixed_pos(rect.min)
+                .show(ctx, |ui| {
+                    ui.allocate_exact_size(rect.size(), Sense::click_and_drag());
+                });
+        }
+        if a.bg > 0.0 {
+            painter.rect_filled(
+                rect,
+                0.0,
+                Color32::from_rgba_unmultiplied(0x07, 0x09, 0x0D, (a.bg * 255.0).round() as u8),
+            );
+        }
+
+        let s = |p: egui::Pos2| stage.p(f64::from(p.x), f64::from(p.y));
+        let m0s = dock::hold_mark_stage_rect(&self.lock);
+        let m0 = Rect::from_min_max(s(m0s.min), s(m0s.max));
+        let target = anchor.unwrap_or_else(|| dock::fallback_target(stage.rect().min));
+        let (_, xf) = dock::pose(m0, target, d);
+
+        let lock = self.lock;
+        transformed(ctx, layer, &painter, a.mark, xf, |p| {
+            self.paint
+                .paint_hold_mark(ctx, p, &stage, &lock, &self.parts, &self.circuits);
+        });
+        transformed(ctx, layer, &painter, a.word, xf, |p| {
+            self.paint.paint_hold_word(ctx, p, &stage, &lock);
+        });
+        transformed(ctx, layer, &painter, a.scan, xf, |p| {
+            paint2d::paint_scan_line(p, &stage, &lock, t0 + d);
+        });
+
+        ctx.request_repaint();
+        SplashStatus::Docking
     }
 
     /// The 3D flight (t < 2.0): the GL ground plane, then the projected
@@ -203,6 +291,30 @@ impl SplashIntro {
         self.paint
             .paint_overlay_3d(ctx, painter, stage, t, &self.parts, &self.circuits);
     }
+}
+
+/// Paints with `f` at opacity `alpha`, then maps the shapes it added on
+/// `layer` through `xf`.
+fn transformed(
+    ctx: &Context,
+    layer: LayerId,
+    painter: &egui::Painter,
+    alpha: f64,
+    xf: TSTransform,
+    f: impl FnOnce(&egui::Painter),
+) {
+    if alpha <= 0.0 {
+        return;
+    }
+    let mut p = painter.clone();
+    p.set_opacity(alpha as f32);
+    let start = ctx.graphics_mut(|g| g.entry(layer).next_idx());
+    f(&p);
+    ctx.graphics_mut(|g| {
+        let list = g.entry(layer);
+        let end = list.next_idx();
+        list.transform_range(start, end, xf);
+    });
 }
 
 #[cfg(test)]

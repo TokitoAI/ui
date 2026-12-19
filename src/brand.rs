@@ -19,7 +19,13 @@ use egui::{
 use crate::Tokens;
 
 const MARK_PNG: &[u8] = include_bytes!("assets/tokito-mark.png");
-const MARK_ASPECT: f32 = 178.0 / 190.0; // viewBox width / height
+pub(crate) const MARK_ASPECT: f32 = 178.0 / 190.0; // viewBox width / height
+
+/// Where [`brand_tile`] stores the mark's screen rect each frame (ctx temp
+/// data); the splash dock reads it as its target.
+pub(crate) fn brand_anchor_id() -> Id {
+    Id::new("tokito_ui.brand_anchor")
+}
 
 #[derive(Clone)]
 struct CachedMark(TextureHandle);
@@ -78,6 +84,8 @@ pub fn brand_tile(ui: &mut Ui, side: f32) -> Response {
     let mark_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(mark_w, mark_h));
     let handle = texture(ui.ctx());
     painter.image(handle.id(), mark_rect, FULL_UV, Color32::WHITE);
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(brand_anchor_id(), mark_rect));
     response
 }
 
@@ -308,5 +316,22 @@ mod plan_icon_tests {
         assert_eq!(Plan::Pro.png(20).0, 24);
         assert_eq!(Plan::Pro.png(1).0, 14);
         assert_eq!(Plan::Pro.png(200).0, 56);
+    }
+    #[test]
+    fn brand_tile_stores_its_mark_rect_as_the_anchor() {
+        let ctx = Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+            ..Default::default()
+        };
+        let mut tile = Rect::NOTHING;
+        let _ = ctx.run_ui(raw, |ui| {
+            ui.add_space(20.0);
+            tile = brand_tile(ui, 34.0).rect;
+        });
+        let mark_h = 34.0 * 0.7;
+        let expected = Rect::from_center_size(tile.center(), vec2(mark_h * MARK_ASPECT, mark_h));
+        let stored = ctx.data(|d| d.get_temp::<Rect>(brand_anchor_id()));
+        assert_eq!(stored, Some(expected));
     }
 }
