@@ -67,12 +67,16 @@ pub struct PresenceStackResponse {
 /// disc that opens the people list. Your own other devices are not avatars;
 /// they show in the list only.
 ///
+/// Draw it on `colors.popover` (the header's surface): that is the colour of
+/// the cut-out between overlapping avatars. Use [`crate::components::any_open`] to
+/// know whether the list or a menu owns Escape.
+///
 /// Input: a click, Enter or Space on an avatar jumps to that person
 /// ([`PresenceAction::Jump`]); a double-click follows them
-/// ([`PresenceAction::Follow`], not when their view is private; it wins over
-/// the Jump of the first click); a right-click, a long press, the Menu key or
-/// Shift+F10 on the focused avatar opens a menu with Jump and Follow; hovering
-/// names where they are. The "+N" disc opens the people list: one row per
+/// ([`PresenceAction::Follow`], not when their view is private; the first
+/// click's Jump was already reported, so a host gets Jump and then Follow); a
+/// right-click, a long press, the Menu key or Shift+F10 on the focused avatar
+/// opens a menu with Jump and Follow; hovering names where they are. The "+N" disc opens the people list: one row per
 /// person, the whole row jumps and the eye button at its end follows. Escape
 /// or a press outside closes the list and the menu. Tab goes from the first
 /// avatar to the last, then the "+N" disc, then the eye-slash button.
@@ -294,9 +298,12 @@ pub(crate) fn presence_stack_limited(
         let disc = disc_rect(i);
         let c = disc.center();
         // The cut-out that separates a disc from the one under it.
-        child
-            .painter()
-            .circle_filled(c, d / 2.0 + t.sizes.stroke, t.colors.popover);
+        let fade = fades.get(i).copied().unwrap_or(1.0);
+        child.painter().circle_filled(
+            c,
+            d / 2.0 + t.sizes.stroke,
+            t.colors.popover.gamma_multiply(fade),
+        );
         if i >= visible {
             let painter = child.painter().clone();
             painter.circle_filled(c, d / 2.0, t.colors.card);
@@ -427,12 +434,16 @@ fn people_list(
 fn own_device_row(ui: &mut Ui, t: &Tokens, labels: &StudioLabels, m: &PresenceMember<'_>) {
     let rtl = theme::is_rtl(ui.ctx());
     let pad = t.spacing.s2;
-    let (_, row) = ui.allocate_space(vec2(ui.available_width(), t.sizes.control_lg));
+    let (row, node) = ui.allocate_exact_size(
+        vec2(ui.available_width(), t.sizes.control_lg),
+        Sense::hover(),
+    );
     let text_off = pad + t.studio.presence.list_avatar + t.spacing.s2;
     let line = match m.where_text {
         Some(w) => fill(&labels.presence_own_device, &[("where", w)]),
         None => labels.you.clone(),
     };
+    node.widget_info(|| a11y::labelled(Role::Label, true, &line));
     let g = theme::elided_weighted_galley(
         ui,
         &line,
@@ -466,7 +477,8 @@ fn person_row(
     let p = &t.studio.presence;
     let rtl = theme::is_rtl(ui.ctx());
     let pad = t.spacing.s2;
-    let (row_id, row) = ui.allocate_space(vec2(ui.available_width(), t.sizes.control_lg));
+    let (_, row) = ui.allocate_space(vec2(ui.available_width(), t.sizes.control_lg));
+    let row_id = list_id.with(("row", m.key));
     // From the start edge, and from the end edge, mirrored under RTL.
     let from_start = |offset: f32, w: f32| {
         if rtl {
@@ -491,7 +503,7 @@ fn person_row(
     } else {
         Sense::click()
     };
-    let row_r = ui.interact(row, row_id.with(("presence_row", m.key)), sense);
+    let row_r = ui.interact(row, row_id, sense);
     let name = list_row_name(labels, m);
     row_r.widget_info(|| a11y::labelled(Role::Button, !m.leaving, &name));
     let hv = motion::hover(
@@ -572,30 +584,31 @@ fn person_row(
         t.colors.disabled_foreground
     };
     let eye = ui
-        .scope_builder(UiBuilder::new().max_rect(eye_rect), |ui| {
-            ui.add_enabled_ui(enabled, |ui| {
-                Button::icon(icons::ph::EYE)
-                    .frame(ButtonFrame::GhostHover)
-                    .height(eye_w)
-                    .ink(ink)
-                    .glyph_size(t.sizes.icon_md)
-                    .name(&follow_name)
-                    .show(ui, t)
-            })
-            .inner
-        })
+        .scope_builder(
+            UiBuilder::new().id_salt(("eye", m.key)).max_rect(eye_rect),
+            |ui| {
+                ui.push_id(("eye", m.key), |ui| {
+                    ui.add_enabled_ui(enabled, |ui| {
+                        Button::icon(icons::ph::EYE)
+                            .frame(ButtonFrame::GhostHover)
+                            .height(eye_w)
+                            .ink(ink)
+                            .glyph_size(t.sizes.icon_md)
+                            .name(&follow_name)
+                            .show(ui, t)
+                    })
+                    .inner
+                })
+                .inner
+            },
+        )
         .inner;
     // A greyed eye still takes its click, so the click never falls through
     // to the row's Jump. It sits after the button, so it is on top and also
     // carries the hover. It is `Sense::CLICK`, not `Sense::click()`, so it is
     // not a Tab stop.
-    let swallow = (!enabled).then(|| {
-        ui.interact(
-            eye_rect,
-            row_id.with(("presence_eye_swallow", m.key)),
-            Sense::CLICK,
-        )
-    });
+    let swallow =
+        (!enabled).then(|| ui.interact(eye_rect, list_id.with(("eye", m.key)), Sense::CLICK));
     let tip = if enabled {
         follow_name.clone()
     } else {

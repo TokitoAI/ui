@@ -764,6 +764,41 @@ fn a_person_who_is_leaving_has_no_jump_and_no_follow_in_the_list() {
     );
 }
 
+/// Keyboard focus stays on a person's row when the list reorders.
+#[test]
+fn a_focused_list_row_keeps_focus_when_the_members_reorder() {
+    let t = Tokens::dark();
+    let mut h = stack(t, [420.0, 420.0], others(&t), 4, false);
+    open_list(&mut h, "3 more");
+    h.get_by_label("Jump to Alan Turing, away").focus();
+    h.run_steps(2);
+    assert!(h.get_by_label("Jump to Alan Turing, away").is_focused());
+    // Alan moves up: he acted, so he is now first.
+    let pos = h
+        .state()
+        .members
+        .iter()
+        .position(|m| m.key == 5)
+        .expect("Alan");
+    let alan = h.state_mut().members.remove(pos);
+    h.state_mut().members.insert(0, alan);
+    h.run_steps(3);
+    assert!(
+        h.get_by_label("Jump to Alan Turing, away").is_focused(),
+        "the same member's row still has focus"
+    );
+}
+
+/// Your own other device is named for a screen reader too.
+#[test]
+fn the_own_device_row_has_a_label_node() {
+    let t = Tokens::dark();
+    let mut h = stack(t, [420.0, 420.0], others(&t), 4, false);
+    open_list(&mut h, "3 more");
+    let node = h.get_by_role_and_label(Role::Label, "You \u{b7} on your phone");
+    assert!(node.rect().width() > 0.0);
+}
+
 /// Review rule 8: the list scrolls at `list_max_height`.
 #[test]
 fn the_people_list_scrolls_instead_of_growing() {

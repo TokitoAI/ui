@@ -320,7 +320,9 @@ pub(crate) fn paint_presence_avatar(
 /// One presence avatar, `diameter` wide, that takes clicks. A pure view: a
 /// stack attaches the tooltip and menu. Reports a `Role::Button` named with
 /// the member's name, where they are and their state words, and shows the
-/// pointing-hand cursor.
+/// pointing-hand cursor. `leaving` is honoured only by [`presence_stack`](super::presence_stack)
+/// (it fades the avatar and takes no input); this draws a leaving member as a
+/// normal avatar.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
