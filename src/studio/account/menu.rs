@@ -80,6 +80,20 @@ pub fn account_menu_with(
     info: &AccountInfo<'_>,
     plan_line: Option<AccountPlanLine<'_>>,
 ) -> (Option<AccountAction>, bool) {
+    account_menu_inner(trigger, t, id_source, info, plan_line, None)
+}
+
+/// [`account_menu_with`] plus the presence rows between the plan line and
+/// Account. [`account_slot_with`](super::account_slot_with) calls it with
+/// [`AccountExtras::presence`].
+pub(super) fn account_menu_inner(
+    trigger: &Response,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    info: &AccountInfo<'_>,
+    plan_line: Option<AccountPlanLine<'_>>,
+    presence: Option<AccountPresence>,
+) -> (Option<AccountAction>, bool) {
     let mut action = None;
     let mut billing = false;
     let labels = crate::studio::labels::StudioLabels::get(&trigger.ctx);
@@ -165,6 +179,31 @@ pub fn account_menu_with(
                 },
             )
             .clicked();
+        }
+        if let Some(p) = presence {
+            menu_separator(ui, t);
+            let hide = menu_row(
+                ui,
+                t,
+                MenuRow {
+                    icon: Some(icons::ph::EYE_SLASH),
+                    label: &labels.hide_my_cursor,
+                    caption: &labels.hide_my_cursor_caption,
+                    checked: p.hide_cursor,
+                    ..Default::default()
+                },
+            );
+            if hide.clicked() {
+                action = Some(AccountAction::HideMyCursor(!p.hide_cursor));
+            }
+            let ask = ui
+                .add_enabled_ui(p.can_ask_to_follow, |ui| {
+                    menu_item_with_hint(ui, t, icons::ph::BROADCAST, &labels.ask_to_follow, "")
+                })
+                .inner;
+            if ask {
+                action = Some(AccountAction::AskToFollow);
+            }
         }
         menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, &labels.account, "") {

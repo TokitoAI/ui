@@ -540,6 +540,31 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         &mut shown,
     );
 
+    // The account menu's presence rows: Hide my cursor, its caption and Ask to follow.
+    scene(
+        t,
+        [420.0, 460.0],
+        (),
+        |ui, t, _| {
+            let orgs = [AccountOrg::new("a", "Alpha", true)];
+            let info = AccountInfo::new("Ada", "ada@example.com", &orgs);
+            let mut extras = AccountExtras::default();
+            extras.presence = Some(AccountPresence::new(false, true));
+            let _ = account_slot_with(
+                ui,
+                t,
+                "presence_menu",
+                &AccountSlot::SignedIn(info),
+                f32::INFINITY,
+                &extras,
+            );
+        },
+        |h| {
+            h.get_by_role(Role::Button).click();
+        },
+        &mut shown,
+    );
+
     // Dragging with the keyboard: grabbed, cancelled, dropped.
     for keys in [
         vec![Key::Space],

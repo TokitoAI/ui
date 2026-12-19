@@ -44,6 +44,12 @@ pub enum AccountAction {
     /// Switch to the org with this id: a click on its row, or ⌃1–9 in the
     /// open menu.
     SelectOrg(String),
+    /// "Hide my cursor" was chosen: `true` hides your cursor from teammates,
+    /// `false` shows it again. Only sent when [`AccountExtras::presence`] is set.
+    HideMyCursor(bool),
+    /// "Ask everyone to follow me" was chosen. Only sent when
+    /// [`AccountExtras::presence`] is set and asking is allowed.
+    AskToFollow,
 }
 
 /// The settings shortcut as the menu prints it: "⌘," on macOS, "Ctrl+,"
@@ -208,6 +214,49 @@ impl<'a> AccountPlanLine<'a> {
     }
 }
 
+/// The account menu's presence rows, "Hide my cursor" and "Ask everyone to
+/// follow me", for a design that other people are in. Set it as
+/// [`AccountExtras::presence`]; without it the menu has no such rows.
+///
+/// ```
+/// # use tokito_ui::studio::{AccountExtras, AccountPresence};
+/// let mut extras = AccountExtras::default();
+/// extras.presence = Some(AccountPresence::new(false, true));
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+#[must_use]
+pub struct AccountPresence {
+    /// Your cursor is hidden from teammates: the "Hide my cursor" row is
+    /// checked, and choosing it reports `HideMyCursor(false)`.
+    pub hide_cursor: bool,
+    /// "Ask everyone to follow me" can be used now. When false the row is
+    /// shown disabled.
+    pub can_ask_to_follow: bool,
+}
+
+impl AccountPresence {
+    /// The rows in these states.
+    pub fn new(hide_cursor: bool, can_ask_to_follow: bool) -> Self {
+        Self {
+            hide_cursor,
+            can_ask_to_follow,
+        }
+    }
+
+    /// Whether your cursor is hidden.
+    pub fn hide_cursor(mut self, hide_cursor: bool) -> Self {
+        self.hide_cursor = hide_cursor;
+        self
+    }
+
+    /// Whether "Ask everyone to follow me" is available.
+    pub fn can_ask_to_follow(mut self, can_ask_to_follow: bool) -> Self {
+        self.can_ask_to_follow = can_ask_to_follow;
+        self
+    }
+}
+
 /// What a signed-in account slot shows besides the chip.
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
@@ -223,6 +272,9 @@ pub struct AccountExtras<'a> {
     pub usage: Option<crate::studio::billing::UsageRing<'a>>,
     /// The ring's popover is open: the ring keeps its hover fill.
     pub usage_open: bool,
+    /// The presence rows in the account menu, after the plan line. `None`
+    /// shows none.
+    pub presence: Option<AccountPresence>,
 }
 
 /// What happened in an [`account_slot_with`] this frame.
@@ -327,7 +379,14 @@ pub fn account_slot_with(
                     ));
                 }
             }
-            let (action, billing) = account_menu_with(&chip, t, id_source, info, extras.plan_line);
+            let (action, billing) = menu::account_menu_inner(
+                &chip,
+                t,
+                id_source,
+                info,
+                extras.plan_line,
+                extras.presence,
+            );
             out.action = action;
             out.open_billing = billing;
         }

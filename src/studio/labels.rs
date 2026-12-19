@@ -270,6 +270,13 @@ labels! {
     needs_attention: "needs attention",
     /// Name of the save status when it has no text.
     save_status: "Save status",
+    // The account menu's presence rows.
+    /// Menu row that hides your cursor from teammates.
+    hide_my_cursor: "Hide my cursor",
+    /// Caption under the "Hide my cursor" row.
+    hide_my_cursor_caption: "Others still see what you select.",
+    /// Menu row that asks everyone in the design to follow you.
+    ask_to_follow: "Ask everyone to follow me",
     // Presence and following.
     /// Accessible name of a presence avatar that says where the person is. `{name}` and `{where}` are filled by the widget.
     presence_member: "{name}, {where}",
