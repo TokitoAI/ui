@@ -13,7 +13,7 @@
 //! t.studio.chip_height = 34.0;
 //! t.studio.saved_duration = std::time::Duration::from_secs(3);
 //! ```
-use egui::Color32;
+use egui::{Color32, Vec2};
 /// A palette for a schematic editor canvas: grid, symbols, wires, labels and
 /// pins. TokitoUI draws no canvas, so no widget in it reads these colours: a
 /// host that draws its own canvas takes them from `t.studio.schematic`, and
@@ -289,8 +289,31 @@ pub struct History {
     pub added: Color32,
     /// Compare with now: what changed, an outline. The same as `colors.warning`.
     pub changed: Color32,
-    /// Compare with now: what was there then and is gone now, a ghost. `colors.muted_foreground` at 45% opacity.
+    /// Compare with now: what was there then and is gone now, a ghost. `colors.muted_foreground` at 54% opacity in dark and 69% in light, the lowest that gives 3:1 against `colors.background` (WCAG 1.4.11). The high-contrast presets use their ink at the same opacity.
     pub removed: Color32,
+    /// Size of a swatch in the Compare-with-now key, which matches the outlines drawn on the canvas (14 × 8).
+    pub swatch: Vec2,
+    /// Width of a swatch's outline (1.5).
+    pub swatch_stroke: f32,
+    /// Length of a dash in the `added` swatch's dashed outline (3).
+    pub swatch_dash: f32,
+    /// Gap between the dashes of the `added` swatch (2).
+    pub swatch_gap: f32,
+}
+impl History {
+    /// Opacity of the `removed` ghost in the dark themes.
+    pub(crate) const REMOVED_ALPHA_DARK: f32 = 0.54;
+    /// Opacity of the `removed` ghost in the light themes.
+    pub(crate) const REMOVED_ALPHA_LIGHT: f32 = 0.69;
+
+    /// The `removed` ghost for text colour `ink` in a dark or light theme.
+    pub(crate) fn removed_for(ink: Color32, dark: bool) -> Color32 {
+        ink.gamma_multiply(if dark {
+            Self::REMOVED_ALPHA_DARK
+        } else {
+            Self::REMOVED_ALPHA_LIGHT
+        })
+    }
 }
 impl Default for History {
     fn default() -> Self {
@@ -300,7 +323,11 @@ impl Default for History {
             row_one_line: 34.0,
             added: Color32::from_rgb(0x3e, 0xcf, 0x8e),
             changed: Color32::from_rgb(0xe0, 0xa4, 0x3f),
-            removed: Color32::from_rgb(0x9c, 0xa4, 0xb0).gamma_multiply(0.45),
+            removed: Self::removed_for(Color32::from_rgb(0x9c, 0xa4, 0xb0), true),
+            swatch: Vec2::new(14.0, 8.0),
+            swatch_stroke: 1.5,
+            swatch_dash: 3.0,
+            swatch_gap: 2.0,
         }
     }
 }
@@ -310,7 +337,7 @@ impl History {
         Self {
             added: Color32::from_rgb(0x08, 0x70, 0x44),
             changed: Color32::from_rgb(0x85, 0x51, 0x00),
-            removed: Color32::from_rgb(0x57, 0x60, 0x6f).gamma_multiply(0.45),
+            removed: Self::removed_for(Color32::from_rgb(0x57, 0x60, 0x6f), false),
             ..Self::default()
         }
     }

@@ -491,12 +491,61 @@ fn the_legend_names_its_parts() {
 
 #[test]
 fn the_compare_colours_are_the_themes_own() {
-    for t in [Tokens::dark(), Tokens::light()] {
+    let presets = [
+        ("dark", Tokens::dark(), 0.54),
+        ("light", Tokens::light(), 0.69),
+        ("high-contrast dark", Tokens::high_contrast_dark(), 0.54),
+        ("high-contrast light", Tokens::high_contrast_light(), 0.69),
+    ];
+    for (name, t, alpha) in presets {
         let h = &t.studio.history;
-        assert_eq!(h.added, t.colors.success);
-        assert_eq!(h.changed, t.colors.warning);
-        assert_eq!(h.removed, t.colors.muted_foreground.gamma_multiply(0.45));
+        if name == "dark" || name == "light" {
+            assert_eq!(h.added, t.colors.success, "{name}");
+            assert_eq!(h.changed, t.colors.warning, "{name}");
+        }
+        assert_eq!(
+            h.removed,
+            t.colors.muted_foreground.gamma_multiply(alpha),
+            "{name}: the ghost follows muted_foreground"
+        );
+        // The ghost over the background, as the blend leaves it.
+        let bg = t.colors.background;
+        let over = Color32::from_rgb(
+            (f32::from(h.removed.r()) + f32::from(bg.r()) * (1.0 - alpha)).round() as u8,
+            (f32::from(h.removed.g()) + f32::from(bg.g()) * (1.0 - alpha)).round() as u8,
+            (f32::from(h.removed.b()) + f32::from(bg.b()) * (1.0 - alpha)).round() as u8,
+        );
+        assert!(
+            testing::contrast(over, bg) >= 3.0,
+            "{name}: the ghost reaches 3:1, got {}",
+            testing::contrast(over, bg)
+        );
     }
+}
+
+#[test]
+fn the_legend_swatches_are_sized_by_the_tokens() {
+    let swatch_sizes = |t: Tokens| {
+        let mut h = testing::builder(t)
+            .with_size(vec2(420.0, 60.0))
+            .build_ui(move |ui| {
+                let _ = compare_legend(ui, &t);
+            });
+        h.run_steps(4);
+        let mut sizes = Vec::new();
+        testing::visit_shapes(h.output(), |shape| {
+            if let Shape::Rect(r) = shape {
+                if r.fill == t.studio.history.removed {
+                    sizes.push(r.rect.size());
+                }
+            }
+        });
+        sizes
+    };
+    let mut t = Tokens::dark();
+    assert_eq!(swatch_sizes(t), vec![vec2(14.0, 8.0)]);
+    t.studio.history.swatch = vec2(20.0, 10.0);
+    assert_eq!(swatch_sizes(t), vec![vec2(20.0, 10.0)]);
 }
 
 /// A button, a list of three rows with actions (B selected), a button.

@@ -1186,6 +1186,12 @@ impl Tokens {
         c.border_strong = ink;
         c.ring = ink;
         c.switch_thumb = surface;
+        // The Compare-with-now ghost follows the ink the way muted text does.
+        #[cfg(feature = "studio")]
+        {
+            self.studio.history.removed =
+                crate::studio::History::removed_for(ink, self.colors.dark);
+        }
         self.opacity.scroll_interact = 1.0;
         self.sizes.ring_width = 3.0;
         self

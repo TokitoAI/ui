@@ -224,6 +224,23 @@ fn presence_sizes_and_colours_are_read_from_the_tokens() {
 #[test]
 fn history_sizes_are_read_from_the_tokens() {
     use egui::Shape;
+    let measure_two = |t: Tokens| {
+        let mut h = testing::builder(t)
+            .with_size([320.0, 120.0])
+            .build_ui(move |ui| {
+                let view =
+                    HistoryRowView::new(HistoryMark::Named, "Sent to fab v1").line(Some("Joel"));
+                let _ = history_row(ui, &t, "row", &view);
+            });
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::Role::ListBoxOption, "Sent to fab v1")
+            .rect()
+            .height()
+    };
+    let mut two = Tokens::dark();
+    assert_eq!(measure_two(two), 48.0);
+    two.studio.history.row_two_line = 60.0;
+    assert_eq!(measure_two(two), 60.0);
     let measure = |t: Tokens| {
         let mut h = testing::builder(t)
             .with_size([320.0, 120.0])
