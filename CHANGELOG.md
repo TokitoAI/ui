@@ -8,6 +8,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 - The suggestion card draws no checkboxes once it is no longer pending. Rows that applied stay in the foreground colour and rows that did not turn muted, and screen readers read each row as plain text.
 
+- The suggestion card's status pill takes a tone: success when applied, a warning when stale, danger when blocked, and info otherwise. Applied and stale no longer share one grey pill.
+
 - Set accessibility relationships after drawing their targets. The helpers now omit targets missing from the current frame, and `set_controls` requires an existing trigger.
 
 - Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.

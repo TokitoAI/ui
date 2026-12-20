@@ -515,5 +515,43 @@ fn suggestion_status_badge(
         ),
         other => status_text(other, labels),
     };
-    badge(ui, t, &text);
+    status_badge(ui, t, status_kind(status), None, &text);
+}
+
+/// The tone of the status pill: success once applied, a warning when the
+/// batch went stale, danger when applying is blocked, and info otherwise.
+fn status_kind(status: &SuggestionCardStatus) -> BannerKind {
+    match status {
+        SuggestionCardStatus::Pending | SuggestionCardStatus::Discarded => BannerKind::Info,
+        SuggestionCardStatus::AppliedAll | SuggestionCardStatus::AppliedPartial { .. } => {
+            BannerKind::Success
+        }
+        SuggestionCardStatus::StaleRejected => BannerKind::Warning,
+        SuggestionCardStatus::ApplyBlocked => BannerKind::Danger,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_status_has_its_own_tone() {
+        for (status, kind) in [
+            (SuggestionCardStatus::Pending, BannerKind::Info),
+            (SuggestionCardStatus::AppliedAll, BannerKind::Success),
+            (
+                SuggestionCardStatus::AppliedPartial {
+                    applied: 1,
+                    total: 2,
+                },
+                BannerKind::Success,
+            ),
+            (SuggestionCardStatus::Discarded, BannerKind::Info),
+            (SuggestionCardStatus::StaleRejected, BannerKind::Warning),
+            (SuggestionCardStatus::ApplyBlocked, BannerKind::Danger),
+        ] {
+            assert_eq!(status_kind(&status), kind, "{status:?}");
+        }
+    }
 }
