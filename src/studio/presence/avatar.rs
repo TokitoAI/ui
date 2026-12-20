@@ -177,7 +177,9 @@ pub fn presence_colour(t: &Tokens, member: &PresenceMember<'_>) -> Color32 {
 }
 
 /// The accessible name of an avatar: the name, then where they are, then each
-/// state word (idle, away, editing, following you), comma separated.
+/// state word (idle, away, editing, following you), comma separated. The
+/// "editing" word is left out when there is a where-text, which already says
+/// what they are doing.
 pub(crate) fn presence_accessible_name(labels: &StudioLabels, m: &PresenceMember<'_>) -> String {
     let mut s = match m.where_text {
         Some(w) => fill(&labels.presence_member, &[("name", m.name), ("where", w)]),
@@ -186,7 +188,10 @@ pub(crate) fn presence_accessible_name(labels: &StudioLabels, m: &PresenceMember
     let words = [
         (m.activity == PresenceActivity::Idle, &labels.presence_idle),
         (m.activity == PresenceActivity::Away, &labels.presence_away),
-        (m.editing, &labels.presence_editing),
+        (
+            m.editing && m.where_text.is_none(),
+            &labels.presence_editing,
+        ),
         (m.follows_you, &labels.presence_following_you),
     ];
     for (on, word) in words {

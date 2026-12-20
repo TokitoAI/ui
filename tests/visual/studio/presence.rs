@@ -125,6 +125,33 @@ fn presence_avatar_shows_every_state() {
 }
 
 #[test]
+fn a_where_text_stands_in_for_the_editing_word() {
+    let t = Tokens::dark();
+    let s = t.studio.presence.slots;
+    let h = row(
+        t,
+        vec![
+            PresenceMember::person(1, "Afnan Khan", s[1])
+                .where_text(Some("editing R4"))
+                .editing(true),
+            PresenceMember::person(2, "Grace Hopper", s[2]).editing(true),
+        ],
+        30.0,
+    );
+    assert!(
+        h.query_by_label("Afnan Khan, editing R4").is_some(),
+        "the name says editing once"
+    );
+    assert!(h
+        .query_by_label("Afnan Khan, editing R4, editing")
+        .is_none());
+    assert!(
+        h.query_by_label("Grace Hopper, editing").is_some(),
+        "without a where-text the word stays"
+    );
+}
+
+#[test]
 fn idle_and_away_avatars_are_faded_but_their_badges_are_not() {
     for t in [Tokens::dark(), Tokens::light()] {
         let f = fixture_7(&t);
