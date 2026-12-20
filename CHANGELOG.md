@@ -6,7 +6,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 - `status_card_title` and `status_card_title_with_id` draw a docked status card with a title and no body. Use them for a one-line notice: `status_card` with an empty body leaves a band under the title.
 
-- The suggestion card draws no checkboxes once it is no longer pending. After a partial apply, rows that applied stay in the foreground colour and rows that did not turn muted; in every other status all rows keep the foreground colour. Screen readers read each row as plain text. After a partial apply, an applied row also draws a check mark, and each row is described as "Applied" or "Not applied" (`StudioLabels::row_applied` and `row_not_applied`), so the state is not carried by colour alone.
+- The suggestion card draws no checkboxes once it is no longer pending. After a partial apply, rows that applied stay in the foreground colour and rows that did not turn muted; in every other status all rows keep the foreground colour. Screen readers read each row as plain text. After a partial apply, an applied row also draws a check mark, and each row is described as "Applied" or "Not applied" (`StudioLabels::row_applied` and `row_not_applied`), so the state is not carried by colour alone. Read-only rows start under the title, except after a partial apply, where they keep the checkbox's width for the check mark.
 
 - The suggestion card's status pill takes a tone: success when applied, a warning when stale, danger when blocked, and info otherwise. Applied and stale no longer share one grey pill.
 

@@ -237,7 +237,9 @@ pub fn suggestion_card(
 /// While the status is `Pending`, each row checkbox is named "Select
 /// {summary}" and reports checked or not; it is disabled while busy. Once the
 /// status is anything else the rows are read-only: they draw no checkbox and
-/// report a plain label named by the summary. Only after a partial apply
+/// report a plain label named by the summary. The rows then start under the
+/// title; after a partial apply they keep the checkbox's width, where an
+/// applied row draws its check mark. Only after a partial apply
 /// (`AppliedPartial`) do the rows differ: a selected row (one that applied) is
 /// drawn in the foreground colour and an unselected one (not applied) in the
 /// muted colour. In every other status all rows use the foreground colour.
@@ -450,7 +452,10 @@ fn render_op_row(
     let mut focused = false;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         crate::theme::row(ui, |ui| {
-            ui.add_space(t.spacing.half);
+            let inset_row = draw_checkbox || partial_apply;
+            if inset_row {
+                ui.add_space(t.spacing.half);
+            }
             if draw_checkbox {
                 // Per-row checkbox (egui's native, cheap; the bespoke
                 // tokito_ui::checkbox is heavier-weight than needed here).
@@ -464,27 +469,34 @@ fn render_op_row(
                 crate::focus::ring(ui, &cb);
                 focused = cb.has_focus();
             } else {
-                // A read-only row draws no checkbox. Keep its width so the
-                // summary stays where it was.
-                // An egui checkbox is at least `interact_size.y` square, and
-                // the row puts `item_spacing.x` after each widget.
-                let spacing = ui.spacing();
-                let side = spacing.interact_size.y.max(spacing.icon_width);
-                let (inset, _) = ui
-                    .allocate_exact_size(egui::vec2(side, spacing.interact_size.y), Sense::hover());
-                // After a partial apply a row that applied carries a check
-                // mark, so the state is not carried by colour alone.
-                if partial_apply && *selected {
-                    ui.painter().text(
-                        inset.center(),
-                        egui::Align2::CENTER_CENTER,
-                        crate::icons::ph::CHECK,
-                        crate::icons::font(t.sizes.icon_sm),
-                        t.colors.success,
+                // A read-only row starts at the card's text edge, under the
+                // title. After a partial apply it keeps the checkbox's width
+                // for the check mark.
+                if partial_apply {
+                    // An egui checkbox is at least `interact_size.y` square,
+                    // and the row puts `item_spacing.x` after each widget.
+                    let spacing = ui.spacing();
+                    let side = spacing.interact_size.y.max(spacing.icon_width);
+                    let (inset, _) = ui.allocate_exact_size(
+                        egui::vec2(side, spacing.interact_size.y),
+                        Sense::hover(),
                     );
+                    // A row that applied carries a check mark, so the state
+                    // is not carried by colour alone.
+                    if *selected {
+                        ui.painter().text(
+                            inset.center(),
+                            egui::Align2::CENTER_CENTER,
+                            crate::icons::ph::CHECK,
+                            crate::icons::font(t.sizes.icon_sm),
+                            t.colors.success,
+                        );
+                    }
                 }
             }
-            ui.add_space(t.spacing.s2);
+            if inset_row {
+                ui.add_space(t.spacing.s2);
+            }
             // After a partial apply, the selected rows are the ones that
             // applied and the others turn muted. No other status dims a row.
             let ink = if !partial_apply || *selected {

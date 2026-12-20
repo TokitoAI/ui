@@ -157,8 +157,8 @@ fn focus_reports_the_row_and_no_key_applies_the_batch() {
 
 use testing::drawn_colour;
 
-/// A read-only card has no checkboxes, a pending card has one per op, and the summary starts in
-/// the same place either way.
+/// A read-only card has no checkboxes and its rows start under the title; a partial apply keeps
+/// the checkbox's width.
 #[test]
 fn only_a_pending_card_draws_checkboxes() {
     for t in [Tokens::dark(), Tokens::light()] {
@@ -188,15 +188,24 @@ fn only_a_pending_card_draws_checkboxes() {
             assert_eq!(h.query_all_by_role(Role::CheckBox).count(), 0, "{status:?}");
             h.get_by_label("Add C7 100 nF");
             let at = testing::text_span(&h, "Add C7 100 nF").0;
-            assert!((at - start).abs() <= 1.0, "{status:?}: {at} vs {start}");
+            if matches!(status, SuggestionCardStatus::AppliedPartial { .. }) {
+                assert!((at - start).abs() <= 1.0, "{status:?}: {at} vs {start}");
+            } else {
+                let title = testing::text_span(&h, "Add a buck regulator").0;
+                assert!(
+                    (at - title).abs() <= 1.0,
+                    "{status:?}: row {at} vs title {title}"
+                );
+                assert!(at < start - 10.0, "{status:?}: row {at} vs pending {start}");
+            }
         }
     }
 }
 
-/// In a right-to-left layout the read-only summary starts at the same (mirrored) place as the
-/// pending card's, which has the checkbox.
+/// In a right-to-left layout a read-only card's rows start under the title; a partial apply keeps
+/// the checkbox's width.
 #[test]
-fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
+fn read_only_rows_line_up_in_rtl() {
     let text = "Add C7 100 nF";
     for t in [Tokens::dark(), Tokens::light()] {
         let right_edge = |status: SuggestionCardStatus| {
@@ -210,9 +219,12 @@ fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
                     (SuggestionCardState::all_selected(2), Vec::new()),
                 );
             h.run_steps(3);
-            testing::text_span(&h, text)
+            (
+                testing::text_span(&h, text),
+                testing::text_span(&h, "Add a buck regulator"),
+            )
         };
-        let pending = right_edge(SuggestionCardStatus::Pending);
+        let (pending, _) = right_edge(SuggestionCardStatus::Pending);
         assert!(
             pending.0 > 240.0,
             "RTL text starts on the right: {pending:?}"
@@ -227,10 +239,15 @@ fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
             SuggestionCardStatus::StaleRejected,
             SuggestionCardStatus::ApplyBlocked,
         ] {
-            let read_only = right_edge(status.clone());
+            let (read_only, title) = right_edge(status.clone());
+            let want = if matches!(status, SuggestionCardStatus::AppliedPartial { .. }) {
+                pending.1
+            } else {
+                title.1
+            };
             assert!(
-                (read_only.1 - pending.1).abs() <= 1.0,
-                "{status:?}: {read_only:?} vs {pending:?}"
+                (read_only.1 - want).abs() <= 1.0,
+                "{status:?}: {read_only:?} vs {want}"
             );
         }
     }
