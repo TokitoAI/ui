@@ -78,7 +78,12 @@ fn every_status_renders_and_only_pending_offers_buttons() {
             ("blocked", SuggestionCardStatus::ApplyBlocked),
         ] {
             let pending = matches!(status, SuggestionCardStatus::Pending);
+            let partial = matches!(status, SuggestionCardStatus::AppliedPartial { .. });
             let mut h = open(case.tokens, status, false, false, 2);
+            if partial {
+                // One of two applied: the first row gets the check, the second is dimmed.
+                h.state_mut().0 = SuggestionCardState::from_selected(vec![true, false]);
+            }
             h.run_steps(3);
             h.get_by_role_and_label(Role::Group, "Add a buck regulator");
             h.get_by_role_and_label(Role::List, "Proposed changes");
