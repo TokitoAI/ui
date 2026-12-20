@@ -408,7 +408,7 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
                     total: 2,
                 },
                 &ops,
-                &mut SuggestionCardState::from_selected(vec![true, true]),
+                &mut SuggestionCardState::from_selected(vec![true, false]),
                 SuggestionCardOptions::new(),
             );
         },

@@ -78,7 +78,12 @@ fn every_status_renders_and_only_pending_offers_buttons() {
             ("blocked", SuggestionCardStatus::ApplyBlocked),
         ] {
             let pending = matches!(status, SuggestionCardStatus::Pending);
+            let partial = matches!(status, SuggestionCardStatus::AppliedPartial { .. });
             let mut h = open(case.tokens, status, false, false, 2);
+            if partial {
+                // One of two applied: the first row gets the check, the second is dimmed.
+                h.state_mut().0 = SuggestionCardState::from_selected(vec![true, false]);
+            }
             h.run_steps(3);
             h.get_by_role_and_label(Role::Group, "Add a buck regulator");
             h.get_by_role_and_label(Role::List, "Proposed changes");
@@ -148,4 +153,190 @@ fn focus_reports_the_row_and_no_key_applies_the_batch() {
         h.run_steps(3);
         assert!(h.state().1.contains(&"apply".to_string()));
     });
+}
+
+use testing::drawn_colour;
+
+/// A read-only card has no checkboxes, a pending card has one per op, and the summary starts in
+/// the same place either way.
+#[test]
+fn only_a_pending_card_draws_checkboxes() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut pending = open(t, SuggestionCardStatus::Pending, false, false, 2);
+        pending.run_steps(3);
+        assert_eq!(pending.query_all_by_role(Role::CheckBox).count(), 2);
+        let mut busy = open(t, SuggestionCardStatus::Pending, true, false, 2);
+        busy.run_steps(3);
+        assert_eq!(
+            busy.query_all_by_role(Role::CheckBox).count(),
+            2,
+            "a busy card still draws its disabled checkboxes"
+        );
+        let start = testing::text_span(&pending, "Add C7 100 nF").0;
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::AppliedPartial {
+                applied: 1,
+                total: 2,
+            },
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let mut h = open(t, status.clone(), false, false, 2);
+            h.run_steps(3);
+            assert_eq!(h.query_all_by_role(Role::CheckBox).count(), 0, "{status:?}");
+            h.get_by_label("Add C7 100 nF");
+            let at = testing::text_span(&h, "Add C7 100 nF").0;
+            assert!((at - start).abs() <= 1.0, "{status:?}: {at} vs {start}");
+        }
+    }
+}
+
+/// In a right-to-left layout the read-only summary starts at the same (mirrored) place as the
+/// pending card's, which has the checkbox.
+#[test]
+fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
+    let text = "Add C7 100 nF";
+    for t in [Tokens::dark(), Tokens::light()] {
+        let right_edge = |status: SuggestionCardStatus| {
+            let mut h = testing::builder(t)
+                .with_size([480.0, 300.0])
+                .build_ui_state(
+                    move |ui, st: &mut St| {
+                        tokito_ui::theme::set_direction(ui.ctx(), tokito_ui::theme::Direction::Rtl);
+                        card(t, status.clone(), false, false)(ui, st)
+                    },
+                    (SuggestionCardState::all_selected(2), Vec::new()),
+                );
+            h.run_steps(3);
+            testing::text_span(&h, text)
+        };
+        let pending = right_edge(SuggestionCardStatus::Pending);
+        assert!(
+            pending.0 > 240.0,
+            "RTL text starts on the right: {pending:?}"
+        );
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::AppliedPartial {
+                applied: 1,
+                total: 2,
+            },
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let read_only = right_edge(status.clone());
+            assert!(
+                (read_only.1 - pending.1).abs() <= 1.0,
+                "{status:?}: {read_only:?} vs {pending:?}"
+            );
+        }
+    }
+}
+
+/// After a partial apply, a row that did not apply is drawn quieter than one that did.
+#[test]
+fn partial_apply_dims_the_rows_that_did_not_apply() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let status = SuggestionCardStatus::AppliedPartial {
+            applied: 1,
+            total: 2,
+        };
+        let mut h = open(t, status, false, false, 2);
+        h.state_mut().0.op_selected[1] = false;
+        h.run_steps(3);
+        let applied = drawn_colour(&h, "Add U3 (LM2596) at (120, 140)");
+        let skipped = drawn_colour(&h, "Add C7 100 nF");
+        assert_eq!(applied, t.colors.foreground);
+        assert_eq!(skipped, t.colors.muted_foreground);
+        assert_ne!(applied, skipped);
+    }
+}
+
+/// The status pill is inked in its tone: warning once stale, info while pending.
+#[test]
+fn the_status_pill_is_drawn_in_its_tone() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut stale = open(t, SuggestionCardStatus::StaleRejected, false, false, 2);
+        stale.run_steps(3);
+        assert_eq!(
+            drawn_colour(&stale, "Stale: schematic changed"),
+            t.colors.warning
+        );
+        let mut pending = open(t, SuggestionCardStatus::Pending, false, false, 2);
+        pending.run_steps(3);
+        assert_eq!(
+            drawn_colour(&pending, "Pending review"),
+            t.colors.subtle_foreground
+        );
+    }
+}
+
+/// After a partial apply the rows that applied carry a check mark and an "Applied" description,
+/// in every preset, so the state does not rest on colour alone.
+#[test]
+fn partial_apply_marks_applied_rows_without_colour() {
+    for t in [
+        Tokens::dark(),
+        Tokens::light(),
+        Tokens::high_contrast_dark(),
+        Tokens::high_contrast_light(),
+    ] {
+        let status = SuggestionCardStatus::AppliedPartial {
+            applied: 1,
+            total: 2,
+        };
+        let mut h = open(t, status, false, false, 2);
+        h.state_mut().0.op_selected[1] = false;
+        h.run_steps(3);
+        let glyph = tokito_ui::icons::ph::CHECK;
+        let marks: Vec<_> = testing::painted_text(&h)
+            .into_iter()
+            .filter(|(text, ..)| text == glyph)
+            .collect();
+        assert_eq!(marks.len(), 1, "one applied row carries the glyph");
+        assert_eq!(
+            testing::painted_text_colour(&h, glyph),
+            Some(t.colors.success)
+        );
+        let applied = h.get_by_label("Add U3 (LM2596) at (120, 140)");
+        assert_eq!(
+            applied.accesskit_node().data().description(),
+            Some("Applied")
+        );
+        let skipped = h.get_by_label("Add C7 100 nF");
+        assert_eq!(
+            skipped.accesskit_node().data().description(),
+            Some("Not applied")
+        );
+        // The mark sits before the summary, in the checkbox's place.
+        let (_, summary_right) = testing::text_span(&h, "Add U3 (LM2596) at (120, 140)");
+        let (mark_left, mark_right) = testing::text_span(&h, glyph);
+        let summary_left = testing::text_span(&h, "Add U3 (LM2596) at (120, 140)").0;
+        assert!(mark_right <= summary_left, "{mark_left}..{mark_right}");
+        assert!(summary_right > summary_left);
+    }
+}
+
+/// Only a partial apply dims rows: a discarded card with a mixed selection draws one colour.
+#[test]
+fn only_a_partial_apply_dims_rows() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let mut h = open(t, status.clone(), false, false, 2);
+            h.state_mut().0.op_selected[1] = false;
+            h.run_steps(3);
+            let first = drawn_colour(&h, "Add U3 (LM2596) at (120, 140)");
+            let second = drawn_colour(&h, "Add C7 100 nF");
+            assert_eq!(first, t.colors.foreground, "{status:?}");
+            assert_eq!(second, t.colors.foreground, "{status:?}");
+        }
+    }
 }

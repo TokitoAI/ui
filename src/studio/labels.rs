@@ -194,6 +194,10 @@ labels! {
     discard_all: "Discard all",
     /// Name of a change's checkbox. `{summary}` is the change.
     select_change: "Select {summary}",
+    /// Description of a change that applied, after a partial apply.
+    row_applied: "Applied",
+    /// Description of a change that did not apply, after a partial apply.
+    row_not_applied: "Not applied",
     /// Card status: waiting for the reader.
     status_pending: "Pending review",
     /// Card status: everything applied.

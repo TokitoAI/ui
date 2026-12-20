@@ -11,6 +11,7 @@
 //!   until the user acts.
 //! - Status cards: [`status_card`] (or [`status_card_with_id`]) and [`status_overlay`] for a dismissible card
 //!   about persistent workspace state, in the layout or floating above it.
+//!   [`status_card_title`] (or [`status_card_title_with_id`]) draws one with a title and no body.
 
 mod alert;
 pub use alert::*;
