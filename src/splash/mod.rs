@@ -21,7 +21,7 @@ use egui::{Color32, Context, FontData, FontFamily, Id, LayerId, Order, Rect, Sen
 use paint2d::{Paint2d, Stage};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
-use timeline::{Lockup, PRINT_END, T3D};
+use timeline::{Lockup, RING_END, T3D};
 
 const KODE_MONO: &[u8] = include_bytes!("../assets/fonts/KodeMono-Bold.ttf");
 
@@ -202,7 +202,7 @@ impl SplashIntro {
                 &self.parts,
                 &self.circuits,
             );
-            if t >= PRINT_END + paint2d::SCAN_DELAY {
+            if t >= RING_END + paint2d::SCAN_DELAY {
                 paint2d::paint_scan_line(&stage_painter, &stage, &self.lock, t);
             }
         }

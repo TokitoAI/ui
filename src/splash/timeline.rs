@@ -11,6 +11,27 @@ pub const T3D: f64 = 2.0;
 pub const TOTAL: f64 = 7.4;
 /// End of the print reveal; the splash holds (or fades) from here.
 pub const PRINT_END: f64 = 4.95;
+/// The i's tittle starts to lift off.
+pub const TITTLE_START: f64 = PRINT_END + 0.10;
+/// Seconds of the flight from the i to the dot.
+pub const TITTLE_FLY: f64 = 0.75;
+/// Seconds of the landing settle.
+pub const TITTLE_SETTLE: f64 = 0.20;
+/// The white ring is in place; the lockup is complete from here.
+pub const RING_END: f64 = TITTLE_START + TITTLE_FLY + TITTLE_SETTLE;
+/// Share of the flight progress `u` spent lifting off the i.
+pub const TITTLE_LIFT_FRAC: f64 = 0.15;
+/// Lift height in stage units, and the scale reached at the top of the lift.
+pub const TITTLE_LIFT_Y: f64 = 6.0;
+pub const TITTLE_LIFT_SCALE: f64 = 1.15;
+/// Radius of the white disc behind the dot, in mark units.
+pub const RING_R: f64 = 50.568;
+/// The i's tittle in Kode Mono Bold: `[left, top, width, height]` in em,
+/// relative to the glyph origin (left edge of its advance cell) and the
+/// baseline (negative is above). Measured once by rasterising "i" at 400 px
+/// through egui's font atlas (`glyph_bitmap` in `tests.rs`) and taking the
+/// bounding box of the covered (> 0.5) pixels above the stem.
+pub const TITTLE_EM: [f32; 4] = [0.23, -0.82, 0.14, 0.14];
 
 /// `Z1`: zoom of the 2D phase, 320 stage units for the 190-unit mark.
 pub const Z1: f64 = 320.0 / 190.0;
@@ -74,6 +95,64 @@ pub fn ease_out_back(x: f64) -> f64 {
     let c1 = 1.3;
     let c3 = c1 + 1.0;
     1.0 + c3 * (x - 1.0).powi(3) + c1 * (x - 1.0).powi(2)
+}
+
+/// Flight progress `u` of the tittle at `t` (0 before it starts, 1 once landed).
+pub fn flight_u(t: f64) -> f64 {
+    clamp01((t - TITTLE_START) / TITTLE_FLY)
+}
+
+/// The settle phase `v` in 0..=1 while the disc is landing, else `None`.
+pub fn settle_v(t: f64) -> Option<f64> {
+    let t0 = TITTLE_START + TITTLE_FLY;
+    (t >= t0 && t < RING_END).then(|| (t - t0) / TITTLE_SETTLE)
+}
+
+/// Scale of the white disc in the mark at `t`; `None` while it has not landed.
+pub fn disc_scale(t: f64) -> Option<f64> {
+    if t < TITTLE_START + TITTLE_FLY {
+        return None;
+    }
+    Some(match settle_v(t) {
+        Some(v) => 1.0 + 0.06 * (PI * v).sin(),
+        None => 1.0,
+    })
+}
+
+/// The flying piece: a rounded rect, in screen points.
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    pub centre: egui::Pos2,
+    pub w: f32,
+    pub h: f32,
+    pub radius: f32,
+}
+
+/// The piece at flight progress `u`. `tit`: the i's tittle rect; `dot`: the dot
+/// centre; `r`: the disc radius; `lift`: the lift height in points.
+pub fn piece_at(u: f64, tit: egui::Rect, dot: egui::Pos2, r: f32, lift: f32) -> Piece {
+    let lerpf = |a: f32, b: f32, x: f64| a + (b - a) * x as f32;
+    let uu = clamp01(u);
+    let lf = TITTLE_LIFT_FRAC;
+    let l = 1.0 - (1.0 - clamp01(uu / lf)).powi(3);
+    let s = 1.0 + (TITTLE_LIFT_SCALE - 1.0) * l;
+    let (w0, h0) = (tit.width() * s as f32, tit.height() * s as f32);
+    let p0 = egui::pos2(tit.center().x, tit.center().y - lift * l as f32);
+    let e2 = ease_in_out_cubic(clamp01((uu - lf) / (1.0 - lf)));
+    let p1 = egui::pos2(
+        lerpf(p0.x, dot.x, 0.5),
+        p0.y.min(dot.y) - 0.35 * (dot.x - p0.x).abs(),
+    );
+    let q = |a: f32, b: f32, c: f32| {
+        let m = 1.0 - e2 as f32;
+        m * m * a + 2.0 * m * e2 as f32 * b + (e2 as f32) * (e2 as f32) * c
+    };
+    Piece {
+        centre: egui::pos2(q(p0.x, p1.x, dot.x), q(p0.y, p1.y, dot.y)),
+        w: lerpf(w0, 2.0 * r, e2),
+        h: lerpf(h0, 2.0 * r, e2),
+        radius: lerpf(0.15 * w0.min(h0), r, e2),
+    }
 }
 
 /// Kode Mono Bold metrics of "tokito" at the lockup size (124 stage units),
@@ -204,6 +283,34 @@ pub fn state_at(t: f64, lock: &Lockup) -> StageState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tittle_flight_lands_as_the_disc() {
+        let tit = egui::Rect::from_center_size(egui::pos2(100.0, 50.0), egui::vec2(17.0, 17.0));
+        let dot = egui::pos2(300.0, 200.0);
+        let (r, lift) = (60.0, 6.0);
+        // before the start there is no flight and no disc
+        assert_eq!(flight_u(TITTLE_START - 0.01), 0.0);
+        assert_eq!(disc_scale(TITTLE_START - 0.01), None);
+        assert_eq!(disc_scale(TITTLE_START + TITTLE_FLY - 0.01), None);
+        // at u = 0 the piece is the tittle
+        let p = piece_at(0.0, tit, dot, r, lift);
+        assert!((p.centre - tit.center()).length() < 1e-4 && (p.w - 17.0).abs() < 1e-4);
+        // at u = 1 it is the disc
+        let p = piece_at(1.0, tit, dot, r, lift);
+        assert!((p.centre - dot).length() < 0.5, "{:?}", p.centre);
+        assert!((p.w - 2.0 * r).abs() < 0.5 && (p.h - 2.0 * r).abs() < 0.5);
+        assert!((p.radius - r).abs() < 0.5);
+        // it lifts first: higher and larger than the tittle at the end of the lift
+        let p = piece_at(TITTLE_LIFT_FRAC, tit, dot, r, lift);
+        assert!((p.centre.y - (tit.center().y - lift)).abs() < 1e-3);
+        assert!((p.w - 17.0 * TITTLE_LIFT_SCALE as f32).abs() < 1e-3);
+        // after RING_END the disc scale is exactly 1; it lands at the settle's start
+        assert_eq!(disc_scale(RING_END), Some(1.0));
+        assert_eq!(disc_scale(RING_END + 3.0), Some(1.0));
+        assert_eq!(disc_scale(TITTLE_START + TITTLE_FLY), Some(1.0));
+        assert!(disc_scale(RING_END - TITTLE_SETTLE / 2.0).unwrap() > 1.05);
+    }
 
     #[test]
     fn lockup_matches_prototype() {

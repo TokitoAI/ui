@@ -15,11 +15,12 @@ use super::circuits::{
 use super::dock::HOLD_T;
 use super::geom::{PartGeom, LIGHT, V2};
 use super::timeline::*;
-use egui::epaint::{Mesh, PathStroke, TessellationOptions, Tessellator, Vertex};
+use egui::epaint::{CornerRadius, Mesh, PathStroke, TessellationOptions, Tessellator, Vertex};
 use egui::{
     pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Painter, Pos2, Rect, Shape,
     Stroke, TextureHandle, TextureOptions,
 };
+use std::f64::consts::PI;
 
 pub const BG: Color32 = Color32::from_rgb(0x07, 0x09, 0x0D);
 pub const ACCENT: [f64; 3] = [110.0, 103.0, 255.0]; // #6E67FF
@@ -502,7 +503,7 @@ impl Paint2d {
             self.paint_circuits(painter, stage, &st, t, parts, circ, k0);
         }
         if fill_a > 0.0 {
-            self.paint_fuse(painter, stage, &st, parts, k0, fill_a);
+            self.paint_fuse(painter, stage, &st, parts, k0, fill_a, disc_scale(t));
         }
         if (ILINK_START..ILINK_END).contains(&t) {
             self.paint_inter_links(painter, stage, &st, t, parts, circ);
@@ -510,7 +511,27 @@ impl Paint2d {
         if (PULSE_START..=PULSE_END).contains(&t) {
             self.paint_pulses(painter, stage, &st, t, parts, circ);
         }
-        self.paint_lockup(ctx, painter, stage, &st, t, lock);
+        let tittle = self.paint_lockup(ctx, painter, stage, &st, t, lock);
+        let fit = stage.fit;
+        let xf = part_xf(stage, &st, 2, &parts[2], 1.0);
+        let dot = xf.t;
+        let r = (RING_R * st.z * f64::from(fit)) as f32;
+        if let Some(tit) = tittle {
+            if (TITTLE_START..TITTLE_START + TITTLE_FLY).contains(&t) {
+                paint_flight(painter, fit, flight_u(t), tit, dot, r);
+            }
+        }
+        if let (Some(v), Some(sc)) = (settle_v(t), disc_scale(t)) {
+            let a = 0.35 * (1.0 - v);
+            let r = r * sc as f32;
+            for (w, k) in [(10.0, 0.04), (7.0, 0.08), (4.0, 0.15)] {
+                painter.circle_stroke(
+                    dot,
+                    r,
+                    Stroke::new(w * fit, additive([255.0; 3], a * k / 0.15)),
+                );
+            }
+        }
     }
 
     /// The held lockup's mark (fill plus etch) at the hold pose.
@@ -526,13 +547,13 @@ impl Paint2d {
         let k0 = ZOOM_FROM * Z1 * f64::from(stage.fit);
         self.ensure_cache(ctx.pixels_per_point(), k0, parts, circ);
         let st = state_at(HOLD_T, lock);
-        self.paint_fuse(painter, stage, &st, parts, k0, 1.0);
+        self.paint_fuse(painter, stage, &st, parts, k0, 1.0, disc_scale(HOLD_T));
     }
 
     /// The held lockup's wordmark at the hold pose.
     pub fn paint_hold_word(&self, ctx: &Context, painter: &Painter, stage: &Stage, lock: &Lockup) {
         let st = state_at(HOLD_T, lock);
-        self.paint_lockup(ctx, painter, stage, &st, HOLD_T, lock);
+        let _ = self.paint_lockup(ctx, painter, stage, &st, HOLD_T, lock);
     }
 
     /// The 3D phase (t < T3D): the static circuit meshes, projected through
@@ -738,12 +759,18 @@ impl Paint2d {
         parts: &[PartGeom; 3],
         k0: f64,
         fill_a: f64,
+        disc: Option<f64>,
     ) {
         let cache = self.cache.as_ref().unwrap();
         for i in 0..3 {
             let part = &parts[i];
             let f = &self.fills[i];
             let xf = part_xf(stage, st, i, part, 1.0);
+            // the white ring: above the two halves, below the dot
+            if let (2, Some(sc)) = (i, disc) {
+                let r = (RING_R * st.z * f64::from(stage.fit) * sc) as f32;
+                painter.circle_filled(xf.t, r, Color32::WHITE);
+            }
             let r = f.rect;
             let corner =
                 |x: f64, y: f64| xf.apply(pos2((x - part.cx) as f32, (y - part.cy) as f32));
@@ -892,7 +919,8 @@ impl Paint2d {
         st: &StageState,
         t: f64,
         lock: &Lockup,
-    ) {
+    ) -> Option<Rect> {
+        let mut tittle = None;
         let fit = f64::from(stage.fit);
         if (CONN_START..CONN_END).contains(&t) {
             let prog = clamp01((t - CONN_START) / CONN_DRAW_DUR);
@@ -932,7 +960,7 @@ impl Paint2d {
             }
         }
         if t < PRINT_START {
-            return;
+            return None;
         }
         let hp = clamp01((t - PRINT_START) / PRINT_DUR);
         let hx = lock.tx + hp * lock.w;
@@ -952,6 +980,19 @@ impl Paint2d {
                 stage.p(lock.tx, 0.0).x,
                 stage.p(0.0, lock.base).y - base_off,
             );
+            // the i's tittle, once it has lifted off: left out of the text
+            let fs_px = (lock.fs * fit) as f32;
+            let base_y = stage.p(0.0, lock.base).y;
+            let g3 = &row.row.glyphs[3];
+            let tit = Rect::from_min_size(
+                pos2(
+                    origin.x + row.pos.x + g3.pos.x + TITTLE_EM[0] * fs_px,
+                    base_y + TITTLE_EM[1] * fs_px,
+                ),
+                vec2(TITTLE_EM[2] * fs_px, TITTLE_EM[3] * fs_px),
+            );
+            tittle = Some(tit);
+            let excl = (t >= TITTLE_START).then(|| tit.expand(1.0));
             let draw = |x0: f64, x1: f64, rows: bool| {
                 let x0 = x0.max(lock.tx - lock.pad);
                 let x1 = x1.min(lock.tx + lock.w + lock.pad);
@@ -959,10 +1000,24 @@ impl Paint2d {
                     return;
                 }
                 if !rows {
-                    let r = Rect::from_min_max(stage.p(x0, top), stage.p(x1, top + th));
-                    painter
-                        .with_clip_rect(r.intersect(painter.clip_rect()))
-                        .galley(origin, galley.clone(), TEXT_COL);
+                    let r = Rect::from_min_max(stage.p(x0, top), stage.p(x1, top + th))
+                        .intersect(painter.clip_rect());
+                    let clips = match excl {
+                        None => vec![r],
+                        Some(ex) => vec![
+                            Rect::everything_left_of(ex.min.x).intersect(r),
+                            Rect::everything_right_of(ex.max.x).intersect(r),
+                            Rect::everything_below(ex.max.y)
+                                .intersect(Rect::everything_right_of(ex.min.x))
+                                .intersect(Rect::everything_left_of(ex.max.x))
+                                .intersect(r),
+                        ],
+                    };
+                    for c in clips.into_iter().filter(|c| c.is_positive()) {
+                        painter
+                            .with_clip_rect(c)
+                            .galley(origin, galley.clone(), TEXT_COL);
+                    }
                 } else {
                     let mut y = (top / 3.0).floor() * 3.0;
                     while y < top + th {
@@ -1006,7 +1061,25 @@ impl Paint2d {
                 Stroke::new(2.0 * fit as f32, rgba(ACCENT, ha)),
             ));
         }
+        tittle
     }
+}
+
+/// The tittle in flight to the dot (above everything): the white piece with
+/// the print-head glow stack around it.
+fn paint_flight(painter: &Painter, fit: f32, u: f64, tit: Rect, dot: Pos2, r: f32) {
+    let p = piece_at(u, tit, dot, r, TITTLE_LIFT_Y as f32 * fit);
+    let rect = Rect::from_center_size(p.centre, vec2(p.w, p.h));
+    let g = (PI * u).sin();
+    for (w, a) in [(10.0, 0.04), (7.0, 0.08), (4.0, 0.15)] {
+        let grow = w * fit / 2.0;
+        painter.rect_filled(
+            rect.expand(grow),
+            CornerRadius::from(p.radius + grow),
+            additive(ACCENT, a * g),
+        );
+    }
+    painter.rect_filled(rect, CornerRadius::from(p.radius), Color32::WHITE);
 }
 
 /// `glowStroke`: a wide faint pass, then the core.
@@ -1020,7 +1093,7 @@ fn glow(painter: &Painter, pts: Vec<Pos2>, w: f32, col: impl Fn(f64) -> Color32)
 
 /// The scan line under the wordmark while the app is still starting.
 pub fn paint_scan_line(painter: &Painter, stage: &Stage, lock: &Lockup, t: f64) {
-    let t0 = PRINT_END + SCAN_DELAY;
+    let t0 = RING_END + SCAN_DELAY;
     if t < t0 {
         return;
     }

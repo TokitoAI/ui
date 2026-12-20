@@ -102,7 +102,7 @@ fn splash_visual() {
         return;
     };
     std::fs::create_dir_all(&dir).unwrap();
-    for t in [2.6, 3.4, 4.6, 6.0] {
+    for t in [2.6, 3.4, 4.6, 5.2, 5.45, 5.7, 5.9, 6.0, 6.5] {
         let mut intro: Option<SplashIntro> = None;
         let mut h = Harness::builder()
             .with_size(egui::vec2(1600.0, 900.0))
@@ -360,4 +360,99 @@ fn prep_decode_time() {
         p.die.w, p.die.h, p.detail.w, p.detail.h, p.metal.w, p.metal.h
     );
     assert_eq!(p.mask.len(), prep::MASK_N * prep::MASK_N * 4);
+}
+
+/// Coverage bitmap of one glyph of the splash's Kode Mono Bold, rasterised
+/// by egui's own font atlas at `px` (pixels_per_point 1, so 1 texel = 1 pt).
+/// Returns `(coverage 0..=1 row-major, w, h, left, top)` where `left`/`top`
+/// are the bitmap's top-left corner relative to the glyph origin and baseline.
+fn glyph_bitmap(ch: char, px: f32) -> (Vec<f32>, usize, usize, f32, f32) {
+    let ctx = Context::default();
+    let _intro = SplashIntro::new(&ctx);
+    let mut found = None;
+    let mut atlas: Option<egui::ColorImage> = None;
+    // two passes: the first registers the font, the second lays the glyph out
+    for k in 0..3 {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 1000.0),
+            )),
+            time: Some(f64::from(k)),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(raw, |ui| {
+            let galley = ui.painter().layout_no_wrap(
+                ch.to_string(),
+                egui::FontId::new(px, FontFamily::Name(paint2d::FONT_NAME.into())),
+                Color32::WHITE,
+            );
+            let g = galley.rows[0].row.glyphs[0];
+            ui.painter()
+                .galley(egui::Pos2::ZERO, galley, Color32::WHITE);
+            found = Some(g);
+        });
+        for (id, d) in &out.textures_delta.set {
+            if *id == egui::TextureId::Managed(0) {
+                let egui::ImageData::Color(img) = &d.image;
+                match (d.pos, &mut atlas) {
+                    (None, a) => *a = Some((**img).clone()),
+                    (Some([x0, y0]), Some(a)) => {
+                        for y in 0..img.size[1] {
+                            for x in 0..img.size[0] {
+                                a.pixels[(y0 + y) * a.size[0] + x0 + x] =
+                                    img.pixels[y * img.size[0] + x];
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let g = found.expect("glyph");
+    let atlas = atlas.expect("font atlas");
+    let uv = g.uv_rect;
+    let (w, h) = (
+        usize::from(uv.max[0] - uv.min[0]),
+        usize::from(uv.max[1] - uv.min[1]),
+    );
+    let mut cov = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let p = atlas.pixels
+                [(usize::from(uv.min[1]) + y) * atlas.size[0] + usize::from(uv.min[0]) + x];
+            cov.push(f32::from(p.a()) / 255.0);
+        }
+    }
+    (cov, w, h, uv.offset.x, uv.offset.y)
+}
+
+/// The i's tittle sits where `TITTLE_EM` says, with a dark gap to the stem.
+#[test]
+fn the_tittle_rect_matches_the_glyph() {
+    let px = 200.0;
+    let (cov, w, h, left, top) = glyph_bitmap('i', px);
+    let at = |em_x: f32, em_y: f32| {
+        let (x, y) = ((em_x * px - left).round(), (em_y * px - top).round());
+        assert!(x >= 0.0 && y >= 0.0 && (x as usize) < w && (y as usize) < h);
+        cov[y as usize * w + x as usize]
+    };
+    let [l, t, tw, th] = timeline::TITTLE_EM;
+    assert!(
+        at(l + tw / 2.0, t + th / 2.0) > 0.9,
+        "tittle centre is not bright"
+    );
+    // the stem's top: the first row below the tittle with any coverage
+    let bottom_row = ((t + th) * px - top).round() as usize;
+    let stem_row = (bottom_row + 1..h)
+        .find(|&y| (0..w).any(|x| cov[y * w + x] > 0.5))
+        .expect("the i has a stem below the tittle");
+    let stem_em = (stem_row as f32 + top) / px;
+    assert!(
+        stem_em > t + th + 0.02,
+        "no gap between the tittle and the stem"
+    );
+    let mid = (t + th + stem_em) / 2.0;
+    assert!(at(l + tw / 2.0, mid) < 0.1, "the gap is not dark");
 }

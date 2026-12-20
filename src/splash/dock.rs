@@ -5,12 +5,12 @@
 use egui::emath::TSTransform;
 use egui::{pos2, vec2, Rect};
 
-use super::timeline::{ease_in_out_cubic, Lockup, PRINT_END, SH};
+use super::timeline::{ease_in_out_cubic, Lockup, RING_END, SH};
 
 /// Splash time the held lockup is drawn at (the pose is saturated by then).
-pub const HOLD_T: f64 = PRINT_END + 1.0;
-/// The dock starts this long after the print ends (when the app is ready).
-pub const DOCK_DELAY: f64 = 0.5;
+pub const HOLD_T: f64 = RING_END + 1.0;
+/// The dock starts this long after the ring is in place (when the app is ready).
+pub const DOCK_DELAY: f64 = 0.3;
 /// Seconds the dock waits for the app's brand anchor before using the fallback.
 pub const ANCHOR_WAIT: f64 = 0.3;
 const MOVE_DUR: f64 = 1.1;
@@ -30,9 +30,9 @@ fn clamp01(x: f64) -> f64 {
 }
 
 /// Whether the dock starts at splash time `t` (the app is ready). A skip
-/// never pops the lockup: it waits for the print to end, without the delay.
+/// never pops the lockup: it waits for the ring to land, without the delay.
 pub fn should_dock(t: f64, skip_pending: bool) -> bool {
-    t >= PRINT_END + DOCK_DELAY || (skip_pending && t >= PRINT_END)
+    t >= RING_END + DOCK_DELAY || (skip_pending && t >= RING_END)
 }
 
 /// Opacity of each part of the docking splash, `d` seconds after it started.
@@ -118,12 +118,19 @@ mod tests {
     }
 
     #[test]
-    fn an_early_skip_waits_for_the_print_to_end() {
+    fn an_early_skip_waits_for_the_ring_to_land() {
         assert!(!should_dock(2.0, true));
-        assert!(!should_dock(PRINT_END - 0.01, true));
-        assert!(should_dock(PRINT_END, true));
-        assert!(!should_dock(PRINT_END + 0.1, false));
-        assert!(should_dock(PRINT_END + DOCK_DELAY, false));
+        assert!(!should_dock(RING_END - 0.01, true));
+        assert!(should_dock(RING_END, true));
+        assert!(!should_dock(RING_END + 0.1, false));
+        assert!(should_dock(RING_END + DOCK_DELAY, false));
+        // the dock never starts before the ring is in place
+        for k in 0..=1000 {
+            let t = f64::from(k) * 0.01;
+            if t < RING_END {
+                assert!(!should_dock(t, true) && !should_dock(t, false), "t = {t}");
+            }
+        }
     }
 
     #[test]
