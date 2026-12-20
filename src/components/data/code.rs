@@ -248,7 +248,7 @@ pub fn code_block(
         });
         egui::Frame::new()
             .fill(t.colors.card)
-            .stroke((t.sizes.stroke, t.colors.border))
+            .stroke((t.sizes.stroke, t.colors.surface_edge()))
             .corner_radius(t.radius.rounding_md())
             .inner_margin(opts.density.pad(t))
             .show(ui, |ui| {

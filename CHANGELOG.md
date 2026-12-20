@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Added optional decorative edge colours and `Tokens::with_quiet_surfaces()`. Preview Quiet dark or Quiet light in the gallery. Existing themes keep their default borders.
+
 - Set accessibility relationships after drawing their targets. The helpers now omit targets missing from the current frame, and `set_controls` requires an existing trigger.
 
 - Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.

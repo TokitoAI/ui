@@ -173,7 +173,7 @@ pub fn conversation_sidebar_with<R>(
     let mut inner = None;
     egui::Frame::new()
         .fill(t.colors.popover)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .inner_margin(egui::Margin::same((t.spacing.s2) as i8))
         .show(ui, |ui| {
             crate::a11y::group(ui, id, Role::Navigation, title, |ui| {
@@ -246,7 +246,7 @@ pub fn conversation_sidebar_rail(
     let mut action = None;
     egui::Frame::new()
         .fill(t.colors.popover)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .inner_margin(egui::Margin::symmetric(
             t.spacing.s1_5 as i8,
             t.spacing.s2 as i8,

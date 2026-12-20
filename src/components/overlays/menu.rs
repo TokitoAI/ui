@@ -700,8 +700,11 @@ pub(super) fn menu_separator_named(ui: &mut Ui, t: &Tokens, name: &str) {
     let clip = ui.clip_rect().x_range();
     let from = (rect.left() - t.spacing.s1).max(clip.min);
     let to = (rect.right() + t.spacing.s1).min(clip.max);
-    ui.painter()
-        .hline(from..=to, y, Stroke::new(t.sizes.stroke, t.colors.border));
+    ui.painter().hline(
+        from..=to,
+        y,
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
+    );
 }
 
 /// A menu section label: sentence case, 11.5 / 500 in `text_3` (6 above,

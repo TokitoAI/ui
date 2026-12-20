@@ -301,7 +301,7 @@ pub fn marker(
             icon_w + text_size.x + trailing_w + if action_w > 0.0 { gap + action_w } else { 0.0 };
         let rule_gap = t.studio.kit.marker_rule_inset;
         let side = ((full_w - group_w) * 0.5 - rule_gap).max(0.0);
-        let stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+        let stroke = Stroke::new(t.sizes.stroke, t.colors.surface_edge());
         let left = row.left();
         ui.painter().hline(left..=left + side, cy, stroke);
         ui.painter()
@@ -386,7 +386,7 @@ pub fn marker(
             ui.painter().hline(
                 row.left()..=row.right(),
                 row.bottom() + border_h * 0.5,
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             );
         }
         opts.action.zip(action_galley).map(|((_, name), g)| {

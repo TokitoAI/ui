@@ -17,6 +17,14 @@ TokitoUI is part of [Tokito](https://tokito.dev), a desktop app for designing ci
 
 The optional `studio` feature holds controls that only make sense inside Tokito: the chat panel, account and billing controls, and the settings screens. They are public because the app uses them. Read or borrow them if they help, but expect them to change when Tokito does.
 
+## Decorative borders
+
+On the development branch, call `Tokens::dark().with_quiet_surfaces()` or
+`Tokens::light().with_quiet_surfaces()` for quieter cards, tables and panels.
+The gallery offers both under Quiet dark and Quiet light. High-contrast presets
+and explicit `colors.surface_edges` settings stay unchanged. Without an override,
+surfaces follow your existing `border` and `border_strong` colours.
+
 ## Install
 
 Run `cargo add tokito_ui` to install [TokitoUI from crates.io](https://crates.io/crates/tokito_ui), or add this to `Cargo.toml`.

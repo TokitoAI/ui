@@ -473,7 +473,7 @@ impl<'a> Sidebar<'a> {
                         egui::Frame::new()
                             .fill(t.colors.popover)
                             .corner_radius(t.radius.rounding_md())
-                            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+                            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
                             .shadow(t.elevation.md)
                             .inner_margin(egui::Margin::same(t.spacing.s2 as i8))
                             .show(ui, |ui| {
@@ -508,7 +508,7 @@ impl<'a> Sidebar<'a> {
                         egui::Frame::new()
                             .fill(t.colors.card)
                             .corner_radius(t.radius.rounding_md())
-                            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+                            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
                             .inner_margin(egui::Margin::same(t.spacing.s3 as i8))
                             .show(ui, |ui| {
                                 ui.set_min_height((ui.available_height() - t.spacing.s6).max(0.0));
@@ -1080,7 +1080,7 @@ impl<'a> SidebarMenuUi<'a> {
                             pos2(guide_x, inner.response.rect.top()),
                             pos2(guide_x, inner.response.rect.bottom()),
                         ],
-                        Stroke::new(t.sizes.stroke, t.colors.border),
+                        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                     );
                 },
             );

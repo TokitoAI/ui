@@ -102,7 +102,7 @@ impl<'a> Separator<'a> {
             };
             crate::a11y::separator(&response, self.label, orientation);
         }
-        let stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+        let stroke = Stroke::new(t.sizes.stroke, t.colors.surface_edge());
         if let Some(galley) = caption {
             let gap = t.spacing.s2;
             let text = egui::Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size());

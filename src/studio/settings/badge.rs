@@ -32,7 +32,7 @@ pub(crate) fn badge_colors(
         K::Info => (
             t.colors.card,
             t.colors.subtle_foreground,
-            Some(t.colors.border),
+            Some(t.colors.surface_edge()),
         ),
         K::Accent => (t.colors.primary_soft, t.colors.primary, None),
         K::Warning => (wash(t.colors.warning), t.colors.warning, None),

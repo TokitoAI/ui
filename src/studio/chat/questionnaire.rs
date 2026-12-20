@@ -512,7 +512,7 @@ impl Questionnaire<'_> {
         let mut to_select: Option<usize> = key_choice;
         let frame = egui::Frame::new()
             .fill(t.colors.card)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
             .corner_radius(t.radius.rounding_md())
             .inner_margin(egui::Margin::same(t.spacing.s4 as i8))
             .show(ui, |ui| {
@@ -1170,7 +1170,7 @@ fn choice_row(
         ui.painter().rect_stroke(
             kr,
             t.radius.rounding_xs(),
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(

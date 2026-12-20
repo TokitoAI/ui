@@ -431,7 +431,7 @@ fn dialog_frame(t: &Tokens, chrome: DialogChrome, legacy: bool) -> Frame {
     if legacy {
         Frame::new()
             .fill(t.colors.popover)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border_strong))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.raised_edge()))
             .corner_radius(t.radius.rounding_md())
             .inner_margin(margin)
             .shadow(t.elevation.lg)
@@ -607,7 +607,7 @@ pub(crate) fn title_bar(ui: &mut Ui, t: &Tokens, title: &str) -> (Rect, f32) {
     ui.painter().hline(
         rect.left()..=rect.right(),
         y,
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
     let inset = t.spacing.s3 + t.spacing.s3_5;
     let cx = if rtl {

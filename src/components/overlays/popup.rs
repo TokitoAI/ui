@@ -160,7 +160,7 @@ pub fn popup_menu_w(
 pub(super) fn menu_frame(t: &Tokens) -> egui::Frame {
     egui::Frame::new()
         .fill(t.colors.popover)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::same(t.spacing.s1 as i8))
         .shadow(t.elevation.md)
