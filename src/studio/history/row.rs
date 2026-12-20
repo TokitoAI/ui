@@ -54,14 +54,15 @@ pub struct HistoryRowView<'a> {
     pub selected: bool,
     /// Off: drawn at `opacity.disabled`, takes no click, `tooltip` explains.
     pub enabled: bool,
-    /// Shown on hover, meant for a disabled row.
+    /// Explains why the row is off. Shown only while the row is disabled, on
+    /// hover.
     pub tooltip: Option<&'a str>,
-    /// This row is the group's Tab stop (the host runs
-    /// [`RovingFocus`](crate::keyboard::RovingFocus) and moves focus itself).
-    /// When false the row senses clicks but takes no keyboard focus. It must
-    /// follow focus: make the row you request focus for the tab stop in the
-    /// same frame, because focus requested on a row that is not the tab stop
-    /// is dropped.
+    /// This row is the group's Tab stop. [`history_list`](super::history_list)
+    /// sets it; set it yourself only when you run your own roving group.
+    /// When false the row, and its action link, take clicks but no keyboard
+    /// focus. It must follow focus: make the row you request focus for the tab
+    /// stop in the same frame, because focus requested on a row that is not
+    /// the tab stop is dropped.
     pub tab_stop: bool,
 }
 
@@ -139,15 +140,23 @@ pub struct HistoryRowResponse {
     pub row: Response,
     /// The action link was pressed.
     pub action: bool,
+    /// The action link's id, for the list's roving group (`None` without an
+    /// action).
+    pub(crate) action_id: Option<egui::Id>,
 }
 
 /// A two-line (or one-line) version row: mark, title, meta, second line and
 /// action. Height `history.row_two_line` with a line or an action, else
 /// `history.row_one_line`. Text elides with "…", never wraps. It reports a
-/// `ListBoxOption` named by the title, described by the mark, line and meta,
-/// and selected when `selected`. The action is a link with its own Tab stop,
-/// named "{action}, {title}". A disabled row's action is disabled too: it is
-/// not a Tab stop and takes no click.
+/// `ListBoxOption` named by the title, described by the mark, line and meta
+/// and selected when `selected`. The action
+/// is a link named "{action}, {title}"; it is a Tab stop only when the row is
+/// (`tab_stop`). A disabled row's action is disabled too: it is not a Tab stop
+/// and takes no click.
+///
+/// This is the single-row building block. For a list use
+/// [`history_list`](super::history_list), which sets `tab_stop`, moves focus
+/// with the arrow keys, wraps the rows in a `ListBox` and numbers them.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -338,6 +347,7 @@ pub fn history_row(
 
     // The second line and the action.
     let mut action = false;
+    let mut action_id = None;
     if two {
         let line_top = top + title_h;
         let centre_y = line_top + second_h / 2.0;
@@ -386,15 +396,21 @@ pub fn history_row(
             let a = Link::new(label)
                 .nowrap()
                 .disabled(!view.enabled)
+                .focusable(view.tab_stop && view.enabled)
                 .show(&mut child, t);
             let name = format!("{label}, {}", view.title);
             a.widget_info(|| a11y::labelled(Role::Link, view.enabled, &name));
             action = view.enabled && a.clicked();
+            action_id = Some(a.id);
         }
     }
 
     if let Some(tip) = view.tooltip.filter(|_| !view.enabled) {
         let _ = Tooltip::new(tip).show(&row, t);
     }
-    HistoryRowResponse { row, action }
+    HistoryRowResponse {
+        row,
+        action,
+        action_id,
+    }
 }

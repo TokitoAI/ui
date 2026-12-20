@@ -6,7 +6,9 @@ use egui::{pos2, vec2, Sense, Ui};
 
 /// A day heading in a version list ("Today", "Tuesday 9 Dec"): `typography.small`,
 /// semibold, `subtle_foreground`, a level 3 heading. It has no count, unlike
-/// `list_section_label`, which always prints one.
+/// `list_section_label`, which always prints one. It adds no space above:
+/// [`HistoryList::day`](super::HistoryList::day) does that, except for the
+/// first heading.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -17,7 +19,6 @@ use egui::{pos2, vec2, Sense, Ui};
 pub fn history_day(ui: &mut Ui, t: &Tokens, label: &str) {
     let rtl = theme::is_rtl(ui.ctx());
     let height = t.typography.small + t.spacing.s2;
-    ui.add_space(t.spacing.s2);
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let g = theme::weighted_galley(

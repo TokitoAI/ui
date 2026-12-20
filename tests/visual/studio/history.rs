@@ -491,3 +491,93 @@ fn the_compare_colours_are_the_themes_own() {
         assert_eq!(h.removed, t.colors.muted_foreground.gamma_multiply(0.45));
     }
 }
+
+/// A button, a list of three rows with actions (B selected), a button.
+fn three_row_list(t: Tokens) -> Harness<'static, St> {
+    let mut h = testing::builder(t)
+        .with_size(vec2(360.0, 260.0))
+        .build_ui_state(
+            move |ui, st: &mut St| {
+                ui.button("Before");
+                history_list(ui, &t, "versions", "Versions", |list| {
+                    for (name, selected) in [("A", false), ("B", true), ("C", false)] {
+                        let r = list.row(
+                            HistoryRowView::new(HistoryMark::NotAdded, name)
+                                .line(Some("Not added"))
+                                .action(Some("Put it back"))
+                                .selected(selected),
+                        );
+                        st.clicks += u32::from(r.row.clicked());
+                        st.actions += u32::from(r.action);
+                    }
+                });
+                ui.button("After");
+            },
+            St::default(),
+        );
+    h.run_steps(4);
+    h
+}
+
+#[test]
+fn tab_enters_the_list_on_the_selected_row_and_its_action_only() {
+    let t = Tokens::dark();
+    let mut h = three_row_list(t);
+    h.get_by_label("Before").focus();
+    h.run_steps(2);
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        h.key_press(Key::Tab);
+        h.run_steps(3);
+        let focused: Vec<String> = [
+            ("A", Role::ListBoxOption),
+            ("B", Role::ListBoxOption),
+            ("C", Role::ListBoxOption),
+            ("Put it back, A", Role::Link),
+            ("Put it back, B", Role::Link),
+            ("Put it back, C", Role::Link),
+            ("After", Role::Button),
+        ]
+        .into_iter()
+        .filter(|(l, r)| h.get_by_role_and_label(*r, l).is_focused())
+        .map(|(l, _)| l.to_owned())
+        .collect();
+        seen.push(focused);
+    }
+    assert_eq!(
+        seen,
+        vec![vec!["B"], vec!["Put it back, B"], vec!["After"]],
+        "Tab: the stop row, its action, then out of the list"
+    );
+    // Down from B moves to C; the next Tab is C's action.
+    h.get_by_role_and_label(Role::ListBoxOption, "B").focus();
+    h.run_steps(3);
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "C")
+        .is_focused());
+    h.key_press(Key::Tab);
+    h.run_steps(3);
+    assert!(h
+        .get_by_role_and_label(Role::Link, "Put it back, C")
+        .is_focused());
+    // Shift+Tab from C's action goes back to row C.
+    h.key_press_modifiers(egui::Modifiers::SHIFT, Key::Tab);
+    h.run_steps(3);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "C")
+        .is_focused());
+}
+
+#[test]
+fn a_history_list_is_a_named_list_box_with_places_in_the_set() {
+    let t = Tokens::dark();
+    let h = three_row_list(t);
+    h.get_by_role_and_label(Role::ListBox, "Versions");
+    for (i, name) in ["A", "B", "C"].into_iter().enumerate() {
+        let n = h.get_by_role_and_label(Role::ListBoxOption, name);
+        assert_eq!(n.accesskit_node().position_in_set(), Some(i + 1), "{name}");
+        assert_eq!(n.accesskit_node().size_of_set(), Some(3), "{name}");
+    }
+}
