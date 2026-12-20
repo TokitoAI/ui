@@ -1641,6 +1641,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3407,8 +3409,10 @@ dependencies = [
  "egui",
  "egui-phosphor",
  "egui_extras",
+ "egui_glow",
  "egui_kittest",
  "egui_plot",
+ "glow",
  "image",
  "jiff",
  "serde",
