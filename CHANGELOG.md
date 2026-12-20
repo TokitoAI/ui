@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `status_card_title` and `status_card_title_with_id` draw a docked status card with a title and no body. It no longer leaves an empty band under the title.
+
 - Set accessibility relationships after drawing their targets. The helpers now omit targets missing from the current frame, and `set_controls` requires an existing trigger.
 
 - Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.

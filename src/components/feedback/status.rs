@@ -95,7 +95,7 @@ pub fn status_card_with_id<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> StatusOverlayResponse<R> {
     let owner = ui.make_persistent_id(("status", id_salt));
-    status_card_frame(
+    let shown = status_card_frame(
         ui,
         t,
         owner,
@@ -104,8 +104,90 @@ pub fn status_card_with_id<R>(
         title,
         action_label,
         false,
-        add_contents,
-    )
+        Some(add_contents),
+    );
+    StatusOverlayResponse {
+        inner: shown
+            .inner
+            .expect("a status card with a body always renders it"),
+        action_clicked: shown.action_clicked,
+        dismissed: shown.dismissed,
+    }
+}
+
+/// A docked status card with a title and no body.
+///
+/// Use this for a one-line notice. It is [`status_card`] without the content
+/// closure, and it draws no gap under the title.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// let shown = status_card_title(ui, &t, BannerKind::Info, ph::INFO, "Synced", None);
+/// assert!(!shown.dismissed);
+/// # });
+/// ```
+pub fn status_card_title(
+    ui: &mut Ui,
+    t: &Tokens,
+    kind: BannerKind,
+    glyph: &str,
+    title: &str,
+    action_label: Option<&str>,
+) -> StatusOverlayResponse<()> {
+    status_card_title_with_id(ui, t, title, kind, glyph, title, action_label)
+}
+
+/// Like [`status_card_title`], with an explicit `id_salt` that identifies the
+/// card within its parent in place of the title.
+///
+/// Two title-only cards that share a title need different salts, as with
+/// [`status_card_with_id`].
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// # use tokito_ui::{components::*, icons::ph};
+/// let t = tokito_ui::theme::tokens(ui.ctx());
+/// for project in ["north", "south"] {
+///     let _ = status_card_title_with_id(
+///         ui,
+///         &t,
+///         project,
+///         BannerKind::Info,
+///         ph::INFO,
+///         "Synced",
+///         None,
+///     );
+/// }
+/// # });
+/// ```
+pub fn status_card_title_with_id(
+    ui: &mut Ui,
+    t: &Tokens,
+    id_salt: impl Hash + std::fmt::Debug,
+    kind: BannerKind,
+    glyph: &str,
+    title: &str,
+    action_label: Option<&str>,
+) -> StatusOverlayResponse<()> {
+    let owner = ui.make_persistent_id(("status", id_salt));
+    let shown = status_card_frame(
+        ui,
+        t,
+        owner,
+        kind,
+        glyph,
+        title,
+        action_label,
+        false,
+        None::<fn(&mut Ui)>,
+    );
+    StatusOverlayResponse {
+        inner: (),
+        action_clicked: shown.action_clicked,
+        dismissed: shown.dismissed,
+    }
 }
 
 /// A compact, dismissible floating status panel.
@@ -184,11 +266,18 @@ pub fn status_overlay<R>(
                 title,
                 action_label,
                 true,
-                add_contents,
+                Some(add_contents),
             ));
         });
 
-    inner.expect("status overlay content is always rendered")
+    let shown = inner.expect("status overlay content is always rendered");
+    StatusOverlayResponse {
+        inner: shown
+            .inner
+            .expect("status overlay content is always rendered"),
+        action_clicked: shown.action_clicked,
+        dismissed: shown.dismissed,
+    }
 }
 
 /// Draws the card. `owner` identifies it for Escape and, for a floating card,
@@ -202,8 +291,8 @@ fn status_card_frame<R>(
     title: &str,
     action_label: Option<&str>,
     floating: bool,
-    add_contents: impl FnOnce(&mut Ui) -> R,
-) -> StatusOverlayResponse<R> {
+    add_contents: Option<impl FnOnce(&mut Ui) -> R>,
+) -> StatusOverlayResponse<Option<R>> {
     let accent = super::banner::banner_accent(t, kind);
     // Escape reaches the card only while one of its buttons has focus.
     let escaped = crate::keyboard::take_escape(ui.ctx(), owner);
@@ -306,6 +395,8 @@ fn status_card_frame<R>(
                     );
                 },
             );
+            // A title-only card has no body and no gap under the title.
+            let add_contents = add_contents?;
             ui.add_space(t.spacing.s1_5);
             // The body starts under the title, on the inline start side.
             let avail = ui.available_rect_before_wrap();
@@ -315,10 +406,12 @@ fn status_card_frame<R>(
                 egui::Rect::from_min_max(egui::pos2(avail.min.x + indent, avail.min.y), avail.max)
             };
             let layout = crate::theme::vertical(ui.ctx());
-            ui.scope_builder(egui::UiBuilder::new().max_rect(body).layout(layout), |ui| {
-                add_contents(ui)
-            })
-            .inner
+            Some(
+                ui.scope_builder(egui::UiBuilder::new().max_rect(body).layout(layout), |ui| {
+                    add_contents(ui)
+                })
+                .inner,
+            )
         });
 
     if floating {

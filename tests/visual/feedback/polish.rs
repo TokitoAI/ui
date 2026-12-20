@@ -591,3 +591,77 @@ fn compact_toast_height_ignores_elided_lines() {
         case.snapshot(&mut h, "feedback/compact-toast-elided-lines");
     });
 }
+
+/// The height of a docked status card, from its response rect.
+fn status_card_height(t: Tokens, title_only: bool) -> f32 {
+    let mut h = testing::builder(t)
+        .with_size(vec2(360.0, 140.0))
+        .build_ui(move |ui| {
+            if title_only {
+                let _ = status_card_title(ui, &t, BannerKind::Info, ph::INFO, "Synced", None);
+            } else {
+                let _ = status_card(ui, &t, BannerKind::Info, ph::INFO, "Synced", None, |_| {});
+            }
+        });
+    h.run_steps(3);
+    h.get_by_role(Role::Status).rect().height()
+}
+
+/// A title-only status card is the title row plus the frame's own margins, and shorter than the
+/// same card with an empty body.
+#[test]
+fn title_only_status_card_has_no_gap_under_the_title() {
+    for mut t in [Tokens::dark(), Tokens::light()] {
+        t.motion.reduced = true;
+        let only = status_card_height(t, true);
+        let with_body = status_card_height(t, false);
+        let expected = t.sizes.control_sm + 2.0 * t.spacing.s2_5.floor() + 2.0 * t.sizes.stroke;
+        close(only, expected, 0.5, "title-only card height");
+        assert!(only < with_body, "{only} is not below {with_body}");
+    }
+}
+
+/// A title-only card is dismissed by its close button and by Escape with focus on it.
+#[test]
+fn title_only_status_card_dismisses_by_click_and_escape() {
+    for mut t in [Tokens::dark(), Tokens::light()] {
+        t.motion.reduced = true;
+        let mut h = testing::builder(t)
+            .with_size(vec2(360.0, 140.0))
+            .build_ui_state(
+                move |ui, shown: &mut bool| {
+                    if *shown
+                        && status_card_title(ui, &t, BannerKind::Info, ph::INFO, "Synced", None)
+                            .dismissed
+                    {
+                        *shown = false;
+                    }
+                },
+                true,
+            );
+        h.run_steps(3);
+        h.get_by_label("Dismiss status").focus();
+        h.run_steps(3);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(!*h.state(), "Escape dismissed the card");
+
+        let mut h = testing::builder(t)
+            .with_size(vec2(360.0, 140.0))
+            .build_ui_state(
+                move |ui, shown: &mut bool| {
+                    if *shown
+                        && status_card_title(ui, &t, BannerKind::Info, ph::INFO, "Synced", None)
+                            .dismissed
+                    {
+                        *shown = false;
+                    }
+                },
+                true,
+            );
+        h.run_steps(3);
+        h.get_by_label("Dismiss status").click();
+        h.run_steps(3);
+        assert!(!*h.state(), "the close button dismissed the card");
+    }
+}
