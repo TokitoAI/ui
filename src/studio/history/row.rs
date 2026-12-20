@@ -1,6 +1,7 @@
 //! One row of a version list.
 use crate::components::{Link, Tooltip};
 use crate::studio::labels::StudioLabels;
+use crate::studio::mirrored::paint_mirrored;
 use crate::studio::presence::{paint_presence_avatar, set_bounds, PresenceMember};
 use crate::tokens::Tokens;
 use crate::{a11y, focus, icons, motion, theme};
@@ -216,9 +217,15 @@ pub fn history_row(
     }
     set_bounds(&ctx, row.id, rect);
 
+    let fade = if view.enabled {
+        1.0
+    } else {
+        t.opacity.disabled
+    };
+
     // Fill and focus ring.
     let wash = if view.selected {
-        t.colors.primary_soft
+        t.colors.primary_soft.gamma_multiply(fade)
     } else {
         let on = view.enabled && (row.hovered() || row.has_focus());
         t.colors
@@ -230,11 +237,6 @@ pub fn history_row(
     }
     focus::ring_inset(ui, &row, rect);
 
-    let fade = if view.enabled {
-        1.0
-    } else {
-        t.opacity.disabled
-    };
     let mut p = ui.painter().clone();
     p.multiply_opacity(fade);
 
@@ -277,26 +279,40 @@ pub fn history_row(
                 _ => icons::ph::ARROW_U_UP_LEFT,
             };
             p.circle_filled(centre, side / 2.0, t.colors.muted);
-            p.text(
-                centre,
-                egui::Align2::CENTER_CENTER,
-                glyph,
-                icons::font(side * 0.6),
-                t.colors.muted_foreground,
-            );
+            if rtl && matches!(glyph_mark, HistoryMark::NotAdded) {
+                // The undo arrow points the reading way, so it flips under RTL.
+                // The mirrored mesh is added to the unfaded painter, so fade it here.
+                paint_mirrored(
+                    ui.painter(),
+                    centre,
+                    glyph,
+                    icons::font(side * 0.6),
+                    t.colors.muted_foreground.gamma_multiply(fade),
+                );
+            } else {
+                p.text(
+                    centre,
+                    egui::Align2::CENTER_CENTER,
+                    glyph,
+                    icons::font(side * 0.6),
+                    t.colors.muted_foreground,
+                );
+            }
         }
     }
 
     // The text column.
     let text_off = pad + side + t.spacing.s3;
     let room = (rect.width() - text_off - pad).max(1.0);
+    // The meta takes at most 40% of the text room; the title gets the rest.
     let meta_g = view.meta.map(|m| {
-        theme::weighted_galley(
+        theme::elided_weighted_galley(
             ui,
             m,
             t.typography.caption,
             t.typography.weight_regular,
-            t.colors.subtle_foreground,
+            t.colors.muted_foreground,
+            room * 0.4,
         )
     });
     let meta_w = meta_g.as_ref().map_or(0.0, |g| g.size().x);
@@ -333,6 +349,7 @@ pub fn history_row(
         0.0
     };
     let title_h = title_g.size().y;
+    let title_baseline = baseline(&title_g);
     let top = rect.center().y - (title_h + second_h) / 2.0;
     p.galley(
         pos2(from_start(text_off, title_g.size().x), top),
@@ -340,11 +357,12 @@ pub fn history_row(
         t.colors.foreground,
     );
     if let Some(g) = meta_g {
-        let y = top + (title_h - g.size().y) / 2.0;
+        // Share the title's baseline rather than the centre line.
+        let y = top + title_baseline - baseline(&g);
         p.galley(
             pos2(from_end(pad, g.size().x), y),
             g,
-            t.colors.subtle_foreground,
+            t.colors.muted_foreground,
         );
     }
 
@@ -354,16 +372,17 @@ pub fn history_row(
     if two {
         let line_top = top + title_h;
         let centre_y = line_top + second_h / 2.0;
+        // The link allocates at least the target size, so room is made for that.
         let action_w = view.action.map_or(0.0, |a| {
-            theme::weighted_galley(
+            let size = theme::weighted_galley(
                 ui,
                 a,
                 t.typography.label,
                 t.typography.weight_regular,
                 Color32::PLACEHOLDER,
             )
-            .size()
-            .x
+            .size();
+            focus::target(t, size).x
         });
         let line_room = if view.action.is_some() {
             (room - action_w - t.spacing.s2).max(1.0)
@@ -416,4 +435,13 @@ pub fn history_row(
         action,
         action_id,
     }
+}
+
+/// The y of the first text row's baseline inside `galley`.
+fn baseline(galley: &egui::Galley) -> f32 {
+    galley
+        .rows
+        .first()
+        .and_then(|r| r.row.glyphs.first().map(|g| r.pos.y + g.pos.y))
+        .unwrap_or(galley.size().y * 0.8)
 }

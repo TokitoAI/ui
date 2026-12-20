@@ -588,3 +588,41 @@ fn a_history_list_is_a_named_list_box_with_places_in_the_set() {
         assert_eq!(n.accesskit_node().size_of_set(), Some(3), "{name}");
     }
 }
+
+/// The title elides first: it ends before the meta begins, with a gap, in both
+/// directions.
+#[test]
+fn the_title_ends_before_the_meta_with_a_gap_in_both_directions() {
+    let t = Tokens::dark();
+    let long: &'static str = Box::leak(
+        "Named version of the board "
+            .repeat(8)
+            .trim_end()
+            .to_owned()
+            .into_boxed_str(),
+    );
+    let meta = "2:10\u{2013}2:45 PM";
+    for dir in [theme::Direction::Ltr, theme::Direction::Rtl] {
+        let mut h = testing::builder(t)
+            .with_size(vec2(280.0, 80.0))
+            .build_ui(move |ui| {
+                theme::set_direction(ui.ctx(), dir);
+                let v = HistoryRowView::new(HistoryMark::Named, long).meta(Some(meta));
+                let _ = history_row(ui, &t, "row", &v);
+            });
+        h.run_steps(4);
+        let (tl, tr) = testing::text_span(&h, long);
+        let (ml, mr) = testing::text_span(&h, meta);
+        if matches!(dir, theme::Direction::Ltr) {
+            assert!(
+                tr <= ml - t.spacing.s2 + 0.5,
+                "LTR title {tl}..{tr} ends before meta {ml}..{mr} by a gap"
+            );
+        } else {
+            assert!(
+                tl >= mr + t.spacing.s2 - 0.5,
+                "RTL title {tl}..{tr} starts after meta {ml}..{mr} by a gap"
+            );
+        }
+    }
+}
