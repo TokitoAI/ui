@@ -185,6 +185,10 @@ fn only_a_pending_card_draws_checkboxes() {
         let start = testing::text_span(&pending, "Add C7 100 nF").0;
         for status in [
             SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::AppliedPartial {
+                applied: 1,
+                total: 2,
+            },
             SuggestionCardStatus::Discarded,
             SuggestionCardStatus::StaleRejected,
             SuggestionCardStatus::ApplyBlocked,
@@ -195,6 +199,46 @@ fn only_a_pending_card_draws_checkboxes() {
             h.get_by_label("Add C7 100 nF");
             let at = testing::text_span(&h, "Add C7 100 nF").0;
             assert!((at - start).abs() <= 1.0, "{status:?}: {at} vs {start}");
+        }
+    }
+}
+
+/// In a right-to-left layout the read-only summary starts at the same (mirrored) place as the
+/// pending card's, which has the checkbox.
+#[test]
+fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
+    let text = "Add C7 100 nF";
+    for t in [Tokens::dark(), Tokens::light()] {
+        let right_edge = |status: SuggestionCardStatus| {
+            let mut h = testing::builder(t)
+                .with_size([480.0, 300.0])
+                .build_ui_state(
+                    move |ui, st: &mut St| {
+                        tokito_ui::theme::set_direction(ui.ctx(), tokito_ui::theme::Direction::Rtl);
+                        card(t, status.clone(), false, false)(ui, st)
+                    },
+                    (SuggestionCardState::all_selected(2), Vec::new()),
+                );
+            h.run_steps(3);
+            testing::text_span(&h, text)
+        };
+        let pending = right_edge(SuggestionCardStatus::Pending);
+        assert!(pending.0 > 240.0, "RTL text starts on the right: {pending:?}");
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::AppliedPartial {
+                applied: 1,
+                total: 2,
+            },
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let read_only = right_edge(status.clone());
+            assert!(
+                (read_only.1 - pending.1).abs() <= 1.0,
+                "{status:?}: {read_only:?} vs {pending:?}"
+            );
         }
     }
 }
