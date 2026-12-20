@@ -218,6 +218,25 @@ fn partial_apply_dims_the_rows_that_did_not_apply() {
     }
 }
 
+/// The status pill is inked in its tone: warning once stale, info while pending.
+#[test]
+fn the_status_pill_is_drawn_in_its_tone() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut stale = open(t, SuggestionCardStatus::StaleRejected, false, false, 2);
+        stale.run_steps(3);
+        assert_eq!(
+            drawn_colour(&stale, "Stale: schematic changed"),
+            t.colors.warning
+        );
+        let mut pending = open(t, SuggestionCardStatus::Pending, false, false, 2);
+        pending.run_steps(3);
+        assert_eq!(
+            drawn_colour(&pending, "Pending review"),
+            t.colors.subtle_foreground
+        );
+    }
+}
+
 /// After a partial apply the rows that applied carry a check mark and an "Applied" description,
 /// in every preset, so the state does not rest on colour alone.
 #[test]
