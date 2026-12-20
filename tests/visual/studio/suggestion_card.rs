@@ -217,3 +217,24 @@ fn partial_apply_dims_the_rows_that_did_not_apply() {
         assert_ne!(applied, skipped);
     }
 }
+
+/// Only a partial apply dims rows: a discarded card with a mixed selection draws one colour.
+#[test]
+fn only_a_partial_apply_dims_rows() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let mut h = open(t, status.clone(), false, false, 2);
+            h.state_mut().0.op_selected[1] = false;
+            h.run_steps(3);
+            let first = drawn_colour(&h, "Add U3 (LM2596) at (120, 140)");
+            let second = drawn_colour(&h, "Add C7 100 nF");
+            assert_eq!(first, t.colors.foreground, "{status:?}");
+            assert_eq!(second, t.colors.foreground, "{status:?}");
+        }
+    }
+}

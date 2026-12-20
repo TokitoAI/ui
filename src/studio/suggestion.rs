@@ -237,8 +237,10 @@ pub fn suggestion_card(
 /// While the status is `Pending`, each row checkbox is named "Select
 /// {summary}" and reports checked or not; it is disabled while busy. Once the
 /// status is anything else the rows are read-only: they draw no checkbox and
-/// report a plain label named by the summary. A selected row (one that applied)
-/// is drawn in the foreground colour and an unselected one in the muted colour.
+/// report a plain label named by the summary. Only after a partial apply
+/// (`AppliedPartial`) do the rows differ: a selected row (one that applied) is
+/// drawn in the foreground colour and an unselected one (not applied) in the
+/// muted colour. In every other status all rows use the foreground colour.
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -330,6 +332,7 @@ pub fn suggestion_card_with(
                                 &mut state.op_selected[i],
                                 interactive,
                                 interactive && !busy,
+                                matches!(status, SuggestionCardStatus::AppliedPartial { .. }),
                                 show_row_badges,
                                 &labels,
                             );
@@ -430,6 +433,7 @@ fn render_op_row(
     selected: &mut bool,
     checkbox: bool,
     interactive: bool,
+    partial_apply: bool,
     show_badge: bool,
     labels: &StudioLabels,
 ) -> (Response, bool) {
@@ -467,8 +471,9 @@ fn render_op_row(
                 );
             }
             ui.add_space(t.spacing.s2);
-            // Without a checkbox, the text colour says which rows applied.
-            let ink = if checkbox || *selected {
+            // After a partial apply, the selected rows are the ones that
+            // applied and the others turn muted. No other status dims a row.
+            let ink = if !partial_apply || *selected {
                 t.colors.foreground
             } else {
                 t.colors.muted_foreground
