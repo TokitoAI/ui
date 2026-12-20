@@ -272,6 +272,13 @@ fn a_disabled_row_takes_no_click_and_explains() {
     );
     let row = h.get_by_role_and_label(Role::ListBoxOption, "Old version");
     assert!(row.accesskit_node().is_disabled());
+    assert!(
+        row.accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains("This version is too old to open.")),
+        "the reason is in the description: {:?}",
+        row.accesskit_node().description()
+    );
     row.click();
     h.run_steps(3);
     assert_eq!(h.state().clicks, 0);

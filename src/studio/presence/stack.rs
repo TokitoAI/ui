@@ -1,6 +1,7 @@
 //! Overlapping presence avatars, the "+N" disc and the people list behind it.
 use super::avatar::{
-    paint_presence_avatar, presence_accessible_name, PresenceActivity, PresenceMember,
+    editing_word_needed, paint_presence_avatar, presence_accessible_name, PresenceActivity,
+    PresenceMember,
 };
 use crate::components::{
     set_open, Button, ButtonFrame, ContextMenu, MenuItem, Popover, PopoverWidth, Tooltip,
@@ -381,7 +382,7 @@ fn list_row_name(labels: &StudioLabels, m: &PresenceMember<'_>) -> String {
     let words = [
         (m.activity == PresenceActivity::Idle, &labels.presence_idle),
         (m.activity == PresenceActivity::Away, &labels.presence_away),
-        (m.editing, &labels.presence_editing),
+        (editing_word_needed(labels, m), &labels.presence_editing),
     ];
     for (on, word) in words {
         if on {

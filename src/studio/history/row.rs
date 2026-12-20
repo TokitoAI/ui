@@ -201,7 +201,10 @@ pub fn history_row(
         HistoryMark::Ai => Some(labels.history_ai.as_str()),
         HistoryMark::Person { .. } => None,
     };
-    let description = [mark_word, view.line, view.meta]
+    // A keyboard or screen-reader user cannot hover, so a disabled row's reason
+    // is part of its description.
+    let reason = view.tooltip.filter(|_| !view.enabled);
+    let description = [mark_word, view.line, view.meta, reason]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
