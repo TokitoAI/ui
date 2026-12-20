@@ -503,7 +503,7 @@ impl Paint2d {
             self.paint_circuits(painter, stage, &st, t, parts, circ, k0);
         }
         if fill_a > 0.0 {
-            self.paint_fuse(painter, stage, &st, parts, k0, fill_a, disc_scale(t));
+            self.paint_fuse(painter, stage, &st, parts, k0, fill_a, 0..2);
         }
         if (ILINK_START..ILINK_END).contains(&t) {
             self.paint_inter_links(painter, stage, &st, t, parts, circ);
@@ -512,6 +512,7 @@ impl Paint2d {
             self.paint_pulses(painter, stage, &st, t, parts, circ);
         }
         let tittle = self.paint_lockup(ctx, painter, stage, &st, t, lock);
+        // halves, wordmark, then the ring piece / disc, then the dot on top
         let fit = stage.fit;
         let xf = part_xf(stage, &st, 2, &parts[2], 1.0);
         let dot = xf.t;
@@ -532,6 +533,12 @@ impl Paint2d {
                 );
             }
         }
+        if let Some(sc) = disc_scale(t) {
+            painter.circle_filled(dot, r * sc as f32, Color32::WHITE);
+        }
+        if fill_a > 0.0 {
+            self.paint_fuse(painter, stage, &st, parts, k0, fill_a, 2..3);
+        }
     }
 
     /// The held lockup's mark (fill plus etch) at the hold pose.
@@ -547,7 +554,11 @@ impl Paint2d {
         let k0 = ZOOM_FROM * Z1 * f64::from(stage.fit);
         self.ensure_cache(ctx.pixels_per_point(), k0, parts, circ);
         let st = state_at(HOLD_T, lock);
-        self.paint_fuse(painter, stage, &st, parts, k0, 1.0, disc_scale(HOLD_T));
+        self.paint_fuse(painter, stage, &st, parts, k0, 1.0, 0..2);
+        let dot = part_xf(stage, &st, 2, &parts[2], 1.0).t;
+        let r = (RING_R * st.z * f64::from(stage.fit) * disc_scale(HOLD_T).unwrap_or(1.0)) as f32;
+        painter.circle_filled(dot, r, Color32::WHITE);
+        self.paint_fuse(painter, stage, &st, parts, k0, 1.0, 2..3);
     }
 
     /// The held lockup's wordmark at the hold pose.
@@ -759,18 +770,13 @@ impl Paint2d {
         parts: &[PartGeom; 3],
         k0: f64,
         fill_a: f64,
-        disc: Option<f64>,
+        which: std::ops::Range<usize>,
     ) {
         let cache = self.cache.as_ref().unwrap();
-        for i in 0..3 {
+        for i in which {
             let part = &parts[i];
             let f = &self.fills[i];
             let xf = part_xf(stage, st, i, part, 1.0);
-            // the white ring: above the two halves, below the dot
-            if let (2, Some(sc)) = (i, disc) {
-                let r = (RING_R * st.z * f64::from(stage.fit) * sc) as f32;
-                painter.circle_filled(xf.t, r, Color32::WHITE);
-            }
             let r = f.rect;
             let corner =
                 |x: f64, y: f64| xf.apply(pos2((x - part.cx) as f32, (y - part.cy) as f32));
