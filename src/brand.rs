@@ -1,7 +1,8 @@
 //! The Tokito brand mark and the plan icons derived from it.
 //!
 //! The mark ships as a pre-rendered 450x480 PNG (`assets/tokito-mark.png`,
-//! ring-free, drawn with mipmaps so it stays crisp when scaled down), decoded
+//! with the white ring around the dot, drawn with mipmaps so it stays crisp
+//! when scaled down), decoded
 //! once per [`egui::Context`] via `ctx.data_mut` and cached as an
 //! [`egui::TextureHandle`].
 //!
