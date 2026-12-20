@@ -14,7 +14,7 @@ pub const PRINT_END: f64 = 4.95;
 /// The i's tittle starts to lift off.
 pub const TITTLE_START: f64 = PRINT_END + 0.10;
 /// Seconds of the flight from the i to the dot.
-pub const TITTLE_FLY: f64 = 0.75;
+pub const TITTLE_FLY: f64 = 0.95;
 /// Seconds of the landing settle.
 pub const TITTLE_SETTLE: f64 = 0.20;
 /// The white ring is in place; the lockup is complete from here.
@@ -128,10 +128,26 @@ pub struct Piece {
     pub radius: f32,
 }
 
+fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let t = clamp01((x - a) / (b - a));
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Height of the flight's apex above the mark's top, in mark heights.
+pub const FLIGHT_APEX: f32 = 0.55;
+
 /// The piece at flight progress `u`. `tit`: the i's tittle rect; `dot`: the dot
-/// centre; `r`: the disc radius; `lift`: the lift height in points.
-pub fn piece_at(u: f64, tit: egui::Rect, dot: egui::Pos2, r: f32, lift: f32) -> Piece {
-    let lerpf = |a: f32, b: f32, x: f64| a + (b - a) * x as f32;
+/// centre; `r`: the disc radius; `lift`: the lift height in points; `mark`:
+/// `(top, height)` of the mark's on-screen rect. The path is a cubic Bezier that
+/// leaves P0 upward, crosses over both halves and drops straight into the dot.
+pub fn piece_at(
+    u: f64,
+    tit: egui::Rect,
+    dot: egui::Pos2,
+    r: f32,
+    lift: f32,
+    mark: (f32, f32),
+) -> Piece {
     let uu = clamp01(u);
     let lf = TITTLE_LIFT_FRAC;
     let l = 1.0 - (1.0 - clamp01(uu / lf)).powi(3);
@@ -139,19 +155,24 @@ pub fn piece_at(u: f64, tit: egui::Rect, dot: egui::Pos2, r: f32, lift: f32) -> 
     let (w0, h0) = (tit.width() * s as f32, tit.height() * s as f32);
     let p0 = egui::pos2(tit.center().x, tit.center().y - lift * l as f32);
     let e2 = ease_in_out_cubic(clamp01((uu - lf) / (1.0 - lf)));
-    let p1 = egui::pos2(
-        lerpf(p0.x, dot.x, 0.5),
-        p0.y.min(dot.y) - 0.35 * (dot.x - p0.x).abs(),
-    );
-    let q = |a: f32, b: f32, c: f32| {
-        let m = 1.0 - e2 as f32;
-        m * m * a + 2.0 * m * e2 as f32 * b + (e2 as f32) * (e2 as f32) * c
-    };
+    let apex_y = mark.0 - FLIGHT_APEX * mark.1;
+    let (p1, p2) = (egui::pos2(p0.x, apex_y), egui::pos2(dot.x, apex_y));
+    let t = e2 as f32;
+    let m = 1.0 - t;
+    let (b0, b1, b2, b3) = (m * m * m, 3.0 * m * m * t, 3.0 * m * t * t, t * t * t);
+    // grow into the disc only while dropping in between the legs
+    let g = smoothstep(0.62, 1.0, e2) as f32;
     Piece {
-        centre: egui::pos2(q(p0.x, p1.x, dot.x), q(p0.y, p1.y, dot.y)),
-        w: lerpf(w0, 2.0 * r, e2),
-        h: lerpf(h0, 2.0 * r, e2),
-        radius: lerpf(0.15 * w0.min(h0), r, e2),
+        centre: egui::pos2(
+            b0 * p0.x + b1 * p1.x + b2 * p2.x + b3 * dot.x,
+            b0 * p0.y + b1 * p1.y + b2 * p2.y + b3 * dot.y,
+        ),
+        w: w0 + (2.0 * r - w0) * g,
+        h: h0 + (2.0 * r - h0) * g,
+        radius: {
+            let r0 = 0.15 * w0.min(h0);
+            r0 + (r - r0) * g
+        },
     }
 }
 
@@ -289,20 +310,21 @@ mod tests {
         let tit = egui::Rect::from_center_size(egui::pos2(100.0, 50.0), egui::vec2(17.0, 17.0));
         let dot = egui::pos2(300.0, 200.0);
         let (r, lift) = (60.0, 6.0);
+        let mark = (120.0, 160.0);
         // before the start there is no flight and no disc
         assert_eq!(flight_u(TITTLE_START - 0.01), 0.0);
         assert_eq!(disc_scale(TITTLE_START - 0.01), None);
         assert_eq!(disc_scale(TITTLE_START + TITTLE_FLY - 0.01), None);
         // at u = 0 the piece is the tittle
-        let p = piece_at(0.0, tit, dot, r, lift);
+        let p = piece_at(0.0, tit, dot, r, lift, mark);
         assert!((p.centre - tit.center()).length() < 1e-4 && (p.w - 17.0).abs() < 1e-4);
         // at u = 1 it is the disc
-        let p = piece_at(1.0, tit, dot, r, lift);
+        let p = piece_at(1.0, tit, dot, r, lift, mark);
         assert!((p.centre - dot).length() < 0.5, "{:?}", p.centre);
         assert!((p.w - 2.0 * r).abs() < 0.5 && (p.h - 2.0 * r).abs() < 0.5);
         assert!((p.radius - r).abs() < 0.5);
         // it lifts first: higher and larger than the tittle at the end of the lift
-        let p = piece_at(TITTLE_LIFT_FRAC, tit, dot, r, lift);
+        let p = piece_at(TITTLE_LIFT_FRAC, tit, dot, r, lift, mark);
         assert!((p.centre.y - (tit.center().y - lift)).abs() < 1e-3);
         assert!((p.w - 17.0 * TITTLE_LIFT_SCALE as f32).abs() < 1e-3);
         // after RING_END the disc scale is exactly 1; it lands at the settle's start
@@ -310,6 +332,34 @@ mod tests {
         assert_eq!(disc_scale(RING_END + 3.0), Some(1.0));
         assert_eq!(disc_scale(TITTLE_START + TITTLE_FLY), Some(1.0));
         assert!(disc_scale(RING_END - TITTLE_SETTLE / 2.0).unwrap() > 1.05);
+    }
+
+    #[test]
+    fn the_piece_drops_in_over_the_legs_like_a_goal() {
+        let tit = egui::Rect::from_center_size(egui::pos2(360.0, 50.0), egui::vec2(17.0, 17.0));
+        let dot = egui::pos2(300.0, 200.0);
+        let (r, lift, mark) = (60.0, 6.0, (120.0, 160.0));
+        // e2 = 0.9 happens at uu = lf + (1 - lf) * x, where ease_in_out_cubic(x) = 0.9
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..60 {
+            let mid = (lo + hi) / 2.0;
+            if ease_in_out_cubic(mid) < 0.9 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let u = TITTLE_LIFT_FRAC + (1.0 - TITTLE_LIFT_FRAC) * lo;
+        let p = piece_at(u, tit, dot, r, lift, mark);
+        assert!((p.centre.x - dot.x).abs() < 2.0, "{:?}", p.centre);
+        assert!(p.centre.y < dot.y, "{:?}", p.centre);
+        let top = (0..=200)
+            .map(|i| piece_at(i as f64 / 200.0, tit, dot, r, lift, mark).centre.y)
+            .fold(f32::MAX, f32::min);
+        assert!(top < mark.0, "apex {top} not above mark top {}", mark.0);
+        // still the lifted tittle size until the drop
+        let p = piece_at(0.6, tit, dot, r, lift, mark);
+        assert!(p.w < 2.0 * 17.0, "{}", p.w);
     }
 
     #[test]

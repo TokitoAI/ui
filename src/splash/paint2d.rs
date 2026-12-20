@@ -519,7 +519,16 @@ impl Paint2d {
         let r = (RING_R * st.z * f64::from(fit)) as f32;
         if let Some(tit) = tittle {
             if (TITTLE_START..TITTLE_START + TITTLE_FLY).contains(&t) {
-                paint_flight(painter, fit, flight_u(t), tit, dot, r);
+                let mut bounds = (f32::MAX, f32::MIN);
+                for i in 0..2 {
+                    let (xf, b) = (part_xf(stage, &st, i, &parts[i], 1.0), parts[i].bbox);
+                    for (x, y) in [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])] {
+                        let q = xf.apply(pos2((x - parts[i].cx) as f32, (y - parts[i].cy) as f32));
+                        bounds = (bounds.0.min(q.y), bounds.1.max(q.y));
+                    }
+                }
+                let mark = (bounds.0, bounds.1 - bounds.0);
+                paint_flight(painter, fit, flight_u(t), tit, dot, r, mark);
             }
         }
         if let (Some(v), Some(sc)) = (settle_v(t), disc_scale(t)) {
@@ -1073,8 +1082,16 @@ impl Paint2d {
 
 /// The tittle in flight to the dot (above everything): the white piece with
 /// the print-head glow stack around it.
-fn paint_flight(painter: &Painter, fit: f32, u: f64, tit: Rect, dot: Pos2, r: f32) {
-    let p = piece_at(u, tit, dot, r, TITTLE_LIFT_Y as f32 * fit);
+fn paint_flight(
+    painter: &Painter,
+    fit: f32,
+    u: f64,
+    tit: Rect,
+    dot: Pos2,
+    r: f32,
+    mark: (f32, f32),
+) {
+    let p = piece_at(u, tit, dot, r, TITTLE_LIFT_Y as f32 * fit, mark);
     let rect = Rect::from_center_size(p.centre, vec2(p.w, p.h));
     let g = (PI * u).sin();
     for (w, a) in [(10.0, 0.04), (7.0, 0.08), (4.0, 0.15)] {

@@ -102,7 +102,9 @@ fn splash_visual() {
         return;
     };
     std::fs::create_dir_all(&dir).unwrap();
-    for t in [2.6, 3.4, 4.6, 5.2, 5.45, 5.7, 5.9, 6.0, 6.5] {
+    for t in [
+        2.6, 3.4, 4.6, 5.2, 5.3, 5.45, 5.55, 5.7, 5.8, 5.9, 5.95, 6.0, 6.1, 6.5,
+    ] {
         let mut intro: Option<SplashIntro> = None;
         let mut h = Harness::builder()
             .with_size(egui::vec2(1600.0, 900.0))
