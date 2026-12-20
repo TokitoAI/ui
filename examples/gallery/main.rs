@@ -69,6 +69,8 @@ struct Gallery {
     rail_composer: tokito_ui::studio::ChatComposerState,
     #[cfg(feature = "studio")]
     rail_state: tokito_ui::studio::AiHelperRailState,
+    #[cfg(feature = "splash")]
+    splash: pages::studio::SplashDemo,
     /// The theme's type scale is in place (it applies a frame late).
     styled: bool,
 }
@@ -101,6 +103,8 @@ impl Gallery {
             rail_composer: tokito_ui::studio::ChatComposerState::default(),
             #[cfg(feature = "studio")]
             rail_state: tokito_ui::studio::AiHelperRailState::Expanded,
+            #[cfg(feature = "splash")]
+            splash: pages::studio::SplashDemo::default(),
             styled: false,
         }
     }
