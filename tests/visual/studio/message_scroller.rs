@@ -251,3 +251,24 @@ impl ShowHandle for MessageScroller<'_> {
         MessageScroller::handle(ctx, "chat")
     }
 }
+
+#[test]
+fn quiet_surfaces_keep_the_jump_button_edge() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let render = |p: Tokens| {
+            let mut h = harness(p, chat(40, false, ScrollPosition::Start));
+            h.run_steps(6);
+            let rect = h.get_by_label("Jump to latest").rect() * h.ctx.pixels_per_point();
+            let image = h.render().unwrap();
+            image::imageops::crop_imm(
+                &image,
+                rect.left() as u32,
+                rect.top() as u32,
+                rect.width() as u32,
+                rect.height() as u32,
+            )
+            .to_image()
+        };
+        assert!(render(t) == render(t.with_quiet_surfaces()));
+    }
+}

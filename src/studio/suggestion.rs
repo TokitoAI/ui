@@ -288,7 +288,7 @@ pub fn suggestion_card_with(
         .fill(t.colors.card)
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::same((t.spacing.s4) as i8))
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .show(ui, |ui| {
             crate::a11y::group(ui, card_id, egui::Role::Group, header, |ui| {
                 let node = ui.unique_id();

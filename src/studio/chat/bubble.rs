@@ -123,7 +123,7 @@ pub fn chat_bubble(ui: &mut Ui, t: &Tokens, kind: BubbleKind, body: impl FnOnce(
             BubbleKind::User => t.studio.chat.bubble_bg_user,
         };
         let stroke = if kind == BubbleKind::AssistantPanel {
-            Stroke::new(t.sizes.stroke, t.colors.border)
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge())
         } else {
             Stroke::NONE
         };

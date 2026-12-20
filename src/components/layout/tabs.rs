@@ -358,7 +358,7 @@ impl<'a> Tabs<'a> {
                             TabsOrientation::Horizontal => {
                                 ui.painter().line_segment(
                                     [rect.left_bottom(), rect.right_bottom()],
-                                    Stroke::new(t.sizes.stroke, t.colors.border),
+                                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                                 );
                             }
                             TabsOrientation::Vertical => {
@@ -369,7 +369,7 @@ impl<'a> Tabs<'a> {
                                 };
                                 ui.painter().line_segment(
                                     [pos2(x, rect.top()), pos2(x, rect.bottom())],
-                                    Stroke::new(t.sizes.stroke, t.colors.border),
+                                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                                 );
                             }
                         }
@@ -900,7 +900,7 @@ pub fn tab_bar(
     crate::a11y::group(ui, group, egui::Role::TabList, label, |ui| {
         egui::Frame::new()
             .fill(t.colors.popover)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
             .inner_margin(egui::Margin::symmetric(
                 (t.spacing.s3) as i8,
                 (t.spacing.s1) as i8,
@@ -953,7 +953,7 @@ pub fn tab_bar(
                                 );
                                 ui.painter().line_segment(
                                     [rect.center_top(), rect.center_bottom()],
-                                    Stroke::new(t.sizes.stroke, t.colors.border),
+                                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                                 );
                                 ui.add_space(t.spacing.s2);
                             }

@@ -99,7 +99,7 @@ pub fn nav_account_item(
             ui.painter().circle_stroke(
                 disc.center(),
                 radius - t.sizes.stroke * 0.5,
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             );
             ui.painter().text(
                 disc.center(),

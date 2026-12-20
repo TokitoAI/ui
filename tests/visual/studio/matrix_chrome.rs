@@ -606,3 +606,116 @@ fn the_settings_shell_names_its_regions_and_mirrors() {
         let _ = (vec2(0.0, 0.0), Key::A);
     });
 }
+
+#[test]
+fn quiet_settings_change_edges_without_moving_rows() {
+    for original in [Tokens::dark(), Tokens::light()] {
+        let render = |t: Tokens| {
+            let mut h = testing::builder(t)
+                .with_size([520.0, 480.0])
+                .build_ui(|ui| {
+                    rows(ui, &t);
+                    tokito_ui::components::text_button(
+                        ui,
+                        &t,
+                        tokito_ui::components::ButtonKind::Secondary,
+                        "Manage",
+                        34.0,
+                    );
+                });
+            h.run_steps(3);
+            testing::snapshot_image(&mut h, &t)
+        };
+        let quiet = original.with_quiet_surfaces();
+        let before = render(original);
+        let after = render(quiet);
+        assert_eq!(before.dimensions(), after.dimensions());
+        assert_ne!(before, after);
+        let count = |image: &image::RgbaImage, color: egui::Color32| {
+            image.pixels().filter(|p| p.0 == color.to_array()).count()
+        };
+        assert!(
+            count(&after, quiet.colors.surface_edge())
+                > count(&before, quiet.colors.surface_edge())
+        );
+        assert!(count(&after, original.colors.border) < count(&before, original.colors.border));
+    }
+}
+
+#[test]
+fn quiet_surfaces_keep_button_segment_and_scrollbar_contrast() {
+    use tokito_ui::components::{menu_scroll, segmented, text_button, ButtonKind};
+    for t in [Tokens::dark(), Tokens::light()] {
+        let render = |p: Tokens| {
+            let mut h = testing::builder(p).with_size([320., 450.]).build_ui(|ui| {
+                text_button(ui, &p, ButtonKind::Secondary, "Manage", 34.);
+                chat_composer(ui, &p, &mut ChatComposerState::default(), "Ask a question");
+                tokito_ui::components::card(ui, &p, "Sign in", vec2(160., 40.), |_| {});
+                tokito_ui::components::Card::new()
+                    .accessible_name("Open")
+                    .interactive(true)
+                    .show(ui, &p, |ui, _| {
+                        ui.label("Open");
+                    });
+                segmented(ui, &p, "Side", &["Front", "Back"], &mut 0, 200.);
+                menu_scroll(ui, &p, "scroll", |ui| {
+                    assert_eq!(
+                        ui.visuals().widgets.inactive.bg_fill,
+                        t.colors.border_strong
+                    );
+                    for _ in 0..20 {
+                        ui.label("Row");
+                    }
+                });
+            });
+            h.run_steps(3);
+            testing::snapshot_image(&mut h, &p)
+        };
+        assert!(testing::contrast(t.colors.border, t.colors.card) >= 3.0);
+        assert!(testing::contrast(t.colors.border_strong, t.colors.popover) >= 3.0);
+        assert!(render(t) == render(t.with_quiet_surfaces()));
+    }
+}
+
+#[test]
+fn quiet_surfaces_keep_chat_button_edges() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let render = |p: Tokens| {
+            let mut h = testing::builder(p).with_size([440., 260.]).build_ui(|ui| {
+                bubble(
+                    ui,
+                    &p,
+                    "message",
+                    BubbleOptions::new()
+                        .variant(BubbleVariant::Outline)
+                        .button("Inspect")
+                        .reactions(BubbleReactions::new().button("+", "React")),
+                    |ui| ui.label("Details"),
+                );
+                marker(
+                    ui,
+                    &p,
+                    "checkpoint",
+                    MarkerOptions::new("Checkpoint")
+                        .variant(MarkerVariant::Separator)
+                        .action("Restore", "Restore checkpoint"),
+                );
+            });
+            h.run_steps(3);
+            let image = h.render().unwrap();
+            ["Inspect", "React", "Restore checkpoint"].map(|label| {
+                let rect = h.get_by_label(label).rect() * h.ctx.pixels_per_point();
+                assert!(rect.is_positive());
+                image::imageops::crop_imm(
+                    &image,
+                    rect.left() as u32,
+                    rect.top() as u32,
+                    rect.width() as u32,
+                    rect.height() as u32,
+                )
+                .to_image()
+            })
+        };
+        assert!(render(t) == render(t.with_quiet_surfaces()));
+    }
+}

@@ -32,7 +32,7 @@ pub fn badge(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.painter().rect_stroke(
         rect,
         t.radius.rounding_sm(),
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         egui::StrokeKind::Inside,
     );
     ui.painter().galley(
@@ -169,7 +169,7 @@ impl<'a> Badge<'a> {
             super::BadgeVariant::Outline => (
                 t.colors.card,
                 t.colors.muted_foreground,
-                Some(t.colors.border),
+                Some(t.colors.surface_edge()),
             ),
             super::BadgeVariant::Ghost => (Color32::TRANSPARENT, t.colors.foreground, None),
             super::BadgeVariant::Link => (Color32::TRANSPARENT, t.colors.primary, None),

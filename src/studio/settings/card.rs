@@ -56,7 +56,7 @@ pub fn settings_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut 
     ui.push_id(key, |ui| {
         egui::Frame::new()
             .fill(t.colors.card)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
             .corner_radius(t.radius.rounding_md())
             .inner_margin(egui::Margin::ZERO)
             .show(ui, |ui| {

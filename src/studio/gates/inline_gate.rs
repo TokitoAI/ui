@@ -143,7 +143,7 @@ pub fn inline_gate_with(ui: &mut Ui, t: &Tokens, gate: InlineGate<'_>) -> Inline
     let mut out = InlineGateResponse::default();
     egui::Frame::new()
         .fill(t.colors.card)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::symmetric(
             t.spacing.s3_5 as i8,

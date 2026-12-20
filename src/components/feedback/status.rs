@@ -307,7 +307,7 @@ fn status_card_frame<R>(
     };
     let response = egui::Frame::new()
         .fill(t.colors.card)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .inner_margin(egui::Margin::symmetric(
             t.spacing.s3 as i8,
             t.spacing.s2_5 as i8,

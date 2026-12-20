@@ -868,3 +868,47 @@ fn relationships_keep_only_targets_in_the_current_pass() {
         assert_eq!(node.invalid(), Some(egui::accesskit::Invalid::True));
     }
 }
+
+#[test]
+fn quiet_surfaces_leave_controls_and_high_contrast_intact() {
+    for mut original in both() {
+        original.colors.border = Color32::RED;
+        original.colors.border_strong = Color32::BLUE;
+        assert_eq!(original.colors.surface_edge(), Color32::RED);
+        assert_eq!(original.colors.raised_edge(), Color32::BLUE);
+        let quiet = original.with_quiet_surfaces();
+        assert_ne!(quiet.colors.surface_edge(), original.colors.border);
+        assert_ne!(quiet.colors.raised_edge(), original.colors.border_strong);
+        let mut custom = quiet;
+        custom.colors.surface_edges.as_mut().unwrap().normal = Color32::GREEN;
+        assert_eq!(custom.with_quiet_surfaces(), custom);
+        let mut restored = quiet;
+        restored.colors.surface_edges = None;
+        assert_eq!(restored, original);
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, &quiet);
+        let visuals = &ctx.global_style().visuals;
+        assert_eq!(visuals.window_stroke.color, quiet.colors.raised_edge());
+        assert_eq!(visuals.widgets.inactive.bg_stroke.color, Color32::RED);
+        assert_eq!(
+            visuals.widgets.noninteractive.bg_stroke.color,
+            quiet.colors.surface_edge()
+        );
+    }
+    for t in [Tokens::high_contrast_dark(), Tokens::high_contrast_light()] {
+        assert_eq!(t.with_quiet_surfaces(), t);
+    }
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn default_theme_documents_keep_their_shape() {
+    for t in both() {
+        let saved = serde_json::to_value(t).unwrap();
+        assert!(saved["colors"].get("surface_edges").is_none());
+        assert_eq!(serde_json::from_value::<Tokens>(saved).unwrap(), t);
+        let quiet = t.with_quiet_surfaces();
+        let saved = serde_json::to_value(quiet).unwrap();
+        assert_eq!(serde_json::from_value::<Tokens>(saved).unwrap(), quiet);
+    }
+}

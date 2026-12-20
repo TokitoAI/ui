@@ -198,7 +198,10 @@ impl<'a> Card<'a> {
         };
         let rest_border = match self.variant {
             CardVariant::Outlined => t.colors.border_strong,
-            CardVariant::Default | CardVariant::Muted | CardVariant::Flush => t.colors.border,
+            _ if self.interactive => t.colors.border,
+            CardVariant::Default | CardVariant::Muted | CardVariant::Flush => {
+                t.colors.surface_edge()
+            }
         };
 
         let hover_key = id.with("card_hovered");
@@ -487,7 +490,7 @@ impl<'a> CardSlots<'a> {
             );
             ui.painter().line_segment(
                 [sep_rect.left_center(), sep_rect.right_center()],
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             );
         }
         egui::Frame::new()
@@ -670,7 +673,7 @@ pub fn flush_card<R>(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui)
     egui::Frame::new()
         .fill(t.colors.popover)
         .corner_radius(t.radius.rounding_md())
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -699,7 +702,7 @@ pub fn content_card(ui: &mut Ui, t: &Tokens, add_contents: impl FnOnce(&mut Ui))
         .fill(t.colors.card)
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::same((t.spacing.s4) as i8))
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .show(ui, |ui| {
             add_contents(ui);
         });

@@ -115,6 +115,8 @@ impl eframe::App for Gallery {
             "High-contrast dark",
             "High-contrast light",
             "System",
+            "Quiet dark",
+            "Quiet light",
         ];
         let pages = [
             "Actions",
@@ -130,7 +132,11 @@ impl eframe::App for Gallery {
         if self.preset == 4 {
             tokito_ui::theme::follow_system(&ctx, &Tokens::dark(), &Tokens::light());
         } else {
-            let chosen = Tokens::from_name(&presets[self.preset].replace(' ', "-"));
+            let chosen = match presets[self.preset] {
+                "Quiet dark" => Tokens::dark().with_quiet_surfaces(),
+                "Quiet light" => Tokens::light().with_quiet_surfaces(),
+                name => Tokens::from_name(&name.replace(' ', "-")),
+            };
             tokito_ui::theme::apply(&ctx, &chosen);
         }
         let t = tokito_ui::theme::tokens(&ctx);
