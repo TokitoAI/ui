@@ -17,6 +17,15 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     list(ui, t, s[2], "history_gallery_rtl", "Tuesday 9 Dec");
     tokito_ui::theme::set_direction(ui.ctx(), original);
     ui.add_space(t.spacing.s2);
+    ui.label("A single row and a day heading on their own");
+    history_day(ui, t, "Yesterday");
+    let _ = history_row(
+        ui,
+        t,
+        "history_gallery_single",
+        &HistoryRowView::new(HistoryMark::Named, "Sent to fab v1").strong(true),
+    );
+    ui.add_space(t.spacing.s2);
     ui.label("The Compare-with-now key, for a canvas bar");
     let _ = compare_legend(ui, t);
 }
