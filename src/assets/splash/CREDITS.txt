@@ -1,0 +1,11 @@
+Die photos: CC0, Fritzchens Fritz (Wikimedia Commons)
+die.jpg    https://commons.wikimedia.org/wiki/File:AMD@14nm@Zen(Zeppelin)@Summit_Ridge@Ryzen_3_1200@YD1200BBM4KAE_UA_1724PGT_9GW9105S70241_Stack-DSC01543-DSC01579_-_ZS-retouched_(36382731521).jpg
+detail.jpg https://commons.wikimedia.org/wiki/File:AMD@12nm@Zen+@Pinnalce_Ridge@Ryzen_5_2600@YD2600BBM6IAF_UA_1841PGT_9HIO968W80588_DSC02384-DSC02546_-_ZS-retouched-2.jpg
+metal.jpg  https://commons.wikimedia.org/wiki/File:AMD@12nm@Zen+@Pinnalce_Ridge@Ryzen_5_2600@YD2600BBM6IAF_UA_1841PGT_9HIO968W80588_DSCx2_top_metal_layer@2.5x.jpg
+
+Commands (run from the tokito-logo-anim repo root):
+R=research/dieshots/raw; T=web/chip/tex
+magick $R/zen1_stack_a.jpg -crop 5390x2625+1821+593 +repage -shave 60x60 -colorspace Gray -auto-level -sigmoidal-contrast 6x50% -resize '8192x8192>' -quality 86 $T/die.jpg
+(then trimmed: magick $T/die.jpg -fuzz 12% -trim +repage -shave 2% -quality 86 $T/die.jpg)
+magick $R/zenplus_stack.jpg -colorspace Gray -auto-level -sigmoidal-contrast 6x50% -resize 4096x -quality 86 $T/detail.jpg
+magick $R/zenplus_topmetal.jpg -colorspace Gray -auto-level -resize 2048x -quality 82 $T/metal.jpg

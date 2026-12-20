@@ -23,6 +23,7 @@
 //! | [`settings`] | lay out a settings page of rows, fields and facts |
 //! | [`gates`] | ask before an action (inline gate) and draw CAD tool buttons |
 //! | [`notices`] | list the licences of bundled third-party work |
+//! | [`splash`] | play the animated loading screen (feature `splash`) |
 //! | [`labels`] | replace the English words of all of the above |
 //! | [`tokens`] | change the sizes, timings and colours of all of the above |
 pub mod labels;
@@ -54,3 +55,8 @@ pub use gates::*;
 
 pub mod save_status;
 pub use save_status::*;
+
+#[cfg(feature = "splash")]
+pub mod splash;
+#[cfg(feature = "splash")]
+pub use splash::{SplashIntro, SplashStatus};
