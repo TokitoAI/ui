@@ -432,7 +432,7 @@ impl TraceUi<'_> {
                 ui.painter().vline(
                     guide_x,
                     detail_rect.y_range(),
-                    Stroke::new(t.sizes.stroke, t.colors.border),
+                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                 );
             });
         }

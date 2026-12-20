@@ -472,3 +472,17 @@ fn a_clipped_body_fades_into_the_surface_at_a_snap_point() {
         );
     }
 }
+
+#[test]
+fn quiet_surfaces_keep_the_resize_handle_visible() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let render = |p: Tokens| {
+            let mut h = harness(p, base(SheetSide::Bottom));
+            let center = handle_center(&h) * h.ctx.pixels_per_point();
+            let image = h.render().unwrap();
+            *image.get_pixel(center.x as u32, center.y as u32)
+        };
+        assert_eq!(render(t).0, t.colors.border_strong.to_array());
+        assert_eq!(render(t), render(t.with_quiet_surfaces()));
+    }
+}

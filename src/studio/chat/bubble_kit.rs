@@ -251,7 +251,14 @@ struct Paint {
 }
 
 fn paint_for(t: &Tokens, opts: &BubbleOptions) -> Paint {
-    let line = Stroke::new(t.sizes.stroke, t.colors.border);
+    let line = Stroke::new(
+        t.sizes.stroke,
+        if matches!(opts.interaction, Interaction::None) {
+            t.colors.surface_edge()
+        } else {
+            t.colors.border
+        },
+    );
     let (fill, ink, stroke) = match opts.variant {
         BubbleVariant::Default => (t.colors.primary, t.colors.primary_foreground, Stroke::NONE),
         // On the light page the fill alone is within a few percent of the
@@ -407,7 +414,14 @@ fn draw_reactions(
         ui.painter().rect_stroke(
             rect,
             t.radius.full,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(
+                t.sizes.stroke,
+                if response.is_some() {
+                    t.colors.border
+                } else {
+                    t.colors.surface_edge()
+                },
+            ),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(

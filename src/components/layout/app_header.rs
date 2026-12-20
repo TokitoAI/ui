@@ -156,7 +156,7 @@ impl<'a> AppHeader<'a> {
                 let rect = frame_resp.response.rect;
                 ui.painter().line_segment(
                     [rect.left_bottom(), rect.right_bottom()],
-                    Stroke::new(t.sizes.stroke, t.colors.border),
+                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                 );
             }
         });

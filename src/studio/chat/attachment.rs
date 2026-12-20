@@ -208,7 +208,7 @@ fn paint_media(ui: &Ui, t: &Tokens, media: AttachmentMedia<'_>, rect: Rect, ink:
             ui.painter().rect_stroke(
                 rect,
                 radius,
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                 StrokeKind::Inside,
             );
         }

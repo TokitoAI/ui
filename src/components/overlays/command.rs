@@ -385,7 +385,7 @@ impl<'a> Command<'a> {
         }
         let frame = egui::Frame::new()
             .fill(t.colors.popover)
-            .stroke(egui::Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(egui::Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
             .corner_radius(t.radius.rounding_md());
         frame.show(ui, |ui| self.panel(ui, t, add)).inner
     }
@@ -773,7 +773,7 @@ pub(super) fn input_row(
         ui.painter().hline(
             rect.x_range(),
             rect.bottom() - t.sizes.stroke / 2.0,
-            egui::Stroke::new(t.sizes.stroke, t.colors.border),
+            egui::Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     response

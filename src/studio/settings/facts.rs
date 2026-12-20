@@ -84,7 +84,7 @@ pub fn settings_facts(ui: &mut Ui, t: &Tokens, facts: &[Fact<'_>]) {
         ui.painter().hline(
             rect.left()..=rect.right(),
             rect.center().y,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     ui.add_space(t.spacing.s1_5);

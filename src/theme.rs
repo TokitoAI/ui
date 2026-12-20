@@ -465,7 +465,7 @@ fn install(ctx: &Context, t: &Tokens) {
     visuals.widgets.noninteractive.bg_fill = t.colors.card;
     visuals.widgets.noninteractive.fg_stroke =
         Stroke::new(t.sizes.stroke, t.colors.muted_foreground);
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.border);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(t.sizes.stroke, t.colors.surface_edge());
     visuals.widgets.noninteractive.corner_radius = t.radius.rounding_sm();
 
     visuals.widgets.inactive.bg_fill = t.colors.card;
@@ -498,7 +498,7 @@ fn install(ctx: &Context, t: &Tokens) {
 
     visuals.window_corner_radius = t.radius.rounding_md();
     visuals.menu_corner_radius = t.radius.rounding_sm();
-    visuals.window_stroke = Stroke::new(t.sizes.stroke, t.colors.border_strong);
+    visuals.window_stroke = Stroke::new(t.sizes.stroke, t.colors.raised_edge());
     visuals.window_shadow = egui::epaint::Shadow::NONE;
     visuals.popup_shadow = t.elevation.md;
 

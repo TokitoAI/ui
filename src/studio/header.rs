@@ -273,7 +273,7 @@ pub fn studio_header_with(
                 ui.allocate_exact_size(vec2(t.sizes.stroke, height - t.spacing.s5), Sense::hover());
             ui.painter().line_segment(
                 [sep_rect.center_top(), sep_rect.center_bottom()],
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             );
             ui.add_space(t.spacing.s3);
 

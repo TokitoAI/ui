@@ -197,7 +197,10 @@ pub fn alert(
         });
         egui::Frame::new()
             .fill(t.colors.card)
-            .stroke((t.sizes.stroke, if danger { ink } else { t.colors.border }))
+            .stroke((
+                t.sizes.stroke,
+                if danger { ink } else { t.colors.surface_edge() },
+            ))
             .inner_margin(t.spacing.s3)
             .corner_radius(t.radius.rounding_md())
             .show(ui, |ui| {

@@ -40,7 +40,7 @@ pub fn label_tile(ui: &mut Ui, t: &Tokens, text: &str, glyph: &str, side: f32) -
     ui.painter().rect_stroke(
         rect.shrink(t.sizes.stroke * 0.5),
         t.radius.rounding_md(),
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.icon_edge()),
         egui::StrokeKind::Inside,
     );
     if text.is_empty() {

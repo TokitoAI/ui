@@ -208,14 +208,14 @@ pub fn button_group_separator(ui: &mut Ui, t: &crate::Tokens) -> egui::Response 
         ui.painter().vline(
             x,
             rect.y_range(),
-            egui::Stroke::new(t.sizes.stroke, t.colors.border),
+            egui::Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     } else {
         let y = rect.center().y;
         ui.painter().hline(
             rect.x_range(),
             y,
-            egui::Stroke::new(t.sizes.stroke, t.colors.border),
+            egui::Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     response

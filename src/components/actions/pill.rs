@@ -41,7 +41,7 @@ impl PillColors {
             PillStyle::Tone(BannerKind::Info) => Self {
                 fill: t.colors.card,
                 ink: t.colors.subtle_foreground,
-                stroke: Some(t.colors.border),
+                stroke: Some(t.colors.surface_edge()),
             },
             PillStyle::Tone(kind) => {
                 let accent = kind_accent(t, kind);

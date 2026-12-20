@@ -93,7 +93,7 @@ impl Menubar {
         let state: BarState = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
         let frame = Frame::new()
             .fill(t.colors.background)
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
             .corner_radius(t.radius.rounding_md())
             .inner_margin(egui::Margin::same(t.spacing.s1 as i8))
             .shadow(t.elevation.sm);

@@ -248,10 +248,12 @@ impl<'a> Item<'a> {
             (_, true) if enabled => Stroke::new(t.sizes.stroke, t.colors.primary),
             (ItemVariant::Outline, _) => Stroke::new(
                 t.sizes.stroke,
-                if enabled {
+                if !enabled {
+                    t.colors.surface_edge().gamma_multiply(t.opacity.disabled)
+                } else if self.interactive {
                     lerp_color(t.colors.border, t.colors.border_strong, hv)
                 } else {
-                    t.colors.border.gamma_multiply(t.opacity.disabled)
+                    t.colors.surface_edge()
                 },
             ),
             _ => Stroke::new(t.sizes.stroke, Color32::TRANSPARENT),
@@ -430,7 +432,7 @@ fn draw_item_media(ui: &mut Ui, t: &Tokens, glyph: &str, variant: ItemMediaVaria
             ui.painter().rect_stroke(
                 rect.shrink(t.sizes.stroke * 0.5),
                 t.radius.rounding_sm(),
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.icon_edge()),
                 egui::StrokeKind::Inside,
             );
             ui.painter().text(
@@ -514,6 +516,6 @@ pub fn item_separator(ui: &mut Ui, t: &Tokens) {
         ui.allocate_exact_size(vec2(ui.available_width(), t.sizes.stroke), Sense::hover());
     ui.painter().line_segment(
         [rect.left_center(), rect.right_center()],
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
 }
