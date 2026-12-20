@@ -25,23 +25,7 @@ fn dir_name(dir: theme::Direction) -> &'static str {
     }
 }
 
-/// The colour a label is drawn in: the colour its galley carries, or the one it is painted with
-/// when the galley leaves the choice to the painter, as a button's does.
-fn drawn_colour<S>(h: &Harness<'_, S>, text: &str) -> egui::Color32 {
-    let mut out = None;
-    testing::visit_shapes(h.output(), |shape| {
-        if let egui::Shape::Text(t) = shape {
-            if t.galley.text() == text {
-                let own = t.galley.job.sections.first().map(|s| s.format.color);
-                out = Some(match own {
-                    Some(c) if c != egui::Color32::PLACEHOLDER => c,
-                    _ => t.override_text_color.unwrap_or(t.fallback_color),
-                });
-            }
-        }
-    });
-    out.unwrap_or_else(|| panic!("`{text}` was not painted"))
-}
+use testing::drawn_colour;
 
 fn toast_card<S>(h: &Harness<'_, S>, id: &str) -> Rect {
     h.ctx

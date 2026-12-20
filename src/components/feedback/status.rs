@@ -7,10 +7,12 @@ use crate::tokens::Tokens;
 use egui::{Align, Layout, RichText, Stroke, Ui, Vec2};
 use std::hash::Hash;
 
-/// Interaction result from [`status_card`] and [`status_overlay`].
+/// Interaction result from [`status_card`], [`status_card_title`] (and their
+/// `_with_id` forms) and [`status_overlay`].
 #[must_use]
 pub struct StatusOverlayResponse<R> {
-    /// Value returned by the caller's content closure.
+    /// Value returned by the caller's content closure. The title-only cards
+    /// have no closure and return `()`.
     pub inner: R,
     /// The user activated the optional header action.
     pub action_clicked: bool,

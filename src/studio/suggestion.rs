@@ -434,8 +434,8 @@ fn render_op_row(
     _index: usize,
     op: &SuggestionOpRow<'_>,
     selected: &mut bool,
-    checkbox: bool,
-    interactive: bool,
+    draw_checkbox: bool,
+    enabled: bool,
     partial_apply: bool,
     show_badge: bool,
     labels: &StudioLabels,
@@ -451,10 +451,10 @@ fn render_op_row(
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         crate::theme::row(ui, |ui| {
             ui.add_space(t.spacing.half);
-            if checkbox {
+            if draw_checkbox {
                 // Per-row checkbox (egui's native, cheap; the bespoke
                 // tokito_ui::checkbox is heavier-weight than needed here).
-                let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
+                let cb = ui.add_enabled(enabled, egui::Checkbox::new(selected, ""));
                 crate::a11y::node(&cb, |n| {
                     n.set_label(crate::a11y::name(&fill(
                         &labels.select_change,
@@ -470,10 +470,8 @@ fn render_op_row(
                 // the row puts `item_spacing.x` after each widget.
                 let spacing = ui.spacing();
                 let side = spacing.interact_size.y.max(spacing.icon_width);
-                let (inset, _) = ui.allocate_exact_size(
-                    egui::vec2(side, spacing.interact_size.y),
-                    Sense::hover(),
-                );
+                let (inset, _) = ui
+                    .allocate_exact_size(egui::vec2(side, spacing.interact_size.y), Sense::hover());
                 // After a partial apply a row that applied carries a check
                 // mark, so the state is not carried by colour alone.
                 if partial_apply && *selected {

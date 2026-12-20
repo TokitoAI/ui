@@ -150,22 +150,7 @@ fn focus_reports_the_row_and_no_key_applies_the_batch() {
     });
 }
 
-/// The colour a label is drawn in.
-fn drawn_colour<S>(h: &egui_kittest::Harness<'_, S>, text: &str) -> egui::Color32 {
-    let mut out = None;
-    testing::visit_shapes(h.output(), |shape| {
-        if let egui::Shape::Text(t) = shape {
-            if t.galley.text() == text {
-                let own = t.galley.job.sections.first().map(|s| s.format.color);
-                out = Some(match own {
-                    Some(c) if c != egui::Color32::PLACEHOLDER => c,
-                    _ => t.override_text_color.unwrap_or(t.fallback_color),
-                });
-            }
-        }
-    });
-    out.unwrap_or_else(|| panic!("`{text}` was not painted"))
-}
+use testing::drawn_colour;
 
 /// A read-only card has no checkboxes, a pending card has one per op, and the summary starts in
 /// the same place either way.
@@ -223,7 +208,10 @@ fn read_only_summary_starts_where_the_checkbox_row_does_in_rtl() {
             testing::text_span(&h, text)
         };
         let pending = right_edge(SuggestionCardStatus::Pending);
-        assert!(pending.0 > 240.0, "RTL text starts on the right: {pending:?}");
+        assert!(
+            pending.0 > 240.0,
+            "RTL text starts on the right: {pending:?}"
+        );
         for status in [
             SuggestionCardStatus::AppliedAll,
             SuggestionCardStatus::AppliedPartial {
