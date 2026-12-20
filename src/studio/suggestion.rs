@@ -241,6 +241,9 @@ pub fn suggestion_card(
 /// (`AppliedPartial`) do the rows differ: a selected row (one that applied) is
 /// drawn in the foreground colour and an unselected one (not applied) in the
 /// muted colour. In every other status all rows use the foreground colour.
+/// So that colour is not the only cue, an applied row also draws a check mark
+/// where the checkbox was, and each row of a partial apply is described as
+/// "Applied" or "Not applied" ([`StudioLabels`]).
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -466,9 +469,22 @@ fn render_op_row(
                 // An egui checkbox is at least `interact_size.y` square, and
                 // the row puts `item_spacing.x` after each widget.
                 let spacing = ui.spacing();
-                ui.add_space(
-                    spacing.interact_size.y.max(spacing.icon_width) + spacing.item_spacing.x,
+                let side = spacing.interact_size.y.max(spacing.icon_width);
+                let (inset, _) = ui.allocate_exact_size(
+                    egui::vec2(side, spacing.interact_size.y),
+                    Sense::hover(),
                 );
+                // After a partial apply a row that applied carries a check
+                // mark, so the state is not carried by colour alone.
+                if partial_apply && *selected {
+                    ui.painter().text(
+                        inset.center(),
+                        egui::Align2::CENTER_CENTER,
+                        crate::icons::ph::CHECK,
+                        crate::icons::font(t.sizes.icon_sm),
+                        t.colors.success,
+                    );
+                }
             }
             ui.add_space(t.spacing.s2);
             // After a partial apply, the selected rows are the ones that
@@ -478,7 +494,15 @@ fn render_op_row(
             } else {
                 t.colors.muted_foreground
             };
-            ui.label(RichText::new(op.summary).color(ink));
+            let summary = ui.label(RichText::new(op.summary).color(ink));
+            if partial_apply {
+                let state = if *selected {
+                    &labels.row_applied
+                } else {
+                    &labels.row_not_applied
+                };
+                crate::a11y::node(&summary, |n| n.set_description(state.clone()));
+            }
             if show_badge && !op.provenance_label.is_empty() {
                 ui.with_layout(
                     crate::theme::horizontal_end(ui.ctx(), Align::Center),

@@ -218,6 +218,52 @@ fn partial_apply_dims_the_rows_that_did_not_apply() {
     }
 }
 
+/// After a partial apply the rows that applied carry a check mark and an "Applied" description,
+/// in every preset, so the state does not rest on colour alone.
+#[test]
+fn partial_apply_marks_applied_rows_without_colour() {
+    for t in [
+        Tokens::dark(),
+        Tokens::light(),
+        Tokens::high_contrast_dark(),
+        Tokens::high_contrast_light(),
+    ] {
+        let status = SuggestionCardStatus::AppliedPartial {
+            applied: 1,
+            total: 2,
+        };
+        let mut h = open(t, status, false, false, 2);
+        h.state_mut().0.op_selected[1] = false;
+        h.run_steps(3);
+        let glyph = tokito_ui::icons::ph::CHECK;
+        let marks: Vec<_> = testing::painted_text(&h)
+            .into_iter()
+            .filter(|(text, ..)| text == glyph)
+            .collect();
+        assert_eq!(marks.len(), 1, "one applied row carries the glyph");
+        assert_eq!(
+            testing::painted_text_colour(&h, glyph),
+            Some(t.colors.success)
+        );
+        let applied = h.get_by_label("Add U3 (LM2596) at (120, 140)");
+        assert_eq!(
+            applied.accesskit_node().data().description(),
+            Some("Applied")
+        );
+        let skipped = h.get_by_label("Add C7 100 nF");
+        assert_eq!(
+            skipped.accesskit_node().data().description(),
+            Some("Not applied")
+        );
+        // The mark sits before the summary, in the checkbox's place.
+        let (_, summary_right) = testing::text_span(&h, "Add U3 (LM2596) at (120, 140)");
+        let (mark_left, mark_right) = testing::text_span(&h, glyph);
+        let summary_left = testing::text_span(&h, "Add U3 (LM2596) at (120, 140)").0;
+        assert!(mark_right <= summary_left, "{mark_left}..{mark_right}");
+        assert!(summary_right > summary_left);
+    }
+}
+
 /// Only a partial apply dims rows: a discarded card with a mixed selection draws one colour.
 #[test]
 fn only_a_partial_apply_dims_rows() {
