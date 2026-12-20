@@ -675,3 +675,79 @@ fn the_title_ends_before_the_meta_with_a_gap_in_both_directions() {
         }
     }
 }
+
+/// A list with a day heading and one of each row state that is not in the
+/// other scenes: an action, a disabled action, an elided title with its meta, a
+/// focused row.
+fn states_scene(t: Tokens, dir: theme::Direction, snapshot: &str, case: &mut testing::Steps) {
+    let long = "Named version of the board ".repeat(8);
+    let long = long.trim_end().to_owned();
+    let mut h = testing::builder(t)
+        .with_size(vec2(360.0, 330.0))
+        .build_ui(move |ui| {
+            theme::set_direction(ui.ctx(), dir);
+            history_list(ui, &t, "states", "Versions", |list| {
+                list.day("Today");
+                let _ = list.row(
+                    HistoryRowView::new(HistoryMark::NotAdded, "Your move of R4")
+                        .line(Some("Not added because Afnan removed R4"))
+                        .action(Some("Put it back")),
+                );
+                let _ = list.row(
+                    HistoryRowView::new(HistoryMark::NotAdded, "Your move of C2")
+                        .line(Some("Not added"))
+                        .action(Some("Put it back"))
+                        .enabled(false)
+                        .tooltip(Some("This version is too old to open.")),
+                );
+                let _ = list.row(
+                    HistoryRowView::new(HistoryMark::Named, &long)
+                        .meta(Some("2:10\u{2013}2:45 PM")),
+                );
+                let _ = list.row(
+                    HistoryRowView::new(HistoryMark::Safety, "Focused row")
+                        .line(Some("Before reconnecting"))
+                        .meta(Some("1:05 PM")),
+                );
+            });
+        });
+    h.run_steps(4);
+    // Reach the row by keyboard, so the ring shows: Tab into the list, then
+    // Down past the disabled row to the last one.
+    h.key_press(Key::Tab);
+    h.run_steps(3);
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    h.key_press(Key::ArrowDown);
+    h.run_steps(4);
+    assert!(
+        h.get_by_role_and_label(Role::ListBoxOption, "Focused row")
+            .is_focused(),
+        "the keyboard reached the last row"
+    );
+    case.snapshot(&mut h, snapshot);
+}
+
+#[test]
+fn history_row_states_scene() {
+    testing::steps(|case| {
+        states_scene(
+            case.tokens,
+            theme::Direction::Ltr,
+            "studio/history-row-states",
+            case,
+        );
+    });
+}
+
+#[test]
+fn history_row_states_scene_rtl() {
+    testing::steps(|case| {
+        states_scene(
+            case.tokens,
+            theme::Direction::Rtl,
+            "studio/history-row-states-rtl",
+            case,
+        );
+    });
+}
