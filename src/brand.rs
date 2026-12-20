@@ -4,7 +4,9 @@
 //! it on the dark app-icon tile used in chrome. With the `studio` feature,
 //! `plan_icon` paints the Free, Pro and Team plan icons.
 //!
-//! The mark ships as a pre-rendered PNG (`assets/tokito-mark.png`), decoded
+//! The mark ships as a pre-rendered 450x480 PNG (`assets/tokito-mark.png`,
+//! with the white ring around the dot, drawn with mipmaps so it stays crisp
+//! when scaled down), decoded
 //! once per [`egui::Context`] via `ctx.data_mut` and cached as an
 //! [`egui::TextureHandle`].
 //!
@@ -23,7 +25,13 @@ use egui::{
 use crate::Tokens;
 
 const MARK_PNG: &[u8] = include_bytes!("assets/tokito-mark.png");
-const MARK_ASPECT: f32 = 178.0 / 190.0; // viewBox width / height
+pub(crate) const MARK_ASPECT: f32 = 178.0 / 190.0; // viewBox width / height
+
+/// Where [`brand_tile`] stores the mark's screen rect each frame (ctx temp
+/// data); the splash dock reads it as its target.
+pub(crate) fn brand_anchor_id() -> Id {
+    Id::unique("tokito_ui.brand_anchor")
+}
 
 #[derive(Clone)]
 struct CachedMark(TextureHandle);
@@ -38,7 +46,11 @@ fn texture(ctx: &Context) -> TextureHandle {
         .to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     let color = ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    let handle = ctx.load_texture("tokito_mark", color, TextureOptions::LINEAR);
+    let handle = ctx.load_texture(
+        "tokito_mark",
+        color,
+        TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+    );
     ctx.data_mut(|d| d.insert_temp(id, CachedMark(handle.clone())));
     handle
 }
@@ -104,6 +116,8 @@ pub fn brand_tile(ui: &mut Ui, side: f32) -> Response {
     let mark_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(mark_w, mark_h));
     let handle = texture(ui.ctx());
     painter.image(handle.id(), mark_rect, FULL_UV, crate::tokens::TEXTURE_TINT);
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(brand_anchor_id(), mark_rect));
     response
 }
 
@@ -323,5 +337,31 @@ pub(crate) mod plans {
             [image.width() as usize, image.height() as usize],
             image.as_raw(),
         )
+    }
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::*;
+    use egui::vec2;
+
+    #[test]
+    fn brand_tile_stores_its_mark_rect_as_the_anchor() {
+        let ctx = Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+            ..Default::default()
+        };
+        let mut tile = Rect::NOTHING;
+        ctx.run_ui(raw, |ui| {
+            ui.add_space(20.0);
+            tile = brand_tile(ui, 34.0).rect;
+        })
+        .textures_delta
+        .clear();
+        let mark_h = 34.0 * 0.7;
+        let expected = Rect::from_center_size(tile.center(), vec2(mark_h * MARK_ASPECT, mark_h));
+        let stored = ctx.data(|d| d.get_temp::<Rect>(brand_anchor_id()));
+        assert_eq!(stored, Some(expected));
     }
 }
