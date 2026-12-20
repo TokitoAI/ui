@@ -186,7 +186,6 @@ pub(super) fn account_menu_inner(
                 ui,
                 t,
                 MenuRow {
-                    icon: Some(icons::ph::EYE_SLASH),
                     label: &labels.hide_my_cursor,
                     caption: &labels.hide_my_cursor_caption,
                     toggle: Some(RowToggle::Checkbox(if p.hide_cursor {
