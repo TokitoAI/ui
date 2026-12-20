@@ -167,6 +167,25 @@ fn hint_harness(
 }
 
 #[test]
+fn an_open_hint_leaves_the_keyboard_to_the_host() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = hint_harness(
+            t,
+            anchor(),
+            || CanvasHintView::new("Afnan moved this"),
+            0.05,
+            false,
+        );
+        h.run_steps(10);
+        assert!(h.state().last.open, "the hint is open");
+        assert!(
+            !tokito_ui::components::any_open(&h.ctx),
+            "a hint must not count as a keyboard-owning overlay"
+        );
+    }
+}
+
+#[test]
 fn a_hint_closes_on_its_timer() {
     testing::steps(|case| {
         let mut h = hint_harness(

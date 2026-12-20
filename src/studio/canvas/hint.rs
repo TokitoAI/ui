@@ -148,6 +148,7 @@ pub fn canvas_hint(
             .initial_focus(InitialFocus::None)
             .dismiss(Dismiss::default().escape(false))
             .frame(card)
+            .owns_keys(false)
             .accessible_name(view.text)
             .open(&mut open)
             .show_at(ctx, anchor, t, |ui| {

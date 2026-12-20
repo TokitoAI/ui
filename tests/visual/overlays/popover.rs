@@ -250,6 +250,10 @@ fn popover_opens_on_click_and_escape_returns_focus_to_the_trigger() {
             Some("Dimensions form")
         );
         assert!(h.get_by_label("Width").is_focused());
+        assert!(
+            tokito_ui::components::any_open(&h.ctx),
+            "a default popover owns the keyboard"
+        );
         testing::assert_all_visible(&h, &["Elsewhere"]);
         let outside = h.get_by_label("Elsewhere").rect();
         assert!(!outside.intersects(dialog.rect()));
