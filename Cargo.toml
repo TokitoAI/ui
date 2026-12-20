@@ -52,10 +52,13 @@ serde = { version = "1", features = ["derive"], optional = true }
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"], optional = true }
 chrono = { version = "0.4", default-features = false, optional = true }
 jiff = { version = "1", default-features = false, optional = true }
+egui_glow = { version = "0.38", default-features = false, optional = true }
+glow = { version = "0.17", optional = true }
 
 [features]
 default = []
 studio = []
+splash = ["studio", "dep:egui_glow", "dep:glow", "image/jpeg"]
 serde = ["dep:serde", "dep:serde_json", "egui/serde"]
 testing = ["dep:egui_kittest"]
 chrono = ["dep:chrono"]
