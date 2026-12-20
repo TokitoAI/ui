@@ -18,6 +18,7 @@
 //! | [`account`] | show the signed-in person, switch org, sign in or out |
 //! | [`presence`] | show who else is in the design: avatars with their state |
 //! | [`canvas`] | draw name tags, hints, the follow frame and the canvas bar over a canvas |
+//! | [`history`] | list versions of a design: rows, day headings and the Compare-with-now key |
 //! | [`billing`] | show plans, credits and usage |
 //! | [`chat`] | build an assistant conversation: messages, composer, scroller |
 //! | [`suggestion`] | let the reader approve an AI-proposed batch of edits |
@@ -31,7 +32,7 @@ pub mod labels;
 pub(crate) mod roving;
 pub use labels::StudioLabels;
 pub mod tokens;
-pub use tokens::{KitMetrics, Presence, StudioTokens};
+pub use tokens::{History, KitMetrics, Presence, StudioTokens};
 pub mod account;
 pub use account::*;
 pub mod billing;
@@ -44,6 +45,8 @@ pub mod chat;
 pub use chat::*;
 pub mod header;
 pub use header::*;
+pub mod history;
+pub use history::*;
 pub mod mirrored;
 pub use mirrored::paint_mirrored;
 pub mod notices;

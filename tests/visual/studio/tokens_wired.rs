@@ -220,3 +220,35 @@ fn presence_sizes_and_colours_are_read_from_the_tokens() {
     let (_, rings) = ring_colours(t, 40.0);
     assert!(rings.contains(&(Color32::RED, 3.0)), "{rings:?}");
 }
+
+#[test]
+fn history_sizes_are_read_from_the_tokens() {
+    use egui::Shape;
+    let measure = |t: Tokens| {
+        let mut h = testing::builder(t)
+            .with_size([320.0, 120.0])
+            .build_ui(move |ui| {
+                let view = HistoryRowView::new(HistoryMark::Named, "Sent to fab v1");
+                let _ = history_row(ui, &t, "row", &view);
+            });
+        h.run_steps(3);
+        let mut radius = 0.0;
+        testing::visit_shapes(h.output(), |shape| {
+            if let Shape::Circle(c) = shape {
+                if c.fill == t.colors.muted {
+                    radius = c.radius;
+                }
+            }
+        });
+        let height = h
+            .get_by_role_and_label(egui::Role::ListBoxOption, "Sent to fab v1")
+            .rect()
+            .height();
+        (radius, height)
+    };
+    let mut t = Tokens::dark();
+    assert_eq!(measure(t), (10.0, 34.0));
+    t.studio.history.mark = 28.0;
+    t.studio.history.row_one_line = 40.0;
+    assert_eq!(measure(t), (14.0, 40.0));
+}

@@ -178,6 +178,9 @@ mod direction;
 #[path = "studio/polish.rs"]
 mod polish;
 
+#[path = "studio/history.rs"]
+mod history;
+
 #[path = "studio/presence_palette.rs"]
 mod presence_palette;
 

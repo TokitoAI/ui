@@ -157,7 +157,7 @@ pub(crate) fn presence_tooltip(labels: &StudioLabels, m: &PresenceMember<'_>) ->
 /// Gives the accessibility node `id` the screen rect `rect`. A hover-only
 /// container reports none of its own, so a screen reader and a test could not
 /// locate it without this.
-fn set_bounds(ctx: &egui::Context, id: egui::Id, rect: Rect) {
+pub(crate) fn set_bounds(ctx: &egui::Context, id: egui::Id, rect: Rect) {
     a11y::node_by_id(ctx, id, |n| {
         n.set_bounds(egui::accesskit::Rect {
             x0: rect.min.x.into(),

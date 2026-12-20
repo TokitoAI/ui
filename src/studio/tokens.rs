@@ -268,6 +268,53 @@ impl Presence {
         }
     }
 }
+/// Sizes and colours of version history parts: the row's mark and heights, and
+/// the three colours of the Compare-with-now key. [`Default`] is the dark set
+/// and [`History::light`] the light one.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct History {
+    /// Diameter of the mark at a row's start: a person's initials, the AI or a glyph (20).
+    pub mark: f32,
+    /// Height of a row with a second line or an action (48).
+    pub row_two_line: f32,
+    /// Height of a row with one line; at least the 24 pt target size (34).
+    pub row_one_line: f32,
+    /// Compare with now: what exists now and not then, a dashed outline. The same as `colors.success`.
+    pub added: Color32,
+    /// Compare with now: what changed, an outline. The same as `colors.warning`.
+    pub changed: Color32,
+    /// Compare with now: what was there then and is gone now, a ghost. `colors.muted_foreground` at 45% opacity.
+    pub removed: Color32,
+}
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            mark: 20.0,
+            row_two_line: 48.0,
+            row_one_line: 34.0,
+            added: Color32::from_rgb(0x3e, 0xcf, 0x8e),
+            changed: Color32::from_rgb(0xe0, 0xa4, 0x3f),
+            removed: Color32::from_rgb(0x9c, 0xa4, 0xb0).gamma_multiply(0.45),
+        }
+    }
+}
+impl History {
+    /// The light set: the light theme's success, warning and muted colours.
+    pub fn light() -> Self {
+        Self {
+            added: Color32::from_rgb(0x08, 0x70, 0x44),
+            changed: Color32::from_rgb(0x85, 0x51, 0x00),
+            removed: Color32::from_rgb(0x57, 0x60, 0x6f).gamma_multiply(0.45),
+            ..Self::default()
+        }
+    }
+}
 /// Product-specific blend strengths, each 0..=1 unless the field says it is a
 /// gain. A hover gain is added to full intensity.
 #[cfg_attr(
@@ -519,6 +566,8 @@ pub struct StudioTokens {
     pub kit: KitMetrics,
     /// The presence colours and sizes: avatars, name tags, the follow frame.
     pub presence: Presence,
+    /// The sizes and colours of version history rows and the compare key.
+    pub history: History,
     /// Height of the bar across the top of a canvas (36).
     pub canvas_top_bar_height: f32,
 }
@@ -569,6 +618,7 @@ impl Default for StudioTokens {
             chat: ChatColors::default(),
             kit: KitMetrics::default(),
             presence: Presence::default(),
+            history: History::default(),
             canvas_top_bar_height: 36.0,
         }
     }
@@ -580,6 +630,7 @@ impl StudioTokens {
             schematic: Schematic::light(),
             chat: ChatColors::light(),
             presence: Presence::light(),
+            history: History::light(),
             ..Self::default()
         }
     }

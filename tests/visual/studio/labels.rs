@@ -740,10 +740,51 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         );
     }
 
+    // Version history: every mark's word and the Compare key.
+    scene(
+        Tokens::light(),
+        [420.0, 460.0],
+        (),
+        |ui, t, _| {
+            let colour = t.studio.presence.slots[0];
+            history_day(ui, t, "Today");
+            for (i, mark) in [
+                HistoryMark::Current,
+                HistoryMark::Person {
+                    name: "Joel",
+                    colour,
+                },
+                HistoryMark::Ai,
+                HistoryMark::Safety,
+                HistoryMark::Named,
+                HistoryMark::Restore,
+                HistoryMark::NotAdded,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let _ = history_row(
+                    ui,
+                    t,
+                    ("labels_history", i),
+                    &HistoryRowView::new(mark, "x"),
+                );
+            }
+            let _ = compare_legend(ui, t);
+        },
+        |_| {},
+        &mut shown,
+    );
+
     // Nothing the library invented may be left in English.
     let english = StudioLabels::default();
     let mut leaked = Vec::new();
     for (name, label) in english.entries() {
+        // The presence scenes give the AI the same name the host would ("Tokito
+        // AI"), so that name is theirs, not a leak.
+        if name == "history_ai" {
+            continue;
+        }
         for piece in pieces(label) {
             if let Some(text) = shown.iter().find(|s| s.contains(&piece)) {
                 leaked.push(format!("{name}: {piece:?} in {text:?}"));

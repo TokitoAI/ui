@@ -1,0 +1,493 @@
+//! Version history parts: the row, the day heading and the Compare-with-now key.
+#![allow(unused_must_use)]
+use egui::{vec2, Color32, Key, Rect, Role, Shape};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::Harness;
+use tokito_ui::studio::*;
+use tokito_ui::{testing, theme, Tokens};
+
+fn circle_strokes<S>(h: &Harness<'_, S>) -> Vec<Color32> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Circle(c) = shape {
+            out.push(c.stroke.color);
+        }
+    });
+    out
+}
+
+fn circle_fills<S>(h: &Harness<'_, S>) -> Vec<Color32> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Circle(c) = shape {
+            out.push(c.fill);
+        }
+    });
+    out
+}
+
+fn segment_colours<S>(h: &Harness<'_, S>) -> Vec<Color32> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::LineSegment { stroke, .. } = shape {
+            out.push(stroke.color);
+        }
+    });
+    out
+}
+
+fn rect_fills<S>(h: &Harness<'_, S>) -> Vec<Color32> {
+    let mut out = Vec::new();
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Rect(r) = shape {
+            out.push(r.fill);
+        }
+    });
+    out
+}
+
+fn painted<S>(h: &Harness<'_, S>) -> Vec<String> {
+    testing::painted_text(h)
+        .into_iter()
+        .map(|(text, ..)| text)
+        .collect()
+}
+
+#[derive(Default)]
+struct St {
+    clicks: u32,
+    actions: u32,
+}
+
+/// One row per view, `width` wide, counting clicks and action presses.
+fn rows(t: Tokens, width: f32, views: Vec<HistoryRowView<'static>>) -> Harness<'static, St> {
+    let height = 24.0 + views.len() as f32 * 56.0;
+    let mut h = testing::builder(t)
+        .with_size(vec2(width, height))
+        .build_ui_state(
+            move |ui, st: &mut St| {
+                for (i, v) in views.iter().enumerate() {
+                    let r = history_row(ui, &t, ("row", i), v);
+                    st.clicks += u32::from(r.row.clicked());
+                    st.actions += u32::from(r.action);
+                }
+            },
+            St::default(),
+        );
+    h.run_steps(4);
+    h
+}
+
+fn one_of_each(t: &Tokens) -> Vec<HistoryRowView<'static>> {
+    vec![
+        HistoryRowView::new(HistoryMark::Current, "Current version"),
+        HistoryRowView::new(
+            HistoryMark::Person {
+                name: "Joel Libni",
+                colour: t.studio.presence.slots[0],
+            },
+            "Joel Libni",
+        )
+        .line(Some("Moved R4"))
+        .meta(Some("2:10\u{2013}2:45 PM")),
+        HistoryRowView::new(HistoryMark::Ai, "Tokito AI"),
+        HistoryRowView::new(HistoryMark::Safety, "Before reconnecting"),
+        HistoryRowView::new(HistoryMark::Named, "Sent to fab v1").strong(true),
+        HistoryRowView::new(HistoryMark::Restore, "Joel restored Tuesday"),
+        HistoryRowView::new(HistoryMark::NotAdded, "Your move of R4"),
+    ]
+}
+
+#[test]
+fn every_mark_draws_and_names_itself() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let views = one_of_each(&t);
+        let titles: Vec<&str> = views.iter().map(|v| v.title).collect();
+        let mut h = rows(t, 320.0, views);
+        assert_eq!(h.query_all_by_role(Role::ListBoxOption).count(), 7);
+        for title in titles {
+            let row = h.get_by_role_and_label(Role::ListBoxOption, title);
+            assert!(row.rect().height() >= t.studio.history.row_one_line);
+        }
+        // The kind of a glyph mark is in the row's description.
+        for (title, word) in [
+            ("Current version", "Current version"),
+            ("Before reconnecting", "Safety point"),
+            ("Sent to fab v1", "Named version"),
+            ("Joel restored Tuesday", "Restore"),
+            ("Your move of R4", "Not added"),
+            ("Tokito AI", "Tokito AI"),
+        ] {
+            let row = h.get_by_role_and_label(Role::ListBoxOption, title);
+            assert_eq!(row.accesskit_node().description().as_deref(), Some(word));
+        }
+        let joel = h.get_by_role_and_label(Role::ListBoxOption, "Joel Libni");
+        assert_eq!(
+            joel.accesskit_node().description().as_deref(),
+            Some("Moved R4, 2:10\u{2013}2:45 PM")
+        );
+        case.snapshot(&mut h, "studio/history-row-kinds");
+    });
+}
+
+#[test]
+fn a_row_reports_its_own_bounds() {
+    let t = Tokens::dark();
+    let h = rows(t, 320.0, one_of_each(&t));
+    let first = h.get_by_role_and_label(Role::ListBoxOption, "Current version");
+    let r = first.rect();
+    assert!(
+        (r.width() - (320.0 - 16.0)).abs() < 1.0
+            && (r.height() - t.studio.history.row_one_line).abs() < 0.5,
+        "{r:?}"
+    );
+    let two = h.get_by_role_and_label(Role::ListBoxOption, "Joel Libni");
+    assert!((two.rect().height() - t.studio.history.row_two_line).abs() < 0.5);
+}
+
+#[test]
+fn a_person_row_uses_their_presence_ring() {
+    let t = Tokens::dark();
+    let slot = t.studio.presence.slots[2];
+    let h = rows(
+        t,
+        320.0,
+        vec![HistoryRowView::new(
+            HistoryMark::Person {
+                name: "Grace Hopper",
+                colour: slot,
+            },
+            "Grace Hopper",
+        )],
+    );
+    assert!(circle_strokes(&h).contains(&slot));
+    assert!(!circle_strokes(&h).contains(&tokito_ui::components::avatar_color(&t, "Grace Hopper")));
+}
+
+#[test]
+fn the_ai_row_has_the_dashed_ai_ring() {
+    let t = Tokens::dark();
+    let h = rows(
+        t,
+        320.0,
+        vec![HistoryRowView::new(HistoryMark::Ai, "Tokito AI")],
+    );
+    assert!(segment_colours(&h).contains(&t.studio.presence.ai));
+}
+
+#[test]
+fn selected_row_has_the_primary_wash_and_reports_selected() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = rows(
+            t,
+            320.0,
+            vec![
+                HistoryRowView::new(HistoryMark::Current, "Current version").selected(true),
+                HistoryRowView::new(HistoryMark::Named, "Sent to fab v1"),
+            ],
+        );
+        assert!(rect_fills(&h).contains(&t.colors.primary_soft));
+        let n = h.get_by_role_and_label(Role::ListBoxOption, "Current version");
+        assert_eq!(n.accesskit_node().is_selected(), Some(true));
+        let other = h.get_by_role_and_label(Role::ListBoxOption, "Sent to fab v1");
+        assert_ne!(other.accesskit_node().is_selected(), Some(true));
+        case.snapshot(&mut h, "studio/history-row-selected");
+    });
+}
+
+#[test]
+fn long_text_elides_and_meta_stays() {
+    let t = Tokens::dark();
+    let long: &'static str = Box::leak(
+        "Named version of the board "
+            .repeat(8)
+            .trim_end()
+            .to_owned()
+            .into_boxed_str(),
+    );
+    let h = rows(
+        t,
+        280.0,
+        vec![HistoryRowView::new(HistoryMark::Named, long).meta(Some("2:10\u{2013}2:45 PM"))],
+    );
+    let row = h.get_by_role_and_label(Role::ListBoxOption, long).rect();
+    let mut title_rows = 0;
+    let mut elided = false;
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Text(tx) = shape {
+            if tx.galley.text().starts_with("Named version") {
+                title_rows = tx.galley.rows.len();
+                let shown: String = tx.galley.rows.iter().map(|r| r.text()).collect();
+                elided = shown.ends_with('\u{2026}');
+            }
+        }
+    });
+    assert_eq!(title_rows, 1, "one text row");
+    assert!(elided, "the title ends in an ellipsis: {:?}", painted(&h));
+    let (l, r) = testing::text_span(&h, "2:10\u{2013}2:45 PM");
+    assert!(
+        l >= row.left() && r <= row.right(),
+        "meta whole inside {row:?}: {l}..{r}"
+    );
+}
+
+#[test]
+fn the_action_is_its_own_tab_stop_and_reports_a_click() {
+    let t = Tokens::dark();
+    let mut h = rows(
+        t,
+        360.0,
+        vec![
+            HistoryRowView::new(HistoryMark::NotAdded, "Your move of R4")
+                .line(Some("Not added because Afnan removed R4"))
+                .action(Some("Put it back")),
+        ],
+    );
+    h.get_by_role_and_label(Role::ListBoxOption, "Your move of R4")
+        .focus();
+    h.run_steps(2);
+    h.key_press(Key::Tab);
+    h.run_steps(2);
+    assert!(h.get_by_label("Put it back, Your move of R4").is_focused());
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    assert_eq!(h.state().actions, 1);
+    assert_eq!(h.state().clicks, 0, "the action is not a row click");
+}
+
+#[test]
+fn a_disabled_row_takes_no_click_and_explains() {
+    let t = Tokens::dark();
+    let mut h = rows(
+        t,
+        320.0,
+        vec![
+            HistoryRowView::new(HistoryMark::Named, "Old version")
+                .enabled(false)
+                .tooltip(Some("This version is too old to open.")),
+            HistoryRowView::new(HistoryMark::Named, "New version"),
+        ],
+    );
+    let row = h.get_by_role_and_label(Role::ListBoxOption, "Old version");
+    assert!(row.accesskit_node().is_disabled());
+    row.click();
+    h.run_steps(3);
+    assert_eq!(h.state().clicks, 0);
+    // A press dismisses a tooltip until the pointer leaves.
+    h.get_by_role_and_label(Role::ListBoxOption, "New version")
+        .hover();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::ListBoxOption, "Old version")
+        .hover();
+    h.run_steps(70);
+    assert!(
+        painted(&h).iter().any(|s| s.contains("too old to open")),
+        "{:?}",
+        painted(&h)
+    );
+    let solo = rows(
+        t,
+        320.0,
+        vec![HistoryRowView::new(HistoryMark::Named, "Old version").enabled(false)],
+    );
+    assert!(
+        circle_fills(&solo).iter().all(|c| c.a() < 255),
+        "the mark is drawn at the disabled opacity"
+    );
+}
+
+/// Review rule 3 of the old line: a disabled row's action is disabled too.
+#[test]
+fn a_disabled_rows_action_is_disabled_too() {
+    let t = Tokens::dark();
+    let mut h = rows(
+        t,
+        360.0,
+        vec![
+            HistoryRowView::new(HistoryMark::NotAdded, "Your move of R4")
+                .line(Some("Not added because Afnan removed R4"))
+                .action(Some("Put it back"))
+                .enabled(false),
+        ],
+    );
+    let link = h.get_by_role_and_label(Role::Link, "Put it back, Your move of R4");
+    assert!(link.accesskit_node().is_disabled(), "announced as disabled");
+    let mut ink = None;
+    testing::visit_shapes(h.output(), |shape| {
+        if let Shape::Text(tx) = shape {
+            if tx.galley.text() == "Put it back" {
+                ink = Some(tx.override_text_color.unwrap_or(tx.fallback_color));
+            }
+        }
+    });
+    assert_eq!(
+        ink,
+        Some(t.colors.disabled_foreground),
+        "drawn in the disabled colour"
+    );
+    h.key_press(Key::Tab);
+    h.run_steps(3);
+    assert!(
+        !h.get_by_role_and_label(Role::Link, "Put it back, Your move of R4")
+            .is_focused(),
+        "not in the Tab order"
+    );
+    h.get_by_role_and_label(Role::Link, "Put it back, Your move of R4")
+        .click();
+    h.run_steps(3);
+    assert_eq!(h.state().actions, 0);
+}
+
+#[test]
+fn only_the_tab_stop_row_takes_focus() {
+    let t = Tokens::dark();
+    let mut h = rows(
+        t,
+        320.0,
+        vec![
+            HistoryRowView::new(HistoryMark::Named, "One").tab_stop(false),
+            HistoryRowView::new(HistoryMark::Named, "Two"),
+            HistoryRowView::new(HistoryMark::Named, "Three").tab_stop(false),
+        ],
+    );
+    h.key_press(Key::Tab);
+    h.run_steps(3);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "Two")
+        .is_focused());
+    h.key_press(Key::Tab);
+    h.run_steps(3);
+    for other in ["One", "Three"] {
+        assert!(!h
+            .get_by_role_and_label(Role::ListBoxOption, other)
+            .is_focused());
+    }
+    // A row that is not a Tab stop still takes a click.
+    h.get_by_role_and_label(Role::ListBoxOption, "One").click();
+    h.run_steps(3);
+    assert_eq!(h.state().clicks, 1);
+}
+
+#[test]
+fn rtl_mirrors_the_mark_and_meta() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let view = || {
+            vec![
+                HistoryRowView::new(HistoryMark::Safety, "Before reconnecting")
+                    .line(Some("Joel"))
+                    .meta(Some("2:45 PM")),
+            ]
+        };
+        let build = |dir: theme::Direction| {
+            let views = view();
+            let mut h = testing::builder(t)
+                .with_size(vec2(320.0, 80.0))
+                .build_ui(move |ui| {
+                    theme::set_direction(ui.ctx(), dir);
+                    for v in &views {
+                        let _ = history_row(ui, &t, "row", v);
+                    }
+                });
+            h.run_steps(4);
+            h
+        };
+        let mark_x = |h: &Harness<'_, ()>| {
+            let mut x = None;
+            testing::visit_shapes(h.output(), |shape| {
+                if let Shape::Circle(c) = shape {
+                    if c.fill == t.colors.muted {
+                        x = Some(c.center.x);
+                    }
+                }
+            });
+            x.expect("the mark's disc")
+        };
+        let ltr = build(theme::Direction::Ltr);
+        let mut rtl = build(theme::Direction::Rtl);
+        let row = ltr
+            .get_by_role_and_label(Role::ListBoxOption, "Before reconnecting")
+            .rect();
+        assert!(
+            (mark_x(&ltr) + mark_x(&rtl) - (row.left() + row.right())).abs() < 1.0,
+            "the mark mirrors about the row's centre"
+        );
+        let (ml, mr) = testing::text_span(&ltr, "2:45 PM");
+        let (rl, rr) = testing::text_span(&rtl, "2:45 PM");
+        assert!(
+            ((ml + mr) + (rl + rr) - (row.left() + row.right()) * 2.0).abs() < 1.0,
+            "the meta mirrors too: {ml}..{mr} and {rl}..{rr}"
+        );
+        assert!(mark_x(&rtl) > row.center().x && rr < mark_x(&rtl));
+        case.snapshot(&mut rtl, "studio/history-row-rtl");
+    });
+}
+
+#[test]
+fn the_day_heading_has_no_count() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(320.0, 80.0))
+            .build_ui(move |ui| {
+                history_day(ui, &t, "Tuesday 9 Dec");
+            });
+        h.run_steps(4);
+        let node = h.get_by_role_and_label(Role::Heading, "Tuesday 9 Dec");
+        assert_eq!(node.accesskit_node().level(), Some(3));
+        let r = node.rect();
+        assert!(r.width() > 200.0 && r.height() > 10.0, "{r:?}");
+        let text = painted(&h);
+        assert!(
+            text.iter().all(|s| !s.contains('(')),
+            "no count beside the label: {text:?}"
+        );
+        case.snapshot(&mut h, "studio/history-day");
+    });
+}
+
+#[test]
+fn the_legend_names_its_parts() {
+    testing::steps(|case| {
+        let t = case.tokens;
+        let mut h = testing::builder(t)
+            .with_size(vec2(420.0, 60.0))
+            .build_ui_state(
+                move |ui, got: &mut Option<Rect>| {
+                    *got = Some(compare_legend(ui, &t).rect);
+                },
+                None,
+            );
+        h.run_steps(4);
+        let node = h.get_by_role_and_label(Role::Group, "Compare key").rect();
+        let want = h.state().expect("the legend drew");
+        assert!(
+            (node.min - want.min).abs().max_elem() < 0.5
+                && (node.max - want.max).abs().max_elem() < 0.5,
+            "{node:?} vs {want:?}"
+        );
+        let text = painted(&h);
+        for word in ["Added since", "Changed since", "Removed since"] {
+            assert!(text.iter().any(|s| s == word), "{word} in {text:?}");
+        }
+        assert!(
+            segment_colours(&h).contains(&t.studio.history.added),
+            "dashed"
+        );
+        assert!(testing::stroke_colours(&h).contains(&t.studio.history.changed));
+        assert!(rect_fills(&h).contains(&t.studio.history.removed));
+        case.snapshot(&mut h, "studio/compare-legend");
+    });
+}
+
+#[test]
+fn the_compare_colours_are_the_themes_own() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = &t.studio.history;
+        assert_eq!(h.added, t.colors.success);
+        assert_eq!(h.changed, t.colors.warning);
+        assert_eq!(h.removed, t.colors.muted_foreground.gamma_multiply(0.45));
+    }
+}
