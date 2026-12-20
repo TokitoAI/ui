@@ -5,6 +5,58 @@
 //! (t < 2.0) is a glow ground plane (the die shot) under projected circuit
 //! meshes. A worker thread decodes the textures and builds the logo mask, and
 //! the clock only starts once that data has arrived.
+//!
+//! # Usage
+//!
+//! Create one [`SplashIntro`] when the window opens and call
+//! [`SplashIntro::ui`] every frame in place of your own UI until it reports
+//! [`SplashStatus::Done`]. Pass `ready` as `true` once your app has finished
+//! starting: the intro then finishes its print and docks into the brand tile.
+//! While the status is [`SplashStatus::Docking`], draw your own UI first, with
+//! [`brand_tile`](crate::brand_tile) in place, so the lockup has a target to
+//! land on and something to reveal. For screenshots and tests,
+//! [`SplashIntro::set_frozen_time`] pins the intro to one moment, in seconds.
+//!
+//! It draws the 3D opening with `egui_glow`, so run the host on the glow
+//! renderer. On a painter that never runs the GL callback the plane is
+//! skipped and the rest plays as normal.
+//!
+//! ```no_run
+//! use tokito_ui::studio::{SplashIntro, SplashStatus};
+//!
+//! struct Host {
+//!     splash: Option<SplashIntro>,
+//!     app_ready: bool,
+//! }
+//!
+//! impl Host {
+//!     fn ui(&mut self, ui: &mut egui::Ui) {
+//!         let status = match self.splash.as_mut() {
+//!             Some(splash) => splash.ui(ui, self.app_ready),
+//!             None => SplashStatus::Done,
+//!         };
+//!         match status {
+//!             SplashStatus::Showing => {}
+//!             // Draw the app under the docking lockup.
+//!             SplashStatus::Docking => self.app_ui(ui),
+//!             SplashStatus::Done => {
+//!                 self.splash = None;
+//!                 self.app_ui(ui);
+//!             }
+//!         }
+//!     }
+//!
+//!     fn app_ui(&mut self, ui: &mut egui::Ui) {
+//!         tokito_ui::brand_tile(ui, 36.0);
+//!     }
+//! }
+//!
+//! // A screenshot of the hold, with the ring: freeze the clock at 6.5 s.
+//! # fn frozen(ctx: &egui::Context) {
+//! let mut intro = SplashIntro::new(ctx);
+//! intro.set_frozen_time(Some(6.5));
+//! # }
+//! ```
 
 pub(crate) mod camera;
 pub(crate) mod circuits;

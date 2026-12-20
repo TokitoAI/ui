@@ -177,3 +177,7 @@ mod direction;
 
 #[path = "studio/polish.rs"]
 mod polish;
+
+#[cfg(feature = "splash")]
+#[path = "studio/splash.rs"]
+mod splash;

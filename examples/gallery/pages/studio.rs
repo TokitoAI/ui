@@ -8,7 +8,12 @@ mod studio_billing;
 mod studio_chat;
 #[path = "studio/settings.rs"]
 mod studio_settings;
+#[cfg(feature = "splash")]
+#[path = "studio/splash.rs"]
+mod studio_splash;
 use super::super::*;
+#[cfg(feature = "splash")]
+pub(crate) use studio_splash::SplashDemo;
 
 /// Run `f` on a value the page keeps in egui's memory under `key`, so the
 /// studio demos need no fields on the gallery.
@@ -312,5 +317,7 @@ impl Gallery {
         studio_billing::show(ui, t);
         studio_settings::show(ui, t);
         studio_app::show(ui, t);
+        #[cfg(feature = "splash")]
+        studio_splash::show(ui, t, &mut self.splash);
     }
 }
