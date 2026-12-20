@@ -234,8 +234,11 @@ pub fn suggestion_card(
 /// The card is a `Role::Group` named by `header` and described by its status
 /// text, and it reports busy while `options.busy` is set. The rows are a
 /// `Role::List` named "Proposed changes" ([`StudioLabels`]).
-/// Each row checkbox is named "Select {summary}" and reports checked or not.
-/// The checkboxes are disabled when the status is not `Pending` and while busy.
+/// While the status is `Pending`, each row checkbox is named "Select
+/// {summary}" and reports checked or not; it is disabled while busy. Once the
+/// status is anything else the rows are read-only: they draw no checkbox and
+/// report a plain label named by the summary. A selected row (one that applied)
+/// is drawn in the foreground colour and an unselected one in the muted colour.
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -325,6 +328,7 @@ pub fn suggestion_card_with(
                                 i,
                                 op,
                                 &mut state.op_selected[i],
+                                interactive,
                                 interactive && !busy,
                                 show_row_badges,
                                 &labels,
@@ -424,6 +428,7 @@ fn render_op_row(
     _index: usize,
     op: &SuggestionOpRow<'_>,
     selected: &mut bool,
+    checkbox: bool,
     interactive: bool,
     show_badge: bool,
     labels: &StudioLabels,
@@ -439,19 +444,36 @@ fn render_op_row(
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         crate::theme::row(ui, |ui| {
             ui.add_space(t.spacing.half);
-            // Per-row checkbox (egui's native, cheap; the bespoke
-            // tokito_ui::checkbox is heavier-weight than needed here).
-            let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
-            crate::a11y::node(&cb, |n| {
-                n.set_label(crate::a11y::name(&fill(
-                    &labels.select_change,
-                    &[("summary", op.summary)],
-                )))
-            });
-            crate::focus::ring(ui, &cb);
-            focused = cb.has_focus();
+            if checkbox {
+                // Per-row checkbox (egui's native, cheap; the bespoke
+                // tokito_ui::checkbox is heavier-weight than needed here).
+                let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
+                crate::a11y::node(&cb, |n| {
+                    n.set_label(crate::a11y::name(&fill(
+                        &labels.select_change,
+                        &[("summary", op.summary)],
+                    )))
+                });
+                crate::focus::ring(ui, &cb);
+                focused = cb.has_focus();
+            } else {
+                // A read-only row draws no checkbox. Keep its width so the
+                // summary stays where it was.
+                // An egui checkbox is at least `interact_size.y` square, and
+                // the row puts `item_spacing.x` after each widget.
+                let spacing = ui.spacing();
+                ui.add_space(
+                    spacing.interact_size.y.max(spacing.icon_width) + spacing.item_spacing.x,
+                );
+            }
             ui.add_space(t.spacing.s2);
-            ui.label(RichText::new(op.summary).color(t.colors.foreground));
+            // Without a checkbox, the text colour says which rows applied.
+            let ink = if checkbox || *selected {
+                t.colors.foreground
+            } else {
+                t.colors.muted_foreground
+            };
+            ui.label(RichText::new(op.summary).color(ink));
             if show_badge && !op.provenance_label.is_empty() {
                 ui.with_layout(
                     crate::theme::horizontal_end(ui.ctx(), Align::Center),

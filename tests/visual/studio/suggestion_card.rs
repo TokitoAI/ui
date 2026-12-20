@@ -149,3 +149,71 @@ fn focus_reports_the_row_and_no_key_applies_the_batch() {
         assert!(h.state().1.contains(&"apply".to_string()));
     });
 }
+
+/// The colour a label is drawn in.
+fn drawn_colour<S>(h: &egui_kittest::Harness<'_, S>, text: &str) -> egui::Color32 {
+    let mut out = None;
+    testing::visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Text(t) = shape {
+            if t.galley.text() == text {
+                let own = t.galley.job.sections.first().map(|s| s.format.color);
+                out = Some(match own {
+                    Some(c) if c != egui::Color32::PLACEHOLDER => c,
+                    _ => t.override_text_color.unwrap_or(t.fallback_color),
+                });
+            }
+        }
+    });
+    out.unwrap_or_else(|| panic!("`{text}` was not painted"))
+}
+
+/// A read-only card has no checkboxes, a pending card has one per op, and the summary starts in
+/// the same place either way.
+#[test]
+fn only_a_pending_card_draws_checkboxes() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut pending = open(t, SuggestionCardStatus::Pending, false, false, 2);
+        pending.run_steps(3);
+        assert_eq!(pending.query_all_by_role(Role::CheckBox).count(), 2);
+        let mut busy = open(t, SuggestionCardStatus::Pending, true, false, 2);
+        busy.run_steps(3);
+        assert_eq!(
+            busy.query_all_by_role(Role::CheckBox).count(),
+            2,
+            "a busy card still draws its disabled checkboxes"
+        );
+        let start = testing::text_span(&pending, "Add C7 100 nF").0;
+        for status in [
+            SuggestionCardStatus::AppliedAll,
+            SuggestionCardStatus::Discarded,
+            SuggestionCardStatus::StaleRejected,
+            SuggestionCardStatus::ApplyBlocked,
+        ] {
+            let mut h = open(t, status.clone(), false, false, 2);
+            h.run_steps(3);
+            assert_eq!(h.query_all_by_role(Role::CheckBox).count(), 0, "{status:?}");
+            h.get_by_label("Add C7 100 nF");
+            let at = testing::text_span(&h, "Add C7 100 nF").0;
+            assert!((at - start).abs() <= 1.0, "{status:?}: {at} vs {start}");
+        }
+    }
+}
+
+/// After a partial apply, a row that did not apply is drawn quieter than one that did.
+#[test]
+fn partial_apply_dims_the_rows_that_did_not_apply() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let status = SuggestionCardStatus::AppliedPartial {
+            applied: 1,
+            total: 2,
+        };
+        let mut h = open(t, status, false, false, 2);
+        h.state_mut().0.op_selected[1] = false;
+        h.run_steps(3);
+        let applied = drawn_colour(&h, "Add U3 (LM2596) at (120, 140)");
+        let skipped = drawn_colour(&h, "Add C7 100 nF");
+        assert_eq!(applied, t.colors.foreground);
+        assert_eq!(skipped, t.colors.muted_foreground);
+        assert_ne!(applied, skipped);
+    }
+}
