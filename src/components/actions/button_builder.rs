@@ -1,7 +1,7 @@
 //! The [`Button`] builder, which draws every button in the actions module. The fixed-kind free
 //! functions ([`text_button`](super::text_button), [`icon_text_button`](super::icon_text_button) and
 //! their sized and stateful forms) are supported thin wrappers over it.
-use super::{group, paint_spinner, ActionSize, ActionVariant};
+use super::{group, paint_spinner, ActionSize, ActionVariant, ButtonKind};
 use crate::tokens::Tokens;
 use crate::{icons, lerp_color};
 use egui::{pos2, vec2, Color32, CornerRadius, Response, Sense, Stroke, Ui};
@@ -56,6 +56,17 @@ pub struct Button<'a> {
     font: Option<(f32, f32)>,
     gap: Option<f32>,
     tab_stop: bool,
+    kind: Option<ButtonKind>,
+    flush: bool,
+}
+
+fn kind_variant(kind: ButtonKind) -> ActionVariant {
+    match kind {
+        ButtonKind::Primary => ActionVariant::Default,
+        ButtonKind::Secondary => ActionVariant::Secondary,
+        ButtonKind::Danger => ActionVariant::Destructive,
+        ButtonKind::Ghost => ActionVariant::Ghost,
+    }
 }
 
 impl<'a> Button<'a> {
@@ -80,6 +91,8 @@ impl<'a> Button<'a> {
             font: None,
             gap: None,
             tab_stop: true,
+            kind: None,
+            flush: false,
         }
     }
 
@@ -93,6 +106,22 @@ impl<'a> Button<'a> {
     /// Choose the fill and border. The default is [`ActionVariant::Default`].
     pub fn variant(mut self, variant: ActionVariant) -> Self {
         self.variant = variant;
+        self
+    }
+
+    /// Take the look of a [`ButtonKind`], the same one [`text_button`](super::text_button) draws.
+    /// It replaces [`Button::variant`]. A Ghost button draws `muted_foreground` ink unless
+    /// [`Button::ink`] is set.
+    pub fn kind(mut self, kind: ButtonKind) -> Self {
+        self.kind = Some(kind);
+        self
+    }
+
+    /// Puts the label's leading edge on the layout cursor, so the text lines up with the column
+    /// edge. The leading padding moves into the gutter: the hover wash, focus ring and hit area
+    /// reach that far past the leading edge. For Ghost and Link buttons under a stacked form.
+    pub fn flush(mut self, flush: bool) -> Self {
+        self.flush = flush;
         self
     }
 
@@ -212,6 +241,7 @@ impl<'a> Button<'a> {
         if self.frame != ButtonFrame::Chrome {
             return self.show_frameless(ui, t);
         }
+        let variant = self.kind.map_or(self.variant, kind_variant);
         let parent_enabled = ui.is_enabled();
         let live = parent_enabled && !self.disabled && !self.busy;
         let height = self.height.unwrap_or_else(|| self.size.height(t));
@@ -270,8 +300,20 @@ impl<'a> Button<'a> {
         };
         let sense = if live { Sense::click() } else { Sense::hover() };
         let sense = self.sense(sense);
-        let (rect, mut response) =
-            ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), sense);
+        let target = crate::focus::target(t, vec2(width, height));
+        let (rect, mut response) = if self.flush && !square {
+            // The leading padding hangs in the gutter: the label starts at the cursor, and the
+            // button paints and takes clicks on the full rect.
+            let (id, laid) = ui.allocate_space(vec2((target.x - pad).max(0.0), target.y));
+            let full = if crate::theme::is_rtl(ui.ctx()) {
+                egui::Rect::from_min_max(laid.min, pos2(laid.max.x + pad, laid.max.y))
+            } else {
+                egui::Rect::from_min_max(pos2(laid.min.x - pad, laid.min.y), laid.max)
+            };
+            (full, ui.interact(full, id, sense))
+        } else {
+            ui.allocate_exact_size(target, sense)
+        };
         // In a justified column, paint the full clickable width.
         let rect = if ui.layout().horizontal_justify() {
             response.rect
@@ -305,11 +347,16 @@ impl<'a> Button<'a> {
         }
         let hv = crate::motion::hover(ui, response.id, live && response.hovered());
         let pressed = live && response.is_pointer_button_down_on();
-        let (fill, variant_ink, border) = chrome(t, self.variant, hv, pressed, !self.disabled);
+        let (fill, variant_ink, border) = chrome(t, variant, hv, pressed, !self.disabled);
+        let own_ink = self.ink.or(if self.kind == Some(ButtonKind::Ghost) {
+            Some(t.colors.muted_foreground)
+        } else {
+            None
+        });
         let ink = if self.disabled || !parent_enabled {
             variant_ink
         } else {
-            self.ink.unwrap_or(variant_ink)
+            own_ink.unwrap_or(variant_ink)
         };
         let border = if self.invalid {
             Some(t.colors.destructive)
@@ -317,7 +364,7 @@ impl<'a> Button<'a> {
             border
         };
         paint(ui, rect, fill, border, radius, t);
-        if self.variant == ActionVariant::Link && (response.hovered() || response.has_focus()) {
+        if variant == ActionVariant::Link && (response.hovered() || response.has_focus()) {
             let y =
                 rect.center().y + (galley.as_ref().map(|g| g.size().y).unwrap_or(icon_px) * 0.5);
             ui.painter().hline(

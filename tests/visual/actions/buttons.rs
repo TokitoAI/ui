@@ -71,6 +71,28 @@ fn ink_pixels(image: &image::RgbaImage, scale: f32, rect: egui::Rect, ink: egui:
     n
 }
 
+/// The measured width of a small Ghost button is the width it draws.
+#[test]
+fn ghost_small_width_matches_the_drawn_button() {
+    let t = tokito_ui::Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size(egui::vec2(260.0, 70.0))
+        .build_ui_state(
+            move |ui: &mut Ui, w: &mut f32| {
+                *w = text_button_width(ui, &t, ButtonKind::Ghost, ButtonSize::Sm, "Address line 2");
+                text_button_sized(ui, &t, ButtonKind::Ghost, ButtonSize::Sm, "Address line 2");
+            },
+            0.0,
+        );
+    h.run_steps(3);
+    let drawn = h.get_by_label("Address line 2").rect().width();
+    assert!(
+        (*h.state() - drawn).abs() < 0.5,
+        "measured {} drawn {drawn}",
+        h.state()
+    );
+}
+
 /// A Ghost button is a button that clicks, shows the ring on Tab focus, and draws muted ink.
 #[test]
 fn ghost_button_clicks_focuses_and_is_muted() {
@@ -126,5 +148,115 @@ fn ghost_button_clicks_focuses_and_is_muted() {
         h.get_by_label("+ Address line 2").click();
         h.run_steps(3);
         assert!(*h.state());
+    });
+}
+
+/// A flush Ghost button under a stacked field: its text sits on the column edge, its hit
+/// area reaches the side padding past it, and a click in that gutter clicks it.
+fn flush_harness(
+    t: tokito_ui::Tokens,
+    flush: bool,
+    icon: bool,
+) -> egui_kittest::Harness<'static, (String, bool)> {
+    testing::builder(t)
+        .with_size(egui::vec2(300.0, 140.0))
+        .build_ui_state(
+            move |ui: &mut Ui, st: &mut (String, bool)| {
+                ui.allocate_ui(egui::vec2(200.0, 100.0), |ui| {
+                    ui.set_max_width(200.0);
+                    let c = Control::new(ui.scope_id().with("flush-address-1"), "Address line 1")
+                        .width(200.0);
+                    field(ui, &t, FieldOptions::new(c), |ui, c| {
+                        input(ui, &t, InputOptions::new(c), &mut st.0)
+                    });
+                    let mut b = Button::new("Address line 2")
+                        .kind(ButtonKind::Ghost)
+                        .size(ActionSize::Sm)
+                        .flush(flush);
+                    if icon {
+                        b = b.leading_icon(tokito_ui::icons::ph::PLUS);
+                    }
+                    let layout = tokito_ui::theme::vertical(ui.ctx());
+                    st.1 |= ui.with_layout(layout, |ui| b.show(ui, &t)).inner.clicked();
+                });
+            },
+            (String::new(), false),
+        )
+}
+
+#[test]
+fn flush_ghost_button_lines_up_with_the_column_edge() {
+    for dir in [
+        tokito_ui::theme::Direction::Ltr,
+        tokito_ui::theme::Direction::Rtl,
+    ] {
+        let t = tokito_ui::Tokens::dark();
+        let mut h = flush_harness(t, true, false);
+        h.run_steps(2);
+        tokito_ui::theme::set_direction(&h.ctx, dir);
+        h.run_steps(3);
+        let rtl = dir == tokito_ui::theme::Direction::Rtl;
+        let input = h.get_by_role(egui::Role::TextInput).rect();
+        let button = h.get_by_label("Address line 2").rect();
+        let mut text = None;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Text(s) = shape {
+                if s.galley.text() == "Address line 2" {
+                    text = Some(egui::Rect::from_min_size(s.pos, s.galley.size()));
+                }
+            }
+        });
+        let text = text.expect("label painted");
+        let pad = t.spacing.s3;
+        if rtl {
+            assert!(
+                (text.right() - input.right()).abs() < 0.5,
+                "{dir:?} text edge {text:?} input {input:?} button {button:?}"
+            );
+            assert!(
+                (button.right() - (input.right() + pad)).abs() < 0.5,
+                "{dir:?} hit rect"
+            );
+        } else {
+            assert!(
+                (text.left() - input.left()).abs() < 0.5,
+                "{dir:?} text edge"
+            );
+            assert!(
+                (button.left() - (input.left() - pad)).abs() < 0.5,
+                "{dir:?} hit rect"
+            );
+        }
+        // A click in the gutter, outside the column, clicks the button.
+        let x = if rtl {
+            button.right() - 2.0
+        } else {
+            button.left() + 2.0
+        };
+        let pos = egui::pos2(x, button.center().y);
+        h.hover_at(pos);
+        h.run_steps(2);
+        h.drag_at(pos);
+        h.run_steps(2);
+        h.drop_at(pos);
+        h.run_steps(3);
+        assert!(h.state().1, "{dir:?}: gutter click");
+    }
+}
+
+#[test]
+fn flush_ghost_button_focus_ring_snapshot() {
+    testing::steps(|case| {
+        let mut h = flush_harness(case.tokens, true, true);
+        h.run_steps(3);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+        assert!(
+            !testing::ring_rects(&h).is_empty(),
+            "Tab shows the focus ring"
+        );
+        case.snapshot(&mut h, "actions/ghost-button-flush-focus");
     });
 }

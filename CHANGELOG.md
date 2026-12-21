@@ -4,7 +4,11 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
-- Stacked field labels (`FieldLayout::Vertical`, and `Responsive` when it stacks, and `field_label`) are now 12 pt medium in muted ink; side labels are unchanged.
+- Stacked field labels (`FieldLayout::Vertical`, and `Responsive` when it stacks, and `field_label`) are now the small text size (12 pt by default), medium weight, in muted ink; side labels are unchanged; stacked fields are about 8 pt shorter.
+
+- Field descriptions and error lines are now the small text size.
+
+- `Button::kind` takes a `ButtonKind`; `Button::flush` lines a Ghost or Link button's text up with the column edge.
 
 - `ButtonKind::Ghost`: a text button with no fill or border, in muted ink, for quiet inline actions.
 

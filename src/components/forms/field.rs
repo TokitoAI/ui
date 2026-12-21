@@ -258,7 +258,7 @@ impl<'a> Control<'a> {
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldLayout {
-    /// The label sits above the control, small (12 pt medium) and muted. The
+    /// The label sits above the control, small (the small text size, 12 pt by default, medium weight) and muted. The
     /// default.
     #[default]
     Vertical,
@@ -453,7 +453,7 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// control is required. [`field`] calls this for you; call it yourself to
 /// place the label away from the control.
 ///
-/// This is the stacked label: 12 pt medium in muted ink. A label that sits
+/// This is the stacked label: the small text size (12 pt by default), medium weight, in muted ink. A label that sits
 /// beside the control is drawn by [`field`] in the Body style instead.
 ///
 /// Clicking an enabled label moves focus to the control. The label itself is
@@ -489,16 +489,6 @@ fn stacked_label_style(t: &Tokens, enabled: bool) -> (f32, f32, egui::Color32) {
     };
     (t.typography.small, t.typography.weight_medium, color)
 }
-/// The colour of a label: [`stacked_label_style`] when `stacked`, `foreground` otherwise.
-fn label_color(t: &Tokens, stacked: bool, enabled: bool) -> egui::Color32 {
-    if stacked {
-        stacked_label_style(t, enabled).2
-    } else if enabled {
-        t.colors.foreground
-    } else {
-        t.colors.disabled_foreground
-    }
-}
 /// The key under which a multi-line editor records the height of its first line, so a label drawn
 /// beside it can be centred on that line rather than on the whole editor.
 pub(super) fn first_row_key(id: Id) -> Id {
@@ -508,15 +498,21 @@ pub(super) fn first_row_key(id: Id) -> Id {
 /// A `stacked` label is small and muted; a side label is Body in `foreground`.
 fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, stacked: bool) -> Response {
     let enabled = c.enabled && ui.is_enabled();
-    let color = label_color(t, stacked, enabled);
+    let (size, weight, stacked_color) = stacked_label_style(t, enabled);
+    let color = if stacked {
+        stacked_color
+    } else if enabled {
+        t.colors.foreground
+    } else {
+        t.colors.disabled_foreground
+    };
     let text = if c.required {
         format!("{} *", c.name)
     } else {
         c.name.to_owned()
     };
     let galley = if stacked {
-        let (size, weight, _) = stacked_label_style(t, enabled);
-        theme::weighted_galley(ui, &text, size, weight, color)
+        theme::wrapped_weighted_galley(ui, &text, size, weight, color, ui.available_width())
     } else {
         ui.painter().layout(
             text,
@@ -680,11 +676,19 @@ pub fn field<R>(
                     })
                     .unwrap_or(c.id);
                 if !c.description.is_empty() {
-                    let r = ui.colored_label(t.colors.muted_foreground, c.description);
+                    let r = ui.add(egui::Label::new(
+                        egui::RichText::new(c.description)
+                            .size(t.typography.small)
+                            .color(t.colors.muted_foreground),
+                    ));
                     a11y::set_described_by(ui.ctx(), target, r.id);
                 }
                 let error = if let Validation::Invalid(text) = c.validation {
-                    let r = ui.colored_label(t.colors.destructive, text);
+                    let r = ui.add(egui::Label::new(
+                        egui::RichText::new(text)
+                            .size(t.typography.small)
+                            .color(t.colors.destructive),
+                    ));
                     a11y::set_error_message(ui.ctx(), target, r.id);
                     text
                 } else {
