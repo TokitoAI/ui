@@ -238,9 +238,7 @@ pub fn text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    kind_button(Button::new(label), kind, t)
-        .height(height)
-        .show(ui, t)
+    Button::new(label).kind(kind).height(height).show(ui, t)
 }
 
 /// A [`text_button`] at a named [`ButtonSize`].
@@ -326,7 +324,7 @@ pub fn icon_text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    let mut button = kind_button(Button::new(label), kind, t).height(height);
+    let mut button = Button::new(label).kind(kind).height(height);
     if !icon.is_empty() {
         button = button.leading_icon(icon).glyph_size(height * 0.46);
     }
@@ -371,7 +369,7 @@ pub fn icon_text_button_sized(
 }
 
 fn sized_button<'a>(label: &'a str, kind: ButtonKind, size: ButtonSize, t: &Tokens) -> Button<'a> {
-    let mut button = kind_button(Button::new(label), kind, t).size(named_size(size));
+    let mut button = Button::new(label).kind(kind).size(named_size(size));
     if size == ButtonSize::Sm {
         let weight = if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) {
             t.typography.weight_semibold
@@ -381,25 +379,6 @@ fn sized_button<'a>(label: &'a str, kind: ButtonKind, size: ButtonSize, t: &Toke
         button = button.label_font(t.typography.label, weight);
     }
     button
-}
-
-fn kind_variant(kind: ButtonKind) -> ActionVariant {
-    match kind {
-        ButtonKind::Primary => ActionVariant::Default,
-        ButtonKind::Secondary => ActionVariant::Secondary,
-        ButtonKind::Danger => ActionVariant::Destructive,
-        ButtonKind::Ghost => ActionVariant::Ghost,
-    }
-}
-
-/// `b` with the variant of `kind`; a Ghost button also gets muted ink.
-fn kind_button<'a>(b: Button<'a>, kind: ButtonKind, t: &Tokens) -> Button<'a> {
-    let b = b.variant(kind_variant(kind));
-    if kind == ButtonKind::Ghost {
-        b.ink(t.colors.muted_foreground)
-    } else {
-        b
-    }
 }
 
 fn named_size(size: ButtonSize) -> ActionSize {

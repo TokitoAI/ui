@@ -14,14 +14,6 @@ impl Gallery {
                 "Secondary",
                 t.sizes.control_md,
             );
-            ui.add_space(t.spacing.s2);
-            c::text_button(
-                ui,
-                t,
-                c::ButtonKind::Ghost,
-                "+ Address line 2",
-                t.sizes.control_md,
-            );
             ui.add_space(t.spacing.s3);
             c::icon_button(
                 ui,
@@ -39,6 +31,27 @@ impl Gallery {
             );
             ui.add_space(t.spacing.s3);
             let _ = c::link(ui, t, "A text link");
+        });
+        ui.add_space(t.spacing.s2_5);
+        // A quiet inline action under a stacked field, its text on the column edge.
+        ui.allocate_ui(egui::vec2(260.0, 0.0), |ui| {
+            let control = c::Control::new(
+                ui.scope_id().with("gallery-ghost-address"),
+                "Address line 1",
+            )
+            .width(260.0);
+            c::field(ui, t, c::FieldOptions::new(control), |ui, control| {
+                c::input(ui, t, c::InputOptions::new(control), &mut self.project_name)
+            });
+            let _ = c::Button::new("Address line 2")
+                .kind(c::ButtonKind::Ghost)
+                .leading_icon(icons::ph::PLUS)
+                .size(c::ActionSize::Sm)
+                .glyph_size(t.sizes.icon_md)
+                .content_gap(t.spacing.s1_5)
+                .label_font(t.typography.label, t.typography.weight_medium)
+                .flush(true)
+                .show(ui, t);
         });
         ui.add_space(t.spacing.s2_5);
         ui.horizontal(|ui| {
