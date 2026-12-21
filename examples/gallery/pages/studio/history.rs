@@ -17,6 +17,9 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     list(ui, t, s[2], "history_gallery_rtl", "Tuesday 9 Dec");
     tokito_ui::theme::set_direction(ui.ctx(), original);
     ui.add_space(t.spacing.s2);
+    ui.label("A long list drawn as a window: only the rows that show are laid out");
+    long_list(ui, t);
+    ui.add_space(t.spacing.s2);
     ui.label("A single row and a day heading on their own");
     history_day(ui, t, "Yesterday");
     let _ = history_row(
@@ -55,6 +58,36 @@ fn list(ui: &mut egui::Ui, t: &Tokens, colour: egui::Color32, id: &str, day: &st
             HistoryRowView::new(HistoryMark::Named, "Too old to open")
                 .enabled(false)
                 .tooltip(Some("This version is too old to open.")),
+        );
+    });
+}
+
+fn long_list(ui: &mut egui::Ui, t: &Tokens) {
+    let items: Vec<HistoryItem> = (0..2_000)
+        .map(|i| {
+            if i % 25 == 0 {
+                HistoryItem::Day
+            } else {
+                HistoryItem::Row
+            }
+        })
+        .collect();
+    let width = ui.available_width().min(360.0);
+    ui.allocate_ui(egui::vec2(width, 240.0), |ui| {
+        let _ = history_list_window(
+            ui,
+            t,
+            "history_gallery_window",
+            "Versions",
+            &items,
+            |list, i| {
+                if items[i] == HistoryItem::Day {
+                    list.day(&format!("Day {}", i / 25 + 1));
+                } else {
+                    let title = format!("Version {i}");
+                    let _ = list.row(HistoryRowView::new(HistoryMark::Named, &title));
+                }
+            },
         );
     });
 }

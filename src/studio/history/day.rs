@@ -4,6 +4,11 @@ use crate::tokens::Tokens;
 use crate::{a11y, theme};
 use egui::{pos2, vec2, Sense, Ui};
 
+/// The height `history_day` allocates, before its `s1` space below.
+pub(crate) fn day_height(t: &Tokens) -> f32 {
+    t.typography.small + t.spacing.s2
+}
+
 /// A day heading in a version list ("Today", "Tuesday 9 Dec"): `typography.small`,
 /// semibold, `subtle_foreground`, a level 3 heading. It has no count, unlike
 /// `list_section_label`, which always prints one. It adds no space above:
@@ -18,7 +23,7 @@ use egui::{pos2, vec2, Sense, Ui};
 /// ```
 pub fn history_day(ui: &mut Ui, t: &Tokens, label: &str) {
     let rtl = theme::is_rtl(ui.ctx());
-    let height = t.typography.small + t.spacing.s2;
+    let height = day_height(t);
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let g = theme::weighted_galley(

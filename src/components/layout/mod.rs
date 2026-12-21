@@ -51,6 +51,7 @@ pub use pagination::*;
 mod resizable;
 pub use resizable::*;
 mod scrollable_content;
+pub(crate) use scrollable_content::with_scrollbars;
 pub use scrollable_content::*;
 mod section_header;
 pub use section_header::*;

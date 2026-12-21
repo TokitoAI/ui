@@ -575,6 +575,68 @@ fn three_row_list(t: Tokens) -> Harness<'static, St> {
     h
 }
 
+/// `n` entries: a day every 25th, a two-line row every 7th (i % 7 == 3), else a row titled "Row {i}".
+fn long_items(n: usize) -> Vec<HistoryItem> {
+    (0..n)
+        .map(|i| {
+            if i % 25 == 0 {
+                HistoryItem::Day
+            } else if i % 7 == 3 {
+                HistoryItem::RowTwoLines
+            } else {
+                HistoryItem::Row
+            }
+        })
+        .collect()
+}
+
+/// The item index of each row, in order.
+fn row_items(items: &[HistoryItem]) -> Vec<usize> {
+    (0..items.len())
+        .filter(|&i| items[i] != HistoryItem::Day)
+        .collect()
+}
+
+#[derive(Default)]
+struct Win {
+    window: HistoryWindow,
+}
+
+/// A 320×400 window over `items`; rows at `disabled` (item indices) are disabled.
+fn window(t: Tokens, items: Vec<HistoryItem>, disabled: Vec<usize>) -> Harness<'static, Win> {
+    let mut h = testing::builder(t)
+        .with_size(vec2(320.0, 400.0))
+        .build_ui_state(
+            move |ui, st: &mut Win| {
+                st.window =
+                    history_list_window(ui, &t, "versions", "Versions", &items, |list, i| {
+                        if items[i] == HistoryItem::Day {
+                            list.day(&format!("Day {i}"));
+                            return;
+                        }
+                        let title = format!("Row {i}");
+                        let mut v = HistoryRowView::new(HistoryMark::Named, &title)
+                            .enabled(!disabled.contains(&i));
+                        if items[i] == HistoryItem::RowTwoLines {
+                            v = v.line(Some("Second line"));
+                        }
+                        let _ = list.row(v);
+                    });
+            },
+            Win::default(),
+        );
+    h.run_steps(4);
+    h
+}
+
+fn press(h: &mut Harness<'_, Win>, key: Key, times: usize) {
+    for _ in 0..times {
+        h.key_press(key);
+        h.run_steps(3);
+    }
+    h.run_steps(40);
+}
+
 #[test]
 fn tab_enters_the_list_on_the_selected_row_and_its_action_only() {
     let t = Tokens::dark();
@@ -750,4 +812,115 @@ fn history_row_states_scene_rtl() {
             case,
         );
     });
+}
+
+#[test]
+fn a_window_draws_only_what_shows_and_numbers_the_whole_set() {
+    let h = window(Tokens::dark(), long_items(5000), vec![]);
+    let n = h.query_all_by_role(Role::ListBoxOption).count();
+    assert!((1..40).contains(&n), "drawn rows: {n}");
+    let first = h.get_by_role_and_label(Role::ListBoxOption, "Row 1");
+    assert_eq!(first.accesskit_node().position_in_set(), Some(1));
+    assert_eq!(first.accesskit_node().size_of_set(), Some(4800));
+    assert_eq!(h.state().window.start, 0);
+    assert!(h.state().window.end < 60, "end {}", h.state().window.end);
+}
+
+#[test]
+fn down_past_the_last_drawn_row_focuses_the_next_row() {
+    let items = long_items(5000);
+    let rows = row_items(&items);
+    let mut h = window(Tokens::dark(), items, vec![]);
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::ArrowDown, 40);
+    let name = format!("Row {}", rows[40]);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, &name)
+        .is_focused());
+    assert!(h.state().window.start > 0);
+    assert!(h.state().window.focused);
+}
+
+#[test]
+fn end_and_home_cross_the_whole_list() {
+    let mut h = window(Tokens::dark(), long_items(5000), vec![]);
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::End, 1);
+    let last = h.get_by_role_and_label(Role::ListBoxOption, "Row 4999");
+    assert!(last.is_focused());
+    assert_eq!(last.accesskit_node().position_in_set(), Some(4800));
+    press(&mut h, Key::Home, 1);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .is_focused());
+}
+
+#[test]
+fn page_down_moves_ten_rows_across_the_window() {
+    let items = long_items(5000);
+    let rows = row_items(&items);
+    let mut h = window(Tokens::dark(), items, vec![]);
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::PageDown, 5);
+    let name = format!("Row {}", rows[50]);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, &name)
+        .is_focused());
+}
+
+#[test]
+fn end_lands_on_the_last_enabled_row_when_the_tail_is_disabled() {
+    let mut h = window(Tokens::dark(), long_items(5000), vec![4997, 4998, 4999]);
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::End, 1);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "Row 4996")
+        .is_focused());
+}
+
+#[test]
+fn clicking_a_row_focuses_it() {
+    let mut h = three_row_list(Tokens::dark());
+    h.get_by_role_and_label(Role::ListBoxOption, "A").click();
+    h.run_steps(3);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "A")
+        .is_focused());
+}
+
+#[test]
+fn a_cut_title_shows_whole_on_hover_and_a_whole_one_does_not() {
+    let t = Tokens::dark();
+    let long: &'static str = Box::leak(
+        "Named version of the board "
+            .repeat(8)
+            .trim_end()
+            .to_owned()
+            .into_boxed_str(),
+    );
+    let mut h = rows(
+        t,
+        280.0,
+        vec![
+            HistoryRowView::new(HistoryMark::Named, long).meta(Some("2:10\u{2013}2:45 PM")),
+            HistoryRowView::new(HistoryMark::Named, "Short"),
+        ],
+    );
+    let count = |h: &Harness<'_, St>, s: &str| painted(h).iter().filter(|p| *p == s).count();
+    assert_eq!(count(&h, long), 1);
+    h.get_by_role_and_label(Role::ListBoxOption, long).hover();
+    h.run_steps(70);
+    assert_eq!(count(&h, long), 2, "the tooltip shows the whole title");
+    h.get_by_role_and_label(Role::ListBoxOption, "Short")
+        .hover();
+    h.run_steps(70);
+    assert_eq!(count(&h, "Short"), 1);
 }

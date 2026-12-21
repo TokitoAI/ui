@@ -35,7 +35,8 @@ pub trait ScrollAreaExt {
 
 // egui reads the parent's widget fills when painting the thumb, after the
 // content callback. Restore the original style for both the children and siblings.
-fn with_scrollbars<R>(
+/// Runs `show` with the TokitoUI scrollbar style; `show` gets the original style for its contents.
+pub(crate) fn with_scrollbars<R>(
     ui: &mut Ui,
     t: &Tokens,
     show: impl FnOnce(&mut Ui, std::sync::Arc<egui::Style>) -> R,

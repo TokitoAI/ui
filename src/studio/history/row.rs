@@ -153,7 +153,7 @@ pub struct HistoryRowResponse {
 /// and selected when `selected`. The action
 /// is a link named "{action}, {title}"; it is a Tab stop only when the row is
 /// (`tab_stop`). A disabled row's action is disabled too: it is not a Tab stop
-/// and takes no click.
+/// and takes no click. A title cut short by its room shows whole in a tooltip.
 ///
 /// This is the single-row building block. For a list use
 /// [`history_list`](super::history_list), which sets `tab_stop`, moves focus
@@ -334,6 +334,7 @@ pub fn history_row(
         t.colors.foreground,
         title_room,
     );
+    let title_cut = title_g.elided;
     let second_h = if two {
         let sample = view.line.or(view.action).unwrap_or("");
         theme::weighted_galley(
@@ -429,6 +430,9 @@ pub fn history_row(
 
     if let Some(tip) = view.tooltip.filter(|_| !view.enabled) {
         let _ = Tooltip::new(tip).show(&row, t);
+    } else if title_cut {
+        // A cut title shows whole on hover and on keyboard focus.
+        let _ = Tooltip::new(view.title).show(&row, t);
     }
     HistoryRowResponse {
         row,
