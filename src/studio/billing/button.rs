@@ -20,7 +20,7 @@ pub(super) fn plan_button(ui: &mut Ui, t: &Tokens, b: PlanButton<'_>, w: f32) ->
         (t.colors.card_hover, t.colors.muted_foreground, None)
     };
     paint_button_chrome(ui, rect, t, fill, border);
-    let wgt = if b.kind == ButtonKind::Secondary || !b.enabled {
+    let wgt = if !matches!(b.kind, ButtonKind::Primary | ButtonKind::Danger) || !b.enabled {
         t.typography.weight_medium
     } else {
         t.typography.weight_semibold

@@ -1,7 +1,7 @@
 //! The fixed-kind text button functions.
 //!
 //! [`text_button`], [`icon_text_button`] and their sized and stateful forms
-//! pick a look from three [`ButtonKind`]s. They are thin wrappers over
+//! pick a look from four [`ButtonKind`]s. They are thin wrappers over
 //! [`Button`]: reach for the builder when you need a variant, size or option
 //! they do not offer.
 use super::*;
@@ -23,6 +23,8 @@ pub enum ButtonKind {
     /// `danger` fill: the confirming step of an action that moves or removes
     /// data ("Uninstall now", "Repair").
     Danger,
+    /// No fill or border, muted ink and a light wash on hover: a quiet inline action ("+ Address line 2").
+    Ghost,
 }
 
 /// Fill / ink / border for a [`ButtonKind`] at hover factor `hv`. Shared by
@@ -48,6 +50,11 @@ pub(crate) fn button_visuals(
         ButtonKind::Danger => (
             lerp_color(t.colors.destructive, t.colors.destructive_hover, hv),
             t.colors.destructive_foreground,
+            None,
+        ),
+        ButtonKind::Ghost => (
+            t.colors.row_hover.gamma_multiply(hv),
+            t.colors.muted_foreground,
             None,
         ),
     }
@@ -97,7 +104,7 @@ pub(crate) fn button_galley(
 ) -> std::sync::Arc<egui::Galley> {
     match size {
         Some(ButtonSize::Sm) => {
-            let w = if kind != ButtonKind::Secondary {
+            let w = if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) {
                 t.typography.weight_semibold
             } else {
                 t.typography.weight_medium
@@ -231,8 +238,7 @@ pub fn text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    Button::new(label)
-        .variant(kind_variant(kind))
+    kind_button(Button::new(label), kind, t)
         .height(height)
         .show(ui, t)
 }
@@ -320,9 +326,7 @@ pub fn icon_text_button(
     label: &str,
     height: f32,
 ) -> Response {
-    let mut button = Button::new(label)
-        .variant(kind_variant(kind))
-        .height(height);
+    let mut button = kind_button(Button::new(label), kind, t).height(height);
     if !icon.is_empty() {
         button = button.leading_icon(icon).glyph_size(height * 0.46);
     }
@@ -367,11 +371,9 @@ pub fn icon_text_button_sized(
 }
 
 fn sized_button<'a>(label: &'a str, kind: ButtonKind, size: ButtonSize, t: &Tokens) -> Button<'a> {
-    let mut button = Button::new(label)
-        .variant(kind_variant(kind))
-        .size(named_size(size));
+    let mut button = kind_button(Button::new(label), kind, t).size(named_size(size));
     if size == ButtonSize::Sm {
-        let weight = if kind != ButtonKind::Secondary {
+        let weight = if matches!(kind, ButtonKind::Primary | ButtonKind::Danger) {
             t.typography.weight_semibold
         } else {
             t.typography.weight_medium
@@ -386,6 +388,17 @@ fn kind_variant(kind: ButtonKind) -> ActionVariant {
         ButtonKind::Primary => ActionVariant::Default,
         ButtonKind::Secondary => ActionVariant::Secondary,
         ButtonKind::Danger => ActionVariant::Destructive,
+        ButtonKind::Ghost => ActionVariant::Ghost,
+    }
+}
+
+/// `b` with the variant of `kind`; a Ghost button also gets muted ink.
+fn kind_button<'a>(b: Button<'a>, kind: ButtonKind, t: &Tokens) -> Button<'a> {
+    let b = b.variant(kind_variant(kind));
+    if kind == ButtonKind::Ghost {
+        b.ink(t.colors.muted_foreground)
+    } else {
+        b
     }
 }
 
@@ -393,5 +406,24 @@ fn named_size(size: ButtonSize) -> ActionSize {
     match size {
         ButtonSize::Sm => ActionSize::Sm,
         ButtonSize::Md => ActionSize::Default,
+    }
+}
+
+#[cfg(all(test, feature = "studio"))]
+mod tests {
+    use super::*;
+
+    /// Ghost has no fill or border at rest, muted ink, and a `row_hover` wash on hover.
+    #[test]
+    fn ghost_visuals() {
+        for t in [Tokens::dark(), Tokens::light()] {
+            let (fill, ink, border) = button_visuals(&t, ButtonKind::Ghost, 0.0);
+            assert_eq!(fill.a(), 0);
+            assert_eq!(ink, t.colors.muted_foreground);
+            assert_eq!(border, None);
+            let (fill, _, border) = button_visuals(&t, ButtonKind::Ghost, 1.0);
+            assert_eq!(fill, t.colors.row_hover);
+            assert_eq!(border, None);
+        }
     }
 }

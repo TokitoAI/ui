@@ -4,6 +4,10 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Stacked field labels (`FieldLayout::Vertical`, and `Responsive` when it stacks, and `field_label`) are now 12 pt medium in muted ink; side labels are unchanged.
+
+- `ButtonKind::Ghost`: a text button with no fill or border, in muted ink, for quiet inline actions.
+
 - `studio::settings_section_info` adds an info icon after a settings section label; its tooltip shows on hover and keyboard focus.
 
 - `studio::settings_section_info_first` is that heading with nothing above it, for the first section under a page title.
