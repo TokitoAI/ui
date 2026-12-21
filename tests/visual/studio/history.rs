@@ -995,6 +995,49 @@ fn down_skips_a_disabled_run_longer_than_the_window() {
 }
 
 #[test]
+fn a_pending_move_stops_when_focus_leaves_the_list() {
+    let t = Tokens::dark();
+    let items = long_items(5000);
+    let mut h = testing::builder(t)
+        .with_size(vec2(320.0, 400.0))
+        .build_ui_state(
+            move |ui, st: &mut Win| {
+                let _ = ui.add(egui::Button::new("Outside"));
+                st.window =
+                    history_list_window(ui, &t, "versions", "Versions", &items, |list, i| {
+                        if items[i] == HistoryItem::Day {
+                            list.day(&format!("Day {i}"));
+                            return;
+                        }
+                        let title = format!("Row {i}");
+                        let _ = list.row(
+                            HistoryRowView::new(HistoryMark::Named, &title)
+                                .enabled(!(2..100).contains(&i)),
+                        );
+                    });
+            },
+            Win::default(),
+        );
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    // Items 2..100 are off, so ArrowDown walks several passes to Row 101.
+    h.key_press(Key::ArrowDown);
+    h.run_steps(1);
+    // Still walking: the target row is not focused yet.
+    assert!(h
+        .query_by_role_and_label(Role::ListBoxOption, "Row 101")
+        .is_none_or(|n| !n.is_focused()));
+    h.get_by_label("Outside").focus();
+    h.run_steps(40);
+    assert!(h.get_by_label("Outside").is_focused());
+    assert!(h
+        .query_by_role_and_label(Role::ListBoxOption, "Row 101")
+        .is_none_or(|n| !n.is_focused()));
+}
+
+#[test]
 fn page_down_into_a_disabled_tail_lands_on_the_last_enabled_row() {
     let items = long_items(60); // 57 rows; the last three (items 57..=59) are off
     let rows = row_items(&items);
