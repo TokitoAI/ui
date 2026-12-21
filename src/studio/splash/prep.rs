@@ -168,8 +168,9 @@ pub fn build_mask(parts: &[PartGeom; 3]) -> Vec<u8> {
 }
 
 impl Prep {
-    /// Decodes the textures and builds the mask for the real parts (tests).
-    #[cfg(test)]
+    /// Decodes the textures and builds the mask for the real parts (the macOS
+    /// offscreen GL test).
+    #[cfg(all(test, target_os = "macos"))]
     pub fn load_for_test() -> Self {
         prepare(&super::geom::parts())
     }
