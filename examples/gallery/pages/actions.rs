@@ -14,6 +14,14 @@ impl Gallery {
                 "Secondary",
                 t.sizes.control_md,
             );
+            ui.add_space(t.spacing.s2);
+            c::text_button(
+                ui,
+                t,
+                c::ButtonKind::Ghost,
+                "+ Address line 2",
+                t.sizes.control_md,
+            );
             ui.add_space(t.spacing.s3);
             c::icon_button(
                 ui,

@@ -258,7 +258,8 @@ impl<'a> Control<'a> {
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldLayout {
-    /// The label sits above the control. The default.
+    /// The label sits above the control, small (12 pt medium) and muted. The
+    /// default.
     #[default]
     Vertical,
     /// The label sits beside the control, in the reading direction.
@@ -452,6 +453,9 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// control is required. [`field`] calls this for you; call it yourself to
 /// place the label away from the control.
 ///
+/// This is the stacked label: 12 pt medium in muted ink. A label that sits
+/// beside the control is drawn by [`field`] in the Body style instead.
+///
 /// Clicking an enabled label moves focus to the control. The label itself is
 /// not a Tab stop. A disabled control gets a muted label that ignores clicks.
 ///
@@ -473,7 +477,27 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// # });
 /// ```
 pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
-    label_row(ui, t, c, 0.0)
+    label_row(ui, t, c, 0.0, true)
+}
+/// The (size, weight, colour) of a stacked label: small, medium, muted. The
+/// side label is not styled here: it keeps the Body text style.
+fn stacked_label_style(t: &Tokens, enabled: bool) -> (f32, f32, egui::Color32) {
+    let color = if enabled {
+        t.colors.muted_foreground
+    } else {
+        t.colors.disabled_foreground
+    };
+    (t.typography.small, t.typography.weight_medium, color)
+}
+/// The colour of a label: [`stacked_label_style`] when `stacked`, `foreground` otherwise.
+fn label_color(t: &Tokens, stacked: bool, enabled: bool) -> egui::Color32 {
+    if stacked {
+        stacked_label_style(t, enabled).2
+    } else if enabled {
+        t.colors.foreground
+    } else {
+        t.colors.disabled_foreground
+    }
 }
 /// The key under which a multi-line editor records the height of its first line, so a label drawn
 /// beside it can be centred on that line rather than on the whole editor.
@@ -481,28 +505,36 @@ pub(super) fn first_row_key(id: Id) -> Id {
     id.with("first-row-height")
 }
 /// [`field_label`] in a row at least `min_height` tall, with the text centred in the row.
-fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32) -> Response {
+/// A `stacked` label is small and muted; a side label is Body in `foreground`.
+fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, stacked: bool) -> Response {
     let enabled = c.enabled && ui.is_enabled();
-    let color = if enabled {
-        t.colors.foreground
-    } else {
-        t.colors.disabled_foreground
-    };
+    let color = label_color(t, stacked, enabled);
     let text = if c.required {
         format!("{} *", c.name)
     } else {
         c.name.to_owned()
     };
-    let galley = ui.painter().layout(
-        text,
-        egui::TextStyle::Body.resolve(ui.style()),
-        color,
-        ui.available_width(),
-    );
-    let (_, rect) = ui.allocate_space(focus::target(
-        t,
-        egui::vec2(galley.size().x, galley.size().y.max(min_height)),
-    ));
+    let galley = if stacked {
+        let (size, weight, _) = stacked_label_style(t, enabled);
+        theme::weighted_galley(ui, &text, size, weight, color)
+    } else {
+        ui.painter().layout(
+            text,
+            egui::TextStyle::Body.resolve(ui.style()),
+            color,
+            ui.available_width(),
+        )
+    };
+    // A stacked label is as big as its text: the control under it is the real target.
+    let size = if stacked {
+        galley.size()
+    } else {
+        focus::target(
+            t,
+            egui::vec2(galley.size().x, galley.size().y.max(min_height)),
+        )
+    };
+    let (_, rect) = ui.allocate_space(size);
     let r = ui.interact(
         rect,
         c.id.with("label"),
@@ -571,6 +603,9 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32) -> Respo
 /// Draws a label, a control, its description and its validation message as
 /// one field. `body` receives a copy of the control to hand to an editor.
 ///
+/// A label above the control is small and muted (see [`field_label`]); a
+/// label beside it is Body in `foreground`.
+///
 /// Under the control the field draws `description` in muted text, then the
 /// [`Validation::Invalid`] message in the `destructive` colour. Use
 /// [`FieldOptions::layout`] to put the label beside the control.
@@ -632,7 +667,7 @@ pub fn field<R>(
                 let first_row = ui
                     .data(|d| d.get_temp::<f32>(first_row_key(c.id)))
                     .unwrap_or_else(|| c.size.height(t));
-                label_row(ui, t, &c, first_row);
+                label_row(ui, t, &c, first_row, false);
             } else {
                 field_label(ui, t, &c);
             }
