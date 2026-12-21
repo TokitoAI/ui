@@ -119,7 +119,7 @@ pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
     if !response.enabled() || !response.has_focus() {
         return false;
     }
-    let key = egui::Id::unique("tokito_ui.keyboard_focus");
+    let key = modality_key();
     let modality = ui.input(|i| {
         i.raw.events.iter().rev().find_map(|e| match e {
             egui::Event::PointerButton { pressed: true, .. } => Some(false),
@@ -135,6 +135,16 @@ pub fn is_focus_visible(ui: &Ui, response: &Response) -> bool {
         }
         d.get_temp::<bool>(key).unwrap_or(true)
     })
+}
+
+fn modality_key() -> egui::Id {
+    egui::Id::unique("tokito_ui.keyboard_focus")
+}
+
+/// Records that focus came from the pointer, so a control a click focuses
+/// shows no ring until the next key press or assistive action.
+pub(crate) fn note_pointer_focus(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(modality_key(), false));
 }
 
 /// How far the focus ring reaches past a control's edge: `sizes.ring_offset`

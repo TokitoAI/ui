@@ -956,6 +956,7 @@ fn run<R>(
     }
     if enabled && !searching && response.clicked() {
         response.request_focus();
+        crate::focus::note_pointer_focus(&ctx);
     }
 
     let frame = surface_frame(t, Surface::Menu);
