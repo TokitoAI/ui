@@ -203,6 +203,19 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
 /// ```
 pub fn settings_section_info(ui: &mut Ui, t: &Tokens, title: &str, info: &str) -> Response {
     ui.add_space(t.spacing.s5);
+    settings_section_info_first(ui, t, title, info)
+}
+
+/// [`settings_section_info`] with nothing above it.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section_info_first, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section_info_first(ui, &t, "Credits", "Credits pay for Tokito AI runs.");
+/// # });
+/// ```
+pub fn settings_section_info_first(ui: &mut Ui, t: &Tokens, title: &str, info: &str) -> Response {
     let g = weighted_galley(
         ui,
         title,

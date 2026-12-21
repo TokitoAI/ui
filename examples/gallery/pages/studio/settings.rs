@@ -127,5 +127,8 @@ fn page(ui: &mut egui::Ui, t: &Tokens) {
                 let _ = settings_value(ui, t, "Visa ending 4242");
             });
         });
+        // The same heading with nothing above it; the gap comes from the caller.
+        ui.add_space(t.spacing.s5);
+        settings_section_info_first(ui, t, "Usage", "Usage counts runs this month.");
     });
 }
