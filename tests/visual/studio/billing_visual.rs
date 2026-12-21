@@ -598,3 +598,49 @@ fn billing_visual() {
         });
     });
 }
+
+fn price_harness(t: Tokens, large: bool) -> egui_kittest::Harness<'static> {
+    let mut h = testing::builder(t)
+        .with_size(vec2(400.0, 120.0))
+        .build_ui(move |ui| {
+            if large {
+                price_value_large(ui, &t, "₹1,785", "for 1,500 credits");
+            } else {
+                price_value(ui, &t, "₹1,785", "for 1,500 credits");
+            }
+        });
+    h.run_steps(4);
+    h
+}
+
+const PRICE_SAID: &str = "₹1,785 for 1,500 credits";
+
+#[test]
+fn the_large_price_is_taller_than_the_row_price() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    for t in [Tokens::dark(), Tokens::light()] {
+        let small = price_harness(t, false)
+            .get_by_role_and_label(Role::Label, PRICE_SAID)
+            .rect()
+            .height();
+        let large = price_harness(t, true)
+            .get_by_role_and_label(Role::Label, PRICE_SAID)
+            .rect()
+            .height();
+        assert!(
+            large >= small + t.typography.title - t.typography.label - 1.0,
+            "large {large} vs row {small}"
+        );
+    }
+}
+
+#[test]
+fn the_large_price_reads_as_one_label() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = price_harness(t, true);
+        assert!(h.query_by_role_and_label(Role::Label, PRICE_SAID).is_some());
+    }
+}

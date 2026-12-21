@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `studio::price_value_large` shows a dialog's total price at the title size.
+
 - Added optional decorative edge colours and `Tokens::with_quiet_surfaces()`. Preview Quiet dark or Quiet light in the gallery. Existing themes keep their default borders.
 
 - Added the `splash` feature: `studio::SplashIntro` plays the animated Tokito loading screen, a circuit fly-out that ends in the lockup, and docks it into the app's brand tile when the host is ready. It draws its 3D opening with `egui_glow`, so run the host on the glow renderer. `brand_tile` now keeps the position of its mark for the dock, and the brand mark is a sharper 225 by 240 image with its ring, drawn with mipmaps.
