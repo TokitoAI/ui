@@ -177,7 +177,9 @@ pub fn presence_colour(t: &Tokens, member: &PresenceMember<'_>) -> Color32 {
 }
 
 /// The accessible name of an avatar: the name, then where they are, then each
-/// state word (idle, away, editing, following you), comma separated.
+/// state word (idle, away, editing, following you), comma separated. The
+/// "editing" word is left out only when the where-text already contains it
+/// (compared without case), so a place such as "on sheet two" keeps it.
 pub(crate) fn presence_accessible_name(labels: &StudioLabels, m: &PresenceMember<'_>) -> String {
     let mut s = match m.where_text {
         Some(w) => fill(&labels.presence_member, &[("name", m.name), ("where", w)]),
@@ -186,7 +188,7 @@ pub(crate) fn presence_accessible_name(labels: &StudioLabels, m: &PresenceMember
     let words = [
         (m.activity == PresenceActivity::Idle, &labels.presence_idle),
         (m.activity == PresenceActivity::Away, &labels.presence_away),
-        (m.editing, &labels.presence_editing),
+        (editing_word_needed(labels, m), &labels.presence_editing),
         (m.follows_you, &labels.presence_following_you),
     ];
     for (on, word) in words {
@@ -196,6 +198,16 @@ pub(crate) fn presence_accessible_name(labels: &StudioLabels, m: &PresenceMember
         }
     }
     s
+}
+
+/// Whether a name says "editing": they are editing and the where-text does not
+/// already contain the editing word (compared without case).
+pub(crate) fn editing_word_needed(labels: &StudioLabels, m: &PresenceMember<'_>) -> bool {
+    m.editing
+        && !m.where_text.is_some_and(|w| {
+            w.to_lowercase()
+                .contains(&labels.presence_editing.to_lowercase())
+        })
 }
 
 /// Diameter of the state badge (away, follows you) on an avatar of diameter

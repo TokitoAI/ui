@@ -125,6 +125,33 @@ fn presence_avatar_shows_every_state() {
 }
 
 #[test]
+fn a_where_text_stands_in_for_the_editing_word() {
+    let t = Tokens::dark();
+    let s = t.studio.presence.slots;
+    let h = row(
+        t,
+        vec![
+            PresenceMember::person(1, "Afnan Khan", s[1])
+                .where_text(Some("editing R4"))
+                .editing(true),
+            PresenceMember::person(2, "Grace Hopper", s[2]).editing(true),
+        ],
+        30.0,
+    );
+    assert!(
+        h.query_by_label("Afnan Khan, editing R4").is_some(),
+        "the name says editing once"
+    );
+    assert!(h
+        .query_by_label("Afnan Khan, editing R4, editing")
+        .is_none());
+    assert!(
+        h.query_by_label("Grace Hopper, editing").is_some(),
+        "without a where-text the word stays"
+    );
+}
+
+#[test]
 fn idle_and_away_avatars_are_faded_but_their_badges_are_not() {
     for t in [Tokens::dark(), Tokens::light()] {
         let f = fixture_7(&t);
@@ -1123,4 +1150,47 @@ fn nobody_else_takes_no_room_and_draws_no_group() {
     let h = stack(t, [260.0, 60.0], vec![f[7]], 4, false);
     assert_eq!(h.state().rect.size(), egui::Vec2::ZERO);
     assert!(h.query_by_label("People in this design").is_none());
+}
+
+#[test]
+fn a_place_only_where_text_keeps_the_editing_word_and_a_saying_one_does_not() {
+    let t = Tokens::dark();
+    let s = t.studio.presence.slots;
+    let members = vec![
+        PresenceMember::person(1, "Ada Lovelace", s[1]),
+        PresenceMember::person(2, "Alan Turing", s[2]),
+        PresenceMember::person(3, "Barbara Liskov", s[3]),
+        PresenceMember::person(4, "Edsger Dijkstra", s[4]),
+        PresenceMember::person(5, "Afnan Khan", s[5])
+            .where_text(Some("on sheet two"))
+            .editing(true),
+        PresenceMember::person(6, "Grace Hopper", s[0])
+            .where_text(Some("Editing sheet two"))
+            .editing(true),
+    ];
+    // The avatars.
+    let h = row(t, members[4..].to_vec(), 30.0);
+    assert!(
+        h.query_by_label("Afnan Khan, on sheet two, editing")
+            .is_some(),
+        "a place keeps the editing word"
+    );
+    assert!(
+        h.query_by_label("Grace Hopper, Editing sheet two")
+            .is_some(),
+        "a where-text with the word says it once"
+    );
+    // The people list rows.
+    let mut h = stack(t, [420.0, 420.0], members, 4, false);
+    open_list(&mut h, "2 more");
+    assert!(
+        h.query_by_label("Jump to Afnan Khan, on sheet two, editing")
+            .is_some(),
+        "a list row keeps the editing word after a place"
+    );
+    assert!(
+        h.query_by_label("Jump to Grace Hopper, Editing sheet two")
+            .is_some(),
+        "a list row says it once"
+    );
 }

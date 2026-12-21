@@ -13,7 +13,7 @@
 //! t.studio.chip_height = 34.0;
 //! t.studio.saved_duration = std::time::Duration::from_secs(3);
 //! ```
-use egui::Color32;
+use egui::{Color32, Vec2};
 /// A palette for a schematic editor canvas: grid, symbols, wires, labels and
 /// pins. TokitoUI draws no canvas, so no widget in it reads these colours: a
 /// host that draws its own canvas takes them from `t.studio.schematic`, and
@@ -264,6 +264,80 @@ impl Presence {
                 Color32::from_rgb(0xB0, 0x6F, 0x5A), // peach
             ],
             ai: Color32::from_rgb(0x44, 0x47, 0xe2),
+            ..Self::default()
+        }
+    }
+}
+/// Sizes and colours of version history parts: the row's mark and heights, and
+/// the three colours of the Compare-with-now key. [`Default`] is the dark set
+/// and [`History::light`] the light one.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct History {
+    /// Diameter of the mark at a row's start: a person's initials, the AI or a glyph (20).
+    pub mark: f32,
+    /// Height of a row with a second line or an action (48).
+    pub row_two_line: f32,
+    /// Height of a row with one line; at least the 24 pt target size (34).
+    pub row_one_line: f32,
+    /// Compare with now: what exists now and not then, a dashed outline. The same as `colors.success`.
+    pub added: Color32,
+    /// Compare with now: what changed, an outline. The same as `colors.warning`.
+    pub changed: Color32,
+    /// Compare with now: what was there then and is gone now, a ghost. `colors.muted_foreground` at 54% opacity in dark and 69% in light, the lowest that gives 3:1 against `colors.background` (WCAG 1.4.11). The high-contrast presets use their ink at the same opacity.
+    pub removed: Color32,
+    /// Size of a swatch in the Compare-with-now key, which matches the outlines drawn on the canvas (14 × 8).
+    pub swatch: Vec2,
+    /// Width of a swatch's outline (1.5).
+    pub swatch_stroke: f32,
+    /// Length of a dash in the `added` swatch's dashed outline (3).
+    pub swatch_dash: f32,
+    /// Gap between the dashes of the `added` swatch (2).
+    pub swatch_gap: f32,
+}
+impl History {
+    /// Opacity of the `removed` ghost in the dark themes.
+    pub(crate) const REMOVED_ALPHA_DARK: f32 = 0.54;
+    /// Opacity of the `removed` ghost in the light themes.
+    pub(crate) const REMOVED_ALPHA_LIGHT: f32 = 0.69;
+
+    /// The `removed` ghost for text colour `ink` in a dark or light theme.
+    pub(crate) fn removed_for(ink: Color32, dark: bool) -> Color32 {
+        ink.gamma_multiply(if dark {
+            Self::REMOVED_ALPHA_DARK
+        } else {
+            Self::REMOVED_ALPHA_LIGHT
+        })
+    }
+}
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            mark: 20.0,
+            row_two_line: 48.0,
+            row_one_line: 34.0,
+            added: Color32::from_rgb(0x3e, 0xcf, 0x8e),
+            changed: Color32::from_rgb(0xe0, 0xa4, 0x3f),
+            removed: Self::removed_for(Color32::from_rgb(0x9c, 0xa4, 0xb0), true),
+            swatch: Vec2::new(14.0, 8.0),
+            swatch_stroke: 1.5,
+            swatch_dash: 3.0,
+            swatch_gap: 2.0,
+        }
+    }
+}
+impl History {
+    /// The light set: the light theme's success, warning and muted colours.
+    pub fn light() -> Self {
+        Self {
+            added: Color32::from_rgb(0x08, 0x70, 0x44),
+            changed: Color32::from_rgb(0x85, 0x51, 0x00),
+            removed: Self::removed_for(Color32::from_rgb(0x57, 0x60, 0x6f), false),
             ..Self::default()
         }
     }
@@ -519,6 +593,8 @@ pub struct StudioTokens {
     pub kit: KitMetrics,
     /// The presence colours and sizes: avatars, name tags, the follow frame.
     pub presence: Presence,
+    /// The sizes and colours of version history rows and the compare key.
+    pub history: History,
     /// Height of the bar across the top of a canvas (36).
     pub canvas_top_bar_height: f32,
 }
@@ -569,6 +645,7 @@ impl Default for StudioTokens {
             chat: ChatColors::default(),
             kit: KitMetrics::default(),
             presence: Presence::default(),
+            history: History::default(),
             canvas_top_bar_height: 36.0,
         }
     }
@@ -580,6 +657,7 @@ impl StudioTokens {
             schematic: Schematic::light(),
             chat: ChatColors::light(),
             presence: Presence::light(),
+            history: History::light(),
             ..Self::default()
         }
     }

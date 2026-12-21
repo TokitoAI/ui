@@ -335,6 +335,27 @@ labels! {
     follow_accept: "Follow",
     /// Button in the invite pill that declines.
     follow_decline: "Not now",
+    // Version history.
+    /// Description of a history row for the live version.
+    history_mark_current: "Current version",
+    /// Description of a history row for a safety point.
+    history_mark_safety: "Safety point",
+    /// Description of a history row for a named version.
+    history_mark_named: "Named version",
+    /// Description of a history row for a restore.
+    history_mark_restore: "Restore",
+    /// Description of a history row for a change that was not added.
+    history_mark_not_added: "Not added",
+    /// Name of the AI on a history row's mark.
+    history_ai: "Tokito AI",
+    /// Accessible name of the Compare-with-now key.
+    compare_legend: "Compare key",
+    /// Compare key: what exists now and did not then.
+    compare_added: "Added since",
+    /// Compare key: what changed.
+    compare_changed: "Changed since",
+    /// Compare key: what was there then and is gone now.
+    compare_removed: "Removed since",
 }
 
 /// Fill the `{placeholders}` of a label in one left-to-right pass, so a value
