@@ -3,7 +3,8 @@
 //! [`Select`] is the typed builder. [`select`] and [`select_option`] are the
 //! label-driven form the desktop app uses; both run on the same list,
 //! highlight and keyboard code. The list follows the WAI-ARIA select-only
-//! combobox pattern: focus stays on the trigger and the highlight is virtual.
+//! combobox pattern: focus stays on the trigger (or, past eight options, on
+//! the list's search field) and the highlight is virtual.
 //! Past eight options the list opens with a search field that takes focus and
 //! lists the best matches first.
 use super::command::{empty_state, input_row, match_score};
@@ -48,7 +49,8 @@ impl PickerSize {
 #[non_exhaustive]
 pub enum SelectPosition {
     /// The selected option lines up over the trigger (Radix `item-aligned`).
-    /// A list that scrolls, or does not fit, opens below instead.
+    /// A list that scrolls, or does not fit, opens below instead. A list with
+    /// a search field ([`SelectSearch`]) always opens below.
     #[default]
     ItemAligned,
     /// The list opens below the trigger and is at least as wide as it.
@@ -131,7 +133,8 @@ pub struct SelectResponse {
     pub changed: bool,
     /// Whether the list is open after this pass.
     pub open: bool,
-    /// Why the list closed this pass.
+    /// Why the list closed this pass. Tab from the search field closes with
+    /// [`DismissReason::Programmatic`]; focus returns to the trigger.
     pub closed: Option<DismissReason>,
 }
 
@@ -147,9 +150,9 @@ pub struct SelectResponse {
 /// character opens it and jumps to the first option starting with it. Open:
 /// Down, Up, Home, End, PageUp and PageDown move the highlight, typing jumps
 /// to a match, Enter or Space picks it, Alt+Up picks it, Tab picks it and
-/// moves on, Escape closes with the value unchanged. Focus stays on the
-/// trigger the whole time; the highlight is virtual. A click on the trigger
-/// gives it keyboard focus.
+/// moves on, Escape closes with the value unchanged. Without a search field,
+/// focus stays on the trigger the whole time and the highlight is virtual; a
+/// click on such a trigger gives it keyboard focus.
 ///
 /// A Select with more than eight options (see [`SelectSearch`]) opens with a
 /// search field above the options, and the field takes focus. Typing lists the
@@ -874,6 +877,8 @@ fn run<R>(
     };
     if !was_open {
         listbox::reset(&ctx, id);
+        // A fresh opening starts without the last one's undo history.
+        ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(search_id));
     }
     let focused = enabled && ctx.memory(|m| m.has_focus(trigger_id));
     if focused && !was_open {
@@ -1014,16 +1019,16 @@ fn run<R>(
             }),
             None => ctx.data_mut(|d| d.remove::<(f32, f32, bool)>(measure_key)),
         }
-        (inner, outcome.picked)
+        (inner, outcome.picked, outcome.highlighted.is_some())
     });
-    wire_trigger(&response, id, egui::accesskit::HasPopup::Listbox, out.open);
     let (mut is_open, mut closed) = (out.open, out.closed);
+    let had_highlight = out.inner.as_ref().is_some_and(|(_, _, h)| *h);
     if searching && is_open {
-        if tab {
+        if tab && !had_highlight {
             // Tab with nothing to pick: leave the list; focus goes back to the trigger next pass.
             open.set(&ctx, id, false);
             is_open = false;
-            closed = Some(DismissReason::FocusOutside);
+            closed = Some(DismissReason::Programmatic);
         } else {
             crate::a11y::set_has_popup(&ctx, search_id, egui::accesskit::HasPopup::Listbox);
             crate::a11y::set_expanded(&ctx, search_id, true);
@@ -1042,13 +1047,14 @@ fn run<R>(
             }
         }
     }
+    wire_trigger(&response, id, egui::accesskit::HasPopup::Listbox, is_open);
     if searching && is_open {
         ctx.data_mut(|d| d.insert_temp(query_key, query));
     } else {
         ctx.data_mut(|d| d.remove::<String>(query_key));
     }
     let (inner, picked) = match out.inner {
-        Some((inner, picked)) => (Some(inner), picked),
+        Some((inner, picked, _)) => (Some(inner), picked),
         None => (
             body.take()
                 .map(|body| body(None, listbox::List { id }, None)),

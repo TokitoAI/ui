@@ -129,7 +129,6 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
             price.label = "Pro";
             let _ = settings_row(ui, t, price, |ui| {
                 let _ = price_value(ui, t, "₹2,478 a month", "· incl. GST");
-                let _ = price_value_large(ui, t, "₹1,785", "for 1,500 credits");
             });
             let mut link = SettingsRow::default();
             link.label = "Checkout";
@@ -138,5 +137,8 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
             });
         });
         let _ = quiet_line(ui, t, "Projects are in your personal organization for now.");
+        ui.add_space(t.spacing.s2);
+        ui.label("Dialog total");
+        let _ = price_value_large(ui, t, "₹1,785", "for 1,500 credits");
     });
 }
