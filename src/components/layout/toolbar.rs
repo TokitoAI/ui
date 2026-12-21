@@ -297,7 +297,7 @@ impl<'a> Toolbar<'a> {
                     egui::Frame::new()
                         .fill(t.colors.popover)
                         .corner_radius(t.radius.rounding_sm())
-                        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+                        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
                         .inner_margin(egui::Margin::symmetric(
                             t.spacing.s2 as i8,
                             t.spacing.s1 as i8,

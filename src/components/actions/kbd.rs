@@ -104,7 +104,7 @@ fn keycap(ui: &mut Ui, t: &Tokens, label: &str, hidden: bool) -> Response {
     ui.painter().rect_stroke(
         rect,
         t.radius.rounding_xs(),
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         egui::StrokeKind::Inside,
     );
     ui.painter().galley(

@@ -23,12 +23,12 @@ pub fn or_divider(ui: &mut Ui, t: &Tokens, label: &str, width: f32) {
     painter.hline(
         rect.left()..=(rect.left() + seg),
         y,
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
     painter.hline(
         (rect.right() - seg)..=rect.right(),
         y,
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
     painter.text(
         rect.center(),

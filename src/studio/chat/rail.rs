@@ -153,7 +153,7 @@ fn expanded_rail(
     let labels = StudioLabels::get(ui.ctx());
     egui::Frame::new()
         .fill(t.colors.popover)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .inner_margin(egui::Margin::same((t.spacing.s3) as i8))
         .show(ui, |ui| {
             crate::a11y::group(

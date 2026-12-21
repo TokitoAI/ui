@@ -38,7 +38,7 @@ pub fn pill(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same((t.radius.md - t.sizes.stroke) as u8),
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         StrokeKind::Inside,
     );
     ui.painter().galley(

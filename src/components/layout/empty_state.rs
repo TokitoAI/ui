@@ -179,7 +179,10 @@ impl<'a> Empty<'a> {
         };
         let (fill, stroke) = match self.variant {
             EmptyVariant::Default => (Color32::TRANSPARENT, Stroke::NONE),
-            EmptyVariant::Card => (t.colors.card, Stroke::new(t.sizes.stroke, t.colors.border)),
+            EmptyVariant::Card => (
+                t.colors.card,
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
+            ),
             EmptyVariant::Dashed => (Color32::TRANSPARENT, Stroke::NONE),
         };
         let width_id = self.id.with("content_w");
@@ -302,7 +305,7 @@ fn draw_empty_media(
             ui.painter().rect_stroke(
                 rect.shrink(t.sizes.stroke * 0.5),
                 t.radius.rounding_md(),
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                 egui::StrokeKind::Inside,
             );
             ui.painter().text(

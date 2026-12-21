@@ -175,7 +175,7 @@ pub fn action_row(
         painter.rect_stroke(
             chip,
             t.radius.rounding_sm(),
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.icon_edge()),
             egui::StrokeKind::Inside,
         );
         painter.text(

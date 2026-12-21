@@ -242,7 +242,7 @@ pub fn settings_row(
         ui.painter().hline(
             rect.left()..=rect.right(),
             rect.top() + 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     if row.clickable {
@@ -464,7 +464,7 @@ fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
             ui.painter().rect_stroke(
                 rect,
                 CornerRadius::same((t.spacing.s2) as u8),
-                Stroke::new(t.sizes.stroke, t.colors.border),
+                Stroke::new(t.sizes.stroke, t.colors.icon_edge()),
                 StrokeKind::Inside,
             );
             match lead {

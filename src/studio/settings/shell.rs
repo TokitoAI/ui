@@ -90,7 +90,7 @@ pub fn settings_shell(
     ui.painter().vline(
         hairline_x,
         side.top()..=side.bottom(),
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
     let mut side_ui = ui.new_child(
         UiBuilder::new()

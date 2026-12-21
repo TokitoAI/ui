@@ -24,7 +24,7 @@ pub enum Surface {
 pub fn surface_frame(t: &Tokens, surface: Surface) -> Frame {
     let base = Frame::new()
         .fill(t.colors.popover)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border));
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()));
     match surface {
         Surface::Popover => base
             .corner_radius(t.radius.rounding_md())
@@ -40,7 +40,7 @@ pub fn surface_frame(t: &Tokens, surface: Surface) -> Frame {
             .inner_margin(Margin::symmetric(t.spacing.s3 as i8, t.spacing.s1_5 as i8))
             .shadow(t.elevation.sm),
         Surface::Dialog => base
-            .stroke(Stroke::new(t.sizes.stroke, t.colors.border_strong))
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.raised_edge()))
             .corner_radius(t.radius.rounding_lg())
             .inner_margin(Margin::same(t.spacing.s5 as i8))
             .shadow(t.elevation.lg),

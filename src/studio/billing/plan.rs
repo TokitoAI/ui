@@ -240,7 +240,7 @@ fn plan_option_inner(
             .primary
             .gamma_multiply(t.studio.opacity.plan_border)
     } else {
-        t.colors.border
+        t.colors.surface_edge()
     };
     let mut natural = 0.0;
     let mut natural_total = 0.0;

@@ -169,7 +169,7 @@ pub fn usage_meter(ui: &mut Ui, t: &Tokens, m: UsageMeter<'_>) -> Response {
         ui.painter().hline(
             ui.max_rect().left()..=ui.max_rect().left() + full_w,
             top + 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     let inner = Rect::from_min_max(

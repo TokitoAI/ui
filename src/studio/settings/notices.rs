@@ -198,7 +198,7 @@ pub fn notices_view<'a>(
         .expand2(vec2(0.0, t.studio.notice_viewport_margin));
     egui::Frame::new()
         .fill(t.colors.card)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .corner_radius(t.radius.rounding_md())
         .inner_margin(egui::Margin::ZERO)
         .show(ui, |ui| {
@@ -326,7 +326,7 @@ fn paint_notice(
         ui.painter().hline(
             rect.left()..=rect.right(),
             rect.top() + 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     let focused = response.has_focus();
@@ -454,7 +454,7 @@ fn paint_notice(
         panel,
         t.radius.rounding_sm(),
         t.colors.background,
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         StrokeKind::Inside,
     );
     // Licence text is Latin prose: it reads from the left in either direction.

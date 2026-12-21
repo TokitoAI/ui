@@ -248,6 +248,30 @@ impl Default for Elevation {
 /// Identity tint for textures. This is a multiplicative colour, independent of theme.
 pub(crate) const TEXTURE_TINT: Color32 = Color32::WHITE;
 
+/// Decorative outlines for passive surfaces, separate from control and focus colours.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct SurfaceEdges {
+    /// Card outlines, panel boundaries and row dividers.
+    pub normal: Color32,
+    /// Elevated windows and emphasized surfaces.
+    pub raised: Color32,
+    /// Frames around decorative icons inside cards.
+    pub icon: Color32,
+}
+
+impl SurfaceEdges {
+    /// Sets the normal, raised and decorative icon outlines.
+    pub const fn new(normal: Color32, raised: Color32, icon: Color32) -> Self {
+        Self {
+            normal,
+            raised,
+            icon,
+        }
+    }
+}
+
 /// Semantic colours: surfaces, text, borders, status colours and the colours of
 /// individual controls.
 ///
@@ -297,6 +321,9 @@ pub struct Colors {
     pub info: Color32,
     /// Default hairline colour: card, input and table borders, and egui's border for inactive and non-interactive widgets.
     pub border: Color32,
+    /// Optional decorative colours. When absent, surfaces follow `border` and `border_strong`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub surface_edges: Option<SurfaceEdges>,
     /// Colour of the keyboard focus ring.
     pub ring: Color32,
     /// First series colour of a chart; the series colours cycle through `chart_1` to `chart_8` in order.
@@ -385,6 +412,7 @@ impl Default for Colors {
             info_soft: Color32::from_rgb(0x12, 0x28, 0x40),
             destructive_foreground: Color32::from_rgb(0x19, 0x04, 0x08),
             info: Color32::from_rgb(0x83, 0xbc, 0xff),
+            surface_edges: None,
             border: Color32::from_rgb(0x71, 0x76, 0x80),
             ring: Color32::from_rgb(0x49, 0xdb, 0xc7),
             chart_1: Color32::from_rgb(0x49, 0xdb, 0xc7),
@@ -426,6 +454,21 @@ impl Default for Colors {
     }
 }
 impl Colors {
+    /// Outline for ordinary panels and separators.
+    pub fn surface_edge(&self) -> Color32 {
+        self.surface_edges.map_or(self.border, |e| e.normal)
+    }
+
+    /// Outline for raised surfaces such as windows.
+    pub fn raised_edge(&self) -> Color32 {
+        self.surface_edges.map_or(self.border_strong, |e| e.raised)
+    }
+
+    /// Outline for an icon tile inside another surface.
+    pub fn icon_edge(&self) -> Color32 {
+        self.surface_edges.map_or(self.border, |e| e.icon)
+    }
+
     /// Returns the light palette.
     ///
     /// [`Tokens::light`] uses it. The dark palette is [`Colors::default`].
@@ -443,6 +486,7 @@ impl Colors {
             info_soft: Color32::from_rgb(0xe6, 0xf2, 0xff),
             destructive_foreground: Color32::from_rgb(0xff, 0xff, 0xff),
             info: Color32::from_rgb(0x15, 0x4f, 0x9e),
+            surface_edges: None,
             border: Color32::from_rgb(0x77, 0x7f, 0x8b),
             ring: Color32::from_rgb(0x00, 0x5f, 0x9e),
             chart_1: Color32::from_rgb(0x00, 0x6e, 0x5d),
@@ -1094,6 +1138,36 @@ pub struct Tokens {
     pub studio: crate::studio::StudioTokens,
 }
 impl Tokens {
+    /// Softens decorative edges while retaining control, selection and focus colours.
+    /// High-contrast presets and explicit surface edges are left unchanged. All built-in presets opt out by default.
+    ///
+    /// ```
+    /// let theme = tokito_ui::Tokens::dark().with_quiet_surfaces();
+    /// assert_ne!(theme.colors.surface_edge(), theme.colors.border);
+    /// ```
+    pub fn with_quiet_surfaces(mut self) -> Self {
+        if self.colors.surface_edges.is_none() && matches!(self.base, Preset::Dark | Preset::Light)
+        {
+            let (normal, raised) = if self.colors.dark {
+                (
+                    Color32::from_rgb(0x24, 0x26, 0x2d),
+                    Color32::from_rgb(0x36, 0x39, 0x43),
+                )
+            } else {
+                (
+                    Color32::from_rgb(0xe2, 0xe6, 0xec),
+                    Color32::from_rgb(0xc7, 0xcd, 0xd7),
+                )
+            };
+            self.colors.surface_edges = Some(SurfaceEdges {
+                normal,
+                raised,
+                icon: Color32::TRANSPARENT,
+            });
+        }
+        self
+    }
+
     /// Smallest pointer target in logical points: 24. [`Sizes::target_size`]
     /// defaults to it, and `crate::focus::target` never goes below it.
     pub const MIN_TARGET: f32 = 24.0;

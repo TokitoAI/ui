@@ -395,7 +395,7 @@ impl Accordion {
                         );
                         ui.painter().line_segment(
                             [sep.left_center(), sep.right_center()],
-                            Stroke::new(t.sizes.stroke, t.colors.border),
+                            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                         );
                     }
                     AccordionVariant::Bordered => {
@@ -407,7 +407,7 @@ impl Accordion {
                             );
                             ui.painter().line_segment(
                                 [sep.left_center(), sep.right_center()],
-                                Stroke::new(t.sizes.stroke, t.colors.border),
+                                Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                             );
                         }
                     }
@@ -415,7 +415,7 @@ impl Accordion {
                         egui::Frame::new()
                             .fill(t.colors.card)
                             .corner_radius(t.radius.rounding_md())
-                            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+                            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -437,7 +437,7 @@ impl Accordion {
                         egui::Frame::new()
                             .fill(t.colors.card)
                             .corner_radius(t.radius.rounding_md())
-                            .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+                            .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.spacing_mut().item_spacing.y = 0.0;

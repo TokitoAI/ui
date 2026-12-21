@@ -759,13 +759,13 @@ fn paint_table(
         painter.hline(
             header.x_range(),
             header.top() + 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
     }
     painter.hline(
         header.x_range(),
         header.bottom() - 0.5,
-        Stroke::new(t.sizes.stroke, t.colors.border),
+        Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
     );
     let header_row = ui.new_child(
         UiBuilder::new()
@@ -922,7 +922,7 @@ fn paint_table(
                 p.hline(
                     rect.x_range(),
                     rule,
-                    Stroke::new(t.sizes.stroke, t.colors.border),
+                    Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
                 );
             }
             if is_selected && reveal_selected {
@@ -1014,7 +1014,7 @@ fn paint_table(
         painter.hline(
             rect.x_range(),
             rect.top() + 0.5,
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
         );
         let inner = rect.shrink2(vec2(cell_padding, 0.0));
         let mut child = ui.new_child(
@@ -1032,7 +1032,7 @@ fn paint_table(
         ui.painter().rect_stroke(
             outer,
             t.radius.rounding_md(),
-            Stroke::new(t.sizes.stroke, t.colors.border),
+            Stroke::new(t.sizes.stroke, t.colors.surface_edge()),
             egui::StrokeKind::Inside,
         );
     }

@@ -59,7 +59,7 @@ pub fn inline_notice(ui: &mut Ui, t: &Tokens, glyph: &str, text: &str, dismissib
     let cap_y = crate::theme::cap_center_y(&probe, egui::pos2(0.0, (row_h - probe.size().y) / 2.0));
     let frame = egui::Frame::new()
         .fill(t.colors.card)
-        .stroke(Stroke::new(t.sizes.stroke, t.colors.border))
+        .stroke(Stroke::new(t.sizes.stroke, t.colors.surface_edge()))
         .corner_radius(t.radius.rounding_sm())
         .inner_margin(margin)
         .show(ui, |ui| {
