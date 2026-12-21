@@ -708,3 +708,69 @@ fn facts_stack_in_a_narrow_card() {
         case.snapshot(&mut h, "studio/facts_stack_in_a_narrow_card");
     });
 }
+
+const SECTION_INFO: &str = "Credits pay for Tokito AI runs.";
+
+fn section_info_harness(palette: Tokens, dir: tokito_ui::theme::Direction) -> Harness<'static> {
+    let t = palette;
+    let mut h = testing::builder(palette)
+        .with_size(egui::vec2(420.0, 80.0))
+        .build_ui(move |ui| {
+            tokito_ui::theme::set_direction(ui.ctx(), dir);
+            let _ = settings_section_info(ui, &t, "Credits", SECTION_INFO);
+        });
+    h.run_steps(4);
+    h
+}
+
+/// The info icon sits right after the label, and the label is a heading.
+#[test]
+fn the_section_info_icon_sits_after_the_label() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = section_info_harness(t, tokito_ui::theme::Direction::Ltr);
+        h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+        let button = h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+        let (_, text_right) = testing::text_span(&h, "Credits");
+        assert!(
+            button.rect().left() >= text_right,
+            "icon after the label: {:?} {text_right}",
+            button.rect()
+        );
+        assert!(
+            button.rect().left() < text_right + 13.0 * 8.0,
+            "icon right next to the label: {:?} {text_right}",
+            button.rect()
+        );
+    }
+}
+
+/// Keyboard focus on the icon shows the explanation.
+#[test]
+fn the_section_info_shows_on_keyboard_focus() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = section_info_harness(t, tokito_ui::theme::Direction::Ltr);
+        assert!(h.query_by_role(egui::accesskit::Role::Tooltip).is_none());
+        h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO)
+            .focus();
+        h.run_steps(4);
+        h.get_by_role(egui::accesskit::Role::Tooltip);
+    }
+}
+
+/// Under RTL the icon is on the left of the label, which starts at the right.
+#[test]
+fn the_section_info_mirrors_under_rtl() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = section_info_harness(t, tokito_ui::theme::Direction::Rtl);
+        let button = h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+        let heading = h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+        // The label ("Credits") is about 40 wide and starts at the heading's right edge.
+        assert!(
+            button.rect().right() <= heading.rect().right() - 30.0
+                && button.rect().left() >= heading.rect().left(),
+            "icon before the label: {:?} {:?}",
+            button.rect(),
+            heading.rect()
+        );
+    }
+}
