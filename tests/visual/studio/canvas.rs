@@ -831,6 +831,50 @@ fn the_canvas_top_bar_is_36_tall_with_a_line_under_it() {
 }
 
 #[test]
+fn the_canvas_top_bar_text_stays_on_one_line() {
+    let t = Tokens::dark();
+    let long = format!("Viewing {}", "x".repeat(200));
+    let mut h = testing::builder(t)
+        .with_size(vec2(240.0, 60.0))
+        .build_ui_state(
+            move |ui, bar: &mut Bar| {
+                let r = canvas_top_bar(
+                    ui,
+                    &t,
+                    "text_bar",
+                    "Version preview",
+                    |ui| {
+                        let _ = canvas_top_bar_text(ui, &t, &long);
+                    },
+                    |ui| {
+                        let _ = Button::new("Restore").size(ActionSize::Sm).show(ui, &t);
+                    },
+                );
+                bar.rect = r.rect;
+            },
+            Bar {
+                rect: Rect::NOTHING,
+            },
+        );
+    h.run_steps(4);
+    let node = h.get_by_label_contains("Viewing");
+    assert_eq!(node.accesskit_node().role(), Role::Label);
+    let bar = h
+        .get_by_role_and_label(Role::Toolbar, "Version preview")
+        .rect();
+    assert!(
+        node.rect().height() <= t.studio.canvas_top_bar_height,
+        "one line: {:?}",
+        node.rect()
+    );
+    assert!(
+        node.rect().right() <= bar.right(),
+        "{:?} stays inside the bar {bar:?}",
+        node.rect()
+    );
+}
+
+#[test]
 fn the_canvas_top_bar_controls_are_tab_stops() {
     let mut h = bar_harness(Tokens::dark(), [640.0, 60.0]);
     h.key_press(egui::Key::Tab);

@@ -63,3 +63,27 @@ pub fn canvas_top_bar(
     })
     .inner
 }
+
+/// The words in a [`canvas_top_bar`]'s leading slot ("Viewing today, 3:40 PM",
+/// "“Bench supply” is in the trash"): `typography.label` in `colors.foreground`
+/// at `weight_medium`, on one line, cut with "…" to the room the bar leaves.
+/// Screen readers read it as a label.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let _ = tokito_ui::studio::canvas_top_bar(ui, &t, "bar", "Version preview",
+///     |ui| { let _ = tokito_ui::studio::canvas_top_bar_text(ui, &t, "Viewing today, 3:40 PM"); },
+///     |_| {});
+/// # });
+/// ```
+pub fn canvas_top_bar_text(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let mut format = crate::theme::text_format(
+        t.typography.label,
+        t.colors.foreground,
+        t.typography.weight_medium,
+    );
+    format.valign = ui.text_valign();
+    let job = egui::text::LayoutJob::single_section(text.to_owned(), format);
+    ui.add(egui::Label::new(job).truncate().selectable(false))
+}

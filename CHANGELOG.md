@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `studio::canvas_top_bar_text` draws the words in a canvas bar's leading slot: label size, foreground, one line, cut to fit.
 - `DataRow::rect` returns the visible rect of a table row, for anchoring a hint or popover to it.
 - `FieldOptions::caption_label(true)` draws a field's label in the caption style (small, upper-case, tracked), the same as `caption_label`. The label still names the control.
 - `studio::name_tag_size` measures a name tag without painting it, so a host can place one above an item or keep it inside a canvas.

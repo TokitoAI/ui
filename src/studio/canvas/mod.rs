@@ -12,6 +12,7 @@
 //! | [`canvas_hint`] | explain a change next to the item that moved |
 //! | [`follow_frame`] | show that you follow someone, or invite you to |
 //! | [`canvas_top_bar`] | mark a mode the canvas is in, such as an old version |
+//! | [`canvas_top_bar_text`] | put the words in a canvas bar's leading slot |
 mod follow;
 mod hint;
 mod name_tag;

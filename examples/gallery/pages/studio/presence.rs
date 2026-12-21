@@ -178,7 +178,7 @@ fn canvas_parts(ui: &mut egui::Ui, t: &Tokens) {
         "gallery_top_bar",
         "Version preview",
         |ui| {
-            ui.label("Viewing Tuesday, 2:14 PM");
+            let _ = canvas_top_bar_text(ui, t, "Viewing Tuesday, 2:14 PM");
         },
         |ui| {
             let _ = Button::new("Back to current")
