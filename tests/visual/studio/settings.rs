@@ -723,6 +723,37 @@ fn section_info_harness(palette: Tokens, dir: tokito_ui::theme::Direction) -> Ha
     h
 }
 
+/// The first info heading starts at the top; the plain one sits `s5` lower.
+#[test]
+fn the_first_section_info_has_no_gap_above() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let top_of = |first: bool| {
+            let content_top = std::cell::Cell::new(0.0_f32);
+            let mut h = testing::builder(t)
+                .with_size(egui::vec2(420.0, 80.0))
+                .build_ui(|ui| {
+                    content_top.set(ui.cursor().top());
+                    if first {
+                        let _ = settings_section_info_first(ui, &t, "Credits", SECTION_INFO);
+                    } else {
+                        let _ = settings_section_info(ui, &t, "Credits", SECTION_INFO);
+                    }
+                });
+            h.run_steps(4);
+            let heading = h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+            h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+            heading.rect().top() - content_top.get()
+        };
+        let first = top_of(true);
+        let plain = top_of(false);
+        assert!(first <= 1.0, "first heading at the content top: {first}");
+        assert!(
+            (plain - first - t.spacing.s5).abs() < 0.01,
+            "plain heading s5 lower: {first} {plain}"
+        );
+    }
+}
+
 /// The info icon sits right after the label, and the label is a heading.
 #[test]
 fn the_section_info_icon_sits_after_the_label() {
