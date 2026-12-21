@@ -14,6 +14,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
 
+- A `Select` with more than eight options opens with a search field that lists the best matches first, so typing "mah" finds Maharashtra. `Select::search` with `SelectSearch` turns it on or off, and `Select::search_placeholder` and `Select::empty_text` set its words. A click on a `Select` now gives it the keyboard, and the key that opens a searchable `Select` starts its search.
+
 ## [1.0.0] - 2026-12-18
 
 The first public release. It has buttons, forms, overlays, layout, data views and feedback components. They share one theme and work with the keyboard and screen readers. From here on, the public API outside the `studio` feature changes only in a major version.

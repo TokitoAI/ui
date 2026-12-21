@@ -9,6 +9,7 @@ use c::{
 struct State {
     fruit: Option<&'static str>,
     zone: Option<usize>,
+    state: Option<&'static str>,
     small: Option<&'static str>,
     invalid: Option<&'static str>,
     language: Option<&'static str>,
@@ -31,6 +32,46 @@ const LANGUAGES: [(&str, &str); 6] = [
     ("swift", "Swift"),
     ("ruby", "Ruby"),
     ("python", "Python"),
+];
+
+const STATES: [&str; 37] = [
+    "Jammu and Kashmir",
+    "Himachal Pradesh",
+    "Punjab",
+    "Chandigarh",
+    "Uttarakhand",
+    "Haryana",
+    "Delhi",
+    "Rajasthan",
+    "Uttar Pradesh",
+    "Bihar",
+    "Sikkim",
+    "Arunachal Pradesh",
+    "Nagaland",
+    "Manipur",
+    "Mizoram",
+    "Tripura",
+    "Meghalaya",
+    "Assam",
+    "West Bengal",
+    "Jharkhand",
+    "Odisha",
+    "Chhattisgarh",
+    "Madhya Pradesh",
+    "Gujarat",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Maharashtra",
+    "Karnataka",
+    "Goa",
+    "Lakshadweep",
+    "Kerala",
+    "Tamil Nadu",
+    "Puducherry",
+    "Andaman and Nicobar",
+    "Telangana",
+    "Andhra Pradesh",
+    "Ladakh",
+    "Other Territory",
 ];
 
 fn fruits(s: &mut SelectUi<'_, &'static str>) {
@@ -115,6 +156,14 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
                 .show(ui, t, |sel| {
                     for (i, zone) in zones.iter().enumerate() {
                         sel.option(i, zone);
+                    }
+                });
+            let _ = Select::new("pickers_state", &mut s.state)
+                .label("State")
+                .placeholder("State")
+                .show(ui, t, |sel| {
+                    for name in STATES {
+                        sel.option(name, name);
                     }
                 });
         });

@@ -226,6 +226,21 @@ pub(super) fn open_at(ctx: &Context, id: Id, start: StartAt) {
     });
 }
 
+/// Start the highlight afresh on the first option and scroll it into view
+/// once it is placed: the rows changed under it (a search query changed).
+pub(super) fn restart_at_first(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            cursor_key(id),
+            Cursor {
+                hl: None,
+                reveal: Reveal::Nearest,
+                start: StartAt::First,
+            },
+        )
+    });
+}
+
 /// Start a pass over the open list `id`. `nav` and `activate` are what the
 /// host consumed this pass.
 pub(super) fn begin(ctx: &Context, id: Id, nav: Option<Nav>, activate: bool) -> List {

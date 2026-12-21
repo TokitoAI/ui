@@ -399,6 +399,7 @@ fn select_long_list_opens_scrolled_to_the_selection() {
                     ui.set_width(240.0);
                     let _ = Select::new("zones", v)
                         .label("Time zone")
+                        .search(SelectSearch::Never)
                         .show(ui, &t, |s| {
                             for i in 0..60 {
                                 s.option(i, &format!("Zone {i:02}"));
@@ -606,4 +607,373 @@ fn select_mirrors_under_right_to_left() {
         );
         case.snapshot(&mut h, "overlays/select-rtl-open");
     });
+}
+
+#[test]
+fn select_click_opened_list_takes_keys() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = fruit_harness(t, Some("apple"));
+        h.run_steps(3);
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(5);
+        assert!(expanded(&h));
+        assert_eq!(highlighted(&h).as_deref(), Some("Apple"));
+        press(&mut h, Key::ArrowDown);
+        assert_eq!(
+            highlighted(&h).as_deref(),
+            Some("Banana"),
+            "an arrow key after a click moves the highlight"
+        );
+        press(&mut h, Key::Enter);
+        assert!(!expanded(&h), "Enter after a click closes the list");
+        assert_eq!(h.state().value, Some("banana"));
+
+        let mut h = fruit_harness(t, Some("apple"));
+        h.run_steps(3);
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(5);
+        h.event(Event::Text("m".into()));
+        h.run_steps(4);
+        assert_eq!(
+            highlighted(&h).as_deref(),
+            Some("Mango"),
+            "a key typed after a click reaches the list"
+        );
+    }
+}
+
+const STATES: [&str; 37] = [
+    "Jammu and Kashmir",
+    "Himachal Pradesh",
+    "Punjab",
+    "Chandigarh",
+    "Uttarakhand",
+    "Haryana",
+    "Delhi",
+    "Rajasthan",
+    "Uttar Pradesh",
+    "Bihar",
+    "Sikkim",
+    "Arunachal Pradesh",
+    "Nagaland",
+    "Manipur",
+    "Mizoram",
+    "Tripura",
+    "Meghalaya",
+    "Assam",
+    "West Bengal",
+    "Jharkhand",
+    "Odisha",
+    "Chhattisgarh",
+    "Madhya Pradesh",
+    "Gujarat",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Maharashtra",
+    "Karnataka",
+    "Goa",
+    "Lakshadweep",
+    "Kerala",
+    "Tamil Nadu",
+    "Puducherry",
+    "Andaman and Nicobar",
+    "Telangana",
+    "Andhra Pradesh",
+    "Ladakh",
+    "Other Territory",
+];
+
+type Picked = Option<&'static str>;
+
+fn state_harness(
+    t: Tokens,
+    value: Picked,
+    search: SelectSearch,
+    n: usize,
+) -> Harness<'static, Picked> {
+    let mut h = testing::builder(t)
+        .with_size([360.0, 480.0])
+        .build_ui_state(
+            move |ui, v: &mut Picked| {
+                ui.set_width(240.0);
+                let _ = Select::new("state", v)
+                    .label("State")
+                    .placeholder("Pick a state")
+                    .search(search)
+                    .show(ui, &t, |s| {
+                        for name in &STATES[..n] {
+                            s.option(*name, name);
+                        }
+                    });
+            },
+            value,
+        );
+    h.run_steps(3);
+    h
+}
+
+fn trigger<'h, S>(h: &'h Harness<'_, S>) -> egui_kittest::Node<'h> {
+    h.get_by_role_and_label(Role::ComboBox, "State")
+}
+
+fn search_field<'h, S>(h: &'h Harness<'_, S>) -> egui_kittest::Node<'h> {
+    h.get_by_role_and_label(Role::ComboBox, "Search")
+}
+
+fn search_highlighted<S>(h: &Harness<'_, S>) -> Option<String> {
+    let active = search_field(h)
+        .accesskit_node()
+        .data()
+        .active_descendant()?;
+    h.query_all_by_role(Role::ListBoxOption)
+        .find(|n| (u128::from(n.accesskit_node().id()) >> 64) as u64 == active.0)
+        .and_then(|n| n.accesskit_node().label())
+}
+
+fn listed<S>(h: &Harness<'_, S>) -> Vec<String> {
+    let mut rows: Vec<_> = h
+        .query_all_by_role(Role::ListBoxOption)
+        .map(|n| {
+            (
+                n.rect().top(),
+                n.accesskit_node().label().unwrap_or_default(),
+            )
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|r| r.1).collect()
+}
+
+fn field_text<S>(h: &Harness<'_, S>) -> String {
+    search_field(h)
+        .accesskit_node()
+        .data()
+        .value()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn state_press<S>(h: &mut Harness<'_, S>, key: Key) {
+    h.key_press(key);
+    h.run_steps(4);
+}
+
+fn state_type<S>(h: &mut Harness<'_, S>, text: &str) {
+    h.event(Event::Text(text.into()));
+    h.run_steps(4);
+}
+
+fn open_by_click<S>(h: &mut Harness<'_, S>) {
+    trigger(h).click();
+    h.run_steps(6);
+}
+
+#[test]
+fn select_search_shows_only_past_eight_options() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = state_harness(t, None, SelectSearch::Auto, 8);
+        open_by_click(&mut h);
+        assert_eq!(h.query_all_by_role(Role::ComboBox).count(), 1);
+        assert!(h.query_by_label("Search").is_none());
+
+        let mut h = state_harness(t, None, SelectSearch::Auto, 9);
+        open_by_click(&mut h);
+        assert_eq!(h.query_all_by_role(Role::ComboBox).count(), 2);
+        assert_eq!(options(&h), 9);
+        state_type(&mut h, "a");
+        assert_eq!(field_text(&h), "a", "the field takes the typed text");
+
+        let mut h = state_harness(t, None, SelectSearch::Always, 3);
+        open_by_click(&mut h);
+        assert!(h.query_by_label("Search").is_some());
+
+        let mut h = state_harness(t, None, SelectSearch::Never, 37);
+        open_by_click(&mut h);
+        assert!(h.query_by_label("Search").is_none());
+    }
+}
+
+#[test]
+fn select_search_ranks_the_best_match_first() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = state_harness(t, None, SelectSearch::Auto, 37);
+        open_by_click(&mut h);
+        state_type(&mut h, "mah");
+        assert_eq!(listed(&h)[0], "Maharashtra");
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Maharashtra"));
+        state_press(&mut h, Key::Enter);
+        assert_eq!(*h.state(), Some("Maharashtra"));
+        assert!(h.query_all_by_role(Role::ListBoxOption).next().is_none());
+        assert!(trigger(&h).is_focused(), "focus returns to the trigger");
+    }
+}
+
+#[test]
+fn select_first_key_on_a_closed_searchable_select_starts_the_search() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = state_harness(t, None, SelectSearch::Auto, 37);
+        // The option count is known after the first pass.
+        trigger(&h).focus();
+        h.run_steps(3);
+        state_type(&mut h, "m");
+        assert_eq!(field_text(&h), "m", "the opening key is not lost");
+        state_type(&mut h, "a");
+        state_type(&mut h, "h");
+        assert_eq!(field_text(&h), "mah");
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Maharashtra"));
+    }
+}
+
+#[test]
+fn select_search_keyboard() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = state_harness(t, None, SelectSearch::Auto, 37);
+        trigger(&h).focus();
+        h.run_steps(3);
+        state_press(&mut h, Key::ArrowDown);
+        h.run_steps(4);
+        assert!(h.query_by_label("Search").is_some(), "Down opens the list");
+        state_type(&mut h, "pradesh");
+        assert_eq!(
+            listed(&h),
+            [
+                "Uttar Pradesh",
+                "Madhya Pradesh",
+                "Andhra Pradesh",
+                "Himachal Pradesh",
+                "Arunachal Pradesh"
+            ]
+        );
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Uttar Pradesh"));
+        state_press(&mut h, Key::ArrowDown);
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Madhya Pradesh"));
+        state_press(&mut h, Key::End);
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Arunachal Pradesh"));
+        state_press(&mut h, Key::Home);
+        assert_eq!(search_highlighted(&h).as_deref(), Some("Uttar Pradesh"));
+        state_type(&mut h, " ");
+        assert_eq!(h.state(), &None, "Space types into the query");
+        assert!(h.query_by_label("Search").is_some());
+        // Back to the unspaced query.
+        state_press(&mut h, Key::Backspace);
+        state_press(&mut h, Key::Home);
+        state_press(&mut h, Key::ArrowDown);
+        state_press(&mut h, Key::Enter);
+        assert_eq!(*h.state(), Some("Madhya Pradesh"));
+        assert!(trigger(&h).is_focused());
+
+        state_press(&mut h, Key::ArrowDown);
+        h.run_steps(4);
+        assert_eq!(field_text(&h), "", "the query starts empty");
+        assert_eq!(
+            search_highlighted(&h).as_deref(),
+            Some("Madhya Pradesh"),
+            "it opens on the selection"
+        );
+        state_type(&mut h, "kera");
+        state_press(&mut h, Key::Tab);
+        assert_eq!(*h.state(), Some("Kerala"), "Tab picks the highlight");
+        assert!(h.query_all_by_role(Role::ListBoxOption).next().is_none());
+        assert!(trigger(&h).is_focused());
+
+        state_press(&mut h, Key::ArrowDown);
+        h.run_steps(4);
+        state_type(&mut h, "goa");
+        state_press(&mut h, Key::Escape);
+        assert_eq!(*h.state(), Some("Kerala"), "Escape keeps the value");
+        assert!(h.query_all_by_role(Role::ListBoxOption).next().is_none());
+        assert!(trigger(&h).is_focused());
+
+        state_press(&mut h, Key::ArrowDown);
+        h.run_steps(4);
+        state_type(&mut h, "zzz");
+        state_press(&mut h, Key::Tab);
+        assert_eq!(*h.state(), Some("Kerala"));
+        assert!(h.query_all_by_role(Role::ListBoxOption).next().is_none());
+    }
+}
+
+#[test]
+fn select_search_flattens_groups_and_keeps_disabled_rows_dim() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size([340.0, 380.0])
+            .build_ui_state(
+                move |ui, v: &mut Picked| {
+                    ui.set_width(240.0);
+                    let _ = Select::new("fruit", v)
+                        .label("Fruit")
+                        .position(SelectPosition::Popper)
+                        .search(SelectSearch::Always)
+                        .show(ui, &t, fruit_list);
+                },
+                None,
+            );
+        h.run_steps(3);
+        h.get_by_role(Role::ComboBox).click();
+        h.run_steps(6);
+        assert_eq!(h.query_all_by_role(Role::Group).count(), 2);
+        h.event(Event::Text("an".into()));
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_role(Role::Group).count(), 0);
+        assert_eq!(listed(&h), ["Banana", "Mango"]);
+        press_any(&mut h, Key::Backspace);
+        press_any(&mut h, Key::Backspace);
+        assert_eq!(h.query_all_by_role(Role::Group).count(), 2);
+
+        h.event(Event::Text("cher".into()));
+        h.run_steps(4);
+        assert_eq!(listed(&h), ["Cherry"]);
+        assert_eq!(
+            search_highlighted_any(&h),
+            None,
+            "a disabled row is skipped"
+        );
+        press_any(&mut h, Key::Enter);
+        assert_eq!(*h.state(), None);
+    }
+}
+
+fn press_any<S>(h: &mut Harness<'_, S>, key: Key) {
+    h.key_press(key);
+    h.run_steps(4);
+}
+
+fn search_highlighted_any<S>(h: &Harness<'_, S>) -> Option<String> {
+    let active = h
+        .get_by_role_and_label(Role::ComboBox, "Search")
+        .accesskit_node()
+        .data()
+        .active_descendant()?;
+    h.query_all_by_role(Role::ListBoxOption)
+        .find(|n| (u128::from(n.accesskit_node().id()) >> 64) as u64 == active.0)
+        .and_then(|n| n.accesskit_node().label())
+}
+
+#[test]
+fn select_search_empty_state_and_accessibility() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = state_harness(t, None, SelectSearch::Auto, 37);
+        open_by_click(&mut h);
+        let field = search_field(&h);
+        assert_eq!(field.accesskit_node().data().role(), Role::ComboBox);
+        assert_eq!(field.accesskit_node().data().is_expanded(), Some(true));
+        assert!(search_highlighted(&h).is_some());
+        assert_eq!(h.query_all_by_role(Role::ListBox).count(), 1);
+        assert_eq!(
+            trigger(&h).accesskit_node().data().is_expanded(),
+            Some(true)
+        );
+        state_type(&mut h, "zzz");
+        assert_eq!(options(&h), 0);
+        assert!(h
+            .query_by_role_and_label(Role::Status, "No results.")
+            .is_some());
+        assert!(testing::painted_text(&h)
+            .iter()
+            .any(|(s, _, _)| s.contains("No results.")));
+        for _ in 0..3 {
+            state_press(&mut h, Key::Backspace);
+        }
+        assert_eq!(options(&h), 37);
+    }
 }
