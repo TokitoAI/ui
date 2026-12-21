@@ -509,22 +509,27 @@ fn a_row_reports_its_rect() {
                     DataColumn::new("B", ColumnWidth::Fixed(100.0)),
                     DataColumn::new("C", ColumnWidth::Flex(100.0)),
                 ];
-                let _ = data_table(
-                    ui,
-                    &t,
-                    "rect-table",
-                    &columns,
-                    &mut SortState::default(),
-                    DataTable::new(5, 36.0),
-                    |row, i| {
-                        rects.push((i, row.rect()));
-                        for _ in 0..3 {
-                            row.col(|ui| {
-                                ui.label("x");
-                            });
-                        }
-                    },
-                );
+                // A box shorter than the window, so a row clipped to the table
+                // body differs from one clipped to the screen.
+                let boxed = ui.allocate_ui(vec2(ui.available_width(), 100.0), |ui| {
+                    let _ = data_table(
+                        ui,
+                        &t,
+                        "rect-table",
+                        &columns,
+                        &mut SortState::default(),
+                        DataTable::new(5, 36.0),
+                        |row, i| {
+                            rects.push((i, row.rect()));
+                            for _ in 0..3 {
+                                row.col(|ui| {
+                                    ui.label("x");
+                                });
+                            }
+                        },
+                    );
+                });
+                rects.push((usize::MAX - 1, boxed.response.rect));
             },
             Vec::new(),
         );
@@ -550,13 +555,25 @@ fn a_row_reports_its_rect() {
         "rows overlap: {r0:?} {r1:?}"
     );
     assert!(r1.top() >= r0.bottom() - 0.5);
-    for i in 3..5 {
+    let body = get(usize::MAX - 1).expect("table box recorded");
+    assert!(
+        body.height() < 160.0,
+        "the box must be shorter than the window: {body:?}"
+    );
+    let mut seen = 0;
+    for i in 0..5 {
         if let Some(r) = get(i) {
-            let visible = r.width() > 0.0 && r.height() > 0.0;
-            assert!(
-                !visible || r.bottom() <= 160.0 + 0.5,
-                "row {i} reports {r:?} outside the body"
-            );
+            if r.width() > 0.0 && r.height() > 0.0 {
+                seen += 1;
+                assert!(
+                    r.bottom() <= body.bottom() + 0.5 && r.top() >= body.top() - 0.5,
+                    "row {i} reports {r:?} outside the table body {body:?}"
+                );
+            }
         }
     }
+    assert!(
+        seen >= 2,
+        "too few visible rows ({seen}) to check the bound"
+    );
 }

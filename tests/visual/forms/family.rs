@@ -1679,25 +1679,34 @@ fn search_choices_and_groups_start_at_the_inline_start_edge() {
     });
 }
 
-/// The painted height of the first text galley that is the label "RENAME NET"
-/// (any case), and the label node's value and `labelled_by` link.
-fn label_galley_height(caption: bool) -> f32 {
+/// The first text galley that is the label "RENAME NET" (any case): its
+/// size and first colour, and the size `caption_job` gives for the same text.
+fn label_galley(caption: bool) -> (egui::Vec2, egui::Color32, egui::Vec2) {
     let mut h = testing::builder(tokito_ui::Tokens::dark())
         .with_size(egui::vec2(400.0, 160.0))
         .build_ui_state(
-            move |ui, text: &mut String| {
+            move |ui, state: &mut (String, egui::Vec2)| {
                 let t = tokito_ui::Tokens::dark();
+                state.1 = ui
+                    .painter()
+                    .layout_job(testing::inspect::caption_job(
+                        &t,
+                        "Rename net",
+                        t.colors.subtle_foreground,
+                    ))
+                    .size();
                 let c = control("rename", "Rename net");
                 field(
                     ui,
                     &t,
                     FieldOptions::new(c).caption_label(caption),
-                    |ui, c| input(ui, &t, InputOptions::new(c), text),
+                    |ui, c| input(ui, &t, InputOptions::new(c), &mut state.0),
                 );
             },
-            String::new(),
+            (String::new(), egui::Vec2::ZERO),
         );
     h.run_steps(3);
+    let expected = h.state().1;
     let label = h.get_by_role_and_label(Role::Label, "Rename net");
     assert_eq!(label.accesskit_node().data().value(), Some("Rename net"));
     let input = h.get_by_role(Role::TextInput);
@@ -1708,20 +1717,30 @@ fn label_galley_height(caption: bool) -> f32 {
             .with("label")
             .accesskit_id()]
     );
-    let mut height = None;
+    let mut found = None;
     testing::visit_shapes(h.output(), |s| {
         if let egui::Shape::Text(tx) = s {
             if tx.galley.text().eq_ignore_ascii_case("Rename net") {
-                height = Some(tx.galley.size().y);
+                found = Some((tx.galley.size(), tx.galley.job.sections[0].format.color));
             }
         }
     });
-    height.expect("the label was not painted")
+    let (size, color) = found.expect("the label was not painted");
+    (size, color, expected)
 }
 
 #[test]
 fn a_caption_label_keeps_its_name_and_is_smaller() {
-    let body = label_galley_height(false);
-    let caption = label_galley_height(true);
-    assert!(caption < body, "caption {caption} is not below body {body}");
+    let t = tokito_ui::Tokens::dark();
+    let (body, ..) = label_galley(false);
+    let (caption, color, expected) = label_galley(true);
+    assert!(
+        caption.y < body.y,
+        "caption {caption:?} is not below body {body:?}"
+    );
+    assert_eq!(color, t.colors.subtle_foreground, "caption colour");
+    assert!(
+        (caption - expected).abs().max_elem() < 0.01,
+        "caption {caption:?} is not the caption_job size {expected:?}"
+    );
 }

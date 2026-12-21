@@ -2,7 +2,10 @@ use egui::vec2;
 use tokito_ui::{components::*, icons, testing, Tokens};
 
 use egui::Rect;
-use egui_kittest::{kittest::Queryable, Harness};
+use egui_kittest::{
+    kittest::{NodeT, Queryable},
+    Harness,
+};
 
 struct State {
     out: BannerResponse,
@@ -188,9 +191,27 @@ fn the_secondary_button_shows_its_tooltip() {
     let mut a = all();
     a.secondary_tooltip = Some(TIP);
     assert!(painted_tip(a), "the tooltip was not painted");
+    let mut h = tooltip_harness(a);
+    h.run();
+    assert_eq!(
+        h.get_by_label("Later")
+            .accesskit_node()
+            .data()
+            .description(),
+        Some(TIP),
+        "the tooltip text must reach screen readers"
+    );
 }
 
 #[test]
 fn without_a_tooltip_the_secondary_shows_none() {
-    assert!(!painted_tip(all()), "a tooltip was painted");
+    let mut h = tooltip_harness(all());
+    h.run();
+    let before = testing::painted_text(&h);
+    h.hover_at(h.get_by_label("Later").rect().center());
+    for _ in 0..6 {
+        h.step();
+    }
+    let after = testing::painted_text(&h);
+    assert_eq!(before, after, "hovering showed a tooltip");
 }

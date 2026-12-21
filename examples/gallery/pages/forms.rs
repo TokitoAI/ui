@@ -5,6 +5,7 @@ use tokito_ui::keyboard::Axis;
 #[derive(Clone, Default)]
 struct Examples {
     notes: String,
+    net: String,
     secret: String,
     code: String,
     submitted: bool,
@@ -84,6 +85,12 @@ impl Gallery {
                             control("notes", "Description").description("Wraps as you type."),
                         ),
                         |ui, c| c::textarea(ui, t, c::TextareaOptions::new(c), &mut state.notes),
+                    );
+                    c::field(
+                        ui,
+                        t,
+                        FieldOptions::new(control("net", "Rename net")).caption_label(true),
+                        |ui, c| c::input(ui, t, InputOptions::new(c), &mut state.net),
                     );
                     let clear = id.with("clear");
                     c::field(

@@ -357,7 +357,8 @@ pub struct BannerActions<'a> {
     /// A quieter [`text_button`] left of the primary one.
     pub secondary: Option<&'a str>,
     /// Hover text for the secondary button, for a label too short to say
-    /// everything (such as the full name of the thing it opens).
+    /// everything (such as the full name of the thing it opens). The text is
+    /// also the button's accessible description, so screen readers get it.
     pub secondary_tooltip: Option<&'a str>,
     /// A trailing close button (named "Dismiss"). The caller remembers the
     /// dismissal and stops drawing the banner.
