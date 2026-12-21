@@ -563,6 +563,13 @@ impl List {
             StartAt::First => enabled.first().copied(),
             StartAt::Last => enabled.last().copied(),
         });
+        // An activation key in the same pass as a restart (text typed, then
+        // Enter): the first row is on screen, so it is the one picked.
+        let picked = frame.picked.or_else(|| {
+            (frame.activate && frame.hl.is_none() && start == StartAt::First)
+                .then_some(current)
+                .flatten()
+        });
         let mut hl = current;
         let mut reveal = frame.reveal;
         if let Some(pos) = current.and_then(|c| enabled.iter().position(|&i| i == c)) {
@@ -594,7 +601,7 @@ impl List {
             crate::a11y::set_active_descendant(ctx, owner, row.id);
         }
         Outcome {
-            picked: frame.picked,
+            picked,
             highlighted: hl,
             rows: frame.rows,
             selected_centre: frame.selected_centre,

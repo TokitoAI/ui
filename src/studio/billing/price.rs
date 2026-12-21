@@ -1,4 +1,4 @@
-//! The price shown in a settings row's control slot.
+//! Prices for a settings row's control slot and a dialog's total.
 use crate::theme::text_format;
 use crate::Tokens;
 use egui::text::LayoutJob;
@@ -28,6 +28,7 @@ pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
 
 /// A dialog's total price: `main` at the `title` size (20) / 600 in `foreground`, then `sub` at 12 in `subtle_foreground`.
 /// Either may be empty. It is not interactive and is read as one label.
+/// Use it once per dialog, for the number the person pays.
 ///
 /// ```
 /// # use tokito_ui::{studio::{price_value_large}, Tokens};
