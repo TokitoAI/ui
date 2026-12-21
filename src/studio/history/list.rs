@@ -9,7 +9,7 @@ use super::day::day_height;
 use crate::keyboard::Axis;
 use egui::{pos2, vec2, Context, Id, Key, Modifiers, Rect, UiBuilder};
 use std::fmt::Debug;
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 
 /// The rows of a [`history_list`], handed to its closure so each row joins the
 /// list's keyboard group.
@@ -28,8 +28,25 @@ pub struct HistoryList<'u> {
 impl HistoryList<'_> {
     /// Add the next row. Rows are numbered in the order added, which is the
     /// order Up and Down move through. The list sets the row's `tab_stop`.
+    ///
+    /// The row's id is its place in the list. A list that changes under the
+    /// keyboard (versions added or removed) should use [`HistoryList::row_keyed`].
     pub fn row(&mut self, view: HistoryRowView<'_>) -> HistoryRowResponse {
         let id = self.id.with(self.base + self.rows.len());
+        self.row_with_id(id, view)
+    }
+
+    /// Like [`HistoryList::row`], but the row's id comes from `key` (a version
+    /// id), so focus stays on the same version when rows are added before it.
+    pub fn row_keyed(&mut self, key: impl Hash, view: HistoryRowView<'_>) -> HistoryRowResponse {
+        // egui's id salt needs `Debug`; the ruling wants `impl Hash` only.
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        key.hash(&mut hasher);
+        let id = self.id.with(("key", hasher.finish()));
+        self.row_with_id(id, view)
+    }
+
+    fn row_with_id(&mut self, id: Id, view: HistoryRowView<'_>) -> HistoryRowResponse {
         let widget = self.ui.make_persistent_id(id);
         let mut view = view;
         view.tab_stop = TabStop::new(self.id).is_stop(self.ui.ctx(), widget);
@@ -132,6 +149,7 @@ pub fn history_list<R>(
 /// What one entry of a [`history_list_window`] is, so the window can place it
 /// without drawing it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HistoryItem {
     /// A day heading, added with [`HistoryList::day`].
     Day,
@@ -144,6 +162,7 @@ pub enum HistoryItem {
 /// What a [`history_list_window`] drew this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[must_use]
+#[non_exhaustive]
 pub struct HistoryWindow {
     /// The first item drawn.
     pub start: usize,
@@ -245,6 +264,13 @@ fn row_y(t: &Tokens, gap: f32, items: &[HistoryItem], ordinal: usize) -> Option<
 /// reach rows that are not drawn yet, and each row reports its place in the
 /// whole set. Returns what was drawn and whether the list holds the keyboard.
 ///
+/// Tab enters on the selected row when it is drawn, else on the first row that
+/// shows. Scrolling the focused row out of the window with the wheel drops
+/// focus (`focused` turns false). Typeahead searches drawn rows only; extras
+/// added with [`HistoryList::ui`] are not placed by the window and break it;
+/// PageUp and PageDown count enabled rows inside the window but all rows across
+/// its edge.
+///
 /// ```
 /// # use tokito_ui::studio::*;
 /// # egui::__run_test_ui(|ui| {
@@ -256,7 +282,7 @@ fn row_y(t: &Tokens, gap: f32, items: &[HistoryItem], ordinal: usize) -> Option<
 ///         HistoryItem::Row => {
 ///             let _ = list.row(HistoryRowView::new(HistoryMark::Current, "Current version"));
 ///         }
-///         HistoryItem::RowTwoLines => {
+///         _ => {
 ///             let _ = list.row(HistoryRowView::new(HistoryMark::Named, "Sent to fab v1").line(Some("Joel")));
 ///         }
 ///     }
@@ -316,6 +342,19 @@ fn window_body(
         (viewport.min.y - overscan).max(0.0),
         viewport.max.y + overscan,
     );
+    let s = if s.first == items.len() && !items.is_empty() {
+        // Past the end (the list shrank): draw the last screenful, where the
+        // scroll area clamps to this pass.
+        span(
+            t,
+            gap,
+            items,
+            (s.total - viewport.height() - overscan).max(0.0),
+            s.total + 1.0,
+        )
+    } else {
+        s
+    };
     let mut out = HistoryWindow {
         start: s.first,
         end: s.end,
@@ -352,17 +391,18 @@ fn window_body(
 
 enum Resolved {
     Focus(usize),
-    Wait(usize),
+    /// (target row, moving down, already turned once)
+    Wait(usize, bool, bool),
     Drop,
 }
 
 /// Where a pending move lands: a drawn enabled row in its direction, else
 /// keep scrolling that way, else the nearest enabled row the other way.
-fn resolve(target: usize, down: bool, rows: &[Drawn], s: &Span) -> Resolved {
+fn resolve(target: usize, down: bool, turned: bool, rows: &[Drawn], s: &Span) -> Resolved {
     let lo = s.first_row;
     let hi = s.first_row + rows.len();
     if target < lo || target >= hi {
-        return Resolved::Wait(target);
+        return Resolved::Wait(target, down, turned);
     }
     let k = target - lo;
     let ahead = if down {
@@ -374,17 +414,24 @@ fn resolve(target: usize, down: bool, rows: &[Drawn], s: &Span) -> Resolved {
         return Resolved::Focus(j);
     }
     if down && hi < s.rows {
-        return Resolved::Wait(hi);
+        return Resolved::Wait(hi, down, turned);
     }
     if !down && lo > 0 {
-        return Resolved::Wait(lo - 1);
+        return Resolved::Wait(lo - 1, down, turned);
     }
     let behind = if down {
         (0..k).rev().find(|&j| rows[j].2)
     } else {
         (k + 1..rows.len()).find(|&j| rows[j].2)
     };
-    behind.map_or(Resolved::Drop, Resolved::Focus)
+    match behind {
+        Some(j) => Resolved::Focus(j),
+        // Nothing enabled from the target to this end: look back the other
+        // way, once, past the drawn rows (lands on the origin at worst).
+        None if !turned && down && lo > 0 => Resolved::Wait(lo - 1, false, true),
+        None if !turned && !down && hi < s.rows => Resolved::Wait(hi, true, true),
+        None => Resolved::Drop,
+    }
 }
 
 /// A key on focused drawn row `k` whose target is past the drawn rows: consume
@@ -437,40 +484,47 @@ fn window_keys(
     let pass = ctx.cumulative_pass_nr();
     let focus = ctx.memory(|m| m.focused());
     let at = focus.and_then(|f| rows.iter().position(|r| r.0 == f));
-    let on_action = focus.is_some_and(|f| rows.iter().any(|r| r.4 == Some(f)));
     let key = id.with("window_target");
-    // (target row, moving down, pass it was last kept in, row the move began on)
+    // (target row, moving down, pass it was last kept in, row the move began on,
+    // already turned once)
     let mut pending = ctx
-        .data(|d| d.get_temp::<(usize, bool, u64, Id)>(key))
+        .data(|d| d.get_temp::<(usize, bool, u64, Id, bool)>(key))
         .filter(|p| pass.saturating_sub(p.2) <= 1)
-        .map(|p| (p.0, p.1, p.3));
-    // Focus went somewhere else (not just still on the origin row, which may
-    // be out of the window by now), or the list shrank: the move is over.
-    if (focus.is_some() && at.is_none() && !on_action && pending.is_none_or(|p| focus != Some(p.2)))
-        || pending.is_some_and(|p| p.0 >= s.rows)
-    {
+        .map(|p| (p.0, p.1, p.3, p.4));
+    // Focus went to anything but the origin row (which may be out of the
+    // window by now), or the list shrank: the move is over.
+    if pending.is_some_and(|p| (focus.is_some() && focus != Some(p.2)) || p.0 >= s.rows) {
         pending = None;
     }
     if pending.is_none() && !crate::keyboard::composing(&ctx) {
         if let Some(k) = at.filter(|&k| rows[k].2) {
-            pending = jump(&ctx, k, rows, s).map(|(target, down)| (target, down, rows[k].0));
+            pending = jump(&ctx, k, rows, s).map(|(target, down)| (target, down, rows[k].0, false));
         }
     }
     let mut reveal = None;
-    if let Some((target, down, from)) = pending {
-        match resolve(target, down, rows, s) {
+    if let Some((target, down, from, turned)) = pending {
+        match resolve(target, down, turned, rows, s) {
             Resolved::Focus(k) => {
                 ctx.memory_mut(|m| m.request_focus(rows[k].0));
                 reveal = Some(rows[k].5);
                 pending = None;
             }
-            Resolved::Wait(next) => pending = Some((next, down, from)),
+            Resolved::Wait(next, d, turned) => pending = Some((next, d, from, turned)),
             Resolved::Drop => pending = None,
         }
     }
     let named: Vec<(Id, &str, bool)> = rows.iter().map(|r| (r.0, r.1.as_str(), r.2)).collect();
     let owned: Vec<Option<Id>> = rows.iter().map(|r| r.4).collect();
-    let selected = rows.iter().position(|r| r.3).unwrap_or(0);
+    let clip = ui.clip_rect();
+    let selected = rows
+        .iter()
+        .position(|r| r.3)
+        .or_else(|| rows.iter().position(|r| r.2 && r.5.intersects(clip)))
+        .unwrap_or(0);
+    // A row that just gained focus (Tab, click, AccessKit) is scrolled into view.
+    if let Some(k) = at.filter(|&k| !ctx.memory(|m| m.had_focus_last_frame(rows[k].0))) {
+        reveal = Some(rows[k].5);
+    }
     if let Some(k) =
         TabStop::new(id).finish_owned(&ctx, &named, &owned, selected, Axis::Vertical, false)
     {
@@ -480,7 +534,7 @@ fn window_keys(
         ui.scroll_to_rect(rect, None);
     }
     match pending {
-        Some((target, down, from)) => {
+        Some((target, down, from, turned)) => {
             if let Some((y, h)) = row_y(t, gap, items, target) {
                 let rect = Rect::from_min_size(
                     pos2(origin.x, origin.y + y),
@@ -488,10 +542,10 @@ fn window_keys(
                 );
                 ui.scroll_to_rect(rect, None);
             }
-            ctx.data_mut(|d| d.insert_temp(key, (target, down, pass, from)));
+            ctx.data_mut(|d| d.insert_temp(key, (target, down, pass, from, turned)));
             ctx.request_repaint();
         }
-        None => ctx.data_mut(|d| d.remove::<(usize, bool, u64, Id)>(key)),
+        None => ctx.data_mut(|d| d.remove::<(usize, bool, u64, Id, bool)>(key)),
     }
     for (n, r) in rows.iter().enumerate() {
         crate::a11y::node_by_id(&ctx, r.0, |nd| {

@@ -827,7 +827,7 @@ fn a_window_draws_only_what_shows_and_numbers_the_whole_set() {
 }
 
 #[test]
-fn down_past_the_last_drawn_row_focuses_the_next_row() {
+fn down_walks_across_the_window_edge() {
     let items = long_items(5000);
     let rows = row_items(&items);
     let mut h = window(Tokens::dark(), items, vec![]);
@@ -916,11 +916,132 @@ fn a_cut_title_shows_whole_on_hover_and_a_whole_one_does_not() {
     );
     let count = |h: &Harness<'_, St>, s: &str| painted(h).iter().filter(|p| *p == s).count();
     assert_eq!(count(&h, long), 1);
-    h.get_by_role_and_label(Role::ListBoxOption, long).hover();
-    h.run_steps(70);
-    assert_eq!(count(&h, long), 2, "the tooltip shows the whole title");
+    // A whole title first, while no other tooltip can cover its row.
     h.get_by_role_and_label(Role::ListBoxOption, "Short")
         .hover();
     h.run_steps(70);
-    assert_eq!(count(&h, "Short"), 1);
+    assert_eq!(count(&h, "Short"), 1, "a whole title has no tooltip");
+    assert!(h.query_by_role(Role::Tooltip).is_none());
+    h.get_by_role_and_label(Role::ListBoxOption, long).hover();
+    h.run_steps(70);
+    assert_eq!(count(&h, long), 2, "the tooltip shows the whole title");
+    assert!(h.query_by_role(Role::Tooltip).is_some());
+}
+
+#[test]
+fn down_on_the_last_enabled_row_before_a_long_disabled_tail_keeps_focus() {
+    // Items 4800..5000 are off: about 190 rows, far more than the window draws.
+    let mut h = window(Tokens::dark(), long_items(5000), (4800..5000).collect());
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::End, 1);
+    h.run_steps(120);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "Row 4799")
+        .is_focused());
+    press(&mut h, Key::ArrowDown, 1);
+    h.run_steps(200);
+    assert!(
+        h.query_by_role_and_label(Role::ListBoxOption, "Row 4799")
+            .is_some_and(|n| n.is_focused()),
+        "Down on the last enabled row keeps focus on it"
+    );
+    assert!(h.state().window.focused);
+}
+
+#[test]
+fn tab_into_a_scrolled_window_lands_on_a_row_that_shows() {
+    let mut h = window(Tokens::dark(), long_items(5000), vec![]);
+    h.event(egui::Event::PointerMoved(egui::pos2(160.0, 200.0)));
+    h.run_steps(2);
+    for _ in 0..10 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -200.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+    }
+    h.run_steps(10);
+    assert!(h.state().window.start > 0, "the wheel scrolled the window");
+    h.key_press(Key::Tab);
+    h.run_steps(4);
+    let r = h
+        .query_all_by_role(Role::ListBoxOption)
+        .find(|n| n.is_focused())
+        .expect("Tab focused a row")
+        .rect();
+    assert!(
+        r.top() >= 0.0 && r.bottom() <= 400.0,
+        "focused row at {r:?}"
+    );
+}
+
+#[test]
+fn down_skips_a_disabled_run_longer_than_the_window() {
+    // Items 2..100 are off (about 94 rows); item 100 is a day, 101 the next row.
+    let mut h = window(Tokens::dark(), long_items(5000), (2..100).collect());
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::ArrowDown, 1);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "Row 101")
+        .is_focused());
+    assert!(h.state().window.start > 0);
+}
+
+#[test]
+fn page_down_into_a_disabled_tail_lands_on_the_last_enabled_row() {
+    let items = long_items(60); // 57 rows; the last three (items 57..=59) are off
+    let rows = row_items(&items);
+    let n = rows.len();
+    let mut h = window(Tokens::dark(), items, rows[n - 3..].to_vec());
+    h.get_by_role_and_label(Role::ListBoxOption, "Row 1")
+        .focus();
+    h.run_steps(2);
+    press(&mut h, Key::ArrowDown, n - 11);
+    let from = format!("Row {}", rows[n - 11]);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, &from)
+        .is_focused());
+    // The PageDown target (the last row) is not drawn yet, so the window's own
+    // jump runs, not the roving group.
+    let last = format!("Row {}", rows[n - 1]);
+    assert!(h
+        .query_by_role_and_label(Role::ListBoxOption, &last)
+        .is_none());
+    press(&mut h, Key::PageDown, 1);
+    let on = format!("Row {}", rows[n - 4]);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, &on)
+        .is_focused());
+}
+
+#[test]
+fn a_keyed_row_keeps_focus_when_a_row_is_added_before_it() {
+    let t = Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size(vec2(320.0, 300.0))
+        .build_ui_state(
+            move |ui, keys: &mut Vec<&'static str>| {
+                history_list(ui, &t, "versions", "Versions", |list| {
+                    for k in keys.iter() {
+                        let _ = list.row_keyed(*k, HistoryRowView::new(HistoryMark::Named, k));
+                    }
+                });
+            },
+            vec!["B", "C"],
+        );
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::ListBoxOption, "B").focus();
+    h.run_steps(3);
+    h.state_mut().insert(0, "A");
+    h.run_steps(4);
+    assert!(h
+        .get_by_role_and_label(Role::ListBoxOption, "B")
+        .is_focused());
 }
