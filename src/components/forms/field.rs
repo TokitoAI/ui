@@ -511,8 +511,9 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, stacked:
     } else {
         c.name.to_owned()
     };
+    let rtl = theme::is_rtl(ui.ctx());
     let galley = if stacked {
-        theme::wrapped_weighted_galley(ui, &text, size, weight, color, ui.available_width())
+        theme::wrapped_weighted_galley(ui, &text, size, weight, color, ui.available_width(), rtl)
     } else {
         ui.painter().layout(
             text,
@@ -540,7 +541,10 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, stacked:
             egui::Sense::hover()
         },
     );
-    let x = if theme::is_rtl(ui.ctx()) {
+    let x = if rtl && stacked {
+        // A right-aligned galley's rows end at its origin.
+        rect.right()
+    } else if rtl {
         rect.right() - galley.size().x
     } else {
         rect.left()

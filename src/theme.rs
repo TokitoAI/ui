@@ -177,10 +177,15 @@ pub(crate) fn wrapped_weighted_galley(
     w: f32,
     color: egui::Color32,
     max_w: f32,
+    rtl: bool,
 ) -> Arc<egui::Galley> {
     let mut job =
         egui::text::LayoutJob::single_section(text.to_owned(), text_format(size, color, w));
     job.wrap.max_width = max_w.max(1.0);
+    if rtl {
+        // Rows end at the galley's origin; paint it at the right edge of its rect.
+        job.halign = egui::Align::RIGHT;
+    }
     ui.fonts_mut(|f| f.layout_job(job))
 }
 

@@ -374,9 +374,18 @@ impl<'a> Button<'a> {
             );
         }
         let rtl = crate::theme::is_rtl(ui.ctx());
+        let flush = self.flush && !square;
         let mut cursor = rect.center().x - content * 0.5;
         if rtl {
             cursor = rect.center().x + content * 0.5;
+        }
+        if flush {
+            // Flush content sits on the column edge, even when the rect is wider than the content.
+            cursor = if rtl {
+                rect.max.x - pad
+            } else {
+                rect.min.x + pad
+            };
         }
         let advance = |cursor: &mut f32, w: f32| {
             let x = if rtl { *cursor - w } else { *cursor };
