@@ -10,6 +10,7 @@
 //! message each frame the value is wrong. TokitoUI draws and announces it but
 //! never decides what is valid. Reach for this module when you build a form;
 //! for a lone control, pass a [`Control`] straight to the editor.
+use crate::components::data::caption_job;
 use crate::{a11y, focus, theme, Tokens};
 use egui::{Id, InnerResponse, Response, Role, Ui};
 
@@ -276,6 +277,10 @@ pub struct FieldOptions<'a> {
     pub control: Control<'a>,
     /// Where the label goes.
     pub layout: FieldLayout,
+    /// Draw the label as a [`caption_label`](crate::components::caption_label):
+    /// small, upper-case and tracked, to sit among other captions. The label
+    /// still names the control. Default false.
+    pub caption_label: bool,
 }
 impl<'a> FieldOptions<'a> {
     /// Creates options for `control` with [`FieldLayout::Vertical`].
@@ -283,11 +288,17 @@ impl<'a> FieldOptions<'a> {
         Self {
             control,
             layout: FieldLayout::Vertical,
+            caption_label: false,
         }
     }
     /// Sets where the label goes.
     pub fn layout(mut self, value: FieldLayout) -> Self {
         self.layout = value;
+        self
+    }
+    /// Sets whether the label is drawn in the caption style.
+    pub fn caption_label(mut self, value: bool) -> Self {
+        self.caption_label = value;
         self
     }
 }
@@ -473,7 +484,7 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// # });
 /// ```
 pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
-    label_row(ui, t, c, 0.0)
+    label_row(ui, t, c, 0.0, false)
 }
 /// The key under which a multi-line editor records the height of its first line, so a label drawn
 /// beside it can be centred on that line rather than on the whole editor.
@@ -481,24 +492,32 @@ pub(super) fn first_row_key(id: Id) -> Id {
     id.with("first-row-height")
 }
 /// [`field_label`] in a row at least `min_height` tall, with the text centred in the row.
-fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32) -> Response {
+fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption: bool) -> Response {
     let enabled = c.enabled && ui.is_enabled();
-    let color = if enabled {
-        t.colors.foreground
-    } else {
+    let color = if !enabled {
         t.colors.disabled_foreground
+    } else if caption {
+        t.colors.subtle_foreground
+    } else {
+        t.colors.foreground
     };
     let text = if c.required {
         format!("{} *", c.name)
     } else {
         c.name.to_owned()
     };
-    let galley = ui.painter().layout(
-        text,
-        egui::TextStyle::Body.resolve(ui.style()),
-        color,
-        ui.available_width(),
-    );
+    let galley = if caption {
+        let mut job = caption_job(t, &text, color);
+        job.wrap.max_width = ui.available_width();
+        ui.painter().layout_job(job)
+    } else {
+        ui.painter().layout(
+            text,
+            egui::TextStyle::Body.resolve(ui.style()),
+            color,
+            ui.available_width(),
+        )
+    };
     let (_, rect) = ui.allocate_space(focus::target(
         t,
         egui::vec2(galley.size().x, galley.size().y.max(min_height)),
@@ -611,15 +630,21 @@ pub fn field<R>(
             FieldLayout::Vertical => false,
             FieldLayout::Horizontal => true,
             FieldLayout::Responsive => {
-                let label_width = ui
-                    .painter()
-                    .layout_no_wrap(
-                        c.name.to_owned(),
-                        egui::TextStyle::Body.resolve(ui.style()),
-                        t.colors.foreground,
-                    )
-                    .size()
-                    .x;
+                let label_width = if opts.caption_label {
+                    ui.painter()
+                        .layout_job(caption_job(t, c.name, t.colors.subtle_foreground))
+                        .size()
+                        .x
+                } else {
+                    ui.painter()
+                        .layout_no_wrap(
+                            c.name.to_owned(),
+                            egui::TextStyle::Body.resolve(ui.style()),
+                            t.colors.foreground,
+                        )
+                        .size()
+                        .x
+                };
                 let control_width = c
                     .width
                     .unwrap_or(t.sizes.menu_min_width)
@@ -632,9 +657,9 @@ pub fn field<R>(
                 let first_row = ui
                     .data(|d| d.get_temp::<f32>(first_row_key(c.id)))
                     .unwrap_or_else(|| c.size.height(t));
-                label_row(ui, t, &c, first_row);
+                label_row(ui, t, &c, first_row, opts.caption_label);
             } else {
-                field_label(ui, t, &c);
+                label_row(ui, t, &c, 0.0, opts.caption_label);
             }
             ui.with_layout(theme::vertical(ui.ctx()), |ui| {
                 let inner = body(ui, c);

@@ -4,6 +4,10 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `DataRow::rect` returns the visible rect of a table row, for anchoring a hint or popover to it.
+- `FieldOptions::caption_label(true)` draws a field's label in the caption style (small, upper-case, tracked), the same as `caption_label`. The label still names the control.
+- `studio::name_tag_size` measures a name tag without painting it, so a host can place one above an item or keep it inside a canvas.
+- `BannerActions::secondary_tooltip` adds hover text to a banner's secondary button.
 - `Popover::owns_keys` lets a passive popover leave the keyboard to the host; the canvas hint uses it.
 - Presence avatars in `studio`: `presence_avatar` shows a person or the AI with a colour ring and its state, `presence_note` names a teammate beside a field, and `t.studio.presence` holds the six person colours and sizes. The colours are tested for contrast and for colour-blind separation. `StudioLabels` gains the avatar's state words.
 - Presence stack in `studio`: `presence_stack` shows who is in a design as overlapping avatars with a "+N" disc that opens a people list. Clicking an avatar or a list row jumps to that person, a double click or the eye follows them, and right-click opens a Jump/Follow menu. `StudioLabels` gains the stack's words.

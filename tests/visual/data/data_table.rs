@@ -491,3 +491,72 @@ fn a_table_header_follows_the_theme_unless_the_caller_sets_it() {
         );
     });
 }
+
+#[test]
+fn a_row_reports_its_rect() {
+    let t = Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size(vec2(400.0, 160.0))
+        .build_ui_state(
+            move |ui, rects: &mut Vec<(usize, Rect)>| {
+                rects.clear();
+                rects.push((
+                    usize::MAX,
+                    Rect::from_min_size(egui::Pos2::ZERO, vec2(ui.available_width(), 0.0)),
+                ));
+                let columns = [
+                    DataColumn::new("A", ColumnWidth::Fixed(100.0)),
+                    DataColumn::new("B", ColumnWidth::Fixed(100.0)),
+                    DataColumn::new("C", ColumnWidth::Flex(100.0)),
+                ];
+                let _ = data_table(
+                    ui,
+                    &t,
+                    "rect-table",
+                    &columns,
+                    &mut SortState::default(),
+                    DataTable::new(5, 36.0),
+                    |row, i| {
+                        rects.push((i, row.rect()));
+                        for _ in 0..3 {
+                            row.col(|ui| {
+                                ui.label("x");
+                            });
+                        }
+                    },
+                );
+            },
+            Vec::new(),
+        );
+    h.run_steps(3);
+    let rects = h.state().clone();
+    let get = |i: usize| rects.iter().find(|(n, _)| *n == i).map(|(_, r)| *r);
+    let avail = get(usize::MAX).expect("width recorded").width();
+    let r0 = get(0).expect("row 0 is built");
+    let r1 = get(1).expect("row 1 is built");
+    let columns = [
+        DataColumn::new("A", ColumnWidth::Fixed(100.0)),
+        DataColumn::new("B", ColumnWidth::Fixed(100.0)),
+        DataColumn::new("C", ColumnWidth::Flex(100.0)),
+    ];
+    let sum: f32 = column_widths(&columns, &[], avail).iter().sum();
+    assert!(
+        (r0.width() - sum).abs() <= 1.0,
+        "row 0 is {r0:?}, the columns sum to {sum}"
+    );
+    assert!(r0.height() > 0.0 && r1.height() > 0.0);
+    assert!(
+        r0.intersect(r1).height() <= 0.5,
+        "rows overlap: {r0:?} {r1:?}"
+    );
+    assert!(r1.top() >= r0.bottom() - 0.5);
+    for i in 3..5 {
+        if let Some(r) = get(i) {
+            let visible = r.width() > 0.0 && r.height() > 0.0;
+            assert!(
+                !visible || r.bottom() <= 160.0 + 0.5,
+                "row {i} reports {r:?} outside the body"
+            );
+        }
+    }
+}

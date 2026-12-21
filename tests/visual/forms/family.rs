@@ -1678,3 +1678,50 @@ fn search_choices_and_groups_start_at_the_inline_start_edge() {
         }
     });
 }
+
+/// The painted height of the first text galley that is the label "RENAME NET"
+/// (any case), and the label node's value and `labelled_by` link.
+fn label_galley_height(caption: bool) -> f32 {
+    let mut h = testing::builder(tokito_ui::Tokens::dark())
+        .with_size(egui::vec2(400.0, 160.0))
+        .build_ui_state(
+            move |ui, text: &mut String| {
+                let t = tokito_ui::Tokens::dark();
+                let c = control("rename", "Rename net");
+                field(
+                    ui,
+                    &t,
+                    FieldOptions::new(c).caption_label(caption),
+                    |ui, c| input(ui, &t, InputOptions::new(c), text),
+                );
+            },
+            String::new(),
+        );
+    h.run_steps(3);
+    let label = h.get_by_role_and_label(Role::Label, "Rename net");
+    assert_eq!(label.accesskit_node().data().value(), Some("Rename net"));
+    let input = h.get_by_role(Role::TextInput);
+    assert_eq!(
+        input.accesskit_node().data().labelled_by(),
+        &[control("rename", "Rename net")
+            .id
+            .with("label")
+            .accesskit_id()]
+    );
+    let mut height = None;
+    testing::visit_shapes(h.output(), |s| {
+        if let egui::Shape::Text(tx) = s {
+            if tx.galley.text().eq_ignore_ascii_case("Rename net") {
+                height = Some(tx.galley.size().y);
+            }
+        }
+    });
+    height.expect("the label was not painted")
+}
+
+#[test]
+fn a_caption_label_keeps_its_name_and_is_smaller() {
+    let body = label_galley_height(false);
+    let caption = label_galley_height(true);
+    assert!(caption < body, "caption {caption} is not below body {body}");
+}

@@ -92,6 +92,7 @@ impl FeedbackDemo {
             let mut actions = c::BannerActions::default();
             actions.primary = Some((icons::ph::CHECK, "Reconnect"));
             actions.secondary = Some("Later");
+            actions.secondary_tooltip = Some("Remind me in an hour");
             actions.dismissible = true;
             let r = c::action_banner_with(
                 ui,

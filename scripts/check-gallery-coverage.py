@@ -30,7 +30,7 @@ SKIP = set(
     """initials avatar_color tier_fraction nearest_tier tier_step place_tier_labels
     pagination_range normalize_code has_non_ascii_digits chip_layout card_total_id
     matching_notices expanded_body_estimate notices_laid_out settings_shortcut_hint
-    text_button_width header_min_widths column_widths caption_job
+    text_button_width name_tag_size header_min_widths column_widths caption_job
     chat_composer_card_height chat_composer_editor_height surface_frame paint_arrow
     frame_inset arrow_points set_open is_open any_open close_all any_modal_open
     overlay_tokens set_overlay_tokens set_tooltip_provider""".split()

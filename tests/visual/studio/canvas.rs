@@ -104,6 +104,44 @@ fn a_name_tag_fits_its_text_and_cuts_long_names() {
     });
 }
 
+#[test]
+fn name_tag_size_is_the_size_name_tag_paints() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let p = t.studio.presence;
+        let mut h = testing::builder(t)
+            .with_size(vec2(420.0, 140.0))
+            .build_ui_state(
+                move |ui, pairs: &mut Vec<(egui::Vec2, egui::Vec2)>| {
+                    pairs.clear();
+                    for (y, text, fill) in [
+                        (10.0, "Afnan", p.slots[1]),
+                        (40.0, LONG, p.slots[3]),
+                        (70.0, "AL", p.slots[2]),
+                    ] {
+                        let measured = name_tag_size(ui.ctx(), &t, text, fill);
+                        let painted = name_tag(ui.painter(), &t, pos2(10.0, y), text, fill).size();
+                        pairs.push((measured, painted));
+                    }
+                },
+                Vec::new(),
+            );
+        h.run_steps(3);
+        let pairs = h.state().clone();
+        assert_eq!(pairs.len(), 3);
+        for (measured, painted) in &pairs {
+            assert!(
+                (*measured - *painted).abs().max_elem() < 0.01,
+                "measured {measured:?} but painted {painted:?}"
+            );
+        }
+        assert!(
+            pairs[1].0.x <= p.tag_max_width + 2.0 * t.spacing.s1_5 + 0.01,
+            "long name is {:?} wide",
+            pairs[1].0
+        );
+    }
+}
+
 // ---- hint ----
 
 #[derive(Default)]
