@@ -1274,3 +1274,32 @@ fn select_search_inside_a_dialog_closes_alone_on_escape() {
         assert!(!h.state().open, "the next Escape closes the dialog");
     }
 }
+
+#[test]
+fn a_mouse_opened_select_shows_no_focus_ring() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(350.0, 240.0))
+            .build_ui_state(
+                |ui, seen: &mut (bool, bool)| {
+                    let trigger = select(ui, &t, "formats", "Choose format", 230.0, |ui| {
+                        for label in ["CSV", "PDF", "SVG"] {
+                            select_option(ui, &t, label, false);
+                        }
+                    });
+                    *seen = (
+                        trigger.has_focus(),
+                        tokito_ui::focus::is_focus_visible(ui, &trigger),
+                    );
+                },
+                (false, true),
+            );
+        h.run_steps(3);
+        h.get_by_label("Choose format").click();
+        h.run_steps(5);
+        assert!(expanded(&h));
+        let (focused, ring) = *h.state();
+        assert!(focused, "the click should focus the trigger");
+        assert!(!ring, "a click-opened select drew the keyboard focus ring");
+    }
+}
