@@ -25,6 +25,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - The suggestion card's status pill takes a tone: success when applied, a warning when stale, danger when blocked, and info otherwise. Applied and stale no longer share one grey pill.
 - Added optional decorative edge colours and `Tokens::with_quiet_surfaces()`. Preview Quiet dark or Quiet light in the gallery. Existing themes keep their default borders.
 
+- Added the `splash` feature: `studio::SplashIntro` plays the animated Tokito loading screen, a circuit fly-out that ends in the lockup, and docks it into the app's brand tile when the host is ready. It draws its 3D opening with `egui_glow`, so run the host on the glow renderer. `brand_tile` now keeps the position of its mark for the dock, and the brand mark is a sharper 225 by 240 image with its ring, drawn with mipmaps.
+
 - Set accessibility relationships after drawing their targets. The helpers now omit targets missing from the current frame, and `set_controls` requires an existing trigger.
 
 - Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.

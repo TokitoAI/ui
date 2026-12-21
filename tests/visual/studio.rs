@@ -195,3 +195,7 @@ mod canvas;
 
 #[path = "studio/account_presence.rs"]
 mod account_presence;
+
+#[cfg(feature = "splash")]
+#[path = "studio/splash.rs"]
+mod splash;

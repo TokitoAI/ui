@@ -12,7 +12,12 @@ mod studio_history;
 mod studio_presence;
 #[path = "studio/settings.rs"]
 mod studio_settings;
+#[cfg(feature = "splash")]
+#[path = "studio/splash.rs"]
+mod studio_splash;
 use super::super::*;
+#[cfg(feature = "splash")]
+pub(crate) use studio_splash::SplashDemo;
 
 /// Run `f` on a value the page keeps in egui's memory under `key`, so the
 /// studio demos need no fields on the gallery.
@@ -318,5 +323,7 @@ impl Gallery {
         studio_app::show(ui, t);
         studio_presence::show(ui, t);
         studio_history::show(ui, t);
+        #[cfg(feature = "splash")]
+        studio_splash::show(ui, t, &mut self.splash);
     }
 }
