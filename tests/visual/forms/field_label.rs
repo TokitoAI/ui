@@ -197,6 +197,26 @@ fn a_long_stacked_label_wraps_inside_its_column() {
             "{dir:?}: label is one line: height {}",
             label.height()
         );
+        if dir == theme::Direction::Rtl {
+            // Every wrapped row ends on the label's right edge.
+            let mut rows = Vec::new();
+            testing::visit_shapes(h.output(), |shape| {
+                if let egui::Shape::Text(s) = shape {
+                    if s.galley.text().starts_with("Organization") {
+                        for row in &s.galley.rows {
+                            rows.push(s.pos.x + row.rect().max.x);
+                        }
+                    }
+                }
+            });
+            assert!(rows.len() >= 2, "wrapped label rows: {rows:?}");
+            for r in &rows {
+                assert!(
+                    (r - label.right()).abs() < 0.5,
+                    "row right edge {r} vs label {label:?}"
+                );
+            }
+        }
         h.get_by_role_and_label(Role::Label, NAME).click();
         h.run_steps(4);
         assert!(h.get_by_role(Role::TextInput).is_focused(), "{dir:?}");

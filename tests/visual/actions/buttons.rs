@@ -244,6 +244,64 @@ fn flush_ghost_button_lines_up_with_the_column_edge() {
     }
 }
 
+/// A short flush label in a wider rect (`min_width`) still starts on the column edge.
+#[test]
+fn a_short_flush_label_stays_on_the_column_edge() {
+    for dir in [
+        tokito_ui::theme::Direction::Ltr,
+        tokito_ui::theme::Direction::Rtl,
+    ] {
+        let t = tokito_ui::Tokens::dark();
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(300.0, 140.0))
+            .build_ui_state(
+                move |ui: &mut Ui, col: &mut egui::Rect| {
+                    ui.allocate_ui(egui::vec2(200.0, 100.0), |ui| {
+                        ui.set_max_width(200.0);
+                        *col = ui.max_rect();
+                        let layout = tokito_ui::theme::vertical(ui.ctx());
+                        let _ = ui
+                            .with_layout(layout, |ui| {
+                                Button::new("Add")
+                                    .kind(ButtonKind::Ghost)
+                                    .size(ActionSize::Sm)
+                                    .min_width(120.0)
+                                    .flush(true)
+                                    .show(ui, &t)
+                            })
+                            .inner;
+                    });
+                },
+                egui::Rect::NOTHING,
+            );
+        h.run_steps(2);
+        tokito_ui::theme::set_direction(&h.ctx, dir);
+        h.run_steps(3);
+        let rtl = dir == tokito_ui::theme::Direction::Rtl;
+        let col = *h.state();
+        let mut text = None;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Text(s) = shape {
+                if s.galley.text() == "Add" {
+                    text = Some(egui::Rect::from_min_size(s.pos, s.galley.size()));
+                }
+            }
+        });
+        let text = text.expect("label painted");
+        if rtl {
+            assert!(
+                (text.right() - col.right()).abs() < 0.5,
+                "{dir:?} text {text:?} column {col:?}"
+            );
+        } else {
+            assert!(
+                (text.left() - col.left()).abs() < 0.5,
+                "{dir:?} text {text:?} column {col:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn flush_ghost_button_focus_ring_snapshot() {
     testing::steps(|case| {
