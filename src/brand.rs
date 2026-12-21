@@ -4,7 +4,7 @@
 //! it on the dark app-icon tile used in chrome. With the `studio` feature,
 //! `plan_icon` paints the Free, Pro and Team plan icons.
 //!
-//! The mark ships as a pre-rendered 450x480 PNG (`assets/tokito-mark.png`,
+//! The mark ships as a pre-rendered 225x240 PNG (`assets/tokito-mark.png`,
 //! with the white ring around the dot, drawn with mipmaps so it stays crisp
 //! when scaled down), decoded
 //! once per [`egui::Context`] via `ctx.data_mut` and cached as an
