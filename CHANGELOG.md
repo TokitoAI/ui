@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `studio::settings_section_info` adds an info icon after a settings section label; its tooltip shows on hover and keyboard focus.
+
 - `studio::price_value_large` shows a dialog's total price at the title size.
 
 - Added optional decorative edge colours and `Tokens::with_quiet_surfaces()`. Preview Quiet dark or Quiet light in the gallery. Existing themes keep their default borders.

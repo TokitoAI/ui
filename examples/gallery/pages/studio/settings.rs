@@ -118,6 +118,7 @@ fn page(ui: &mut egui::Ui, t: &Tokens) {
         });
 
         settings_section_note(ui, t, "Billing", "Charged monthly in INR");
+        settings_section_info(ui, t, "Credits", "Credits pay for Tokito AI runs.");
         settings_card(ui, t, |ui| {
             let mut row = SettingsRow::default();
             row.label = "Payment method";
