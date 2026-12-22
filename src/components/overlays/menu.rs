@@ -55,6 +55,9 @@ pub struct MenuRow<'a> {
     pub icon: Option<&'a str>,
     /// An org-style initial drawn as an [`org_mark`] instead of an icon.
     pub mark: Option<&'a str>,
+    /// A picture painted in the [`MenuRow::mark`] tile in place of the letter,
+    /// with the same size and rounded corners.
+    pub mark_picture: Option<&'a crate::components::AvatarPicture>,
     /// Leave an empty icon slot, so the label lines up with iconed rows.
     pub indent: bool,
     /// The row's text. It is also the accessible name and, unless
@@ -99,6 +102,7 @@ impl Default for MenuRow<'_> {
         Self {
             icon: None,
             mark: None,
+            mark_picture: None,
             indent: false,
             label: "",
             caption: "",
@@ -136,6 +140,11 @@ impl<'a> MenuRow<'a> {
     /// An [`org_mark`]-style initial instead of an icon.
     pub fn mark(mut self, name: &'a str) -> Self {
         self.mark = Some(name);
+        self
+    }
+    /// A picture in the mark tile instead of the letter. Needs [`MenuRow::mark`].
+    pub fn mark_picture(mut self, picture: Option<&'a crate::components::AvatarPicture>) -> Self {
+        self.mark_picture = picture;
         self
     }
     /// Leave the icon slot empty so the label lines up with iconed rows.
@@ -449,15 +458,15 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         lead += slot;
     } else if let Some(initial) = row.mark {
         // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
-        paint_org_mark(
-            ui,
-            t,
-            Rect::from_center_size(
-                pos2(flow.start(lead, isz) + isz / 2.0, cy),
-                vec2(t.sizes.icon_button, t.sizes.icon_button),
-            ),
-            &initial_of(initial),
+        let tile = Rect::from_center_size(
+            pos2(flow.start(lead, isz) + isz / 2.0, cy),
+            vec2(t.sizes.icon_button, t.sizes.icon_button),
         );
+        if let Some(pic) = row.mark_picture {
+            paint_org_picture(ui, t, tile, pic);
+        } else {
+            paint_org_mark(ui, t, tile, &initial_of(initial));
+        }
         lead += slot;
     } else if row.indent {
         lead += slot;
@@ -816,6 +825,25 @@ fn initial_of(name: &str) -> String {
         .next()
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_else(|| "?".into())
+}
+
+/// The picture in an org-mark tile: the same rounded square, the texture
+/// cropped to a centred square.
+fn paint_org_picture(ui: &Ui, t: &Tokens, rect: Rect, pic: &crate::components::AvatarPicture) {
+    let (tw, th) = (pic.size.x.max(1.0), pic.size.y.max(1.0));
+    let (half_u, half_v) = if tw > th {
+        (th / tw / 2.0, 0.5)
+    } else {
+        (0.5, tw / th / 2.0)
+    };
+    let uv = Rect::from_min_max(
+        pos2(0.5 - half_u, 0.5 - half_v),
+        pos2(0.5 + half_u, 0.5 + half_v),
+    );
+    let radius = CornerRadius::same((rect.width() * t.sizes.org_mark_radius_ratio).round() as u8);
+    ui.painter().add(
+        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(pic.id, uv),
+    );
 }
 
 fn paint_org_mark(ui: &Ui, t: &Tokens, rect: Rect, initial: &str) {

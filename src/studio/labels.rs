@@ -240,6 +240,8 @@ labels! {
     switching: "Switching…",
     /// Heading for one organization.
     organization: "Organization",
+    /// Account menu entry that starts a new organization.
+    create_organization: "Create organization",
     /// Account menu entry.
     account: "Account",
     /// Account menu entry.

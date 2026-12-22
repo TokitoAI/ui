@@ -12,7 +12,7 @@ pub enum Surface {
     Popover,
     /// A menu or select list: tighter padding, rows run to the edge.
     Menu,
-    /// A tooltip: inverted, compact and lightly raised.
+    /// A tooltip: popover fill with a raised edge, compact and lightly raised.
     Tooltip,
     /// A centred dialog.
     Dialog,
@@ -35,7 +35,8 @@ pub fn surface_frame(t: &Tokens, surface: Surface) -> Frame {
             .inner_margin(Margin::same(t.spacing.s1 as i8))
             .shadow(t.elevation.md),
         Surface::Tooltip => Frame::new()
-            .fill(t.colors.foreground)
+            .fill(t.colors.popover)
+            .stroke(Stroke::new(t.sizes.stroke, t.colors.raised_edge()))
             .corner_radius(t.radius.rounding_sm())
             .inner_margin(Margin::symmetric(t.spacing.s3 as i8, t.spacing.s1_5 as i8))
             .shadow(t.elevation.sm),

@@ -6,6 +6,7 @@ use egui_kittest::{
     kittest::{NodeT, Queryable},
     Harness,
 };
+use tokito_ui::components::AvatarPicture;
 use tokito_ui::studio::*;
 use tokito_ui::{testing, theme, Tokens};
 
@@ -14,6 +15,8 @@ struct OrgApp {
     read_only: bool,
     switching: Option<&'static str>,
     last: Option<AccountAction>,
+    can_create: bool,
+    logo: Option<egui::TextureHandle>,
 }
 
 impl eframe::App for OrgApp {
@@ -33,9 +36,13 @@ impl eframe::App for OrgApp {
                     .switching(self.switching == Some("o3")),
             );
         }
+        if let (Some(tex), true) = (self.logo.as_ref(), orgs.len() > 1) {
+            orgs[1] = orgs[1].clone().logo(Some(AvatarPicture::of(tex)));
+        }
         let slot = AccountSlot::SignedIn(
             AccountInfo::new("Joel Libni", "joel@x.dev", &orgs)
-                .allow_org_switching(!self.read_only),
+                .allow_org_switching(!self.read_only)
+                .can_create_org(self.can_create),
         );
         if let Some(a) = account_slot(ui, &t, "acct", &slot) {
             self.last = Some(a);
@@ -58,6 +65,8 @@ fn org_harness(
             switching,
             last: None,
             read_only: false,
+            can_create: false,
+            logo: None,
         }
     })
 }
@@ -359,4 +368,52 @@ fn read_only_memberships_keep_the_check_without_offering_switches() {
         assert_eq!(h.state().last, None);
         assert!(menu_is_open(&h));
     }
+}
+
+#[test]
+fn create_organization_row_exists_only_when_allowed_and_reports_the_action() {
+    testing::steps(|case| {
+        let mut h = org_harness(case.tokens, 1, None, false);
+        open_menu(&mut h);
+        assert!(h.query_by_label("Create organization").is_none());
+        assert!(has(&h, "Organization"));
+
+        let mut h = org_harness(case.tokens, 1, None, false);
+        h.state_mut().can_create = true;
+        open_menu(&mut h);
+        assert!(has(&h, "Organizations"), "one org plus create is plural");
+        let row = h.get_by_label("Create organization");
+        assert_eq!(row.accesskit_node().role(), egui::accesskit::Role::MenuItem);
+        case.snapshot(&mut h, "studio/org_switcher-create");
+        h.get_by_label("Create organization").click();
+        h.run();
+        assert_eq!(h.state().last, Some(AccountAction::CreateOrg));
+        assert!(!menu_is_open(&h), "the menu closes");
+    });
+}
+
+#[test]
+fn an_org_logo_is_painted_in_its_row() {
+    testing::steps(|case| {
+        let mut h = org_harness(case.tokens, 3, None, false);
+        h.run();
+        let tex = h.ctx.load_texture(
+            "org-logo",
+            egui::ColorImage::filled([32, 16], egui::Color32::from_rgb(200, 30, 30)),
+            egui::TextureOptions::LINEAR,
+        );
+        let id = tex.id();
+        h.state_mut().logo = Some(tex);
+        h.state_mut().can_create = true;
+        open_menu(&mut h);
+        h.run_steps(3);
+        let mut found = false;
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Rect(r) = shape {
+                found |= r.fill_texture_id() == id;
+            }
+        });
+        assert!(found, "the logo is painted as a textured tile");
+        case.snapshot(&mut h, "studio/org_switcher-logo");
+    });
 }

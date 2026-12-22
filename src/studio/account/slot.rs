@@ -44,6 +44,8 @@ pub enum AccountAction {
     /// Switch to the org with this id: a click on its row, or ⌃1–9 in the
     /// open menu.
     SelectOrg(String),
+    /// "Create organization" was chosen in the menu.
+    CreateOrg,
 }
 
 /// The settings shortcut as the menu prints it: "⌘," on macOS, "Ctrl+,"
