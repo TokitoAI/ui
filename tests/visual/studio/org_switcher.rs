@@ -414,6 +414,7 @@ fn an_org_logo_is_painted_in_its_row() {
             }
         });
         assert!(found, "the logo is painted as a textured tile");
+        assert!(!has(&h, "A"), "no letter under the logo");
         case.snapshot(&mut h, "studio/org_switcher-logo");
     });
 }

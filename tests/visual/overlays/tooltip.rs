@@ -98,8 +98,10 @@ fn tooltip_waits_for_the_hover_delay() {
             "0.17 s < {delay} s"
         );
         case.snapshot(&mut h, "overlays/tooltip-delayed");
-        h.run_steps(30);
+        let on_time = (delay / testing::STEP_SECONDS).ceil() as usize + 2;
+        h.run_steps(on_time - 10);
         h.get_by_role(Role::Tooltip);
+        h.run_steps(30);
         case.snapshot(&mut h, "overlays/tooltip-after-delay");
     });
 }
@@ -339,4 +341,18 @@ fn tooltip_ext_adds_a_default_tooltip() {
         h.get_by_role_and_label(Role::Label, "Undo the last change");
         case.snapshot(&mut h, "overlays/tooltip-ext");
     });
+}
+
+/// `theme::apply` hands the tooltip delay to egui, so its own
+/// `on_hover_text` tooltips open as fast as ours.
+#[test]
+fn apply_sets_the_egui_tooltip_delay_from_the_token() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let ctx = egui::Context::default();
+        tokito_ui::theme::apply(&ctx, &t);
+        assert_eq!(
+            ctx.global_style().interaction.tooltip_delay,
+            tokito_ui::components::overlays::OverlayTokens::from_tokens(&t).tooltip_delay
+        );
+    }
 }

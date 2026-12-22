@@ -531,6 +531,8 @@ fn install(ctx: &Context, t: &Tokens) {
 
     ctx.style_mut_of(theme, |style| {
         style.visuals = visuals;
+        style.interaction.tooltip_delay =
+            crate::components::overlays::OverlayTokens::from_tokens(t).tooltip_delay;
 
         // Named type scale, consume via RichText::text_style(TextStyle::Name(..)).
         let proportional = |size: f32| FontId::new(size, FontFamily::Proportional);
