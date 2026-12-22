@@ -1333,6 +1333,42 @@ fn list_row_states_and_rtl() {
     });
 }
 
+#[test]
+fn list_row_static_is_a_wrapping_label_not_a_control() {
+    for tokens in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let t = tokens;
+        let ctx = egui::Context::default();
+        let mut sense = None;
+        let output = testing::measure(&ctx, Default::default(), |ui| {
+            ui.set_width(160.0);
+            let job = tokito_ui::icons::icon_text(
+                ph::WARNING,
+                14.0,
+                "Footprint asset for U3 is missing from this build",
+                13.0,
+                t.colors.warning,
+            );
+            let resp = list_row_static(ui, &t, job);
+            sense = Some(resp.sense);
+        });
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Text(text) if text.galley.job.text.contains("Footprint") => {
+                    Some(text.clone())
+                }
+                _ => None,
+            })
+            .expect("row paints its text");
+        assert!(text.galley.rows.len() >= 2, "text should wrap at 160");
+        assert!(
+            !sense.expect("row was drawn").senses_click(),
+            "a static row must not sense clicks"
+        );
+    }
+}
+
 /// Arrow presses keep reaching a focused resize handle. Without a focus lock egui moves
 /// focus to the next widget after the first press, so a keyboard resize took one step.
 #[test]

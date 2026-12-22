@@ -9,7 +9,7 @@
 //! - Containers: [`Card`], [`card`], [`content_card`] and [`flush_card`],
 //!   [`ResizableGroup`] and [`ScrollArea`].
 //! - Lists and rows: [`Item`] and [`item_group`], [`list_row`],
-//!   [`list_section_label`], [`inspector_row`] and [`label_tile`].
+//!   [`list_row_static`], [`list_section_label`], [`inspector_row`] and [`label_tile`].
 //! - Empty states: [`Empty`], [`empty_state`], [`empty_panel`] and [`new_tile`].
 
 mod accordion;

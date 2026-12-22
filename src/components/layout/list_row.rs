@@ -123,6 +123,79 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     response
 }
 
+/// A list row that is not a control: the same geometry as [`list_row`], with
+/// no hover fill, no focus stop, no pointing cursor and no click.
+///
+/// Use it for a list item that leads nowhere, next to [`list_row`] items, so
+/// both line up. The text wraps to the row's width and the row grows with it.
+/// Build `job` with [`icons::icon_text`](crate::icons::icon_text).
+///
+/// # Accessibility
+///
+/// The row is a `Role::Label` named by the plain text of `job`.
+///
+/// ```
+/// # egui::__run_test_ui(|ui| {
+/// let t = tokito_ui::Tokens::dark();
+/// let job = tokito_ui::icons::icon_text(
+///     tokito_ui::icons::ph::WARNING,
+///     t.sizes.icon_base,
+///     "Nothing to open here",
+///     t.typography.label,
+///     t.colors.foreground,
+/// );
+/// let _ = tokito_ui::components::list_row_static(ui, &t, job);
+/// # });
+/// ```
+pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> Response {
+    let enabled = ui.is_enabled();
+    let label_text = crate::a11y::name(&job.text);
+    let (icon, mut job) = split_leading_icon(job);
+    let icon = icon.map(|job| ui.fonts_mut(|f| f.layout_job(job)));
+    let icon_advance = icon.as_ref().map_or(0.0, |i| i.size().x + t.spacing.s2);
+    let width = ui.available_width() - 2.0 * t.spacing.s2_5 - icon_advance;
+    job.wrap.max_width = width.max(0.0);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let content_h = icon
+        .as_ref()
+        .map_or(galley.size().y, |i| galley.size().y.max(i.size().y));
+    let height = (content_h + t.spacing.s2).max(t.spacing.s6);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, enabled, label_text.clone()));
+    let ink = if enabled {
+        t.colors.foreground
+    } else {
+        t.colors.disabled_foreground
+    };
+    let rtl = crate::theme::is_rtl(ui.ctx());
+    let start = if rtl {
+        rect.right() - t.spacing.s2_5
+    } else {
+        rect.left() + t.spacing.s2_5
+    };
+    let place = |from: f32, width: f32| if rtl { from - width } else { from };
+    let top = rect.top() + t.spacing.s2 / 2.0;
+    let mut cursor = start;
+    if let Some(icon) = icon {
+        let first_row_h = galley
+            .rows
+            .first()
+            .map_or(galley.size().y, |r| r.rect().height());
+        let pos = pos2(
+            place(cursor, icon.size().x),
+            top + (first_row_h - icon.size().y) / 2.0,
+        );
+        let advance = icon.size().x + t.spacing.s2;
+        ui.painter().galley(pos, icon, ink);
+        cursor += if rtl { -advance } else { advance };
+    }
+    let pos = pos2(place(cursor, galley.size().x), top);
+    ui.painter().galley(pos, galley, ink);
+    response
+}
+
 /// Splits the icon that [`icons::icon_text`](crate::icons::icon_text) puts first off `job`, so the
 /// row can place it at the start edge in either direction. The text left behind starts flush.
 fn split_leading_icon(
