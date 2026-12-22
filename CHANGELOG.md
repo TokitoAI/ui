@@ -4,7 +4,11 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
-- Tooltips are now a dark popover with an edge in the dark theme (and a light one in the light theme), not an inverted bubble, and every tooltip (tokito's and egui's `on_hover_text`) opens after 0.3 s instead of 0.5–0.7 s.
+- `Avatar::square(true)` paints a rounded square instead of a disc, for the initials and the picture, with the corner radius of the account menu's org mark tile.
+
+- Removed the account menu's plan line and the account pill link: `AccountPlanLine`, `AccountExtras::plan_line`, `account_menu_with` (use `account_menu`), `SlotOutcome::open_billing`, `AppHeaderActions::open_billing`, `pill_link`, `PillLink`, `PillTone` and the `pill_hover_gain` opacity token.
+
+- Tooltips are now a dark popover with an edge in the dark theme (and a light one in the light theme), not an inverted bubble, and every tooltip (tokito's and egui's `on_hover_text`) opens after 0.3 s instead of 0.5 to 0.7 s.
 
 - The account menu offers "Create organization" (the org-list heading turns plural when `can_create_org` is set; `AccountInfo::can_create_org`, `AccountAction::CreateOrg`, `StudioLabels::create_organization`), and an org row can show a logo (`AccountOrg::logo`, `MenuRow::mark_picture`).
 

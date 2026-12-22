@@ -1,5 +1,5 @@
-//! Billing pieces: usage meter, ring, summary and note, plan options, the
-//! pill link, and the quiet price and link lines.
+//! Billing pieces: usage meter, ring, summary and note, plan options, and
+//! the quiet price and link lines.
 use super::super::super::c;
 use super::{last_choice, with_state};
 use eframe::egui;
@@ -67,21 +67,6 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
             warn.right_text = "91% used";
             let _ = usage_meter(ui, t, warn);
         });
-    });
-    ui.add_space(t.spacing.s2);
-
-    ui.label("Pill link: neutral, warning, danger");
-    ui.horizontal(|ui| {
-        let mut neutral = PillLink::new("Pro plan", PillTone::Neutral);
-        neutral.icon = Some(PlanIcon::Mark);
-        let mut warning = PillLink::new("Pro · ends Dec 28", PillTone::Warning);
-        warning.icon = Some(PlanIcon::Mark);
-        let danger = PillLink::new("Pro · payment failed", PillTone::Danger);
-        for pill in [neutral, warning, danger] {
-            if pill_link(ui, t, pill).clicked() {
-                last_choice(ui, "billing", Some(pill.text.to_owned()));
-            }
-        }
     });
     ui.add_space(t.spacing.s2);
 

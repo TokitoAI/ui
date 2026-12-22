@@ -9,7 +9,8 @@ use crate::theme::weighted_galley;
 use crate::Tokens;
 use egui::epaint::{Mesh, Vertex};
 use egui::{
-    pos2, vec2, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, TextureHandle, TextureId, Ui,
+    pos2, vec2, Color32, CornerRadius, Pos2, Rect, Response, Sense, Shape, Stroke, TextureHandle,
+    TextureId, Ui,
 };
 
 // ---------------------------------------------------------------------------
@@ -146,6 +147,18 @@ pub fn avatar_with_picture(
     picture: Option<AvatarPicture>,
     diameter: f32,
 ) -> Response {
+    avatar_shaped(ui, t, colour_seed, initials_of, picture, diameter, false)
+}
+
+fn avatar_shaped(
+    ui: &mut Ui,
+    t: &Tokens,
+    colour_seed: &str,
+    initials_of: &str,
+    picture: Option<AvatarPicture>,
+    diameter: f32,
+    square: bool,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(diameter, diameter), Sense::hover());
     let name = if initials_of.trim().is_empty() {
         colour_seed
@@ -153,7 +166,12 @@ pub fn avatar_with_picture(
         initials_of
     };
     crate::a11y::describe(&response, egui::Role::Image, name);
-    paint_avatar(ui, t, rect, colour_seed, initials_of, picture);
+    if square {
+        let fill = avatar_color(t, colour_seed);
+        paint_avatar_coloured(ui, t, rect, fill, initials_of, picture, true);
+    } else {
+        paint_avatar(ui, t, rect, colour_seed, initials_of, picture);
+    }
     response
 }
 
@@ -249,10 +267,48 @@ pub(crate) fn paint_avatar(
         avatar_color(t, colour_seed),
         initials_of,
         picture,
+        false,
     );
 }
 
-/// [`paint_avatar`] with the disc colour chosen by the caller.
+/// The corner radius of a rounded-square mark `side` points wide: the org
+/// mark tile's rule, shared with the square [`Avatar`].
+pub(crate) fn square_radius(t: &Tokens, side: f32) -> CornerRadius {
+    CornerRadius::same((side * t.sizes.org_mark_radius_ratio).round() as u8)
+}
+
+/// A picture as a textured rounded square, cropped to a centred square, with
+/// a hairline edge so a pale picture does not dissolve into a light surface.
+pub(crate) fn paint_square_picture(ui: &Ui, t: &Tokens, rect: Rect, pic: AvatarPicture) {
+    let (tw, th) = (pic.size.x.max(1.0), pic.size.y.max(1.0));
+    let (half_u, half_v) = if tw > th {
+        (th / tw / 2.0, 0.5)
+    } else {
+        (0.5, tw / th / 2.0)
+    };
+    let uv = Rect::from_min_max(
+        pos2(0.5 - half_u, 0.5 - half_v),
+        pos2(0.5 + half_u, 0.5 + half_v),
+    );
+    let radius = square_radius(t, rect.width());
+    ui.painter().add(
+        egui::epaint::RectShape::filled(rect, radius, crate::tokens::TEXTURE_TINT)
+            .with_texture(pic.id, uv),
+    );
+    let ppp = ui.ctx().pixels_per_point().max(1.0);
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(
+            t.sizes.stroke / ppp,
+            t.colors.border.gamma_multiply(t.opacity.avatar_border),
+        ),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// [`paint_avatar`] with the fill chosen by the caller, as a disc or, when
+/// `square`, a rounded square.
 fn paint_avatar_coloured(
     ui: &Ui,
     t: &Tokens,
@@ -260,7 +316,12 @@ fn paint_avatar_coloured(
     fill: Color32,
     initials_of: &str,
     picture: Option<AvatarPicture>,
+    square: bool,
 ) {
+    if let (Some(pic), true) = (picture, square) {
+        paint_square_picture(ui, t, rect, pic);
+        return;
+    }
     if let Some(pic) = picture {
         let ppp = ui.ctx().pixels_per_point().max(1.0);
         ui.painter()
@@ -277,7 +338,11 @@ fn paint_avatar_coloured(
         return;
     }
     let d = rect.width();
-    ui.painter().circle_filled(rect.center(), d * 0.5, fill);
+    if square {
+        ui.painter().rect_filled(rect, square_radius(t, d), fill);
+    } else {
+        ui.painter().circle_filled(rect.center(), d * 0.5, fill);
+    }
     let g = weighted_galley(
         ui,
         &initials(initials_of),
@@ -411,7 +476,7 @@ pub fn avatar_group(
             crate::a11y::describe(&image, egui::Role::Image, name);
             let fill = distinct_colour(t, member.colour_seed, previous_fill);
             previous_fill = Some(fill);
-            paint_avatar_coloured(ui, t, disc, fill, name, member.picture);
+            paint_avatar_coloured(ui, t, disc, fill, name, member.picture, false);
         } else {
             crate::a11y::describe(&image, egui::Role::Image, &format!("{hidden} more"));
             ui.painter()
@@ -448,6 +513,7 @@ pub struct Avatar<'a> {
     initials: &'a str,
     picture: Option<AvatarPicture>,
     diameter: f32,
+    square: bool,
 }
 
 impl<'a> Avatar<'a> {
@@ -458,6 +524,7 @@ impl<'a> Avatar<'a> {
             initials: seed,
             picture: None,
             diameter: 0.0,
+            square: false,
         }
     }
 
@@ -468,7 +535,7 @@ impl<'a> Avatar<'a> {
         self
     }
 
-    /// Show `picture` clipped to the disc. `None` shows the initials.
+    /// Show `picture` clipped to the disc (a square if [`Avatar::square`]). `None` shows the initials.
     pub fn picture(mut self, picture: Option<AvatarPicture>) -> Self {
         self.picture = picture;
         self
@@ -480,7 +547,15 @@ impl<'a> Avatar<'a> {
         self
     }
 
-    /// Allocate the disc and paint it. The [`Response`] senses hover only.
+    /// Paint a rounded square instead of a disc, for the initials and the
+    /// picture alike. The corner radius matches the account menu's org mark
+    /// tile. Off by default.
+    pub fn square(mut self, square: bool) -> Self {
+        self.square = square;
+        self
+    }
+
+    /// Allocate the avatar and paint it. The [`Response`] senses hover only.
     #[must_use]
     pub fn show(self, ui: &mut Ui, t: &Tokens) -> Response {
         let diameter = if self.diameter > 0.0 {
@@ -488,7 +563,15 @@ impl<'a> Avatar<'a> {
         } else {
             t.sizes.control_md
         };
-        avatar_with_picture(ui, t, self.seed, self.initials, self.picture, diameter)
+        avatar_shaped(
+            ui,
+            t,
+            self.seed,
+            self.initials,
+            self.picture,
+            diameter,
+            self.square,
+        )
     }
 }
 

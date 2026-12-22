@@ -28,8 +28,7 @@ use crate::components::CheckState;
 use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
 use egui::{
-    accesskit::Toggled, pos2, vec2, Align2, Color32, CornerRadius, Id, Rect, Response, Sense,
-    Stroke, Ui,
+    accesskit::Toggled, pos2, vec2, Align2, Color32, Id, Rect, Response, Sense, Stroke, Ui,
 };
 use std::hash::Hash;
 
@@ -73,7 +72,7 @@ pub struct MenuRow<'a> {
     /// Whether the row reacts to the pointer. A display-only row (an org that
     /// cannot be switched to yet) has no hover and no click.
     pub interactive: bool,
-    /// A 16 pt plan icon in the icon slot (the account menu's plan line).
+    /// A 16 pt plan icon in the icon slot (a plan row).
     #[cfg(feature = "studio")]
     pub plan: Option<crate::brand::PlanIcon>,
     /// The hint as a status, not a shortcut: 12 in this colour with no
@@ -463,7 +462,7 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
             vec2(t.sizes.icon_button, t.sizes.icon_button),
         );
         if let Some(pic) = row.mark_picture {
-            paint_org_picture(ui, t, tile, pic);
+            crate::components::actions::avatar::paint_square_picture(ui, t, tile, *pic);
         } else {
             paint_org_mark(ui, t, tile, &initial_of(initial));
         }
@@ -827,37 +826,6 @@ fn initial_of(name: &str) -> String {
         .unwrap_or_else(|| "?".into())
 }
 
-/// The picture in an org-mark tile: the same rounded square, the texture
-/// cropped to a centred square.
-fn paint_org_picture(ui: &Ui, t: &Tokens, rect: Rect, pic: &crate::components::AvatarPicture) {
-    let (tw, th) = (pic.size.x.max(1.0), pic.size.y.max(1.0));
-    let (half_u, half_v) = if tw > th {
-        (th / tw / 2.0, 0.5)
-    } else {
-        (0.5, tw / th / 2.0)
-    };
-    let uv = Rect::from_min_max(
-        pos2(0.5 - half_u, 0.5 - half_v),
-        pos2(0.5 + half_u, 0.5 + half_v),
-    );
-    let radius = CornerRadius::same((rect.width() * t.sizes.org_mark_radius_ratio).round() as u8);
-    ui.painter().add(
-        egui::epaint::RectShape::filled(rect, radius, crate::tokens::TEXTURE_TINT)
-            .with_texture(pic.id, uv),
-    );
-    // A hairline so a pale logo does not dissolve into a light surface.
-    let ppp = ui.ctx().pixels_per_point().max(1.0);
-    ui.painter().rect_stroke(
-        rect,
-        radius,
-        egui::Stroke::new(
-            t.sizes.stroke / ppp,
-            t.colors.border.gamma_multiply(t.opacity.avatar_border),
-        ),
-        egui::StrokeKind::Inside,
-    );
-}
-
 fn paint_org_mark(ui: &Ui, t: &Tokens, rect: Rect, initial: &str) {
     paint_org_mark_sized(ui, t, rect, initial, rect.width());
 }
@@ -865,7 +833,7 @@ fn paint_org_mark(ui: &Ui, t: &Tokens, rect: Rect, initial: &str) {
 fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f32) {
     ui.painter().rect_filled(
         rect,
-        CornerRadius::same((side * t.sizes.org_mark_radius_ratio).round() as u8),
+        crate::components::actions::avatar::square_radius(t, side),
         t.colors.violet_soft,
     );
     let ink = t.colors.org_mark;
