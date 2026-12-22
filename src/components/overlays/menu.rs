@@ -842,7 +842,19 @@ fn paint_org_picture(ui: &Ui, t: &Tokens, rect: Rect, pic: &crate::components::A
     );
     let radius = CornerRadius::same((rect.width() * t.sizes.org_mark_radius_ratio).round() as u8);
     ui.painter().add(
-        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(pic.id, uv),
+        egui::epaint::RectShape::filled(rect, radius, crate::tokens::TEXTURE_TINT)
+            .with_texture(pic.id, uv),
+    );
+    // A hairline so a pale logo does not dissolve into a light surface.
+    let ppp = ui.ctx().pixels_per_point().max(1.0);
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        egui::Stroke::new(
+            t.sizes.stroke / ppp,
+            t.colors.border.gamma_multiply(t.opacity.avatar_border),
+        ),
+        egui::StrokeKind::Inside,
     );
 }
 
