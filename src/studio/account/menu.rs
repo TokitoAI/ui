@@ -91,7 +91,7 @@ pub fn account_menu_with(
         menu_label_with_hint(
             ui,
             t,
-            if many {
+            if many || info.can_create_org {
                 &labels.organizations
             } else {
                 &labels.organization
@@ -132,6 +132,7 @@ pub fn account_menu_with(
                 &row_tokens,
                 MenuRow {
                     mark: Some(org.name),
+                    mark_picture: org.logo.as_ref(),
                     label: org.name,
                     caption: &org.caption,
                     hint: if org.switching {
@@ -165,6 +166,11 @@ pub fn account_menu_with(
                 },
             )
             .clicked();
+        }
+        if info.can_create_org
+            && menu_item_with_hint(ui, t, icons::ph::PLUS, &labels.create_organization, "")
+        {
+            action = Some(AccountAction::CreateOrg);
         }
         menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, &labels.account, "") {

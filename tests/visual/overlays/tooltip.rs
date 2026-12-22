@@ -92,10 +92,10 @@ fn tooltip_waits_for_the_hover_delay() {
         let delay = overlay_tokens(&h.ctx).tooltip_delay;
         assert_eq!(tooltip_provider(&h.ctx).delay, delay);
         h.get_by_label("Trigger").hover();
-        h.run_steps(20);
+        h.run_steps(10);
         assert!(
             h.query_by_role(Role::Tooltip).is_none(),
-            "0.33 s < {delay} s"
+            "0.17 s < {delay} s"
         );
         case.snapshot(&mut h, "overlays/tooltip-delayed");
         h.run_steps(30);

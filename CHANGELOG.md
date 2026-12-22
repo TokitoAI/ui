@@ -4,6 +4,10 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Tooltips are now a dark popover with an edge in the dark theme (and a light one in the light theme), not an inverted bubble, and open after 0.3 s instead of 0.7 s.
+
+- The account menu offers "Create organization" (`AccountInfo::can_create_org`, `AccountAction::CreateOrg`, `StudioLabels::create_organization`), and an org row can show a logo (`AccountOrg::logo`, `MenuRow::mark_picture`).
+
 - Stacked field labels (`FieldLayout::Vertical`, and `Responsive` when it stacks, and `field_label`) are now the small text size (12 pt by default), medium weight, in muted ink; side labels are unchanged; stacked fields are about 8 pt shorter.
 
 - Field descriptions and error lines are now the small text size.

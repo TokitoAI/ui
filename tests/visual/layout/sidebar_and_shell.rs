@@ -157,7 +157,7 @@ fn sidebar_desktop_variants_and_icon_rail() {
         h.run_steps(
             (tokito_ui::components::overlay_tokens(&h.ctx).tooltip_delay / testing::STEP_SECONDS)
                 .ceil() as usize
-                + 6,
+                + 28,
         );
         let tip = testing::ink_rect(&h, "Projects");
         assert!(tip.left() > project_icon.right());
