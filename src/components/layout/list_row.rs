@@ -7,6 +7,7 @@
 
 use crate::tokens::Tokens;
 use egui::{pos2, vec2, Color32, Response, Sense, Ui};
+use std::sync::Arc;
 
 /// A full-width, inline-start-aligned, hover-highlighted clickable list row.
 ///
@@ -95,28 +96,7 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
     } else {
         t.colors.disabled_foreground
     };
-    let rtl = crate::theme::is_rtl(ui.ctx());
-    let start = if rtl {
-        rect.right() - t.spacing.s2_5
-    } else {
-        rect.left() + t.spacing.s2_5
-    };
-    let place = |from: f32, width: f32| if rtl { from - width } else { from };
-    let mut cursor = start;
-    if let Some(icon) = icon {
-        let pos = pos2(
-            place(cursor, icon.size().x),
-            rect.center().y - icon.size().y / 2.0,
-        );
-        let advance = icon.size().x + t.spacing.s2;
-        ui.painter().galley(pos, icon, ink);
-        cursor += if rtl { -advance } else { advance };
-    }
-    let pos = pos2(
-        place(cursor, galley.size().x),
-        rect.center().y - galley.size().y / 2.0,
-    );
-    ui.painter().galley(pos, galley, ink);
+    paint_row_content(ui, t, rect, icon, galley, ink);
     if enabled && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -132,7 +112,7 @@ pub fn list_row(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob, selected: b
 ///
 /// # Accessibility
 ///
-/// The row is a `Role::Label` named by the plain text of `job`.
+/// Reported as `Role::Label`; assistive technology reads its plain text as the label's value, as it does for egui's own `Label`.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -155,10 +135,12 @@ pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> R
     let icon_advance = icon.as_ref().map_or(0.0, |i| i.size().x + t.spacing.s2);
     let width = ui.available_width() - 2.0 * t.spacing.s2_5 - icon_advance;
     job.wrap.max_width = width.max(0.0);
+    if crate::theme::is_rtl(ui.ctx()) {
+        // Every wrapped row ends at the start edge, not only the longest.
+        job.halign = egui::Align::Max;
+    }
     let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let content_h = icon
-        .as_ref()
-        .map_or(galley.size().y, |i| galley.size().y.max(i.size().y));
+    let content_h = row_content_h(&galley, icon.as_ref().map_or(0.0, |i| i.size().y));
     let height = (content_h + t.spacing.s2).max(t.spacing.s6);
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -169,6 +151,44 @@ pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> R
     } else {
         t.colors.disabled_foreground
     };
+    paint_row_content(ui, t, rect, icon, galley, ink);
+    response
+}
+
+/// The first text row's height: the whole galley for a single line, the first row's rect when it wraps.
+fn first_row_h(galley: &egui::Galley) -> f32 {
+    if galley.rows.len() <= 1 {
+        galley.size().y
+    } else {
+        galley.rows[0].rect().height()
+    }
+}
+
+/// Height of the content block: the text, grown so the first text row is as tall as the icon,
+/// and never shorter than the icon.
+fn row_content_h(galley: &egui::Galley, icon_h: f32) -> f32 {
+    let first_row_h = first_row_h(galley);
+    let line_h = first_row_h.max(icon_h);
+    (galley.size().y + (line_h - first_row_h)).max(icon_h)
+}
+
+/// Paints the optional leading icon and the text galley inside `rect`: the content block is centred
+/// vertically, the icon sits beside the first text row, and both start at the inline-start padding.
+fn paint_row_content(
+    ui: &Ui,
+    t: &Tokens,
+    rect: egui::Rect,
+    icon: Option<Arc<egui::Galley>>,
+    galley: Arc<egui::Galley>,
+    ink: Color32,
+) {
+    let first_row_h = first_row_h(&galley);
+    let icon_h = icon.as_ref().map_or(0.0, |i| i.size().y);
+    let line_h = first_row_h.max(icon_h);
+    let content_h = row_content_h(&galley, icon_h);
+    let block_top = rect.center().y - content_h / 2.0;
+    let icon_y = block_top + (line_h - icon_h) / 2.0;
+    let text_y = block_top + (line_h - first_row_h) / 2.0;
     let rtl = crate::theme::is_rtl(ui.ctx());
     let start = if rtl {
         rect.right() - t.spacing.s2_5
@@ -176,24 +196,22 @@ pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> R
         rect.left() + t.spacing.s2_5
     };
     let place = |from: f32, width: f32| if rtl { from - width } else { from };
-    let top = rect.top() + t.spacing.s2 / 2.0;
     let mut cursor = start;
     if let Some(icon) = icon {
-        let first_row_h = galley
-            .rows
-            .first()
-            .map_or(galley.size().y, |r| r.rect().height());
-        let pos = pos2(
-            place(cursor, icon.size().x),
-            top + (first_row_h - icon.size().y) / 2.0,
-        );
+        let pos = pos2(place(cursor, icon.size().x), icon_y);
         let advance = icon.size().x + t.spacing.s2;
         ui.painter().galley(pos, icon, ink);
         cursor += if rtl { -advance } else { advance };
     }
-    let pos = pos2(place(cursor, galley.size().x), top);
-    ui.painter().galley(pos, galley, ink);
-    response
+    // A galley's rect spans `min.x..max.x` around its paint position: `0..width` by default, and
+    // `-width..0` under `halign = Max`. Putting `rect.max.x` at the cursor in RTL (and `rect.min.x`
+    // in LTR) is exact for both.
+    let x = if rtl {
+        cursor - galley.rect.max.x
+    } else {
+        cursor - galley.rect.min.x
+    };
+    ui.painter().galley(pos2(x, text_y), galley, ink);
 }
 
 /// Splits the icon that [`icons::icon_text`](crate::icons::icon_text) puts first off `job`, so the

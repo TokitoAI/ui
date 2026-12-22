@@ -1369,6 +1369,138 @@ fn list_row_static_is_a_wrapping_label_not_a_control() {
     }
 }
 
+/// Where a row painted: its rect, then the icon and the text shapes.
+struct RowPaint {
+    rect: egui::Rect,
+    icon: egui::epaint::TextShape,
+    text: egui::epaint::TextShape,
+}
+
+fn paint_row(
+    t: tokito_ui::Tokens,
+    statik: bool,
+    rtl: bool,
+    width: f32,
+    text: &str,
+    needle: &str,
+) -> RowPaint {
+    let ctx = egui::Context::default();
+    let mut rect = None;
+    let output = testing::measure(&ctx, Default::default(), |ui| {
+        if rtl {
+            theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+        }
+        ui.set_width(width);
+        let job = tokito_ui::icons::icon_text(ph::WARNING, 14.0, text, 13.0, t.colors.warning);
+        let resp = if statik {
+            list_row_static(ui, &t, job)
+        } else {
+            list_row(ui, &t, job, false)
+        };
+        rect = Some(resp.rect);
+    });
+    let shapes: Vec<egui::epaint::TextShape> = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    let text = shapes
+        .iter()
+        .find(|s| s.galley.job.text.contains(needle))
+        .expect("row paints its text")
+        .clone();
+    let icon = shapes
+        .iter()
+        .find(|s| s.galley.job.text.contains(ph::WARNING))
+        .expect("row paints its icon")
+        .clone();
+    RowPaint {
+        rect: rect.expect("row was drawn"),
+        icon,
+        text,
+    }
+}
+
+#[test]
+fn a_static_row_lines_up_with_a_list_row() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let live = paint_row(t, false, false, 320.0, "Short finding", "Short");
+        let fixed = paint_row(t, true, false, 320.0, "Short finding", "Short");
+        let near = |a: f32, b: f32, what: &str| {
+            assert!((a - b).abs() < 0.5, "{what}: list_row {a} vs static {b}");
+        };
+        near(
+            live.text.pos.y - live.rect.top(),
+            fixed.text.pos.y - fixed.rect.top(),
+            "text top",
+        );
+        near(
+            live.icon.pos.y - live.rect.top(),
+            fixed.icon.pos.y - fixed.rect.top(),
+            "icon top",
+        );
+        near(
+            live.text.pos.x - live.rect.left(),
+            fixed.text.pos.x - fixed.rect.left(),
+            "text x",
+        );
+        assert_eq!(live.rect.height(), fixed.rect.height());
+    }
+}
+
+#[test]
+fn a_wrapped_static_row_grows() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let long = "Footprint asset for U3 is missing from this build";
+        let one = paint_row(t, true, false, 320.0, "Short finding", "Short");
+        let wrapped = paint_row(t, true, false, 160.0, long, "Footprint");
+        assert!(wrapped.text.galley.rows.len() >= 2, "text should wrap");
+        assert!(
+            wrapped.rect.height() > one.rect.height(),
+            "wrapped {} vs one-line {}",
+            wrapped.rect.height(),
+            one.rect.height()
+        );
+    }
+}
+
+#[test]
+fn a_wrapped_static_row_keeps_rtl_rows_at_the_start_edge() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let long = "Footprint asset for U3 is missing from this build";
+        let p = paint_row(t, true, true, 160.0, long, "Footprint");
+        assert!(p.text.galley.rows.len() >= 2, "text should wrap");
+        let edges: Vec<f32> = p
+            .text
+            .galley
+            .rows
+            .iter()
+            .map(|r| {
+                // The last visible glyph's right edge: a row's logical rect is not pixel-snapped
+                // like its glyphs, so it can sit up to a pixel off the painted text.
+                let last = r
+                    .glyphs
+                    .iter()
+                    .rev()
+                    .find(|g| !g.chr.is_whitespace())
+                    .expect("a wrapped row has a visible glyph");
+                p.text.pos.x + r.pos.x + last.logical_rect().max.x
+            })
+            .collect();
+        let expected = p.rect.right() - t.spacing.s2_5 - (p.icon.galley.size().x + t.spacing.s2);
+        for edge in &edges {
+            assert!(
+                // egui snaps each wrapped row's left edge to a pixel and keeps its unrounded width, so a row's end can sit up to about 0.6 px off.
+                (edge - expected).abs() < 1.0,
+                "row edge {edge} should sit at the start edge {expected}: {edges:?}"
+            );
+        }
+    }
+}
+
 /// Arrow presses keep reaching a focused resize handle. Without a focus lock egui moves
 /// focus to the next widget after the first press, so a keyboard resize took one step.
 #[test]
