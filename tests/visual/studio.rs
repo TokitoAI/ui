@@ -131,6 +131,9 @@ mod inline_gate;
 #[path = "studio/chat_kit.rs"]
 mod chat_kit;
 
+#[path = "studio/chat_event_action.rs"]
+mod chat_event_action;
+
 #[path = "studio/questionnaire.rs"]
 mod questionnaire;
 
