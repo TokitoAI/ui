@@ -265,6 +265,15 @@ fn avatars(ui: &mut egui::Ui, t: &Tokens) {
             .initials("LK")
             .diameter(t.sizes.control_lg)
             .show(ui, t);
+        let _ = c::Avatar::new("sam@example.test")
+            .initials("Sam Park")
+            .picture(Some(c::AvatarPicture::of(&texture)))
+            .square(true)
+            .show(ui, t);
+        let _ = c::Avatar::new("acme@example.test")
+            .initials("Acme")
+            .square(true)
+            .show(ui, t);
     });
     let members = ["Jane Lee", "Avery Diaz", "Sam Park"].map(c::AvatarMember::new);
     let _ = c::AvatarGroup::new("Reviewers", &members)

@@ -34,8 +34,6 @@ pub struct AppHeaderActions {
     /// `status_response.clicked()` is the "popover requested" signal, and
     /// the response is the trigger to hand to [`popover`].
     pub status_response: Option<Response>,
-    /// The account menu's plan line was clicked ([`studio_header_with`]).
-    pub open_billing: bool,
     /// The usage ring's response, when it was drawn ([`studio_header_with`]).
     pub usage_response: Option<Response>,
 }
@@ -207,7 +205,7 @@ pub fn studio_header(
 }
 
 /// [`studio_header`] whose account slot carries the billing extras: the usage
-/// ring left of the chip, the plan line in the menu, the attention dot.
+/// ring left of the chip and the attention dot.
 ///
 /// The keys and the accessibility tree are those of [`studio_header`].
 ///
@@ -410,7 +408,6 @@ pub fn studio_header_with(
                 extras,
             );
             actions.account = out.action;
-            actions.open_billing = out.open_billing;
             actions.usage_response = out.usage;
         },
     );

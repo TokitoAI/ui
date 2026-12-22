@@ -184,11 +184,6 @@ fn header(
     extras.attention = attention;
     if ring {
         extras.usage = Some(UsageRing::for_window(82, false, false));
-        extras.plan_line = Some(AccountPlanLine::new(
-            tokito_ui::studio::PlanIcon::Bundled(tokito_ui::studio::Plan::Pro),
-            "Pro plan",
-            "114 credits left",
-        ));
     }
     let _ = studio_header_with(
         ui,

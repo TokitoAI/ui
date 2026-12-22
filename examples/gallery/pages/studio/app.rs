@@ -37,15 +37,12 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn header(ui: &mut egui::Ui, t: &Tokens) {
-    ui.label("Header with the usage ring, the plan line and the attention dot");
+    ui.label("Header with the usage ring and the attention dot");
     let orgs = [AccountOrg::new("personal", "Personal", true)];
     let info = AccountInfo::new("Joel Libni", "joel@example.com", &orgs);
-    let mut plan = AccountPlanLine::new(PlanIcon::Mark, "Pro plan", "Payment failed");
-    plan.hint_ink = Some(t.colors.destructive);
     let mut usage = UsageRing::for_window(85, false, false);
     usage.label = Some("58 left");
     let mut extras = AccountExtras::default();
-    extras.plan_line = Some(plan);
     extras.usage = Some(usage);
     extras.attention = true;
     let status = SaveStatusView::new(
@@ -55,7 +52,7 @@ fn header(ui: &mut egui::Ui, t: &Tokens) {
         false,
     );
     with_state(ui, "header", |ui, h: &mut Header| {
-        let out = studio_header_with(
+        let _ = studio_header_with(
             ui,
             t,
             &mut h.name,
@@ -65,9 +62,6 @@ fn header(ui: &mut egui::Ui, t: &Tokens) {
             &AccountSlot::SignedIn(info),
             &extras,
         );
-        if out.open_billing {
-            last_choice(ui, "header", Some("Plan & billing".to_owned()));
-        }
     });
     last_choice(ui, "header", None);
 

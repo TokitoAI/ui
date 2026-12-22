@@ -54,34 +54,7 @@ pub fn account_menu(
     id_source: impl Hash + std::fmt::Debug,
     info: &AccountInfo<'_>,
 ) -> Option<AccountAction> {
-    account_menu_with(trigger, t, id_source, info, None).0
-}
-
-/// [`account_menu`] with the org's plan line under the active org row.
-/// Returns the action and whether the plan line was clicked.
-///
-/// ```
-/// # use tokito_ui::{studio::{account_chip, account_menu_with, AccountInfo, AccountPlanLine, Plan, PlanIcon}, Tokens};
-/// # egui::__run_test_ui(|ui| {
-/// let t = Tokens::dark();
-/// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
-/// let chip = account_chip(ui, &t, &info);
-/// let line = AccountPlanLine::new(PlanIcon::Bundled(Plan::Pro), "Pro plan", "412 credits left");
-/// let (_action, open_billing) = account_menu_with(&chip, &t, "account_menu", &info, Some(line));
-/// if open_billing {
-///     // Show Plan & billing.
-/// }
-/// # });
-/// ```
-pub fn account_menu_with(
-    trigger: &Response,
-    t: &Tokens,
-    id_source: impl Hash + std::fmt::Debug,
-    info: &AccountInfo<'_>,
-    plan_line: Option<AccountPlanLine<'_>>,
-) -> (Option<AccountAction>, bool) {
     let mut action = None;
-    let mut billing = false;
     let labels = crate::studio::labels::StudioLabels::get(&trigger.ctx);
     popup_menu(trigger, t, id_source, |ui| {
         identity_header(ui, t, info);
@@ -152,21 +125,6 @@ pub fn account_menu_with(
                 action = Some(AccountAction::SelectOrg(org.id.to_owned()));
             }
         }
-        if let Some(line) = plan_line {
-            billing = menu_row(
-                ui,
-                t,
-                MenuRow {
-                    plan: Some(line.icon),
-                    label: line.label,
-                    hint: line.hint,
-                    hint_ink: Some(line.hint_ink.unwrap_or(t.colors.subtle_foreground)),
-                    hint_spinner: line.hint_spinner,
-                    ..Default::default()
-                },
-            )
-            .clicked();
-        }
         if info.can_create_org
             && menu_item_with_hint(ui, t, icons::ph::PLUS, &labels.create_organization, "")
         {
@@ -190,7 +148,7 @@ pub fn account_menu_with(
             action = Some(AccountAction::SignOut);
         }
     });
-    (action, billing)
+    action
 }
 
 /// A [`crate::components::menu_item`] with a right-aligned muted `hint`

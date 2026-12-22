@@ -482,7 +482,7 @@ fn billing_visual() {
         });
     });
 
-    // Menu plan line, pills, nav dot, chip dot.
+    // Menu plan rows, nav dot, chip dot.
     render("menu-pills", vec2(W, 420.0), |ui, t| {
         egui::Frame::new()
             .fill(t.colors.card)
@@ -534,30 +534,6 @@ fn billing_visual() {
                     options
                 });
             });
-        ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro plan", PillTone::Neutral);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Free plan", PillTone::Neutral);
-                options.icon = Some(PlanIcon::Bundled(Plan::Free));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro · ends Dec 28", PillTone::Warning);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro · payment failed", PillTone::Danger);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-        });
         ui.add_space(16.0);
         ui.allocate_ui(vec2(200.0, 100.0), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
