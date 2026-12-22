@@ -11,7 +11,8 @@ use egui::{Align, Layout, RichText, Ui};
 ///
 /// The label uses `subtle_foreground` and the value uses `foreground`. Both
 /// wrap cleanly without overlapping, expose `Role::Term` / `Role::Definition`
-/// semantics, and mirror columns under RTL.
+/// semantics, and mirror columns under RTL. A wrapped label keeps its natural
+/// spacing: it is never justified across the column.
 ///
 /// ```
 /// # egui::__run_test_ui(|ui| {
@@ -43,15 +44,17 @@ pub fn inspector_row(ui: &mut Ui, t: &Tokens, label: &str, value: impl Into<Stri
                 crate::a11y::describe(&key_resp, egui::Role::Term, label);
             });
         } else {
-            let key_resp = columns[0].add(
-                egui::Label::new(
-                    RichText::new(label)
-                        .small()
-                        .color(t.colors.subtle_foreground),
-                )
-                .wrap(),
-            );
-            crate::a11y::describe(&key_resp, egui::Role::Term, label);
+            columns[0].with_layout(Layout::top_down(Align::Min), |ui| {
+                let key_resp = ui.add(
+                    egui::Label::new(
+                        RichText::new(label)
+                            .small()
+                            .color(t.colors.subtle_foreground),
+                    )
+                    .wrap(),
+                );
+                crate::a11y::describe(&key_resp, egui::Role::Term, label);
+            });
             columns[1].with_layout(Layout::top_down(Align::Max), |ui| {
                 let val_resp = ui.add(
                     egui::Label::new(RichText::new(&value).small().color(t.colors.foreground))

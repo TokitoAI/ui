@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `inspector_row` no longer justifies a wrapped label, which spread a long key such as "Blocking findings" letter by letter across its column.
 - `studio::chat_event_action` draws a `chat_event` row with one small ghost action after the line, such as Retry on a failed run, and returns true when it is clicked. The line stays a label; the action is its own button, described by the line.
 - `studio::canvas_top_bar_text` draws the words in a canvas bar's leading slot: label size, foreground, one line, cut to fit.
 - `DataRow::rect` returns the visible rect of a table row, for anchoring a hint or popover to it.
