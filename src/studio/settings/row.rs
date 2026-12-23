@@ -116,7 +116,8 @@ impl<'a> RowBadge<'a> {
 #[non_exhaustive]
 #[must_use]
 pub struct SettingsRow<'a> {
-    /// The row's name. It wraps rather than truncate, and a badge that doesn't fit beside it moves under it. It is the accessible name.
+    /// The row's name. It wraps rather than truncate, and a badge that doesn't
+    /// fit beside it moves under it. It is the accessible name.
     pub label: &'a str,
     /// A wrapping description under the label, 12 in `subtle_foreground`.
     pub description: Option<&'a str>,
