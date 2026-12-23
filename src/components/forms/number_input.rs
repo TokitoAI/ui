@@ -321,15 +321,23 @@ fn integer_editor(
         let elapsed = (now - last_edit).max(0.0);
         let debounce = t.motion.number_input_debounce.as_secs_f64();
         if elapsed >= debounce && buf != already_committed {
-            if let Ok(parsed) = buf.parse::<u64>() {
+            // Text that is no number yet (cleared, about to be retyped) stays
+            // an edit in progress: the field keeps it rather than following
+            // `value`.
+            let parses = if let Ok(parsed) = buf.parse::<u64>() {
                 let parsed = parsed.clamp(min, max);
                 if parsed != value {
                     committed = Some(parsed);
                 }
-            }
+                true
+            } else {
+                false
+            };
             ui.data_mut(|d| {
                 d.insert_temp(last_committed_id, buf);
-                d.remove::<bool>(dirty_id);
+                if parses {
+                    d.remove::<bool>(dirty_id);
+                }
             });
         } else if elapsed < debounce && buf != already_committed {
             // A focused `TextEdit` already repaints for cursor blink, but

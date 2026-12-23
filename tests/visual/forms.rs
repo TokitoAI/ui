@@ -309,6 +309,38 @@ fn number_input_a_typed_value_still_wins_over_a_change_elsewhere() {
     assert_eq!(h.state().commits, [8]);
 }
 
+/// A cleared field is an edit in progress: a pause past the debounce, or a
+/// value changed elsewhere, doesn't put the old number back while the person
+/// is about to type the new one.
+#[test]
+fn number_input_keeps_a_cleared_field_through_the_pause_and_a_change_elsewhere() {
+    let mut h = quantity_harness(None);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.run_steps(2);
+    h.key_press(Key::Backspace);
+    h.run_steps(11);
+    let shown = |h: &egui_kittest::Harness<'_, QuantityField>| {
+        h.get_by_label("Quantity").accesskit_node().numeric_value()
+    };
+    assert_eq!(shown(&h), None, "the cleared text stays through the pause");
+    assert!(h.state().commits.is_empty());
+    h.state_mut().value = 5;
+    h.run_steps(2);
+    assert_eq!(
+        shown(&h),
+        None,
+        "an edit in progress wins over a change elsewhere"
+    );
+    h.get_by_label("elsewhere").click();
+    h.run_steps(4);
+    assert!(h.state().commits.is_empty(), "no number, nothing committed");
+    assert_eq!(
+        shown(&h),
+        Some(5.0),
+        "away from the field it shows the value"
+    );
+}
+
 #[test]
 fn number_input_is_named_by_the_caller() {
     let t = Tokens::dark();
