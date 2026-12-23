@@ -141,6 +141,12 @@ pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> R
     response
 }
 
+/// How far [list_row_detail] text sits from the row's left edge: the row's inset, its icon and
+/// the gap after it. Indent anything else that belongs under a row's text by this much.
+pub fn list_row_detail_indent(t: &Tokens) -> f32 {
+    t.spacing.s2_5 + t.sizes.icon_base + t.spacing.s2
+}
+
 /// The explanation under a list row, aligned with the row's text.
 ///
 /// It is muted detail text whose left edge (right edge in RTL) is the text column of a row with a
@@ -162,7 +168,7 @@ pub fn list_row_static(ui: &mut Ui, t: &Tokens, job: egui::text::LayoutJob) -> R
 /// # });
 /// ```
 pub fn list_row_detail(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
-    let indent = t.spacing.s2_5 + t.sizes.icon_base + t.spacing.s2;
+    let indent = list_row_detail_indent(t);
     let rtl = crate::theme::is_rtl(ui.ctx());
     let format = crate::theme::text_format(
         t.typography.detail,
