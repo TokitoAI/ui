@@ -116,7 +116,7 @@ impl<'a> RowBadge<'a> {
 #[non_exhaustive]
 #[must_use]
 pub struct SettingsRow<'a> {
-    /// The row's name, one line. It is the accessible name.
+    /// The row's name. It wraps rather than truncate, and a badge that doesn't fit beside it moves under it. It is the accessible name.
     pub label: &'a str,
     /// A wrapping description under the label, 12 in `subtle_foreground`.
     pub description: Option<&'a str>,
@@ -200,6 +200,9 @@ impl<'a> SettingsRow<'a> {
 /// A clickable row is an [`egui::Role::Button`], any other row an
 /// [`egui::Role::Label`], both named by `label`. The badge, the description
 /// (with its lead) and the error or warning are separate labels.
+///
+/// The label never truncates: it wraps, and a badge that doesn't fit beside it
+/// moves under it.
 pub fn settings_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -344,13 +347,28 @@ pub fn settings_row(
     let badge_w = row
         .badge
         .map_or(0.0, |b| t.spacing.s2 + row_badge_width(ui, t, b));
-    let lg = fit_galley(
-        ui,
-        row.label,
-        text_format(l_size, t.colors.foreground, l_w),
-        (text_w - badge_w).max(t.spacing.s7),
-        1,
-    );
+    let l_fmt = text_format(l_size, t.colors.foreground, l_w);
+    let full_w = fit_galley(ui, row.label, l_fmt.clone(), f32::INFINITY, 1)
+        .size()
+        .x;
+    let fit = label_fit(full_w, badge_w, text_w);
+    let lg = match fit {
+        LabelFit::Inline => fit_galley(
+            ui,
+            row.label,
+            l_fmt,
+            (text_w - badge_w).max(t.spacing.s7),
+            1,
+        ),
+        LabelFit::BadgeBelow => fit_galley(ui, row.label, l_fmt, text_w, 1),
+        LabelFit::Wrap => fit_galley(ui, row.label, l_fmt, text_w, usize::MAX),
+    };
+    let badge_below = fit != LabelFit::Inline;
+    let badge_line_h = if badge_below && row.badge.is_some() {
+        t.spacing.s1 + t.studio.row_badge_height
+    } else {
+        0.0
+    };
     let described_owned = match (row.description_lead, row.description) {
         (Some(lead), Some(d)) => Some(format!("{lead} {d}")),
         (Some(lead), None) => Some(lead.to_owned()),
@@ -388,6 +406,7 @@ pub fn settings_row(
         )
     });
     let stack_h = lg.size().y
+        + badge_line_h
         + dg.as_ref().map_or(0.0, |g| t.spacing.half + g.size().y)
         + eg.as_ref().map_or(0.0, |g| t.spacing.s1 + g.size().y);
     let mut y = rect.center().y - stack_h / 2.0;
@@ -397,22 +416,29 @@ pub fn settings_row(
         .galley(pos2(text_x, y), lg, t.colors.foreground);
     if let Some(b) = row.badge {
         let bw = row_badge_width(ui, t, b);
-        let brect = Rect::from_min_size(
-            pos2(
-                if rtl {
-                    text_x - lw - t.spacing.s2 - bw
-                } else {
-                    text_x + lw + t.spacing.s2
-                },
-                y + lh / 2.0 - t.studio.row_badge_height / 2.0,
-            ),
-            vec2(bw, t.studio.row_badge_height),
-        );
+        let brect = if badge_below {
+            Rect::from_min_size(
+                pos2(at_text(bw), y + lh + t.spacing.s1),
+                vec2(bw, t.studio.row_badge_height),
+            )
+        } else {
+            Rect::from_min_size(
+                pos2(
+                    if rtl {
+                        text_x - lw - t.spacing.s2 - bw
+                    } else {
+                        text_x + lw + t.spacing.s2
+                    },
+                    y + lh / 2.0 - t.studio.row_badge_height / 2.0,
+                ),
+                vec2(bw, t.studio.row_badge_height),
+            )
+        };
         paint_row_badge(ui, t, b, brect);
         ui.interact(brect, id.with("badge"), Sense::hover())
             .widget_info(|| crate::a11y::labelled(egui::Role::Label, true, b.text));
     }
-    y += lh;
+    y += lh + badge_line_h;
     if let Some(dg) = dg {
         y += 2.0;
         let h = dg.size().y;
@@ -445,6 +471,29 @@ pub fn settings_row(
         ui.ctx().request_repaint();
     }
     response
+}
+
+/// Where a row's badge goes relative to its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LabelFit {
+    /// The label and badge share the first line.
+    Inline,
+    /// The label fits one line, the badge doesn't fit beside it: under it.
+    BadgeBelow,
+    /// The label is too long for one line: it wraps, the badge goes under it.
+    Wrap,
+}
+
+/// How a label `full_w` wide on one line fits a row whose text is `text_w`
+/// wide, with a badge `badge_w` wide (0 with none) wanted beside it.
+fn label_fit(full_w: f32, badge_w: f32, text_w: f32) -> LabelFit {
+    if full_w + badge_w <= text_w {
+        LabelFit::Inline
+    } else if badge_w > 0.0 && full_w <= text_w {
+        LabelFit::BadgeBelow
+    } else {
+        LabelFit::Wrap
+    }
 }
 
 fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
@@ -488,5 +537,19 @@ fn paint_leading(ui: &mut Ui, t: &Tokens, lead: Leading<'_>, rect: Rect) {
             crate::brand_tile(&mut child, side);
         }
         Leading::Plan { icon, .. } => crate::brand::paint_plan_icon(ui, t, icon, rect),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_fit_prefers_inline_then_badge_below_then_wrap() {
+        assert_eq!(label_fit(100.0, 50.0, 200.0), LabelFit::Inline);
+        assert_eq!(label_fit(100.0, 50.0, 140.0), LabelFit::BadgeBelow);
+        assert_eq!(label_fit(100.0, 0.0, 140.0), LabelFit::Inline);
+        assert_eq!(label_fit(300.0, 50.0, 140.0), LabelFit::Wrap);
+        assert_eq!(label_fit(300.0, 0.0, 140.0), LabelFit::Wrap);
     }
 }

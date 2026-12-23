@@ -76,6 +76,66 @@ fn settings_rows_are_56_tall_and_only_clickable_rows_click() {
     });
 }
 
+const LONG_LABEL: &str = "A label far too long to fit on a single line of this narrow settings row, so it wraps onto several lines instead of being cut short, however narrow the window gets.";
+
+/// A label never truncates: a badge that doesn't fit beside it drops under it,
+/// and a label too long for the row wraps.
+#[test]
+fn a_narrow_row_keeps_its_label_whole() {
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let t = palette;
+        let mut h = testing::builder(palette)
+            .with_size(egui::vec2(420.0, 300.0))
+            .build_ui(move |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                settings_card(ui, &t, |ui| {
+                    settings_row(
+                        ui,
+                        &t,
+                        {
+                            let mut options = SettingsRow::new("Team · 1 seat");
+                            options.badge =
+                                Some(RowBadge::new(BannerKind::Warning, "Waiting for payment"));
+                            options
+                        },
+                        |ui| {
+                            text_button_sized(
+                                ui,
+                                &t,
+                                ButtonKind::Secondary,
+                                ButtonSize::Sm,
+                                "Refresh",
+                            );
+                            text_button_sized(
+                                ui,
+                                &t,
+                                ButtonKind::Secondary,
+                                ButtonSize::Sm,
+                                "Reopen checkout",
+                            );
+                        },
+                    );
+                    settings_row(ui, &t, SettingsRow::new(LONG_LABEL), |_| {});
+                });
+            });
+        for _ in 0..3 {
+            h.step();
+        }
+        let row1 = h.get_by_label("Team · 1 seat").rect();
+        let badge = h.get_by_label("Waiting for payment").rect();
+        assert!(row1.contains_rect(badge), "{row1:?} {badge:?}");
+        assert!(badge.top() >= row1.top() + 20.0, "{row1:?} {badge:?}");
+        assert!(
+            (badge.height() - case.tokens.studio.row_badge_height).abs() < 1.0,
+            "{badge:?}"
+        );
+        let row2 = h.get_by_label(LONG_LABEL).rect();
+        assert!(row2.height() >= 64.0, "{row2:?}");
+        case.snapshot(&mut h, "studio/a_narrow_row_keeps_its_label_whole");
+    });
+}
+
 struct FieldState {
     open: bool,
     text: String,
