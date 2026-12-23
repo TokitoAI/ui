@@ -1495,12 +1495,15 @@ fn a_detail_line_starts_at_its_rows_text() {
     const DETAIL: &str = "The board outline does not form a closed loop, so the fab cannot cut the board from the panel. Close the gap between the two end points.";
     let ui_right = std::rc::Rc::new(std::cell::Cell::new(0.0_f32));
     let (draw_right, check_right) = (ui_right.clone(), ui_right);
+    let ui_left = std::rc::Rc::new(std::cell::Cell::new(0.0_f32));
+    let (draw_left, check_left) = (ui_left.clone(), ui_left);
     testing::snapshot(
         "layout/list-row-detail",
         vec2(260.0, 260.0),
         move |ui, t| {
             ui.set_width(260.0);
             draw_right.set(ui.max_rect().right());
+            draw_left.set(ui.max_rect().left());
             let job = |title: &str| {
                 tokito_ui::icons::icon_text(
                     ph::WARNING_CIRCLE,
@@ -1536,6 +1539,12 @@ fn a_detail_line_starts_at_its_rows_text() {
                 assert!(
                     (pos.x - title_x).abs() <= 0.5,
                     "detail starts at {} but `{title}` starts at {title_x}",
+                    pos.x
+                );
+                let want_x = check_left.get() + list_row_detail_indent(t);
+                assert!(
+                    (pos.x - want_x).abs() <= 0.5,
+                    "detail starts at {} but the row's detail indent puts it at {want_x}",
                     pos.x
                 );
                 assert!(
