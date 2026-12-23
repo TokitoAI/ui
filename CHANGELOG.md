@@ -4,6 +4,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- A settings row's label no longer truncates: a badge that doesn't fit beside it moves under the label, and a label too long for the row wraps.
+
 - `Avatar::square(true)` paints a rounded square instead of a disc, for the initials and the picture, with the corner radius of the account menu's org mark tile.
 
 - Removed the account menu's plan line and the account pill link: `AccountPlanLine`, `AccountExtras::plan_line`, `account_menu_with` (use `account_menu`), `SlotOutcome::open_billing`, `AppHeaderActions::open_billing`, `pill_link`, `PillLink`, `PillTone` and the `pill_hover_gain` opacity token.
