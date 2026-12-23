@@ -212,6 +212,103 @@ fn number_input_commits_once_after_the_configured_pause() {
     });
 }
 
+struct QuantityField {
+    value: u64,
+    commits: Vec<u64>,
+}
+
+fn quantity_harness<'a>(focus_and_type: Option<&str>) -> egui_kittest::Harness<'a, QuantityField> {
+    let mut t = Tokens::dark();
+    t.motion.number_input_debounce = std::time::Duration::from_millis(200);
+    let mut h = testing::builder(t)
+        .with_size([200.0, 110.0])
+        .with_step_dt(0.025)
+        .build_ui_state(
+            move |ui, state: &mut QuantityField| {
+                let edit = number_input(
+                    ui,
+                    &t,
+                    "boards",
+                    "Quantity",
+                    state.value,
+                    1,
+                    100,
+                    140.0,
+                    NumberInputStyle::Field,
+                );
+                if let Some(new) = edit.committed {
+                    state.commits.push(new);
+                    state.value = new;
+                }
+                ui.label("elsewhere");
+            },
+            QuantityField {
+                value: 1,
+                commits: Vec::new(),
+            },
+        );
+    h.run_steps(2);
+    h.get_by_label("Quantity").focus();
+    h.run_steps(2);
+    if let Some(text) = focus_and_type {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(2);
+        h.event(egui::Event::Text(text.into()));
+    }
+    h
+}
+
+/// Joel's flow up to the moment before the click: 3 typed and committed by
+/// the debounce with focus kept, then 5 lands from another client.
+fn quantity_after_a_landing<'a>() -> egui_kittest::Harness<'a, QuantityField> {
+    let mut h = quantity_harness(Some("3"));
+    h.run_steps(11);
+    assert_eq!(h.state().commits, [3]);
+    assert!(h.get_by_label("Quantity").is_focused());
+    h.state_mut().value = 5;
+    h.run_steps(2);
+    h
+}
+
+#[test]
+fn number_input_follows_a_value_changed_elsewhere_while_focused() {
+    let h = quantity_after_a_landing();
+    assert_eq!(
+        h.get_by_label("Quantity").accesskit_node().numeric_value(),
+        Some(5.0)
+    );
+}
+
+#[test]
+fn number_input_commits_nothing_on_click_away_after_a_change_elsewhere() {
+    let mut h = quantity_after_a_landing();
+    h.get_by_label("elsewhere").click();
+    h.run_steps(4);
+    assert_eq!(h.state().commits, [3]);
+    assert_eq!(h.state().value, 5);
+}
+
+#[test]
+fn number_input_focus_out_without_an_edit_commits_nothing() {
+    let mut h = quantity_harness(None);
+    h.state_mut().value = 4;
+    h.run_steps(2);
+    h.get_by_label("elsewhere").click();
+    h.run_steps(4);
+    assert!(h.state().commits.is_empty());
+}
+
+#[test]
+fn number_input_a_typed_value_still_wins_over_a_change_elsewhere() {
+    let mut h = quantity_harness(Some("8"));
+    h.run_steps(3);
+    h.state_mut().value = 5;
+    h.run_steps(1);
+    h.get_by_label("elsewhere").click();
+    h.run_steps(4);
+    assert_eq!(h.state().commits, [8]);
+}
+
 #[test]
 fn number_input_is_named_by_the_caller() {
     let t = Tokens::dark();
