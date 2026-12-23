@@ -273,7 +273,7 @@ impl<'a> Tooltip<'a> {
 }
 
 fn content(ui: &mut Ui, t: &Tokens, text: WidgetText, shortcut: Option<&str>) {
-    let ink = t.colors.background;
+    let ink = t.colors.foreground;
     ui.spacing_mut().item_spacing.x = t.spacing.s2;
     let layout = crate::theme::horizontal(ui.ctx(), egui::Align::Center);
     let chip = shortcut.map(|keys| {

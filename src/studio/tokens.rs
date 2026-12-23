@@ -362,8 +362,6 @@ pub struct StudioOpacity {
     pub plan_border: f32,
     /// The opacity of the faint inner ring under the border of the recommended plan option, 0..=1.
     pub plan_inner_border: f32,
-    /// The extra opacity a warning or danger pill link fill gains at full hover: the fill is multiplied by `1 + gain`.
-    pub pill_hover_gain: f32,
     /// The extra opacity the composer Send button fill gains at full hover: the fill is multiplied by `1 + gain`.
     pub send_hover_gain: f32,
 }
@@ -376,7 +374,6 @@ impl Default for StudioOpacity {
             activity_peak: 0.9,
             plan_border: 0.75,
             plan_inner_border: 0.10,
-            pill_hover_gain: 0.5,
             send_hover_gain: 0.15,
         }
     }

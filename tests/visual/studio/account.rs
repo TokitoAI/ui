@@ -771,7 +771,7 @@ fn account_menu_links_only_to_visible_nodes_on_first_click_and_reopen() {
             let chip = account_chip(ui, &t, &info);
             pos = chip.rect.center();
             trigger = Some(chip.id.accesskit_id());
-            let _ = account_menu_with(&chip, &t, "account", &info, None);
+            let _ = account_menu(&chip, &t, "account", &info);
         });
         out.textures_delta.clear();
         let tree = out.platform_output.accesskit_update.unwrap();

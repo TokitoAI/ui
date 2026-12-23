@@ -421,6 +421,9 @@ fn typeahead_follows_the_live_timeout_token() {
 #[path = "forms/family.rs"]
 mod family;
 
+#[path = "forms/field_label.rs"]
+mod field_label;
+
 #[path = "forms/polish.rs"]
 mod polish;
 

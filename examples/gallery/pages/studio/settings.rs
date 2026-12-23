@@ -118,6 +118,7 @@ fn page(ui: &mut egui::Ui, t: &Tokens) {
         });
 
         settings_section_note(ui, t, "Billing", "Charged monthly in INR");
+        settings_section_info(ui, t, "Credits", "Credits pay for Tokito AI runs.");
         settings_card(ui, t, |ui| {
             let mut row = SettingsRow::default();
             row.label = "Payment method";
@@ -126,5 +127,8 @@ fn page(ui: &mut egui::Ui, t: &Tokens) {
                 let _ = settings_value(ui, t, "Visa ending 4242");
             });
         });
+        // The same heading with nothing above it; the gap comes from the caller.
+        ui.add_space(t.spacing.s5);
+        settings_section_info_first(ui, t, "Usage", "Usage counts runs this month.");
     });
 }

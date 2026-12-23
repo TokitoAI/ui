@@ -28,8 +28,7 @@ use crate::components::CheckState;
 use crate::theme::{elided_weighted_galley, text_format, weighted_galley};
 use crate::{icons, Tokens};
 use egui::{
-    accesskit::Toggled, pos2, vec2, Align2, Color32, CornerRadius, Id, Rect, Response, Sense,
-    Stroke, Ui,
+    accesskit::Toggled, pos2, vec2, Align2, Color32, Id, Rect, Response, Sense, Stroke, Ui,
 };
 use std::hash::Hash;
 
@@ -55,6 +54,9 @@ pub struct MenuRow<'a> {
     pub icon: Option<&'a str>,
     /// An org-style initial drawn as an [`org_mark`] instead of an icon.
     pub mark: Option<&'a str>,
+    /// A picture painted in the [`MenuRow::mark`] tile in place of the letter,
+    /// with the same size and rounded corners.
+    pub mark_picture: Option<&'a crate::components::AvatarPicture>,
     /// Leave an empty icon slot, so the label lines up with iconed rows.
     pub indent: bool,
     /// The row's text. It is also the accessible name and, unless
@@ -70,7 +72,7 @@ pub struct MenuRow<'a> {
     /// Whether the row reacts to the pointer. A display-only row (an org that
     /// cannot be switched to yet) has no hover and no click.
     pub interactive: bool,
-    /// A 16 pt plan icon in the icon slot (the account menu's plan line).
+    /// A 16 pt plan icon in the icon slot (a plan row).
     #[cfg(feature = "studio")]
     pub plan: Option<crate::brand::PlanIcon>,
     /// The hint as a status, not a shortcut: 12 in this colour with no
@@ -99,6 +101,7 @@ impl Default for MenuRow<'_> {
         Self {
             icon: None,
             mark: None,
+            mark_picture: None,
             indent: false,
             label: "",
             caption: "",
@@ -136,6 +139,11 @@ impl<'a> MenuRow<'a> {
     /// An [`org_mark`]-style initial instead of an icon.
     pub fn mark(mut self, name: &'a str) -> Self {
         self.mark = Some(name);
+        self
+    }
+    /// A picture in the mark tile instead of the letter. Needs [`MenuRow::mark`].
+    pub fn mark_picture(mut self, picture: Option<&'a crate::components::AvatarPicture>) -> Self {
+        self.mark_picture = picture;
         self
     }
     /// Leave the icon slot empty so the label lines up with iconed rows.
@@ -449,15 +457,15 @@ pub fn menu_row(ui: &mut Ui, t: &Tokens, row: MenuRow<'_>) -> Response {
         lead += slot;
     } else if let Some(initial) = row.mark {
         // The 18 pt mark sits in the same 16 pt slot as an icon, so labels line up.
-        paint_org_mark(
-            ui,
-            t,
-            Rect::from_center_size(
-                pos2(flow.start(lead, isz) + isz / 2.0, cy),
-                vec2(t.sizes.icon_button, t.sizes.icon_button),
-            ),
-            &initial_of(initial),
+        let tile = Rect::from_center_size(
+            pos2(flow.start(lead, isz) + isz / 2.0, cy),
+            vec2(t.sizes.icon_button, t.sizes.icon_button),
         );
+        if let Some(pic) = row.mark_picture {
+            crate::components::actions::avatar::paint_square_picture(ui, t, tile, *pic);
+        } else {
+            paint_org_mark(ui, t, tile, &initial_of(initial));
+        }
         lead += slot;
     } else if row.indent {
         lead += slot;
@@ -825,7 +833,7 @@ fn paint_org_mark(ui: &Ui, t: &Tokens, rect: Rect, initial: &str) {
 fn paint_org_mark_sized(ui: &Ui, t: &Tokens, rect: Rect, initial: &str, side: f32) {
     ui.painter().rect_filled(
         rect,
-        CornerRadius::same((side * t.sizes.org_mark_radius_ratio).round() as u8),
+        crate::components::actions::avatar::square_radius(t, side),
         t.colors.violet_soft,
     );
     let ink = t.colors.org_mark;

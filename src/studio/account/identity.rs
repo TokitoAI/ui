@@ -47,6 +47,9 @@ pub struct AccountOrg<'a> {
     /// A switch to this org is in flight: the row reads "Switching…" and
     /// cannot be picked.
     pub switching: bool,
+    /// The org's logo, already decoded and uploaded by the caller. `None`
+    /// shows the initial.
+    pub logo: Option<AvatarPicture>,
 }
 
 impl<'a> AccountOrg<'a> {
@@ -59,7 +62,15 @@ impl<'a> AccountOrg<'a> {
             active,
             caption: String::new(),
             switching: false,
+            logo: None,
         }
+    }
+
+    /// The org's logo in the row's mark tile instead of the initial.
+    #[must_use]
+    pub fn logo(mut self, picture: Option<AvatarPicture>) -> Self {
+        self.logo = picture;
+        self
     }
 
     /// A muted second line under the name.
@@ -103,6 +114,8 @@ pub struct AccountInfo<'a> {
     /// The person's picture, already decoded and uploaded by the caller.
     /// `None` shows the initials.
     pub picture: Option<AvatarPicture>,
+    /// Whether the menu offers "Create organization".
+    pub can_create_org: bool,
 }
 
 impl<'a> AccountInfo<'a> {
@@ -114,7 +127,14 @@ impl<'a> AccountInfo<'a> {
             orgs,
             allow_org_switching: true,
             picture: None,
+            can_create_org: false,
         }
+    }
+
+    /// Offer a "Create organization" row under the org list.
+    pub fn can_create_org(mut self, yes: bool) -> Self {
+        self.can_create_org = yes;
+        self
     }
 
     /// Set to false to show all memberships and the active check mark without

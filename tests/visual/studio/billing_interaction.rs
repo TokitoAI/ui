@@ -134,40 +134,6 @@ fn the_gate_reports_its_button_and_its_link_apart() {
     });
 }
 
-#[test]
-fn a_pill_link_is_a_link_that_clicks() {
-    testing::steps(|case| {
-        let palette = case.tokens;
-        let mut h = testing::builder(palette)
-            .with_size(egui::vec2(300.0, 60.0))
-            .build_ui_state(
-                |ui, (ready, n): &mut (bool, usize)| {
-                    // Fonts apply from the next frame: draw nothing before.
-                    if !*ready {
-                        *ready = true;
-                        return;
-                    }
-                    let t = palette;
-                    let r = pill_link(ui, &t, {
-                        let mut options = PillLink::new("Pro plan", PillTone::Neutral);
-                        options.icon = Some(tokito_ui::brand::PlanIcon::Bundled(
-                            tokito_ui::brand::Plan::Pro,
-                        ));
-                        options
-                    });
-                    *n += r.clicked() as usize;
-                },
-                (false, 0usize),
-            );
-        h.run();
-        case.snapshot(&mut h, "studio/a_pill_link_is_a_link_that_clicks-1-rest");
-        h.get_by_label("Pro plan").click();
-        h.run();
-        assert_eq!(h.state().1, 1);
-        case.snapshot(&mut h, "studio/a_pill_link_is_a_link_that_clicks");
-    });
-}
-
 /// The header sheds the ring before the chip loses its name.
 #[test]
 fn a_narrow_slot_sheds_the_usage_ring() {

@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Merged ui master 66f4c7a0 into the cloud-sync line: account plan line removed, presence rows kept.
 - `list_row` wraps its text to the row's width, as `list_row_static` does.
 - `list_row_detail`: the explanation under a list row, aligned with the row's text.
 - `list_row_detail_indent(t)`: the indent of a row's detail text, for anything else placed under it.
@@ -20,7 +21,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - Presence stack in `studio`: `presence_stack` shows who is in a design as overlapping avatars with a "+N" disc that opens a people list. Clicking an avatar or a list row jumps to that person, a double click or the eye follows them, and right-click opens a Jump/Follow menu. `StudioLabels` gains the stack's words.
 - Header with people in `studio`: `studio_header_with_presence` shows the presence stack left of the account slot and returns the choice beside the header's actions, as `(AppHeaderActions, Option<PresenceAction>)`. A narrow header shows one avatar and "+N" before the account chip collapses, and a header with nobody else in the design is unchanged.
 - Canvas parts in `studio`: `name_tag` paints a name pill for a cursor or selection, `canvas_hint` shows a self-closing hint beside a canvas item, `follow_frame` draws the follow frame and pill (following, stopped, left, invite) and `canvas_top_bar` marks a mode such as an old version. `StudioLabels` gains the follow pill's words.
-- Presence rows in the Studio account menu: `AccountExtras::presence` (an `AccountPresence`) adds "Hide my cursor" with a caption and "Ask everyone to follow me" after the plan line, and the slot reports `AccountAction::HideMyCursor(bool)` and `AccountAction::AskToFollow`. Without it the menu is unchanged. `StudioLabels` gains the three words.
+- Presence rows in the Studio account menu: `AccountExtras::presence` (an `AccountPresence`) adds "Hide my cursor" with a caption and "Ask everyone to follow me" after the org rows, and the slot reports `AccountAction::HideMyCursor(bool)` and `AccountAction::AskToFollow`. Without it the menu is unchanged. `StudioLabels` gains the three words.
 - Version history parts in `studio`: `history_list` (one Tab stop, arrow keys, a named list box with each row's place in the set), `history_row`, `history_day`, `compare_legend` and `t.studio.history`. `StudioLabels` gains the row marks' words and the Compare key's.
 - History tokens: `t.studio.history` gains `swatch`, `swatch_stroke`, `swatch_dash` and `swatch_gap` for the Compare-with-now key, and `removed` is now 54% (dark) or 69% (light) of `muted_foreground`, the lowest that reaches 3:1 against the background. The high-contrast presets derive it from their ink.
 - `Link::focusable(false)` keeps an enabled link out of the Tab order while it still takes clicks.
@@ -31,6 +32,31 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - The suggestion card draws no checkboxes once it is no longer pending. After a partial apply, rows that applied stay in the foreground colour and rows that did not turn muted; in every other status all rows keep the foreground colour. Screen readers read each row as plain text. After a partial apply, an applied row also draws a check mark, and each row is described as "Applied" or "Not applied" (`StudioLabels::row_applied` and `row_not_applied`), so the state is not carried by colour alone. Read-only rows start under the title, except after a partial apply, where they keep the checkbox's width for the check mark.
 
 - The suggestion card's status pill takes a tone: success when applied, a warning when stale, danger when blocked, and info otherwise. Applied and stale no longer share one grey pill.
+
+- A settings row's label no longer truncates: a badge that doesn't fit beside it moves under the label, and a label too long for the row wraps.
+
+- `Avatar::square(true)` paints a rounded square instead of a disc, for the initials and the picture, with the corner radius of the account menu's org mark tile.
+
+- Removed the account menu's plan line and the account pill link: `AccountPlanLine`, `AccountExtras::plan_line`, `account_menu_with` (use `account_menu`), `SlotOutcome::open_billing`, `AppHeaderActions::open_billing`, `pill_link`, `PillLink`, `PillTone` and the `pill_hover_gain` opacity token.
+
+- Tooltips are now a dark popover with an edge in the dark theme (and a light one in the light theme), not an inverted bubble, and every tooltip (tokito's and egui's `on_hover_text`) opens after 0.3 s instead of 0.5 to 0.7 s.
+
+- The account menu offers "Create organization" (the org-list heading turns plural when `can_create_org` is set; `AccountInfo::can_create_org`, `AccountAction::CreateOrg`, `StudioLabels::create_organization`), and an org row can show a logo (`AccountOrg::logo`, `MenuRow::mark_picture`).
+
+- Stacked field labels (`FieldLayout::Vertical`, and `Responsive` when it stacks, and `field_label`) are now the small text size (12 pt by default), medium weight, in muted ink; side labels are unchanged; stacked fields are about 8 pt shorter.
+
+- Field descriptions and error lines are now the small text size.
+
+- `Button::kind` takes a `ButtonKind`; `Button::flush` lines a Ghost or Link button's text up with the column edge.
+
+- `ButtonKind::Ghost`: a text button with no fill or border, in muted ink, for quiet inline actions.
+
+- `studio::settings_section_info` adds an info icon after a settings section label; its tooltip shows on hover and keyboard focus.
+
+- `studio::settings_section_info_first` is that heading with nothing above it, for the first section under a page title.
+
+- `studio::price_value_large` shows a dialog's total price at the title size.
+
 - Added optional decorative edge colours and `Tokens::with_quiet_surfaces()`. Preview Quiet dark or Quiet light in the gallery. Existing themes keep their default borders.
 
 - Added the `splash` feature: `studio::SplashIntro` plays the animated Tokito loading screen, a circuit fly-out that ends in the lockup, and docks it into the app's brand tile when the host is ready. It draws its 3D opening with `egui_glow`, so run the host on the glow renderer. `brand_tile` now keeps the position of its mark for the dock, and the brand mark is a sharper 225 by 240 image with its ring, drawn with mipmaps.
@@ -40,6 +66,8 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 - Fixed a Windows crash when opening menus and other popups. Tabs and disclosures now identify their visible panels to screen readers.
 
 - Studio account menus can show read-only memberships with `AccountInfo::allow_org_switching(false)`. The active organization stays checked and the menu hides switching shortcuts.
+
+- A `Select` with more than eight options opens with a search field that lists the best matches first, so typing "mah" finds Maharashtra. `Select::search` with `SelectSearch` turns it on or off, and `Select::search_placeholder` and `Select::empty_text` set its words. Searchable lists open below the trigger. A click on a `Select` now gives it the keyboard, and the key that opens a searchable `Select` starts its search.
 
 ## [1.0.0] - 2026-12-18
 

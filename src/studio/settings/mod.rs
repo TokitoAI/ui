@@ -5,7 +5,7 @@
 //! A settings dialog is [`settings_shell`] around a sidebar (use
 //! [`nav_group_label`] and [`nav_account_item`](crate::studio::nav_account_item))
 //! and a content area holding a [`settings_page`]. A page is made of
-//! [`settings_section`]s, each over a [`settings_card`] of [`settings_row`]s
+//! [`settings_section`]s (or [`settings_section_info`] / [`settings_section_info_first`] for a heading with an info tooltip), each over a [`settings_card`] of [`settings_row`]s
 //! and [`settings_facts`]. Fill a row's control slot with a
 //! [`settings_value`], [`pill`], [`row_badge`] or [`inline_text_field`], and
 //! show third-party licences with [`notices_view`].

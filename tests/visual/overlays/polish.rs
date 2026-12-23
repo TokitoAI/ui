@@ -243,6 +243,7 @@ fn long_select(t: Tokens, selected: Option<usize>) -> Harness<'static, Pick> {
                     .label("Option")
                     .placeholder("Pick one")
                     .position(SelectPosition::Popper)
+                    .search(SelectSearch::Never)
                     .show(ui, &t, |list| {
                         for i in 0..60 {
                             list.option(i, &format!("Option {i}"));
@@ -351,6 +352,7 @@ fn an_item_aligned_long_select_fills_its_viewport() {
                     ui.set_width(240.0);
                     let _ = Select::new("zones", v)
                         .label("Time zone")
+                        .search(SelectSearch::Never)
                         .show(ui, &t, |s| {
                             for i in 0..60 {
                                 s.option(i, &format!("Zone {i:02}"));

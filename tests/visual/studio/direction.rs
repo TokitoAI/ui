@@ -496,29 +496,6 @@ fn billing_and_account_parts_start_at_the_start_edge() {
                 );
             }
 
-            let pill = lay_out(t, dir, vec2(160.0, 60.0), |ui, t| {
-                let _ = pill_link(ui, t, PillLink::new("Pro plan", PillTone::Neutral));
-            });
-            let text = testing::text_span(&pill, "Pro plan");
-            let caret = testing::painted_text(&pill)
-                .into_iter()
-                .find(|(s, ..)| s == icons::ph::CARET_RIGHT || s == icons::ph::CARET_LEFT)
-                .expect("the pill paints a caret");
-            let caret_x = caret.1.x + caret.2 / 2.0;
-            if rtl {
-                assert_eq!(caret.0, icons::ph::CARET_LEFT, "RTL caret points left");
-                assert!(
-                    caret_x < text.0,
-                    "RTL caret is after the text: {caret_x} {text:?}"
-                );
-            } else {
-                assert_eq!(caret.0, icons::ph::CARET_RIGHT, "LTR caret points right");
-                assert!(
-                    caret_x > text.1,
-                    "LTR caret is after the text: {caret_x} {text:?}"
-                );
-            }
-
             let ring = lay_out(t, dir, vec2(160.0, 60.0), |ui, t| {
                 let mut r = UsageRing::for_window(40, false, false);
                 r.label = Some("40%");

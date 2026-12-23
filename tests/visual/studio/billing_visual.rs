@@ -482,7 +482,7 @@ fn billing_visual() {
         });
     });
 
-    // Menu plan line, pills, nav dot, chip dot.
+    // Menu plan rows, nav dot, chip dot.
     render("menu-pills", vec2(W, 420.0), |ui, t| {
         egui::Frame::new()
             .fill(t.colors.card)
@@ -535,30 +535,6 @@ fn billing_visual() {
                 });
             });
         ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro plan", PillTone::Neutral);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Free plan", PillTone::Neutral);
-                options.icon = Some(PlanIcon::Bundled(Plan::Free));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro · ends Dec 28", PillTone::Warning);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-            pill_link(ui, t, {
-                let mut options = PillLink::new("Pro · payment failed", PillTone::Danger);
-                options.icon = Some(PlanIcon::Bundled(Plan::Pro));
-                options
-            });
-        });
-        ui.add_space(16.0);
         ui.allocate_ui(vec2(200.0, 100.0), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             c::nav_item_icon(ui, t, tokito_ui::icons::ph::BUILDINGS, "General", false);
@@ -597,4 +573,50 @@ fn billing_visual() {
             plan_icon(ui, t, PlanIcon::Mark, 28.0);
         });
     });
+}
+
+fn price_harness(t: Tokens, large: bool) -> egui_kittest::Harness<'static> {
+    let mut h = testing::builder(t)
+        .with_size(vec2(400.0, 120.0))
+        .build_ui(move |ui| {
+            if large {
+                price_value_large(ui, &t, "₹1,785", "for 1,500 credits");
+            } else {
+                price_value(ui, &t, "₹1,785", "for 1,500 credits");
+            }
+        });
+    h.run_steps(4);
+    h
+}
+
+const PRICE_SAID: &str = "₹1,785 for 1,500 credits";
+
+#[test]
+fn the_large_price_is_taller_than_the_row_price() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    for t in [Tokens::dark(), Tokens::light()] {
+        let small = price_harness(t, false)
+            .get_by_role_and_label(Role::Label, PRICE_SAID)
+            .rect()
+            .height();
+        let large = price_harness(t, true)
+            .get_by_role_and_label(Role::Label, PRICE_SAID)
+            .rect()
+            .height();
+        assert!(
+            large >= small + t.typography.title - t.typography.label - 1.0,
+            "large {large} vs row {small}"
+        );
+    }
+}
+
+#[test]
+fn the_large_price_reads_as_one_label() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = price_harness(t, true);
+        assert!(h.query_by_role_and_label(Role::Label, PRICE_SAID).is_some());
+    }
 }

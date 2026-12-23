@@ -5,8 +5,8 @@
 //! window is used, [`usage_summary`] for the popover under it, and
 //! [`usage_meter`] for the credits row of a settings card. [`usage_note`] is
 //! the low-credits line above the composer. [`plan_option_pair`] draws the
-//! plan picker, [`pill_link`] the "Pro plan" link on the Account page, and
-//! [`price_value`], [`quiet_link`] and [`quiet_line`] fill a settings row.
+//! plan picker, [`price_value`], [`quiet_link`] and [`quiet_line`] fill a
+//! settings row, and [`price_value_large`] shows a dialog's total.
 //! [`UsageLevel`] decides the colour all of them use.
 mod level;
 pub use level::*;
@@ -24,8 +24,6 @@ mod button;
 use button::*;
 mod price;
 pub use price::*;
-mod pill_link;
-pub use pill_link::*;
 mod quiet_link;
 pub use quiet_link::*;
 mod quiet_line;

@@ -273,3 +273,97 @@ fn snapshot_picture(case: &mut testing::Steps, name: &str) {
     assert!(drawn, "{name}: the picture is in the frame");
     case.snapshot(&mut h, name);
 }
+
+/// `Avatar::square(true)` paints a rounded square, not a disc: a textured
+/// rounded rect (no picture mesh) with the org mark's corner radius and a
+/// hairline edge, or a filled rounded rect under the initials.
+#[test]
+fn a_square_avatar_is_a_textured_rounded_rect_not_a_disc() {
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let (ctx, t) = test_ctx(palette);
+        let tex = test_texture(&ctx, 8, 8);
+        let pic = AvatarPicture::of(&tex);
+        let radius = (40.0 * t.sizes.org_mark_radius_ratio).round() as u8;
+
+        let (shapes, _) = paint_frame(&ctx, |ui| {
+            Avatar::new("a@x.dev")
+                .initials("Ada")
+                .picture(Some(pic))
+                .diameter(40.0)
+                .square(true)
+                .show(ui, &t)
+                .rect
+        });
+        assert!(
+            !has_texture_mesh(&shapes, tex.id()),
+            "a square picture is not the disc mesh"
+        );
+        assert!(
+            !shapes.iter().any(|s| matches!(s, Shape::Circle(_))),
+            "no disc outline"
+        );
+        let textured = shapes.iter().find_map(|s| match s {
+            Shape::Rect(r) if r.fill_texture_id() == tex.id() => Some(r.clone()),
+            _ => None,
+        });
+        let textured = textured.expect("a textured rounded rect");
+        assert_eq!(textured.corner_radius, egui::CornerRadius::same(radius));
+        assert!(
+            shapes.iter().any(|s| matches!(
+                s,
+                Shape::Rect(r) if r.fill_texture_id() != tex.id() && r.stroke.width > 0.0
+            )),
+            "a hairline edge over the picture"
+        );
+
+        let (shapes, _) = paint_frame(&ctx, |ui| {
+            Avatar::new("a@x.dev")
+                .initials("Ada")
+                .diameter(40.0)
+                .square(true)
+                .show(ui, &t)
+                .rect
+        });
+        assert!(
+            !shapes.iter().any(|s| matches!(s, Shape::Circle(_))),
+            "initials sit on a square, not a disc"
+        );
+        assert!(shapes.iter().any(|s| matches!(
+            s,
+            Shape::Rect(r) if r.fill == avatar_color(&t, "a@x.dev")
+                && r.corner_radius == egui::CornerRadius::same(radius)
+        )));
+        assert!(has_text(&shapes), "the initials are drawn");
+
+        let texture = std::cell::RefCell::new(None);
+        let mut h = testing::builder(palette)
+            .with_size(vec2(200.0, 80.0))
+            .build_ui(|ui| {
+                let mut slot = texture.borrow_mut();
+                let tex = slot.get_or_insert_with(|| test_texture(ui.ctx(), 32, 16));
+                let picture = Some(AvatarPicture::of(tex));
+                ui.horizontal(|ui| {
+                    let _ = Avatar::new("a@x.dev")
+                        .initials("Ada")
+                        .diameter(40.0)
+                        .show(ui, &t);
+                    let _ = Avatar::new("a@x.dev")
+                        .initials("Ada")
+                        .diameter(40.0)
+                        .square(true)
+                        .show(ui, &t);
+                    let _ = Avatar::new("a@x.dev")
+                        .picture(picture)
+                        .diameter(40.0)
+                        .square(true)
+                        .show(ui, &t);
+                });
+            });
+        h.run_steps(3);
+        case.snapshot(
+            &mut h,
+            "actions/a_square_avatar_is_a_textured_rounded_rect_not_a_disc",
+        );
+    });
+}

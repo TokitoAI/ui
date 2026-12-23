@@ -530,7 +530,7 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
                 AccountOrg::new("a", "Alpha", true),
                 AccountOrg::new("b", "Beta", false).switching(true),
             ];
-            let info = AccountInfo::new("Ada", "ada@example.com", &orgs);
+            let info = AccountInfo::new("Ada", "ada@example.com", &orgs).can_create_org(true);
             let chip = account_chip(ui, t, &info);
             let _ = account_menu(&chip, t, "menu", &info);
         },

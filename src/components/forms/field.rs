@@ -259,7 +259,8 @@ impl<'a> Control<'a> {
 #[non_exhaustive]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldLayout {
-    /// The label sits above the control. The default.
+    /// The label sits above the control, small (the small text size, 12 pt by default, medium weight) and muted. The
+    /// default.
     #[default]
     Vertical,
     /// The label sits beside the control, in the reading direction.
@@ -463,6 +464,9 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// control is required. [`field`] calls this for you; call it yourself to
 /// place the label away from the control.
 ///
+/// This is the stacked label: the small text size (12 pt by default), medium weight, in muted ink. A label that sits
+/// beside the control is drawn by [`field`] in the Body style instead.
+///
 /// Clicking an enabled label moves focus to the control. The label itself is
 /// not a Tab stop. A disabled control gets a muted label that ignores clicks.
 ///
@@ -484,7 +488,17 @@ pub fn field_separator(ui: &mut Ui, t: &Tokens, id: Id, text: Option<&str>) -> R
 /// # });
 /// ```
 pub fn field_label(ui: &mut Ui, t: &Tokens, c: &Control<'_>) -> Response {
-    label_row(ui, t, c, 0.0, false)
+    label_row(ui, t, c, 0.0, true, false)
+}
+/// The (size, weight, colour) of a stacked label: small, medium, muted. The
+/// side label is not styled here: it keeps the Body text style.
+fn stacked_label_style(t: &Tokens, enabled: bool) -> (f32, f32, egui::Color32) {
+    let color = if enabled {
+        t.colors.muted_foreground
+    } else {
+        t.colors.disabled_foreground
+    };
+    (t.typography.small, t.typography.weight_medium, color)
 }
 /// The key under which a multi-line editor records the height of its first line, so a label drawn
 /// beside it can be centred on that line rather than on the whole editor.
@@ -492,12 +506,24 @@ pub(super) fn first_row_key(id: Id) -> Id {
     id.with("first-row-height")
 }
 /// [`field_label`] in a row at least `min_height` tall, with the text centred in the row.
-fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption: bool) -> Response {
+/// A `stacked` label is small and muted; a side label is Body in `foreground`.
+/// A `caption` label is drawn in the caption style.
+fn label_row(
+    ui: &mut Ui,
+    t: &Tokens,
+    c: &Control<'_>,
+    min_height: f32,
+    stacked: bool,
+    caption: bool,
+) -> Response {
     let enabled = c.enabled && ui.is_enabled();
+    let (size, weight, stacked_color) = stacked_label_style(t, enabled);
     let color = if !enabled {
         t.colors.disabled_foreground
     } else if caption {
         t.colors.subtle_foreground
+    } else if stacked {
+        stacked_color
     } else {
         t.colors.foreground
     };
@@ -506,10 +532,13 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption:
     } else {
         c.name.to_owned()
     };
+    let rtl = theme::is_rtl(ui.ctx());
     let galley = if caption {
         let mut job = caption_job(t, &text, color);
         job.wrap.max_width = ui.available_width();
         ui.painter().layout_job(job)
+    } else if stacked {
+        theme::wrapped_weighted_galley(ui, &text, size, weight, color, ui.available_width(), rtl)
     } else {
         ui.painter().layout(
             text,
@@ -518,10 +547,16 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption:
             ui.available_width(),
         )
     };
-    let (_, rect) = ui.allocate_space(focus::target(
-        t,
-        egui::vec2(galley.size().x, galley.size().y.max(min_height)),
-    ));
+    // A stacked label is as big as its text: the control under it is the real target.
+    let size = if stacked {
+        galley.size()
+    } else {
+        focus::target(
+            t,
+            egui::vec2(galley.size().x, galley.size().y.max(min_height)),
+        )
+    };
+    let (_, rect) = ui.allocate_space(size);
     let r = ui.interact(
         rect,
         c.id.with("label"),
@@ -531,7 +566,10 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption:
             egui::Sense::hover()
         },
     );
-    let x = if theme::is_rtl(ui.ctx()) {
+    let x = if rtl && stacked && !caption {
+        // A right-aligned galley's rows end at its origin.
+        rect.right()
+    } else if rtl {
         rect.right() - galley.size().x
     } else {
         rect.left()
@@ -589,6 +627,9 @@ fn label_row(ui: &mut Ui, t: &Tokens, c: &Control<'_>, min_height: f32, caption:
 }
 /// Draws a label, a control, its description and its validation message as
 /// one field. `body` receives a copy of the control to hand to an editor.
+///
+/// A label above the control is small and muted (see [`field_label`]); a
+/// label beside it is Body in `foreground`.
 ///
 /// Under the control the field draws `description` in muted text, then the
 /// [`Validation::Invalid`] message in the `destructive` colour. Use
@@ -657,9 +698,9 @@ pub fn field<R>(
                 let first_row = ui
                     .data(|d| d.get_temp::<f32>(first_row_key(c.id)))
                     .unwrap_or_else(|| c.size.height(t));
-                label_row(ui, t, &c, first_row, opts.caption_label);
+                label_row(ui, t, &c, first_row, false, opts.caption_label);
             } else {
-                label_row(ui, t, &c, 0.0, opts.caption_label);
+                label_row(ui, t, &c, 0.0, true, opts.caption_label);
             }
             ui.with_layout(theme::vertical(ui.ctx()), |ui| {
                 let inner = body(ui, c);
@@ -670,11 +711,19 @@ pub fn field<R>(
                     })
                     .unwrap_or(c.id);
                 if !c.description.is_empty() {
-                    let r = ui.colored_label(t.colors.muted_foreground, c.description);
+                    let r = ui.add(egui::Label::new(
+                        egui::RichText::new(c.description)
+                            .size(t.typography.small)
+                            .color(t.colors.muted_foreground),
+                    ));
                     a11y::set_described_by(ui.ctx(), target, r.id);
                 }
                 let error = if let Validation::Invalid(text) = c.validation {
-                    let r = ui.colored_label(t.colors.destructive, text);
+                    let r = ui.add(egui::Label::new(
+                        egui::RichText::new(text)
+                            .size(t.typography.small)
+                            .color(t.colors.destructive),
+                    ));
                     a11y::set_error_message(ui.ctx(), target, r.id);
                     text
                 } else {

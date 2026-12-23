@@ -226,6 +226,21 @@ pub(super) fn open_at(ctx: &Context, id: Id, start: StartAt) {
     });
 }
 
+/// Start the highlight afresh on the first option and scroll it into view
+/// once it is placed: the rows changed under it (a search query changed).
+pub(super) fn restart_at_first(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            cursor_key(id),
+            Cursor {
+                hl: None,
+                reveal: Reveal::Nearest,
+                start: StartAt::First,
+            },
+        )
+    });
+}
+
 /// Start a pass over the open list `id`. `nav` and `activate` are what the
 /// host consumed this pass.
 pub(super) fn begin(ctx: &Context, id: Id, nav: Option<Nav>, activate: bool) -> List {
@@ -548,6 +563,13 @@ impl List {
             StartAt::First => enabled.first().copied(),
             StartAt::Last => enabled.last().copied(),
         });
+        // An activation key in the same pass as a restart (text typed, then
+        // Enter): the first row is on screen, so it is the one picked.
+        let picked = frame.picked.or_else(|| {
+            (frame.activate && frame.hl.is_none() && start == StartAt::First)
+                .then_some(current)
+                .flatten()
+        });
         let mut hl = current;
         let mut reveal = frame.reveal;
         if let Some(pos) = current.and_then(|c| enabled.iter().position(|&i| i == c)) {
@@ -579,7 +601,7 @@ impl List {
             crate::a11y::set_active_descendant(ctx, owner, row.id);
         }
         Outcome {
-            picked: frame.picked,
+            picked,
             highlighted: hl,
             rows: frame.rows,
             selected_centre: frame.selected_centre,

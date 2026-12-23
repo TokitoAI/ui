@@ -1,7 +1,7 @@
 //! A settings page: its title, sections and footnotes.
 use crate::theme::{text_format, weighted_galley};
 use crate::Tokens;
-use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
+use egui::{pos2, vec2, Color32, Rect, Response, Sense, Ui};
 use std::sync::Arc;
 
 /// Regular text for a wrapping paragraph (a row description, a gate's body):
@@ -187,6 +187,72 @@ pub fn settings_section_note(ui: &mut Ui, t: &Tokens, title: &str, note: &str) {
         .widget_info(|| crate::a11y::labelled(egui::Role::Label, true, note));
     ui.painter().galley(nr.min, ng, t.colors.subtle_foreground);
     ui.add_space(t.spacing.s2);
+}
+
+/// [`settings_section`] with a small info icon right after the label ("Credits ⓘ").
+/// Hovering the icon, or focusing it from the keyboard, shows `info` as a tooltip.
+/// The label is a level 2 heading; the icon is a button named `info`, so a screen
+/// reader reads the explanation once. Keep `info` to one short sentence.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section_info, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section_info(ui, &t, "Credits", "Credits pay for Tokito AI runs.");
+/// # });
+/// ```
+pub fn settings_section_info(ui: &mut Ui, t: &Tokens, title: &str, info: &str) -> Response {
+    ui.add_space(t.spacing.s5);
+    settings_section_info_first(ui, t, title, info)
+}
+
+/// [`settings_section_info`] with nothing above it.
+///
+/// ```
+/// # use tokito_ui::{studio::settings_section_info_first, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// settings_section_info_first(ui, &t, "Credits", "Credits pay for Tokito AI runs.");
+/// # });
+/// ```
+pub fn settings_section_info_first(ui: &mut Ui, t: &Tokens, title: &str, info: &str) -> Response {
+    let g = weighted_galley(
+        ui,
+        title,
+        t.typography.label,
+        t.typography.weight_semibold,
+        t.colors.foreground,
+    );
+    let side = t.sizes.icon_button;
+    let h = g.size().y.max(side);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    crate::a11y::heading(&response, title, 2);
+    let x = start_of(ui, rect, 0.0, g.size().x);
+    ui.painter().galley(
+        pos2(x, rect.center().y - g.size().y / 2.0),
+        g.clone(),
+        t.colors.foreground,
+    );
+    let left = if crate::theme::is_rtl(ui.ctx()) {
+        x - t.spacing.s1 - side
+    } else {
+        x + g.size().x + t.spacing.s1
+    };
+    let icon_rect = Rect::from_min_size(pos2(left, rect.center().y - side / 2.0), vec2(side, side));
+    let button = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(icon_rect), |ui| {
+            crate::components::Button::icon(crate::icons::ph::INFO)
+                .frame(crate::components::ButtonFrame::OnHover)
+                .height(side)
+                .ink(t.colors.subtle_foreground)
+                .glyph_size(t.sizes.icon_sm)
+                .name(info)
+                .show(ui, t)
+        })
+        .inner;
+    let button = crate::components::TooltipExt::tooltip(button, t, info);
+    ui.add_space(t.spacing.s2);
+    button
 }
 
 /// A small note under a card: 12 in `subtle_foreground`, wrapping, 8 above. It

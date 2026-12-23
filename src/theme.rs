@@ -168,6 +168,27 @@ pub(crate) fn weighted_galley(
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
+/// A galley of `text` at `size` and weight `w`, wrapped at word breaks to
+/// `max_w`.
+pub(crate) fn wrapped_weighted_galley(
+    ui: &egui::Ui,
+    text: &str,
+    size: f32,
+    w: f32,
+    color: egui::Color32,
+    max_w: f32,
+    rtl: bool,
+) -> Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::single_section(text.to_owned(), text_format(size, color, w));
+    job.wrap.max_width = max_w.max(1.0);
+    if rtl {
+        // Rows end at the galley's origin; paint it at the right edge of its rect.
+        job.halign = egui::Align::RIGHT;
+    }
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
 /// A one-line galley of `text` at `size` and weight `w`, cut with "…" when
 /// wider than `max_w`.
 pub(crate) fn elided_weighted_galley(
@@ -510,6 +531,8 @@ fn install(ctx: &Context, t: &Tokens) {
 
     ctx.style_mut_of(theme, |style| {
         style.visuals = visuals;
+        style.interaction.tooltip_delay =
+            crate::components::overlays::OverlayTokens::from_tokens(t).tooltip_delay;
 
         // Named type scale, consume via RichText::text_style(TextStyle::Name(..)).
         let proportional = |size: f32| FontId::new(size, FontFamily::Proportional);

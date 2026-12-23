@@ -3,7 +3,7 @@
 //!
 //! [`account_slot`] is the entry point: a gear, a "Sign in" button or the
 //! signed-in chip, all returning one [`AccountAction`]. [`account_slot_with`]
-//! adds the billing extras (usage ring, plan line, attention dot).
+//! adds the billing extras (usage ring, attention dot).
 use super::*;
 use crate::theme::weighted_galley;
 use crate::{icons, Tokens};
@@ -50,6 +50,8 @@ pub enum AccountAction {
     /// "Ask everyone to follow me" was chosen. Only sent when
     /// [`AccountExtras::presence`] is set and asking is allowed.
     AskToFollow,
+    /// "Create organization" was chosen in the menu.
+    CreateOrg,
 }
 
 /// The settings shortcut as the menu prints it: "⌘," on macOS, "Ctrl+,"
@@ -174,46 +176,6 @@ pub fn account_slot_limited(
     account_slot_with(ui, t, id_source, slot, max_w, &AccountExtras::default()).action
 }
 
-/// The account menu's plan line: the plan icon, "{Plan} plan", and a status
-/// hint ("412 credits left", "Activating…", "Payment failed"). It sits under
-/// the active org row, since the plan belongs to the org. Build it with
-/// [`AccountPlanLine::new`].
-///
-/// ```
-/// # use tokito_ui::studio::{AccountPlanLine, Plan, PlanIcon};
-/// let line = AccountPlanLine::new(PlanIcon::Bundled(Plan::Pro), "Pro plan", "412 credits left");
-/// assert_eq!(line.label, "Pro plan");
-/// ```
-#[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
-#[must_use]
-pub struct AccountPlanLine<'a> {
-    /// The plan's icon, 16 pt, in the row's leading slot.
-    pub icon: crate::brand::PlanIcon,
-    /// The row's text, for example "Pro plan".
-    pub label: &'a str,
-    /// The right-aligned status text, for example "412 credits left".
-    pub hint: &'a str,
-    /// The hint's colour. `None` uses `subtle_foreground`; a caller passes the
-    /// usage level's colour from 75 % and `destructive` for a failed payment.
-    pub hint_ink: Option<Color32>,
-    /// Show a 12 pt spinner before the hint (for "Activating…").
-    pub hint_spinner: bool,
-}
-
-impl<'a> AccountPlanLine<'a> {
-    /// A plan line with the standard hint colour.
-    pub fn new(icon: crate::brand::PlanIcon, label: &'a str, hint: &'a str) -> Self {
-        Self {
-            icon,
-            label,
-            hint,
-            hint_ink: None,
-            hint_spinner: false,
-        }
-    }
-}
-
 /// The account menu's presence rows, "Hide my cursor" and "Ask everyone to
 /// follow me", for a design that other people are in. Set it as
 /// [`AccountExtras::presence`]; without it the menu has no such rows.
@@ -262,9 +224,6 @@ impl AccountPresence {
 #[non_exhaustive]
 #[must_use]
 pub struct AccountExtras<'a> {
-    /// A plan line in the account menu; clicking it reports
-    /// [`SlotOutcome::open_billing`].
-    pub plan_line: Option<AccountPlanLine<'a>>,
     /// A 7 pt `destructive` dot on the chip's avatar (a failed payment).
     pub attention: bool,
     /// The header usage ring, 6 pt left of the chip. A narrow header sheds it
@@ -272,7 +231,7 @@ pub struct AccountExtras<'a> {
     pub usage: Option<crate::studio::billing::UsageRing<'a>>,
     /// The ring's popover is open: the ring keeps its hover fill.
     pub usage_open: bool,
-    /// The presence rows in the account menu, after the plan line. `None`
+    /// The presence rows in the account menu, after the org rows. `None`
     /// shows none.
     pub presence: Option<AccountPresence>,
 }
@@ -283,32 +242,26 @@ pub struct AccountExtras<'a> {
 pub struct SlotOutcome {
     /// What was chosen in the slot this frame, if anything.
     pub action: Option<AccountAction>,
-    /// The menu's plan line was clicked: open Plan & billing.
-    pub open_billing: bool,
     /// The usage ring's response, when it was drawn: attach its tooltip and
     /// its [`popover`](crate::components::popover) to it.
     pub usage: Option<Response>,
 }
 
 /// [`account_slot_limited`] with the billing extras: the usage ring left of the
-/// chip, the plan line in the menu and the attention dot. Draws right to left
+/// chip and the attention dot. Draws right to left
 /// (the chip at the edge), as the header lays it out.
 ///
 /// ```
-/// # use tokito_ui::{studio::{account_slot_with, AccountExtras, AccountInfo, AccountPlanLine, AccountSlot, Plan, PlanIcon}, Tokens};
+/// # use tokito_ui::{studio::{account_slot_with, AccountExtras, AccountInfo, AccountSlot}, Tokens};
 /// # egui::__run_test_ui(|ui| {
 /// let t = Tokens::dark();
 /// let info = AccountInfo::new("Ada Lovelace", "ada@example.com", &[]);
 /// let slot = AccountSlot::SignedIn(info);
 /// let mut extras = AccountExtras::default();
-/// extras.plan_line = Some(AccountPlanLine::new(
-///     PlanIcon::Bundled(Plan::Pro),
-///     "Pro plan",
-///     "412 credits left",
-/// ));
+/// extras.attention = true;
 /// let out = account_slot_with(ui, &t, "header_account", &slot, f32::INFINITY, &extras);
-/// if out.open_billing {
-///     // Show Plan & billing.
+/// if let Some(_action) = out.action {
+///     // Handle the account action.
 /// }
 /// # });
 /// ```
@@ -379,16 +332,7 @@ pub fn account_slot_with(
                     ));
                 }
             }
-            let (action, billing) = menu::account_menu_inner(
-                &chip,
-                t,
-                id_source,
-                info,
-                extras.plan_line,
-                extras.presence,
-            );
-            out.action = action;
-            out.open_billing = billing;
+            out.action = menu::account_menu_inner(&chip, t, id_source, info, extras.presence);
         }
     }
     out

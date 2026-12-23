@@ -76,6 +76,66 @@ fn settings_rows_are_56_tall_and_only_clickable_rows_click() {
     });
 }
 
+const LONG_LABEL: &str = "A label far too long to fit on a single line of this narrow settings row, so it wraps onto several lines instead of being cut short, however narrow the window gets.";
+
+/// A label never truncates: a badge that doesn't fit beside it drops under it,
+/// and a label too long for the row wraps.
+#[test]
+fn a_narrow_row_keeps_its_label_whole() {
+    testing::steps(|case| {
+        let palette = case.tokens;
+        let t = palette;
+        let mut h = testing::builder(palette)
+            .with_size(egui::vec2(420.0, 300.0))
+            .build_ui(move |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                settings_card(ui, &t, |ui| {
+                    settings_row(
+                        ui,
+                        &t,
+                        {
+                            let mut options = SettingsRow::new("Team · 1 seat");
+                            options.badge =
+                                Some(RowBadge::new(BannerKind::Warning, "Waiting for payment"));
+                            options
+                        },
+                        |ui| {
+                            text_button_sized(
+                                ui,
+                                &t,
+                                ButtonKind::Secondary,
+                                ButtonSize::Sm,
+                                "Refresh",
+                            );
+                            text_button_sized(
+                                ui,
+                                &t,
+                                ButtonKind::Secondary,
+                                ButtonSize::Sm,
+                                "Reopen checkout",
+                            );
+                        },
+                    );
+                    settings_row(ui, &t, SettingsRow::new(LONG_LABEL), |_| {});
+                });
+            });
+        for _ in 0..3 {
+            h.step();
+        }
+        let row1 = h.get_by_label("Team · 1 seat").rect();
+        let badge = h.get_by_label("Waiting for payment").rect();
+        assert!(row1.contains_rect(badge), "{row1:?} {badge:?}");
+        assert!(badge.top() >= row1.top() + 20.0, "{row1:?} {badge:?}");
+        assert!(
+            (badge.height() - case.tokens.studio.row_badge_height).abs() < 1.0,
+            "{badge:?}"
+        );
+        let row2 = h.get_by_label(LONG_LABEL).rect();
+        assert!(row2.height() >= 64.0, "{row2:?}");
+        case.snapshot(&mut h, "studio/a_narrow_row_keeps_its_label_whole");
+    });
+}
+
 struct FieldState {
     open: bool,
     text: String,
@@ -707,4 +767,101 @@ fn facts_stack_in_a_narrow_card() {
         assert!(value.bottom() <= row.bottom(), "{row:?} {value:?}");
         case.snapshot(&mut h, "studio/facts_stack_in_a_narrow_card");
     });
+}
+
+const SECTION_INFO: &str = "Credits pay for Tokito AI runs.";
+
+fn section_info_harness(palette: Tokens, dir: tokito_ui::theme::Direction) -> Harness<'static> {
+    let t = palette;
+    let mut h = testing::builder(palette)
+        .with_size(egui::vec2(420.0, 80.0))
+        .build_ui(move |ui| {
+            tokito_ui::theme::set_direction(ui.ctx(), dir);
+            let _ = settings_section_info(ui, &t, "Credits", SECTION_INFO);
+        });
+    h.run_steps(4);
+    h
+}
+
+/// The first info heading starts at the top; the plain one sits `s5` lower.
+#[test]
+fn the_first_section_info_has_no_gap_above() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let top_of = |first: bool| {
+            let content_top = std::cell::Cell::new(0.0_f32);
+            let mut h = testing::builder(t)
+                .with_size(egui::vec2(420.0, 80.0))
+                .build_ui(|ui| {
+                    content_top.set(ui.cursor().top());
+                    if first {
+                        let _ = settings_section_info_first(ui, &t, "Credits", SECTION_INFO);
+                    } else {
+                        let _ = settings_section_info(ui, &t, "Credits", SECTION_INFO);
+                    }
+                });
+            h.run_steps(4);
+            let heading = h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+            h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+            heading.rect().top() - content_top.get()
+        };
+        let first = top_of(true);
+        let plain = top_of(false);
+        assert!(first <= 1.0, "first heading at the content top: {first}");
+        assert!(
+            (plain - first - t.spacing.s5).abs() < 0.01,
+            "plain heading s5 lower: {first} {plain}"
+        );
+    }
+}
+
+/// The info icon sits right after the label, and the label is a heading.
+#[test]
+fn the_section_info_icon_sits_after_the_label() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = section_info_harness(t, tokito_ui::theme::Direction::Ltr);
+        h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+        let button = h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+        let (_, text_right) = testing::text_span(&h, "Credits");
+        assert!(
+            button.rect().left() >= text_right,
+            "icon after the label: {:?} {text_right}",
+            button.rect()
+        );
+        assert!(
+            button.rect().left() < text_right + 13.0 * 8.0,
+            "icon right next to the label: {:?} {text_right}",
+            button.rect()
+        );
+    }
+}
+
+/// Keyboard focus on the icon shows the explanation.
+#[test]
+fn the_section_info_shows_on_keyboard_focus() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let mut h = section_info_harness(t, tokito_ui::theme::Direction::Ltr);
+        assert!(h.query_by_role(egui::accesskit::Role::Tooltip).is_none());
+        h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO)
+            .focus();
+        h.run_steps(4);
+        h.get_by_role(egui::accesskit::Role::Tooltip);
+    }
+}
+
+/// Under RTL the icon is on the left of the label, which starts at the right.
+#[test]
+fn the_section_info_mirrors_under_rtl() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        let h = section_info_harness(t, tokito_ui::theme::Direction::Rtl);
+        let button = h.get_by_role_and_label(egui::accesskit::Role::Button, SECTION_INFO);
+        let heading = h.get_by_role_and_label(egui::accesskit::Role::Heading, "Credits");
+        // The label ("Credits") is about 40 wide and starts at the heading's right edge.
+        assert!(
+            button.rect().right() <= heading.rect().right() - 30.0
+                && button.rect().left() >= heading.rect().left(),
+            "icon before the label: {:?} {:?}",
+            button.rect(),
+            heading.rect()
+        );
+    }
 }

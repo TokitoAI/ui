@@ -1,4 +1,4 @@
-//! The price shown in a settings row's control slot.
+//! Prices for a settings row's control slot and a dialog's total.
 use crate::theme::text_format;
 use crate::Tokens;
 use egui::text::LayoutJob;
@@ -16,15 +16,51 @@ use egui::{Response, Sense, Ui};
 /// # });
 /// ```
 pub fn price_value(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
+    price_job(
+        ui,
+        t,
+        main,
+        sub,
+        t.typography.label,
+        t.typography.weight_medium,
+    )
+}
+
+/// A dialog's total price: `main` at the `title` size (20) / 600 in `foreground`, then `sub` at 12 in `subtle_foreground`.
+/// Either may be empty. It is not interactive and is read as one label.
+/// Use it once per dialog, for the number the person pays.
+///
+/// ```
+/// # use tokito_ui::{studio::{price_value_large}, Tokens};
+/// # egui::__run_test_ui(|ui| {
+/// let t = Tokens::dark();
+/// price_value_large(ui, &t, "₹1,785", "for 1,500 credits");
+/// # });
+/// ```
+pub fn price_value_large(ui: &mut Ui, t: &Tokens, main: &str, sub: &str) -> Response {
+    price_job(
+        ui,
+        t,
+        main,
+        sub,
+        t.typography.title,
+        t.typography.weight_semibold,
+    )
+}
+
+fn price_job(
+    ui: &mut Ui,
+    t: &Tokens,
+    main: &str,
+    sub: &str,
+    main_size: f32,
+    main_weight: f32,
+) -> Response {
     let mut job = LayoutJob::default();
     job.append(
         main,
         0.0,
-        text_format(
-            t.typography.label,
-            t.colors.foreground,
-            t.typography.weight_medium,
-        ),
+        text_format(main_size, t.colors.foreground, main_weight),
     );
     if !sub.is_empty() {
         let gap = if main.is_empty() { 0.0 } else { t.spacing.s1 };

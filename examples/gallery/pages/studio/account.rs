@@ -26,7 +26,7 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     });
     ui.add_space(t.spacing.s2);
 
-    ui.label("Read-only memberships and a switcher with a plan line");
+    ui.label("Read-only memberships and a switcher");
     ui.horizontal(|ui| {
         let memberships = info.allow_org_switching(false);
         let plain = account_chip(ui, t, &memberships);
@@ -34,14 +34,8 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
             last_choice(ui, "account_menu", Some(format!("{action:?}")));
         }
         let planned = account_chip(ui, t, &info);
-        let line = AccountPlanLine::new(PlanIcon::Mark, "Free plan", "412 credits left");
-        let (action, billing) =
-            account_menu_with(&planned, t, "gallery_account_menu_plan", &info, Some(line));
-        if let Some(action) = action {
+        if let Some(action) = account_menu(&planned, t, "gallery_account_menu_switcher", &info) {
             last_choice(ui, "account_menu", Some(format!("{action:?}")));
-        }
-        if billing {
-            last_choice(ui, "account_menu", Some("Plan & billing".to_owned()));
         }
     });
     last_choice(ui, "account_menu", None);
@@ -88,12 +82,9 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         );
     });
     ui.horizontal(|ui| {
-        let mut plan = AccountPlanLine::new(PlanIcon::Mark, "Free plan", "58 credits left");
-        plan.hint_ink = Some(t.colors.warning);
         let mut usage = UsageRing::for_window(80, false, false);
         usage.label = Some("58 left");
         let mut extras = AccountExtras::default();
-        extras.plan_line = Some(plan);
         extras.usage = Some(usage);
         extras.attention = true;
         let out = account_slot_with(
@@ -106,9 +97,6 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
         );
         if let Some(action) = out.action {
             last_choice(ui, "account_slot", Some(format!("{action:?}")));
-        }
-        if out.open_billing {
-            last_choice(ui, "account_slot", Some("Plan & billing".to_owned()));
         }
         if ui.button("Open the menu from code").clicked() {
             open_account_menu(ui.ctx(), "gallery_slot_extras");

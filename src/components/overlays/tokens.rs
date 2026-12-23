@@ -76,7 +76,7 @@ impl OverlayTokens {
     #[must_use]
     pub fn from_tokens(t: &Tokens) -> Self {
         Self {
-            tooltip_delay: 0.7,
+            tooltip_delay: 0.3,
             tooltip_skip_delay: 0.3,
             hover_card_open_delay: 0.7,
             hover_card_close_delay: 0.3,
