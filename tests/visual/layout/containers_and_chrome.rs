@@ -1452,6 +1452,103 @@ fn a_static_row_lines_up_with_a_list_row() {
 }
 
 #[test]
+fn a_long_list_row_wraps_inside_its_row() {
+    const LONG: &str =
+        "drc.invalid_outline · a finding title far too long for one line of this narrow row";
+    let rect = std::rc::Rc::new(std::cell::Cell::new(egui::Rect::NOTHING));
+    let (draw_rect, check_rect) = (rect.clone(), rect);
+    testing::snapshot(
+        "layout/list-row-long-wraps",
+        vec2(260.0, 200.0),
+        move |ui, t| {
+            let job = tokito_ui::icons::icon_text(
+                ph::WARNING_CIRCLE,
+                t.sizes.icon_base,
+                LONG,
+                t.typography.label,
+                t.colors.foreground,
+            );
+            draw_rect.set(list_row(ui, t, job, false).rect);
+        },
+        move |h, t| {
+            let rect = check_rect.get();
+            for (text, pos, width) in testing::painted_text(h) {
+                assert!(
+                    pos.x + width <= rect.right() - t.spacing.s2_5 + 0.5,
+                    "`{text}` ends at {} past the row padding at {}",
+                    pos.x + width,
+                    rect.right() - t.spacing.s2_5
+                );
+            }
+            assert!(
+                rect.height() > t.spacing.s6 + 1.0,
+                "row is {} tall, a one-line row is {}",
+                rect.height(),
+                t.spacing.s6
+            );
+        },
+    );
+}
+
+#[test]
+fn a_detail_line_starts_at_its_rows_text() {
+    const DETAIL: &str = "The board outline does not form a closed loop, so the fab cannot cut the board from the panel. Close the gap between the two end points.";
+    let ui_right = std::rc::Rc::new(std::cell::Cell::new(0.0_f32));
+    let (draw_right, check_right) = (ui_right.clone(), ui_right);
+    testing::snapshot(
+        "layout/list-row-detail",
+        vec2(260.0, 260.0),
+        move |ui, t| {
+            ui.set_width(260.0);
+            draw_right.set(ui.max_rect().right());
+            let job = |title: &str| {
+                tokito_ui::icons::icon_text(
+                    ph::WARNING_CIRCLE,
+                    t.sizes.icon_base,
+                    title,
+                    t.typography.label,
+                    t.colors.foreground,
+                )
+            };
+            list_row(ui, t, job("Clickable title"), false);
+            list_row_detail(ui, t, DETAIL);
+            list_row_static(ui, t, job("Static title"));
+            list_row_detail(ui, t, DETAIL);
+        },
+        move |h, t| {
+            let painted = testing::painted_text(h);
+            let title_x = |needle: &str| {
+                painted
+                    .iter()
+                    .find(|(text, ..)| text.contains(needle))
+                    .unwrap_or_else(|| panic!("`{needle}` was not painted"))
+                    .1
+                    .x
+            };
+            let details: Vec<_> = painted
+                .iter()
+                .filter(|(text, ..)| text.contains("board outline"))
+                .collect();
+            assert_eq!(details.len(), 2, "both detail lines are painted");
+            for (title, (_, pos, width)) in ["Clickable title", "Static title"].iter().zip(details)
+            {
+                let title_x = title_x(title);
+                assert!(
+                    (pos.x - title_x).abs() <= 0.5,
+                    "detail starts at {} but `{title}` starts at {title_x}",
+                    pos.x
+                );
+                assert!(
+                    pos.x + width <= check_right.get() - t.spacing.s2_5 + 0.5,
+                    "detail ends at {} past the row padding",
+                    pos.x + width
+                );
+            }
+        },
+    );
+}
+
+#[test]
 fn a_wrapped_static_row_grows() {
     for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
         let long = "Footprint asset for U3 is missing from this build";
