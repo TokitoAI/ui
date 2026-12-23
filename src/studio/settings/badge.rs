@@ -1,4 +1,4 @@
-//! The small status pill beside a settings row's label.
+//! The small status pill beside, or under, a settings row's label.
 use super::*;
 use crate::theme::weighted_galley;
 use crate::Tokens;

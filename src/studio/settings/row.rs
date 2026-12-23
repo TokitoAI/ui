@@ -71,8 +71,8 @@ impl Leading<'_> {
     }
 }
 
-/// A status pill beside a [`SettingsRow`]'s label (see [`row_badge`]). Build it
-/// with [`RowBadge::new`].
+/// A status pill beside a [`SettingsRow`]'s label, or under it when the row is
+/// too narrow (see [`row_badge`]). Build it with [`RowBadge::new`].
 ///
 /// ```
 /// # use tokito_ui::{components::BannerKind, studio::RowBadge};
@@ -116,7 +116,7 @@ impl<'a> RowBadge<'a> {
 #[non_exhaustive]
 #[must_use]
 pub struct SettingsRow<'a> {
-    /// The row's name. It wraps rather than truncate, and a badge that doesn't
+    /// The row's name. It wraps rather than truncates, and a badge that doesn't
     /// fit beside it moves under it. It is the accessible name.
     pub label: &'a str,
     /// A wrapping description under the label, 12 in `subtle_foreground`.
@@ -137,7 +137,8 @@ pub struct SettingsRow<'a> {
     /// A clickable row that opens or closes what follows it: its caret points
     /// down while `Some(true)` and right while `Some(false)`.
     pub expanded: Option<bool>,
-    /// A status pill after the label, 8 pt to its right.
+    /// A status pill after the label, 8 pt to its right, or under it when the
+    /// two don't fit side by side.
     pub badge: Option<RowBadge<'a>>,
     /// The start of the description in `warning`, the rest following in
     /// `subtle_foreground` on the same line ("12 expire on Wed, Dec 16. The other …").
@@ -549,6 +550,8 @@ mod tests {
     fn label_fit_prefers_inline_then_badge_below_then_wrap() {
         assert_eq!(label_fit(100.0, 50.0, 200.0), LabelFit::Inline);
         assert_eq!(label_fit(100.0, 50.0, 140.0), LabelFit::BadgeBelow);
+        assert_eq!(label_fit(100.0, 50.0, 150.0), LabelFit::Inline);
+        assert_eq!(label_fit(100.0, 50.0, 100.0), LabelFit::BadgeBelow);
         assert_eq!(label_fit(100.0, 0.0, 140.0), LabelFit::Inline);
         assert_eq!(label_fit(300.0, 50.0, 140.0), LabelFit::Wrap);
         assert_eq!(label_fit(300.0, 0.0, 140.0), LabelFit::Wrap);
