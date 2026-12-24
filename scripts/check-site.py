@@ -29,9 +29,9 @@ BASE_URL = "https://ui.tokito.dev"
 EXTRA_ALLOWED = [BASE_URL, "https://spdx.org/licenses/MIT.html", "https://tokito.dev/tokito-mark.svg"]
 
 # The wasm file's gzip size, in bytes, may not exceed this. It is the real app's measured size
-# (3,257,697 with opt-level "z" and wasm-opt -Oz; 3,476,263 with "s") rounded up to the next 100,000,
-# and never above the hard cap.
-WASM_GZIP_BUDGET = 3_300_000
+# (3,300,283 with opt-level "z" and wasm-opt -Oz; 3,476,263 with "s", measured before the list row
+# and presence components) rounded up to the next 100,000, and never above the hard cap.
+WASM_GZIP_BUDGET = 3_400_000
 WASM_GZIP_CAP = 3_500_000
 BUDGETS = {
     "js_glue": 100_000,
