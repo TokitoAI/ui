@@ -143,7 +143,8 @@ fn the_rows_sit_between_the_org_rows_and_account() {
 
 #[test]
 fn a_menu_without_presence_has_nothing_between_the_org_rows_and_account() {
-    let gap = |h: &Harness<'static, App>| h.get_by_label("Account").rect().min.y - org_row_bottom(h);
+    let gap =
+        |h: &Harness<'static, App>| h.get_by_label("Account").rect().min.y - org_row_bottom(h);
     let without = open(Tokens::dark(), None);
     let with = open(Tokens::dark(), Some(AccountPresence::new(false, true)));
     // The rows add a separator, a captioned row and a row: more than 60 pt.
