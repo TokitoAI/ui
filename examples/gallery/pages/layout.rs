@@ -471,6 +471,7 @@ impl Gallery {
         if c::list_row(ui, t, row1, st.selected_item == 1).clicked() {
             st.selected_item = 1;
         }
+        let _ = c::list_row_detail(ui, t, "Step-down converter, 3 A, 2.5 MHz.");
         let _ = c::list_row_static(
             ui,
             t,
