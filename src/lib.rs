@@ -26,7 +26,7 @@
 //!
 //! | Feature | Adds |
 //! | --- | --- |
-//! | `studio` | The `studio` module: Tokito's desktop product widgets (header, account, billing, settings, chat). |
+//! | `studio` | The `studio` module: Tokito's desktop product widgets (header, account, billing, settings, chat, presence and canvas parts). |
 //! | `serde` | Saving and loading a theme as JSON. |
 //! | `chrono`, `jiff` | Conversions between the crate's `CivilDate` and that crate's date types. |
 //! | `testing` | The `testing` module: an `egui_kittest` screenshot harness. |

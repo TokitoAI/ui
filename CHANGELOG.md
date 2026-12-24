@@ -4,6 +4,35 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Merged ui master 66f4c7a0 into the cloud-sync line: account plan line removed, presence rows kept.
+- `list_row` wraps its text to the row's width, as `list_row_static` does.
+- `list_row_detail`: the explanation under a list row, aligned with the row's text.
+- `list_row_detail_indent(t)`: the indent of a row's detail text, for anything else placed under it.
+- `list_row_static`: a list row that is not a control, with `list_row`'s geometry and wrapping text, for an item that leads nowhere beside clickable rows.
+- `inspector_row` no longer justifies a wrapped label, which spread a long key such as "Blocking findings" letter by letter across its column.
+- `studio::chat_event_action` draws a `chat_event` row with one small ghost action after the line, such as Retry on a failed run, and returns true when it is clicked. The line stays a label; the action is its own button, described by the line.
+- `studio::canvas_top_bar_text` draws the words in a canvas bar's leading slot: label size, foreground, one line, cut to fit.
+- `DataRow::rect` returns the visible rect of a table row, for anchoring a hint or popover to it.
+- `FieldOptions::caption_label(true)` draws a field's label in the caption style (small, upper-case, tracked), the same as `caption_label`. The label still names the control.
+- `studio::name_tag_size` measures a name tag without painting it, so a host can place one above an item or keep it inside a canvas.
+- `BannerActions::secondary_tooltip` adds hover text to a banner's secondary button.
+- `Popover::owns_keys` lets a passive popover leave the keyboard to the host; the canvas hint uses it.
+- Presence avatars in `studio`: `presence_avatar` shows a person or the AI with a colour ring and its state, `presence_note` names a teammate beside a field, and `t.studio.presence` holds the six person colours and sizes. The colours are tested for contrast and for colour-blind separation. `StudioLabels` gains the avatar's state words.
+- Presence stack in `studio`: `presence_stack` shows who is in a design as overlapping avatars with a "+N" disc that opens a people list. Clicking an avatar or a list row jumps to that person, a double click or the eye follows them, and right-click opens a Jump/Follow menu. `StudioLabels` gains the stack's words.
+- Header with people in `studio`: `studio_header_with_presence` shows the presence stack left of the account slot and returns the choice beside the header's actions, as `(AppHeaderActions, Option<PresenceAction>)`. A narrow header shows one avatar and "+N" before the account chip collapses, and a header with nobody else in the design is unchanged.
+- Canvas parts in `studio`: `name_tag` paints a name pill for a cursor or selection, `canvas_hint` shows a self-closing hint beside a canvas item, `follow_frame` draws the follow frame and pill (following, stopped, left, invite) and `canvas_top_bar` marks a mode such as an old version. `StudioLabels` gains the follow pill's words.
+- Presence rows in the Studio account menu: `AccountExtras::presence` (an `AccountPresence`) adds "Hide my cursor" with a caption and "Ask everyone to follow me" after the org rows, and the slot reports `AccountAction::HideMyCursor(bool)` and `AccountAction::AskToFollow`. Without it the menu is unchanged. `StudioLabels` gains the three words.
+- Version history parts in `studio`: `history_list` (one Tab stop, arrow keys, a named list box with each row's place in the set), `history_row`, `history_day`, `compare_legend` and `t.studio.history`. `StudioLabels` gains the row marks' words and the Compare key's.
+- History tokens: `t.studio.history` gains `swatch`, `swatch_stroke`, `swatch_dash` and `swatch_gap` for the Compare-with-now key, and `removed` is now 54% (dark) or 69% (light) of `muted_foreground`, the lowest that reaches 3:1 against the background. The high-contrast presets derive it from their ink.
+- `Link::focusable(false)` keeps an enabled link out of the Tab order while it still takes clicks.
+- `studio::labels::fill` is public, so apps can fill label templates.
+- `studio::history_list_window` draws only the rows of a long version list that show, from one `HistoryItem` per entry, and keeps the list's keys and screen reader places across the whole list: Up, Down, Home, End, PageUp and PageDown reach rows that are not drawn yet. A clicked history row now takes keyboard focus, and a row whose title is cut short shows the whole title in a tooltip.
+- `status_card_title` and `status_card_title_with_id` draw a docked status card with a title and no body. Use them for a one-line notice: `status_card` with an empty body leaves a band under the title.
+
+- The suggestion card draws no checkboxes once it is no longer pending. After a partial apply, rows that applied stay in the foreground colour and rows that did not turn muted; in every other status all rows keep the foreground colour. Screen readers read each row as plain text. After a partial apply, an applied row also draws a check mark, and each row is described as "Applied" or "Not applied" (`StudioLabels::row_applied` and `row_not_applied`), so the state is not carried by colour alone. Read-only rows start under the title, except after a partial apply, where they keep the checkbox's width for the check mark.
+
+- The suggestion card's status pill takes a tone: success when applied, a warning when stale, danger when blocked, and info otherwise. Applied and stale no longer share one grey pill.
+
 - A settings row's label no longer truncates: a badge that doesn't fit beside it moves under the label, and a label too long for the row wraps.
 
 - `Avatar::square(true)` paints a rounded square instead of a disc, for the initials and the picture, with the corner radius of the account menu's org mark tile.

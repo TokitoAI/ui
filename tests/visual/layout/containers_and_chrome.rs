@@ -1333,6 +1333,280 @@ fn list_row_states_and_rtl() {
     });
 }
 
+#[test]
+fn list_row_static_is_a_wrapping_label_not_a_control() {
+    for tokens in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let t = tokens;
+        let ctx = egui::Context::default();
+        let mut sense = None;
+        let output = testing::measure(&ctx, Default::default(), |ui| {
+            ui.set_width(160.0);
+            let job = tokito_ui::icons::icon_text(
+                ph::WARNING,
+                14.0,
+                "Footprint asset for U3 is missing from this build",
+                13.0,
+                t.colors.warning,
+            );
+            let resp = list_row_static(ui, &t, job);
+            sense = Some(resp.sense);
+        });
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Text(text) if text.galley.job.text.contains("Footprint") => {
+                    Some(text.clone())
+                }
+                _ => None,
+            })
+            .expect("row paints its text");
+        assert!(text.galley.rows.len() >= 2, "text should wrap at 160");
+        assert!(
+            !sense.expect("row was drawn").senses_click(),
+            "a static row must not sense clicks"
+        );
+    }
+}
+
+/// Where a row painted: its rect, then the icon and the text shapes.
+struct RowPaint {
+    rect: egui::Rect,
+    icon: egui::epaint::TextShape,
+    text: egui::epaint::TextShape,
+}
+
+fn paint_row(
+    t: tokito_ui::Tokens,
+    statik: bool,
+    rtl: bool,
+    width: f32,
+    text: &str,
+    needle: &str,
+) -> RowPaint {
+    let ctx = egui::Context::default();
+    let mut rect = None;
+    let output = testing::measure(&ctx, Default::default(), |ui| {
+        if rtl {
+            theme::set_direction(ui.ctx(), theme::Direction::Rtl);
+        }
+        ui.set_width(width);
+        let job = tokito_ui::icons::icon_text(ph::WARNING, 14.0, text, 13.0, t.colors.warning);
+        let resp = if statik {
+            list_row_static(ui, &t, job)
+        } else {
+            list_row(ui, &t, job, false)
+        };
+        rect = Some(resp.rect);
+    });
+    let shapes: Vec<egui::epaint::TextShape> = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    let text = shapes
+        .iter()
+        .find(|s| s.galley.job.text.contains(needle))
+        .expect("row paints its text")
+        .clone();
+    let icon = shapes
+        .iter()
+        .find(|s| s.galley.job.text.contains(ph::WARNING))
+        .expect("row paints its icon")
+        .clone();
+    RowPaint {
+        rect: rect.expect("row was drawn"),
+        icon,
+        text,
+    }
+}
+
+#[test]
+fn a_static_row_lines_up_with_a_list_row() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let live = paint_row(t, false, false, 320.0, "Short finding", "Short");
+        let fixed = paint_row(t, true, false, 320.0, "Short finding", "Short");
+        let near = |a: f32, b: f32, what: &str| {
+            assert!((a - b).abs() < 0.5, "{what}: list_row {a} vs static {b}");
+        };
+        near(
+            live.text.pos.y - live.rect.top(),
+            fixed.text.pos.y - fixed.rect.top(),
+            "text top",
+        );
+        near(
+            live.icon.pos.y - live.rect.top(),
+            fixed.icon.pos.y - fixed.rect.top(),
+            "icon top",
+        );
+        near(
+            live.text.pos.x - live.rect.left(),
+            fixed.text.pos.x - fixed.rect.left(),
+            "text x",
+        );
+        assert_eq!(live.rect.height(), fixed.rect.height());
+    }
+}
+
+#[test]
+fn a_long_list_row_wraps_inside_its_row() {
+    const LONG: &str =
+        "drc.invalid_outline · a finding title far too long for one line of this narrow row";
+    let rect = std::rc::Rc::new(std::cell::Cell::new(egui::Rect::NOTHING));
+    let (draw_rect, check_rect) = (rect.clone(), rect);
+    testing::snapshot(
+        "layout/list-row-long-wraps",
+        vec2(260.0, 200.0),
+        move |ui, t| {
+            let job = tokito_ui::icons::icon_text(
+                ph::WARNING_CIRCLE,
+                t.sizes.icon_base,
+                LONG,
+                t.typography.label,
+                t.colors.foreground,
+            );
+            draw_rect.set(list_row(ui, t, job, false).rect);
+        },
+        move |h, t| {
+            let rect = check_rect.get();
+            for (text, pos, width) in testing::painted_text(h) {
+                assert!(
+                    pos.x + width <= rect.right() - t.spacing.s2_5 + 0.5,
+                    "`{text}` ends at {} past the row padding at {}",
+                    pos.x + width,
+                    rect.right() - t.spacing.s2_5
+                );
+            }
+            assert!(
+                rect.height() > t.spacing.s6 + 1.0,
+                "row is {} tall, a one-line row is {}",
+                rect.height(),
+                t.spacing.s6
+            );
+        },
+    );
+}
+
+#[test]
+fn a_detail_line_starts_at_its_rows_text() {
+    const DETAIL: &str = "The board outline does not form a closed loop, so the fab cannot cut the board from the panel. Close the gap between the two end points.";
+    let ui_right = std::rc::Rc::new(std::cell::Cell::new(0.0_f32));
+    let (draw_right, check_right) = (ui_right.clone(), ui_right);
+    let ui_left = std::rc::Rc::new(std::cell::Cell::new(0.0_f32));
+    let (draw_left, check_left) = (ui_left.clone(), ui_left);
+    testing::snapshot(
+        "layout/list-row-detail",
+        vec2(260.0, 260.0),
+        move |ui, t| {
+            ui.set_width(260.0);
+            draw_right.set(ui.max_rect().right());
+            draw_left.set(ui.max_rect().left());
+            let job = |title: &str| {
+                tokito_ui::icons::icon_text(
+                    ph::WARNING_CIRCLE,
+                    t.sizes.icon_base,
+                    title,
+                    t.typography.label,
+                    t.colors.foreground,
+                )
+            };
+            list_row(ui, t, job("Clickable title"), false);
+            list_row_detail(ui, t, DETAIL);
+            list_row_static(ui, t, job("Static title"));
+            list_row_detail(ui, t, DETAIL);
+        },
+        move |h, t| {
+            let painted = testing::painted_text(h);
+            let title_x = |needle: &str| {
+                painted
+                    .iter()
+                    .find(|(text, ..)| text.contains(needle))
+                    .unwrap_or_else(|| panic!("`{needle}` was not painted"))
+                    .1
+                    .x
+            };
+            let details: Vec<_> = painted
+                .iter()
+                .filter(|(text, ..)| text.contains("board outline"))
+                .collect();
+            assert_eq!(details.len(), 2, "both detail lines are painted");
+            for (title, (_, pos, width)) in ["Clickable title", "Static title"].iter().zip(details)
+            {
+                let title_x = title_x(title);
+                assert!(
+                    (pos.x - title_x).abs() <= 0.5,
+                    "detail starts at {} but `{title}` starts at {title_x}",
+                    pos.x
+                );
+                let want_x = check_left.get() + list_row_detail_indent(t);
+                assert!(
+                    (pos.x - want_x).abs() <= 0.5,
+                    "detail starts at {} but the row's detail indent puts it at {want_x}",
+                    pos.x
+                );
+                assert!(
+                    pos.x + width <= check_right.get() - t.spacing.s2_5 + 0.5,
+                    "detail ends at {} past the row padding",
+                    pos.x + width
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn a_wrapped_static_row_grows() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let long = "Footprint asset for U3 is missing from this build";
+        let one = paint_row(t, true, false, 320.0, "Short finding", "Short");
+        let wrapped = paint_row(t, true, false, 160.0, long, "Footprint");
+        assert!(wrapped.text.galley.rows.len() >= 2, "text should wrap");
+        assert!(
+            wrapped.rect.height() > one.rect.height(),
+            "wrapped {} vs one-line {}",
+            wrapped.rect.height(),
+            one.rect.height()
+        );
+    }
+}
+
+#[test]
+fn a_wrapped_static_row_keeps_rtl_rows_at_the_start_edge() {
+    for t in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        let long = "Footprint asset for U3 is missing from this build";
+        let p = paint_row(t, true, true, 160.0, long, "Footprint");
+        assert!(p.text.galley.rows.len() >= 2, "text should wrap");
+        let edges: Vec<f32> = p
+            .text
+            .galley
+            .rows
+            .iter()
+            .map(|r| {
+                // The last visible glyph's right edge: a row's logical rect is not pixel-snapped
+                // like its glyphs, so it can sit up to a pixel off the painted text.
+                let last = r
+                    .glyphs
+                    .iter()
+                    .rev()
+                    .find(|g| !g.chr.is_whitespace())
+                    .expect("a wrapped row has a visible glyph");
+                p.text.pos.x + r.pos.x + last.logical_rect().max.x
+            })
+            .collect();
+        let expected = p.rect.right() - t.spacing.s2_5 - (p.icon.galley.size().x + t.spacing.s2);
+        for edge in &edges {
+            assert!(
+                // egui snaps each wrapped row's left edge to a pixel and keeps its unrounded width, so a row's end can sit up to about 0.6 px off.
+                (edge - expected).abs() < 1.0,
+                "row edge {edge} should sit at the start edge {expected}: {edges:?}"
+            );
+        }
+    }
+}
+
 /// Arrow presses keep reaching a focused resize handle. Without a focus lock egui moves
 /// focus to the next widget after the first press, so a keyboard resize took one step.
 #[test]

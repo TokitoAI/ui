@@ -350,6 +350,15 @@ pub struct DataRow<'u> {
 }
 
 impl DataRow<'_> {
+    /// The part of this row the table shows this frame, in screen points: the
+    /// row's rect clipped to the table's visible body. Use it to anchor something
+    /// to the row, such as a hint. A row that is off-screen or clipped away
+    /// returns a rect with no area (negative size after the intersection), so
+    /// check [`Rect::is_positive`] before you use it.
+    pub fn rect(&self) -> Rect {
+        self.ui.max_rect().intersect(self.ui.clip_rect())
+    }
+
     /// Paint the next cell. The cell is a clipped child ui, vertically
     /// centred, laid out left-to-right (right-to-left in a numeric column);
     /// text that overflows truncates with `…`.

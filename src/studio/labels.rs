@@ -194,6 +194,10 @@ labels! {
     discard_all: "Discard all",
     /// Name of a change's checkbox. `{summary}` is the change.
     select_change: "Select {summary}",
+    /// Description of a change that applied, after a partial apply.
+    row_applied: "Applied",
+    /// Description of a change that did not apply, after a partial apply.
+    row_not_applied: "Not applied",
     /// Card status: waiting for the reader.
     status_pending: "Pending review",
     /// Card status: everything applied.
@@ -272,14 +276,128 @@ labels! {
     needs_attention: "needs attention",
     /// Name of the save status when it has no text.
     save_status: "Save status",
+    // The account menu's presence rows.
+    /// Menu row that hides your cursor from teammates.
+    hide_my_cursor: "Hide my cursor",
+    /// Caption under the "Hide my cursor" row.
+    hide_my_cursor_caption: "Others still see what you select.",
+    /// Menu row that asks everyone in the design to follow you.
+    ask_to_follow: "Ask everyone to follow me",
+    // Presence and following.
+    /// Accessible name of a presence avatar that says where the person is. `{name}` and `{where}` are filled by the widget.
+    presence_member: "{name}, {where}",
+    /// Accessible-name suffix of someone idle for a minute.
+    presence_idle: "idle",
+    /// Accessible-name suffix of someone away.
+    presence_away: "away",
+    /// Accessible-name suffix of someone in the middle of an edit.
+    presence_editing: "editing",
+    /// Accessible-name suffix of someone following you.
+    presence_following_you: "following you",
+    /// Accessible name of the presence stack.
+    presence_group: "People in this design",
+    /// First line of an avatar's tooltip. `{name}` and `{where}` are filled by the widget.
+    presence_tooltip: "{name} · {where}",
+    /// Second line of the tooltip of someone following you. `{name}` is filled by the widget.
+    presence_follows_you: "{name} is following you",
+    /// Accessible name of the "+N" disc of the presence stack. `{n}` is filled by the widget.
+    presence_more: "{n} more",
+    /// Heading and accessible name of the people list.
+    presence_list: "People here",
+    /// Menu item that moves the camera to a person; the name of their row in the people list. `{name}` is filled by the widget.
+    presence_jump_to: "Jump to {name}",
+    /// Menu item and eye button that follow a person. `{name}` is filled by the widget.
+    presence_follow_name: "Follow {name}",
+    /// Note and tooltip for a person whose view is private. `{name}` is filled by the widget.
+    presence_view_private: "{name}'s view is private",
+    /// The people-list row for another device of yours. `{where}` is filled by the widget.
+    presence_own_device: "You · {where}",
+    /// Tooltip of the button that shows teammates' cursors again.
+    presence_cursors_hidden: "Teammates' cursors hidden · Shift+C to show",
+    /// Accessible name of the button that shows teammates' cursors again.
+    presence_show_cursors: "Show teammates' cursors",
+    // Following.
+    /// Main text of the follow pill while you follow someone. `{name}` is filled by the widget.
+    follow_following: "Following {name}",
+    /// Muted hint in the follow pill, after the name.
+    follow_esc: "Esc to stop",
+    /// Accessible name of the pill's button that stops following.
+    follow_stop: "Stop following",
+    /// Main text of the pill shown right after you stop following. `{name}` is filled by the widget.
+    follow_stopped: "Stopped following {name}",
+    /// Link in the stopped pill that follows again.
+    follow_again: "Follow again",
+    /// Link in the stopped pill that returns to where you were.
+    follow_back: "Back to where I was",
+    /// Text of the pill shown when the person you followed disconnects. `{name}` is filled by the widget.
+    follow_left: "{name} left",
+    /// Text of the invite pill when someone asks everyone to follow. `{name}` is filled by the widget.
+    follow_invite: "{name} wants to show you something",
+    /// Button in the invite pill that accepts.
+    follow_accept: "Follow",
+    /// Button in the invite pill that declines.
+    follow_decline: "Not now",
+    // Version history.
+    /// Description of a history row for the live version.
+    history_mark_current: "Current version",
+    /// Description of a history row for a safety point.
+    history_mark_safety: "Safety point",
+    /// Description of a history row for a named version.
+    history_mark_named: "Named version",
+    /// Description of a history row for a restore.
+    history_mark_restore: "Restore",
+    /// Description of a history row for a change that was not added.
+    history_mark_not_added: "Not added",
+    /// Name of the AI on a history row's mark.
+    history_ai: "Tokito AI",
+    /// Accessible name of the Compare-with-now key.
+    compare_legend: "Compare key",
+    /// Compare key: what exists now and did not then.
+    compare_added: "Added since",
+    /// Compare key: what changed.
+    compare_changed: "Changed since",
+    /// Compare key: what was there then and is gone now.
+    compare_removed: "Removed since",
 }
 
-/// Fill the `{placeholders}` of a label.
-pub(crate) fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let mut out = template.to_owned();
-    for (key, value) in values {
-        out = out.replace(&format!("{{{key}}}"), value);
+/// Fill the `{placeholders}` of a label in one left-to-right pass, so a value
+/// that itself contains `{x}` is never expanded. An unknown `{x}` and a lone
+/// `{` stay as written.
+///
+/// # Example
+///
+/// ```
+/// use tokito_ui::studio::labels::fill;
+///
+/// assert_eq!(fill("Jump to {name}", &[("name", "Afnan")]), "Jump to Afnan");
+/// // A value that contains `{x}` is not expanded.
+/// assert_eq!(fill("Hi {name}", &[("name", "{x}"), ("x", "no")]), "Hi {x}");
+/// ```
+pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let value = after.find('}').and_then(|close| {
+            let key = &after[..close];
+            values
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v, close))
+        });
+        match value {
+            Some((v, close)) => {
+                out.push_str(v);
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
     }
+    out.push_str(rest);
     out
 }
 
@@ -303,5 +421,22 @@ impl StudioLabels {
     pub fn get(ctx: &egui::Context) -> Arc<StudioLabels> {
         ctx.data(|d| d.get_temp::<Arc<StudioLabels>>(key()))
             .unwrap_or_else(|| default_labels().clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    #[test]
+    fn fill_is_one_pass_so_values_are_never_expanded() {
+        assert_eq!(
+            fill("{name}, {where}", &[("name", "{where}"), ("where", "home")]),
+            "{where}, home"
+        );
+        assert_eq!(fill("{x} {", &[("y", "1")]), "{x} {");
+        assert_eq!(fill("{a}{b}", &[("a", "1"), ("b", "2")]), "12");
+        assert_eq!(fill("no braces", &[]), "no braces");
+        assert_eq!(fill("{a", &[("a", "1")]), "{a");
     }
 }

@@ -13,7 +13,7 @@
 //! t.studio.chip_height = 34.0;
 //! t.studio.saved_duration = std::time::Duration::from_secs(3);
 //! ```
-use egui::Color32;
+use egui::{Color32, Vec2};
 /// A palette for a schematic editor canvas: grid, symbols, wires, labels and
 /// pins. TokitoUI draws no canvas, so no widget in it reads these colours: a
 /// host that draws its own canvas takes them from `t.studio.schematic`, and
@@ -156,6 +156,189 @@ impl ChatColors {
             bubble_bg_user: Color32::from_rgb(0xdc, 0xf0, 0xea),
             avatar_bg: Color32::from_rgb(0xd8, 0xef, 0xea),
             avatar_bg_user: Color32::from_rgb(0xe6, 0xea, 0xef),
+        }
+    }
+}
+/// Colours and sizes for showing who else is in a design: their avatars,
+/// cursors, name tags and the follow frame. [`Default`] is the dark set and
+/// [`Presence::light`] the light one. The six `slots` are the person colours;
+/// a host gives each person one slot and keeps it. The AI never takes a slot:
+/// it is always `ai`.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Presence {
+    /// The six person colours, in slot order: sky, rose, mauve, lime, cyan, peach.
+    /// Each is at least 3:1 against the canvas and the window surfaces, and they
+    /// stay apart for colour-blind people (see the crate's presence tests).
+    pub slots: [Color32; 6],
+    /// The AI participant's colour. The same value as `colors.violet`.
+    pub ai: Color32,
+    /// Tag and initials text on a dark fill.
+    pub ink_light: Color32,
+    /// Tag and initials text on a light fill.
+    pub ink_dark: Color32,
+    /// Diameter of a header presence avatar, in points (30).
+    pub avatar: f32,
+    /// Diameter of an avatar in the people list, in points (20).
+    pub list_avatar: f32,
+    /// How far each avatar in a stack overlaps the one before it (6).
+    pub overlap: f32,
+    /// Width of the colour ring round an avatar (2).
+    pub ring: f32,
+    /// Diameter of the editing dot on an avatar (6).
+    pub edit_dot: f32,
+    /// Avatars a stack shows before the rest go into a "+N" disc (4).
+    pub max_visible: usize,
+    /// Opacity of someone idle for a minute (0.5).
+    pub idle_opacity: f32,
+    /// Opacity of someone away (0.4).
+    pub away_opacity: f32,
+    /// Gap between the header's presence stack and the account slot (12).
+    pub header_gap: f32,
+    /// Content width of the people list (260).
+    pub list_width: f32,
+    /// Side of the eye button that follows a person in the people list (28).
+    pub list_eye: f32,
+    /// Tallest the people list grows, in points, before its rows scroll (360).
+    pub list_max_height: f32,
+    /// Longest name-tag text before it is cut with "…" (160).
+    pub tag_max_width: f32,
+    /// Longest line of a canvas hint before it wraps (320).
+    pub hint_max_width: f32,
+    /// Width of the frame round the workspace while following (2).
+    pub follow_frame: f32,
+    /// Diameter of the colour dot in the follow pill (8).
+    pub follow_dot: f32,
+    /// How long a teammate's change glows on the canvas (1.2 s). The host's canvas reads it.
+    pub glow: std::time::Duration,
+}
+impl Default for Presence {
+    fn default() -> Self {
+        Self {
+            slots: [
+                Color32::from_rgb(0x1F, 0x96, 0xFF), // sky
+                Color32::from_rgb(0xFB, 0x34, 0x8C), // rose
+                Color32::from_rgb(0xA2, 0x78, 0xBC), // mauve
+                Color32::from_rgb(0xA3, 0xC9, 0x3B), // lime
+                Color32::from_rgb(0x59, 0xC7, 0xE2), // cyan
+                Color32::from_rgb(0xF0, 0xAF, 0x8F), // peach
+            ],
+            ai: Color32::from_rgb(0x9d, 0xa3, 0xff),
+            ink_light: Color32::WHITE,
+            ink_dark: Color32::from_rgb(0x0C, 0x0D, 0x10),
+            avatar: 30.0,
+            list_avatar: 20.0,
+            overlap: 6.0,
+            ring: 2.0,
+            edit_dot: 6.0,
+            max_visible: 4,
+            idle_opacity: 0.5,
+            away_opacity: 0.4,
+            header_gap: 12.0,
+            list_width: 260.0,
+            list_eye: 28.0,
+            list_max_height: 360.0,
+            tag_max_width: 160.0,
+            hint_max_width: 320.0,
+            follow_frame: 2.0,
+            follow_dot: 8.0,
+            glow: std::time::Duration::from_millis(1200),
+        }
+    }
+}
+impl Presence {
+    /// The light set: darker person colours and the light violet for the AI.
+    pub fn light() -> Self {
+        Self {
+            slots: [
+                Color32::from_rgb(0x00, 0x6F, 0xC6), // sky
+                Color32::from_rgb(0x93, 0x0B, 0x56), // rose
+                Color32::from_rgb(0x5E, 0x50, 0x84), // mauve
+                Color32::from_rgb(0x60, 0x7A, 0x17), // lime
+                Color32::from_rgb(0x02, 0x96, 0xA8), // cyan
+                Color32::from_rgb(0xB0, 0x6F, 0x5A), // peach
+            ],
+            ai: Color32::from_rgb(0x44, 0x47, 0xe2),
+            ..Self::default()
+        }
+    }
+}
+/// Sizes and colours of version history parts: the row's mark and heights, and
+/// the three colours of the Compare-with-now key. [`Default`] is the dark set
+/// and [`History::light`] the light one.
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct History {
+    /// Diameter of the mark at a row's start: a person's initials, the AI or a glyph (20).
+    pub mark: f32,
+    /// Height of a row with a second line or an action (48).
+    pub row_two_line: f32,
+    /// Height of a row with one line; at least the 24 pt target size (34).
+    pub row_one_line: f32,
+    /// Compare with now: what exists now and not then, a dashed outline. The same as `colors.success`.
+    pub added: Color32,
+    /// Compare with now: what changed, an outline. The same as `colors.warning`.
+    pub changed: Color32,
+    /// Compare with now: what was there then and is gone now, a ghost. `colors.muted_foreground` at 54% opacity in dark and 69% in light, the lowest that gives 3:1 against `colors.background` (WCAG 1.4.11). The high-contrast presets use their ink at the same opacity.
+    pub removed: Color32,
+    /// Size of a swatch in the Compare-with-now key, which matches the outlines drawn on the canvas (14 × 8).
+    pub swatch: Vec2,
+    /// Width of a swatch's outline (1.5).
+    pub swatch_stroke: f32,
+    /// Length of a dash in the `added` swatch's dashed outline (3).
+    pub swatch_dash: f32,
+    /// Gap between the dashes of the `added` swatch (2).
+    pub swatch_gap: f32,
+}
+impl History {
+    /// Opacity of the `removed` ghost in the dark themes.
+    pub(crate) const REMOVED_ALPHA_DARK: f32 = 0.54;
+    /// Opacity of the `removed` ghost in the light themes.
+    pub(crate) const REMOVED_ALPHA_LIGHT: f32 = 0.69;
+
+    /// The `removed` ghost for text colour `ink` in a dark or light theme.
+    pub(crate) fn removed_for(ink: Color32, dark: bool) -> Color32 {
+        ink.gamma_multiply(if dark {
+            Self::REMOVED_ALPHA_DARK
+        } else {
+            Self::REMOVED_ALPHA_LIGHT
+        })
+    }
+}
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            mark: 20.0,
+            row_two_line: 48.0,
+            row_one_line: 34.0,
+            added: Color32::from_rgb(0x3e, 0xcf, 0x8e),
+            changed: Color32::from_rgb(0xe0, 0xa4, 0x3f),
+            removed: Self::removed_for(Color32::from_rgb(0x9c, 0xa4, 0xb0), true),
+            swatch: Vec2::new(14.0, 8.0),
+            swatch_stroke: 1.5,
+            swatch_dash: 3.0,
+            swatch_gap: 2.0,
+        }
+    }
+}
+impl History {
+    /// The light set: the light theme's success, warning and muted colours.
+    pub fn light() -> Self {
+        Self {
+            added: Color32::from_rgb(0x08, 0x70, 0x44),
+            changed: Color32::from_rgb(0x85, 0x51, 0x00),
+            removed: Self::removed_for(Color32::from_rgb(0x57, 0x60, 0x6f), false),
+            ..Self::default()
         }
     }
 }
@@ -405,6 +588,12 @@ pub struct StudioTokens {
     pub chat: ChatColors,
     /// The sizes and timings of the chat kit.
     pub kit: KitMetrics,
+    /// The presence colours and sizes: avatars, name tags, the follow frame.
+    pub presence: Presence,
+    /// The sizes and colours of version history rows and the compare key.
+    pub history: History,
+    /// Height of the bar across the top of a canvas (36).
+    pub canvas_top_bar_height: f32,
 }
 impl Default for StudioTokens {
     fn default() -> Self {
@@ -452,6 +641,9 @@ impl Default for StudioTokens {
             schematic: Schematic::default(),
             chat: ChatColors::default(),
             kit: KitMetrics::default(),
+            presence: Presence::default(),
+            history: History::default(),
+            canvas_top_bar_height: 36.0,
         }
     }
 }
@@ -461,6 +653,8 @@ impl StudioTokens {
         Self {
             schematic: Schematic::light(),
             chat: ChatColors::light(),
+            presence: Presence::light(),
+            history: History::light(),
             ..Self::default()
         }
     }

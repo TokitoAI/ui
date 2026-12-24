@@ -131,6 +131,9 @@ mod inline_gate;
 #[path = "studio/chat_kit.rs"]
 mod chat_kit;
 
+#[path = "studio/chat_event_action.rs"]
+mod chat_event_action;
+
 #[path = "studio/questionnaire.rs"]
 mod questionnaire;
 
@@ -177,6 +180,24 @@ mod direction;
 
 #[path = "studio/polish.rs"]
 mod polish;
+
+#[path = "studio/history.rs"]
+mod history;
+
+#[path = "studio/presence_palette.rs"]
+mod presence_palette;
+
+#[path = "studio/presence.rs"]
+mod presence;
+
+#[path = "studio/presence_header.rs"]
+mod presence_header;
+
+#[path = "studio/canvas.rs"]
+mod canvas;
+
+#[path = "studio/account_presence.rs"]
+mod account_presence;
 
 #[cfg(feature = "splash")]
 #[path = "studio/splash.rs"]

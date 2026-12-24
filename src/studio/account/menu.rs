@@ -4,8 +4,8 @@
 //! and Sign out. Call it with the chip's [`Response`] right after drawing the
 //! chip; [`account_slot`](super::account_slot) does both for a header.
 use super::*;
-use crate::components::popup_menu;
-use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow};
+use crate::components::{popup_menu, CheckState};
+use crate::menu::{menu_label_with_hint, menu_row, menu_separator, MenuRow, RowToggle};
 use crate::{icons, Tokens};
 use egui::{Response, Ui};
 use std::hash::Hash;
@@ -53,6 +53,19 @@ pub fn account_menu(
     t: &Tokens,
     id_source: impl Hash + std::fmt::Debug,
     info: &AccountInfo<'_>,
+) -> Option<AccountAction> {
+    account_menu_inner(trigger, t, id_source, info, None)
+}
+
+/// [`account_menu`] plus the presence rows after the org rows.
+/// [`account_slot_with`](super::account_slot_with) calls it with
+/// [`AccountExtras::presence`].
+pub(super) fn account_menu_inner(
+    trigger: &Response,
+    t: &Tokens,
+    id_source: impl Hash + std::fmt::Debug,
+    info: &AccountInfo<'_>,
+    presence: Option<AccountPresence>,
 ) -> Option<AccountAction> {
     let mut action = None;
     let labels = crate::studio::labels::StudioLabels::get(&trigger.ctx);
@@ -129,6 +142,34 @@ pub fn account_menu(
             && menu_item_with_hint(ui, t, icons::ph::PLUS, &labels.create_organization, "")
         {
             action = Some(AccountAction::CreateOrg);
+        }
+        if let Some(p) = presence {
+            menu_separator(ui, t);
+            let hide = menu_row(
+                ui,
+                t,
+                MenuRow {
+                    label: &labels.hide_my_cursor,
+                    caption: &labels.hide_my_cursor_caption,
+                    toggle: Some(RowToggle::Checkbox(if p.hide_cursor {
+                        CheckState::On
+                    } else {
+                        CheckState::Off
+                    })),
+                    ..Default::default()
+                },
+            );
+            if hide.clicked() {
+                action = Some(AccountAction::HideMyCursor(!p.hide_cursor));
+            }
+            let ask = ui
+                .add_enabled_ui(p.can_ask_to_follow, |ui| {
+                    menu_item_with_hint(ui, t, icons::ph::BROADCAST, &labels.ask_to_follow, "")
+                })
+                .inner;
+            if ask {
+                action = Some(AccountAction::AskToFollow);
+            }
         }
         menu_separator(ui, t);
         if menu_item_with_hint(ui, t, icons::ph::USER_CIRCLE, &labels.account, "") {

@@ -363,6 +363,13 @@ pub(super) fn more(ui: &mut egui::Ui, t: &Tokens) {
             icons::ph::MAGNIFYING_GLASS,
             "Checked 14 nets · 3 steps",
         );
+        let _ = chat_event_action(
+            ui,
+            t,
+            icons::ph::WARNING_CIRCLE,
+            "Connection lost.",
+            "Retry",
+        );
         chat_live_event(ui, t, "Placing the regulator", Some("47s"));
         chat_live_event(ui, t, "Routing the supply", None);
     });

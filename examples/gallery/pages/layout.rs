@@ -471,6 +471,18 @@ impl Gallery {
         if c::list_row(ui, t, row1, st.selected_item == 1).clicked() {
             st.selected_item = 1;
         }
+        let _ = c::list_row_detail(ui, t, "Step-down converter, 3 A, 2.5 MHz.");
+        let _ = c::list_row_static(
+            ui,
+            t,
+            icons::icon_text(
+                icons::ph::WARNING,
+                t.sizes.icon_base,
+                "Not a control",
+                t.typography.label,
+                t.colors.foreground,
+            ),
+        );
         ui.add_space(t.spacing.s2);
         c::inspector_row(ui, t, "Package", "VQFN-16");
         let _ = c::label_tile(ui, t, "QFN-16", icons::ph::CPU, t.sizes.control_tall);

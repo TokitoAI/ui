@@ -2,7 +2,10 @@ use egui::vec2;
 use tokito_ui::{components::*, icons, testing, Tokens};
 
 use egui::Rect;
-use egui_kittest::{kittest::Queryable, Harness};
+use egui_kittest::{
+    kittest::{NodeT, Queryable},
+    Harness,
+};
 
 struct State {
     out: BannerResponse,
@@ -141,4 +144,74 @@ fn without_the_flag_there_is_no_dismiss() {
         assert!(h.query_by_label("Dismiss").is_none());
         case.snapshot(&mut h, "feedback/without_the_flag_there_is_no_dismiss");
     });
+}
+
+fn tooltip_harness(actions: BannerActions<'static>) -> Harness<'static, State> {
+    let palette = Tokens::dark();
+    testing::builder(palette)
+        .with_size(vec2(640.0, 240.0))
+        .build_ui_state(
+            move |ui, state: &mut State| {
+                ui.ctx()
+                    .all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+                let out = action_banner_with(
+                    ui,
+                    &palette,
+                    BannerKind::Warning,
+                    icons::ph::WARNING,
+                    "You've been signed out",
+                    "Your work is saved on this computer. Sign in to keep saving to Tokito Cloud.",
+                    actions,
+                );
+                state.out.secondary |= out.secondary;
+            },
+            State {
+                out: BannerResponse::default(),
+                banner: Rect::NOTHING,
+            },
+        )
+}
+
+const TIP: &str = "Bench supply, rev B power board (copy)";
+
+fn painted_tip(actions: BannerActions<'static>) -> bool {
+    let mut h = tooltip_harness(actions);
+    h.run();
+    h.hover_at(h.get_by_label("Later").rect().center());
+    for _ in 0..6 {
+        h.step();
+    }
+    testing::painted_text(&h)
+        .iter()
+        .any(|(text, _, _)| text == TIP)
+}
+
+#[test]
+fn the_secondary_button_shows_its_tooltip() {
+    let mut a = all();
+    a.secondary_tooltip = Some(TIP);
+    assert!(painted_tip(a), "the tooltip was not painted");
+    let mut h = tooltip_harness(a);
+    h.run();
+    assert_eq!(
+        h.get_by_label("Later")
+            .accesskit_node()
+            .data()
+            .description(),
+        Some(TIP),
+        "the tooltip text must reach screen readers"
+    );
+}
+
+#[test]
+fn without_a_tooltip_the_secondary_shows_none() {
+    let mut h = tooltip_harness(all());
+    h.run();
+    let before = testing::painted_text(&h);
+    h.hover_at(h.get_by_label("Later").rect().center());
+    for _ in 0..6 {
+        h.step();
+    }
+    let after = testing::painted_text(&h);
+    assert_eq!(before, after, "hovering showed a tooltip");
 }

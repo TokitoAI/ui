@@ -429,18 +429,6 @@ pub fn measure(
 }
 
 use egui::Color32;
-fn luminance(c: Color32) -> f64 {
-    let linear = |channel: u8| {
-        let x = f64::from(channel) / 255.0;
-        if x <= 0.04045 {
-            x / 12.92
-        } else {
-            ((x + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
-}
-
 /// Returns the WCAG contrast ratio of two opaque sRGB colours, from 1.0 (the
 /// same colour) up to 21.0 (black on white). The order of the arguments does
 /// not matter.
@@ -453,8 +441,7 @@ fn luminance(c: Color32) -> f64 {
 /// assert_eq!(tokito_ui::testing::contrast(Color32::RED, Color32::RED), 1.0);
 /// ```
 pub fn contrast(fg: Color32, bg: Color32) -> f64 {
-    let (a, b) = (luminance(fg), luminance(bg));
-    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    crate::a11y::contrast_ratio(fg, bg)
 }
 
 /// Calls `visit` for each leaf shape of `output` in paint order, descending
@@ -710,6 +697,36 @@ pub fn painted_text_colour<S>(h: &Harness<'_, S>, text: &str) -> Option<Color32>
         }
     });
     out
+}
+
+/// Returns the colour the text `text` is drawn in: the colour its galley
+/// carries, or the one it is painted with when the galley leaves the choice to
+/// the painter, as a button's does. Panics when `text` was not painted.
+///
+/// ```
+/// use tokito_ui::{testing, Tokens};
+/// let t = Tokens::dark();
+/// let mut harness = testing::builder(t).build_ui(|ui| {
+///     ui.label(egui::RichText::new("Hello").color(egui::Color32::RED));
+/// });
+/// harness.run();
+/// assert_eq!(testing::drawn_colour(&harness, "Hello"), egui::Color32::RED);
+/// ```
+#[track_caller]
+pub fn drawn_colour<S>(h: &Harness<'_, S>, text: &str) -> Color32 {
+    let mut out = None;
+    visit_shapes(h.output(), |shape| {
+        if let egui::Shape::Text(t) = shape {
+            if t.galley.text() == text {
+                let own = t.galley.job.sections.first().map(|s| s.format.color);
+                out = Some(match own {
+                    Some(c) if c != Color32::PLACEHOLDER => c,
+                    _ => t.override_text_color.unwrap_or(t.fallback_color),
+                });
+            }
+        }
+    });
+    out.unwrap_or_else(|| panic!("`{text}` was not painted"))
 }
 
 /// Inspection hooks for geometry and animation regression tests. These are

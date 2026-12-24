@@ -234,8 +234,18 @@ pub fn suggestion_card(
 /// The card is a `Role::Group` named by `header` and described by its status
 /// text, and it reports busy while `options.busy` is set. The rows are a
 /// `Role::List` named "Proposed changes" ([`StudioLabels`]).
-/// Each row checkbox is named "Select {summary}" and reports checked or not.
-/// The checkboxes are disabled when the status is not `Pending` and while busy.
+/// While the status is `Pending`, each row checkbox is named "Select
+/// {summary}" and reports checked or not; it is disabled while busy. Once the
+/// status is anything else the rows are read-only: they draw no checkbox and
+/// report a plain label named by the summary. The rows then start under the
+/// title; after a partial apply they keep the checkbox's width, where an
+/// applied row draws its check mark. Only after a partial apply
+/// (`AppliedPartial`) do the rows differ: a selected row (one that applied) is
+/// drawn in the foreground colour and an unselected one (not applied) in the
+/// muted colour. In every other status all rows use the foreground colour.
+/// So that colour is not the only cue, an applied row also draws a check mark
+/// where the checkbox was, and each row of a partial apply is described as
+/// "Applied" or "Not applied" ([`StudioLabels`]).
 ///
 /// ```
 /// # use tokito_ui::studio::*;
@@ -325,7 +335,9 @@ pub fn suggestion_card_with(
                                 i,
                                 op,
                                 &mut state.op_selected[i],
+                                interactive,
                                 interactive && !busy,
+                                matches!(status, SuggestionCardStatus::AppliedPartial { .. }),
                                 show_row_badges,
                                 &labels,
                             );
@@ -424,7 +436,9 @@ fn render_op_row(
     _index: usize,
     op: &SuggestionOpRow<'_>,
     selected: &mut bool,
-    interactive: bool,
+    draw_checkbox: bool,
+    enabled: bool,
+    partial_apply: bool,
     show_badge: bool,
     labels: &StudioLabels,
 ) -> (Response, bool) {
@@ -438,20 +452,67 @@ fn render_op_row(
     let mut focused = false;
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         crate::theme::row(ui, |ui| {
-            ui.add_space(t.spacing.half);
-            // Per-row checkbox (egui's native, cheap; the bespoke
-            // tokito_ui::checkbox is heavier-weight than needed here).
-            let cb = ui.add_enabled(interactive, egui::Checkbox::new(selected, ""));
-            crate::a11y::node(&cb, |n| {
-                n.set_label(crate::a11y::name(&fill(
-                    &labels.select_change,
-                    &[("summary", op.summary)],
-                )))
-            });
-            crate::focus::ring(ui, &cb);
-            focused = cb.has_focus();
-            ui.add_space(t.spacing.s2);
-            ui.label(RichText::new(op.summary).color(t.colors.foreground));
+            let inset_row = draw_checkbox || partial_apply;
+            if inset_row {
+                ui.add_space(t.spacing.half);
+            }
+            if draw_checkbox {
+                // Per-row checkbox (egui's native, cheap; the bespoke
+                // tokito_ui::checkbox is heavier-weight than needed here).
+                let cb = ui.add_enabled(enabled, egui::Checkbox::new(selected, ""));
+                crate::a11y::node(&cb, |n| {
+                    n.set_label(crate::a11y::name(&fill(
+                        &labels.select_change,
+                        &[("summary", op.summary)],
+                    )))
+                });
+                crate::focus::ring(ui, &cb);
+                focused = cb.has_focus();
+            } else {
+                // A read-only row starts at the card's text edge, under the
+                // title. After a partial apply it keeps the checkbox's width
+                // for the check mark.
+                if partial_apply {
+                    // An egui checkbox is at least `interact_size.y` square,
+                    // and the row puts `item_spacing.x` after each widget.
+                    let spacing = ui.spacing();
+                    let side = spacing.interact_size.y.max(spacing.icon_width);
+                    let (inset, _) = ui.allocate_exact_size(
+                        egui::vec2(side, spacing.interact_size.y),
+                        Sense::hover(),
+                    );
+                    // A row that applied carries a check mark, so the state
+                    // is not carried by colour alone.
+                    if *selected {
+                        ui.painter().text(
+                            inset.center(),
+                            egui::Align2::CENTER_CENTER,
+                            crate::icons::ph::CHECK,
+                            crate::icons::font(t.sizes.icon_sm),
+                            t.colors.success,
+                        );
+                    }
+                }
+            }
+            if inset_row {
+                ui.add_space(t.spacing.s2);
+            }
+            // After a partial apply, the selected rows are the ones that
+            // applied and the others turn muted. No other status dims a row.
+            let ink = if !partial_apply || *selected {
+                t.colors.foreground
+            } else {
+                t.colors.muted_foreground
+            };
+            let summary = ui.label(RichText::new(op.summary).color(ink));
+            if partial_apply {
+                let state = if *selected {
+                    &labels.row_applied
+                } else {
+                    &labels.row_not_applied
+                };
+                crate::a11y::node(&summary, |n| n.set_description(state.clone()));
+            }
             if show_badge && !op.provenance_label.is_empty() {
                 ui.with_layout(
                     crate::theme::horizontal_end(ui.ctx(), Align::Center),
@@ -493,5 +554,43 @@ fn suggestion_status_badge(
         ),
         other => status_text(other, labels),
     };
-    badge(ui, t, &text);
+    status_badge(ui, t, status_kind(status), None, &text);
+}
+
+/// The tone of the status pill: success once applied, a warning when the
+/// batch went stale, danger when applying is blocked, and info otherwise.
+fn status_kind(status: &SuggestionCardStatus) -> BannerKind {
+    match status {
+        SuggestionCardStatus::Pending | SuggestionCardStatus::Discarded => BannerKind::Info,
+        SuggestionCardStatus::AppliedAll | SuggestionCardStatus::AppliedPartial { .. } => {
+            BannerKind::Success
+        }
+        SuggestionCardStatus::StaleRejected => BannerKind::Warning,
+        SuggestionCardStatus::ApplyBlocked => BannerKind::Danger,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_status_has_its_own_tone() {
+        for (status, kind) in [
+            (SuggestionCardStatus::Pending, BannerKind::Info),
+            (SuggestionCardStatus::AppliedAll, BannerKind::Success),
+            (
+                SuggestionCardStatus::AppliedPartial {
+                    applied: 1,
+                    total: 2,
+                },
+                BannerKind::Success,
+            ),
+            (SuggestionCardStatus::Discarded, BannerKind::Info),
+            (SuggestionCardStatus::StaleRejected, BannerKind::Warning),
+            (SuggestionCardStatus::ApplyBlocked, BannerKind::Danger),
+        ] {
+            assert_eq!(status_kind(&status), kind, "{status:?}");
+        }
+    }
 }

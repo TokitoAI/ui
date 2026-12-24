@@ -55,7 +55,8 @@ pub fn link(ui: &mut Ui, t: &Tokens, label: &str) -> Response {
 /// # Keyboard
 ///
 /// An enabled link is a tab stop. Enter activates it; Space does not.
-/// A disabled link is not focusable.
+/// A disabled link is not focusable. [`Link::focusable`]`(false)` takes an
+/// enabled link out of the Tab order too: it still takes clicks.
 ///
 /// # Accessibility
 ///
@@ -77,6 +78,7 @@ pub struct Link<'a> {
     label: &'a str,
     disabled: bool,
     wrap: bool,
+    focusable: bool,
 }
 
 impl<'a> Link<'a> {
@@ -86,7 +88,16 @@ impl<'a> Link<'a> {
             label,
             disabled: false,
             wrap: true,
+            focusable: true,
         }
+    }
+
+    /// Whether the link joins the Tab order (default `true`). With `false` it
+    /// still takes clicks but never takes keyboard focus, for a link inside a
+    /// group that has its own Tab stop.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
     }
 
     /// Draw the link in `disabled_foreground`, ignore clicks and take it out of the Tab order.
@@ -125,7 +136,11 @@ impl<'a> Link<'a> {
         } else {
             single
         };
-        let sense = if live { Sense::click() } else { Sense::hover() };
+        let sense = match (live, self.focusable) {
+            (true, true) => Sense::click(),
+            (true, false) => Sense::CLICK,
+            (false, _) => Sense::hover(),
+        };
         let (rect, mut response) = ui.allocate_exact_size(
             crate::focus::target(
                 t,

@@ -41,6 +41,14 @@ docker_args+=(
   --volume "${target_volume}:/work/target"
 )
 
+# Smaller target caches: keep line tables (backtraces still show file:line) but
+# drop full debug info, which is most of a Rust target dir's size. Coverage
+# (llvm-cov) instruments separately and doesn't need it. Joel, 2026-12-16.
+docker_args+=(
+  --env CARGO_PROFILE_DEV_DEBUG=line-tables-only
+  --env CARGO_PROFILE_TEST_DEBUG=line-tables-only
+)
+
 # The audit and release read their own copy after this container exits.
 # The host may reclaim an unmounted Cargo cache at any time.
 if [[ -n "${SITE_EXPORT_DIR:-}" ]]; then

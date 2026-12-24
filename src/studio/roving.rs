@@ -54,12 +54,34 @@ impl TabStop {
         axis: Axis,
         wrap: bool,
     ) -> Option<usize> {
+        self.finish_owned(ctx, items, &[], selected, axis, wrap)
+    }
+
+    /// Like [`finish`](Self::finish), for items that own a child control.
+    /// `owned[i]` is a control that belongs to item `i` (such as its action
+    /// link; `owned` may be shorter than `items`). While focus is on `owned[i]`
+    /// and item `i` is enabled, item `i` stays the stop and no arrow
+    /// navigation happens (`next` is `None`).
+    pub(crate) fn finish_owned(
+        &self,
+        ctx: &Context,
+        items: &[(Id, &str, bool)],
+        owned: &[Option<Id>],
+        selected: usize,
+        axis: Axis,
+        wrap: bool,
+    ) -> Option<usize> {
         let enabled: Vec<usize> = items
             .iter()
             .enumerate()
             .filter_map(|(i, item)| item.2.then_some(i))
             .collect();
         let focused = ctx.memory(|m| m.focused());
+        let on_owned = focused.and_then(|f| {
+            enabled
+                .iter()
+                .position(|&i| owned.get(i).copied().flatten() == Some(f))
+        });
         let current = enabled.iter().position(|&i| Some(items[i].0) == focused);
         let next = current.and_then(|pos| {
             let labels: Vec<&str> = enabled.iter().map(|&i| items[i].1).collect();
@@ -70,6 +92,7 @@ impl TabStop {
         });
         let active = next
             .or_else(|| current.map(|i| enabled[i]))
+            .or_else(|| on_owned.map(|i| enabled[i]))
             .or_else(|| enabled.contains(&selected).then_some(selected))
             .or_else(|| enabled.first().copied());
         if let Some(i) = next {

@@ -155,7 +155,7 @@ Every family except Studio is in the `components` module. Each family links to i
 | [Layout](src/components/layout/) | `Sidebar`, `AppHeader`, `PageHeader`, `SectionHeader`, `Breadcrumb`, `Tabs`, `tab_bar`, `Toolbar`, `Card`, `Item`, `Accordion`, `Collapsible`, `Carousel`, `Pagination`, `ResizableGroup`, `ScrollArea`, `Empty`, `empty_panel` and `docked_footer` | [layout](tests/snapshots/layout/) |
 | [Data](src/components/data/) | `data_grid`, `data_table`, `Table`, `tree_view`, `chart` (area, bar, line, pie, donut, radar and radial), `StatTile`, `ResultRow`, `CodeBlock` and `cell_text` | [data](tests/snapshots/data/) |
 | [Feedback](src/components/feedback/) | `Alert`, `toaster` with `ToastStack`, `banner`, `action_banner_with`, `status_card`, `status_overlay`, `inline_notice` and `Gate` | [feedback](tests/snapshots/feedback/) |
-| [Studio](src/studio/) | With the `studio` feature: the chat kit, account and billing controls, settings screens, licence notices, the save status and the Tokito header | [studio](tests/snapshots/studio/) |
+| [Studio](src/studio/) | With the `studio` feature: the chat kit, account and billing controls, settings screens, licence notices, the save status, the Tokito header, presence avatars and the canvas parts (name tags, hints, the follow frame and the canvas bar) | [studio](tests/snapshots/studio/) |
 
 ## Blocks
 

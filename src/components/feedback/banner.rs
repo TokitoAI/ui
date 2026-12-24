@@ -262,14 +262,18 @@ fn banner_actions(ui: &mut Ui, t: &Tokens, actions: BannerActions<'_>) -> Banner
             }
             _ => {
                 if let Some(label) = actions.secondary {
-                    out.secondary = text_button(
+                    let r = text_button(
                         ui,
                         t,
                         ButtonKind::Secondary,
                         label,
                         t.feedback.banner_button_height,
-                    )
-                    .clicked();
+                    );
+                    let r = match actions.secondary_tooltip {
+                        Some(tip) => r.on_hover_text(tip),
+                        None => r,
+                    };
+                    out.secondary = r.clicked();
                 }
             }
         }
@@ -352,6 +356,10 @@ pub struct BannerActions<'a> {
     pub primary: Option<(&'a str, &'a str)>,
     /// A quieter [`text_button`] left of the primary one.
     pub secondary: Option<&'a str>,
+    /// Hover text for the secondary button, for a label too short to say
+    /// everything (such as the full name of the thing it opens). The text is
+    /// also the button's accessible description, so screen readers get it.
+    pub secondary_tooltip: Option<&'a str>,
     /// A trailing close button (named "Dismiss"). The caller remembers the
     /// dismissal and stops drawing the banner.
     pub dismissible: bool,

@@ -8,6 +8,7 @@ struct FeedbackDemo {
     hide_banner: bool,
     hide_notice: bool,
     hide_status: bool,
+    hide_title_card: bool,
     floating: bool,
     locked: bool,
     collapse: bool,
@@ -91,6 +92,7 @@ impl FeedbackDemo {
             let mut actions = c::BannerActions::default();
             actions.primary = Some((icons::ph::CHECK, "Reconnect"));
             actions.secondary = Some("Later");
+            actions.secondary_tooltip = Some("Remind me in an hour");
             actions.dismissible = true;
             let r = c::action_banner_with(
                 ui,
@@ -134,6 +136,17 @@ impl FeedbackDemo {
             self.hide_status = r.dismissed;
             retry |= r.action_clicked;
         }
+        if !self.hide_title_card {
+            self.hide_title_card = c::status_card_title(
+                ui,
+                t,
+                c::BannerKind::Info,
+                icons::ph::INFO,
+                "Title-only status card",
+                None,
+            )
+            .dismissed;
+        }
         if !self.hide_notice {
             self.hide_notice =
                 c::inline_notice(ui, t, icons::ph::INFO, "Working from a local copy.", true);
@@ -149,6 +162,15 @@ impl FeedbackDemo {
                     "Local copy",
                     None,
                     |ui| ui.label(project),
+                );
+                let _ = c::status_card_title_with_id(
+                    ui,
+                    t,
+                    ("title", project),
+                    c::BannerKind::Info,
+                    icons::ph::INFO,
+                    "Local copy",
+                    None,
                 );
             }
         });

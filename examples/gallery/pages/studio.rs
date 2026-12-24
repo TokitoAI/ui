@@ -6,6 +6,10 @@ mod studio_app;
 mod studio_billing;
 #[path = "studio/chat.rs"]
 mod studio_chat;
+#[path = "studio/history.rs"]
+mod studio_history;
+#[path = "studio/presence.rs"]
+mod studio_presence;
 #[path = "studio/settings.rs"]
 mod studio_settings;
 #[cfg(feature = "splash")]
@@ -317,6 +321,8 @@ impl Gallery {
         studio_billing::show(ui, t);
         studio_settings::show(ui, t);
         studio_app::show(ui, t);
+        studio_presence::show(ui, t);
+        studio_history::show(ui, t);
         #[cfg(feature = "splash")]
         studio_splash::show(ui, t, &mut self.splash);
     }

@@ -408,7 +408,7 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
                     total: 2,
                 },
                 &ops,
-                &mut SuggestionCardState::from_selected(vec![true, true]),
+                &mut SuggestionCardState::from_selected(vec![true, false]),
                 SuggestionCardOptions::new(),
             );
         },
@@ -540,6 +540,31 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         &mut shown,
     );
 
+    // The account menu's presence rows: Hide my cursor, its caption and Ask to follow.
+    scene(
+        t,
+        [420.0, 460.0],
+        (),
+        |ui, t, _| {
+            let orgs = [AccountOrg::new("a", "Alpha", true)];
+            let info = AccountInfo::new("Ada", "ada@example.com", &orgs);
+            let mut extras = AccountExtras::default();
+            extras.presence = Some(AccountPresence::new(false, true));
+            let _ = account_slot_with(
+                ui,
+                t,
+                "presence_menu",
+                &AccountSlot::SignedIn(info),
+                f32::INFINITY,
+                &extras,
+            );
+        },
+        |h| {
+            h.get_by_role(Role::Button).click();
+        },
+        &mut shown,
+    );
+
     // Dragging with the keyboard: grabbed, cancelled, dropped.
     for keys in [
         vec![Key::Space],
@@ -567,10 +592,199 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         );
     }
 
+    // Presence avatars: the accessible name of each state.
+    scene(
+        Tokens::light(),
+        [420.0, 60.0],
+        (),
+        |ui, t, _| {
+            let s = t.studio.presence.slots;
+            ui.horizontal(|ui| {
+                for m in [
+                    PresenceMember::person(1, "Afnan Khan", s[1])
+                        .where_text(Some("on sheet two"))
+                        .follows_you(true),
+                    PresenceMember::person(2, "Ada Lovelace", s[0])
+                        .activity(PresenceActivity::Idle),
+                    PresenceMember::person(3, "Grace Hopper", s[2]).editing(true),
+                    PresenceMember::person(4, "Alan Turing", s[3]).activity(PresenceActivity::Away),
+                ] {
+                    presence_avatar(ui, t, &m, t.studio.presence.avatar);
+                }
+            });
+        },
+        |_| {},
+        &mut shown,
+    );
+
+    // The presence stack: the group, the tooltip, "+N", the people list, the
+    // greyed eye's reason and the hidden-cursors button.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label_contains("Afnan Khan").hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The hidden-cursors button.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label(pseudo().presence_show_cursors.as_str())
+                .hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The people list and the greyed eye's reason.
+    scene(
+        Tokens::light(),
+        [460.0, 460.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let _ = presence_stack(
+                ui,
+                t,
+                "labels_stack",
+                &PresenceStack::new(&members).cursors_hidden(true),
+            );
+        },
+        |h| {
+            h.get_by_label(pseudo().presence_more.replace("{n}", "3").as_str())
+                .click();
+            h.run_steps(6);
+            h.get_by_label(
+                pseudo()
+                    .presence_follow_name
+                    .replace("{name}", "Edsger Dijkstra")
+                    .as_str(),
+            )
+            .hover();
+            h.run_steps(70);
+        },
+        &mut shown,
+    );
+
+    // The avatar menu: Jump, Follow and the private-view note.
+    scene(
+        Tokens::light(),
+        [460.0, 300.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two"));
+            let mut t = *t;
+            t.studio.presence.max_visible = 6;
+            let _ = presence_stack(ui, &t, "labels_menu", &PresenceStack::new(&members));
+        },
+        |h| {
+            h.get_by_label_contains("Edsger Dijkstra").focus();
+            h.run_steps(2);
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        },
+        &mut shown,
+    );
+
+    // The follow pill in each of its four variants.
+    for variant in [
+        FollowVariant::Following,
+        FollowVariant::Stopped { back: true },
+        FollowVariant::Left,
+        FollowVariant::Invite,
+    ] {
+        scene(
+            Tokens::light(),
+            [460.0, 160.0],
+            (),
+            move |ui, t, _| {
+                let colour = t.studio.presence.slots[1];
+                let _ = follow_frame(
+                    ui.ctx(),
+                    t,
+                    "labels_follow",
+                    ui.max_rect(),
+                    &FollowView::new("Afnan Khan", colour, variant),
+                );
+            },
+            |_| {},
+            &mut shown,
+        );
+    }
+
+    // Version history: every mark's word and the Compare key.
+    scene(
+        Tokens::light(),
+        [420.0, 460.0],
+        (),
+        |ui, t, _| {
+            let colour = t.studio.presence.slots[0];
+            history_day(ui, t, "Today");
+            for (i, mark) in [
+                HistoryMark::Current,
+                HistoryMark::Person {
+                    name: "Joel",
+                    colour,
+                },
+                HistoryMark::Ai,
+                HistoryMark::Safety,
+                HistoryMark::Named,
+                HistoryMark::Restore,
+                HistoryMark::NotAdded,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let _ = history_row(
+                    ui,
+                    t,
+                    ("labels_history", i),
+                    &HistoryRowView::new(mark, "x"),
+                );
+            }
+            let _ = compare_legend(ui, t);
+        },
+        |_| {},
+        &mut shown,
+    );
+
     // Nothing the library invented may be left in English.
     let english = StudioLabels::default();
     let mut leaked = Vec::new();
     for (name, label) in english.entries() {
+        // The presence scenes give the AI the same name the host would ("Tokito
+        // AI"), so that name is theirs, not a leak.
+        if name == "history_ai" {
+            continue;
+        }
         for piece in pieces(label) {
             if let Some(text) = shown.iter().find(|s| s.contains(&piece)) {
                 leaked.push(format!("{name}: {piece:?} in {text:?}"));

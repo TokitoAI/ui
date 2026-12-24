@@ -190,3 +190,82 @@ fn a_settings_row_starts_from_its_label() {
     h.get_by_role_and_label(Role::Label, "Language");
     h.get_by_label("Shown in the menus.");
 }
+
+#[test]
+fn presence_sizes_and_colours_are_read_from_the_tokens() {
+    use egui::{Color32, Shape};
+    let ring_colours = |t: Tokens, d: f32| {
+        let afnan = PresenceMember::person(2, "Afnan Khan", t.studio.presence.slots[1]);
+        let mut h = testing::builder(t)
+            .with_size([120.0, 60.0])
+            .build_ui(move |ui| {
+                let _ = presence_avatar(ui, &t, &afnan, d);
+            });
+        h.run_steps(3);
+        let width = h.get_by_label("Afnan Khan").rect().width();
+        let mut rings = Vec::new();
+        testing::visit_shapes(h.output(), |shape| {
+            if let Shape::Circle(c) = shape {
+                rings.push((c.stroke.color, c.stroke.width));
+            }
+        });
+        (width, rings)
+    };
+    let mut t = Tokens::dark();
+    let (width, rings) = ring_colours(t, t.studio.presence.avatar);
+    assert_eq!(width, 30.0);
+    assert!(rings.contains(&(t.studio.presence.slots[1], 2.0)));
+    t.studio.presence.slots[1] = Color32::RED;
+    t.studio.presence.ring = 3.0;
+    let (_, rings) = ring_colours(t, 40.0);
+    assert!(rings.contains(&(Color32::RED, 3.0)), "{rings:?}");
+}
+
+#[test]
+fn history_sizes_are_read_from_the_tokens() {
+    use egui::Shape;
+    let measure_two = |t: Tokens| {
+        let mut h = testing::builder(t)
+            .with_size([320.0, 120.0])
+            .build_ui(move |ui| {
+                let view =
+                    HistoryRowView::new(HistoryMark::Named, "Sent to fab v1").line(Some("Joel"));
+                let _ = history_row(ui, &t, "row", &view);
+            });
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::Role::ListBoxOption, "Sent to fab v1")
+            .rect()
+            .height()
+    };
+    let mut two = Tokens::dark();
+    assert_eq!(measure_two(two), 48.0);
+    two.studio.history.row_two_line = 60.0;
+    assert_eq!(measure_two(two), 60.0);
+    let measure = |t: Tokens| {
+        let mut h = testing::builder(t)
+            .with_size([320.0, 120.0])
+            .build_ui(move |ui| {
+                let view = HistoryRowView::new(HistoryMark::Named, "Sent to fab v1");
+                let _ = history_row(ui, &t, "row", &view);
+            });
+        h.run_steps(3);
+        let mut radius = 0.0;
+        testing::visit_shapes(h.output(), |shape| {
+            if let Shape::Circle(c) = shape {
+                if c.fill == t.colors.muted {
+                    radius = c.radius;
+                }
+            }
+        });
+        let height = h
+            .get_by_role_and_label(egui::Role::ListBoxOption, "Sent to fab v1")
+            .rect()
+            .height();
+        (radius, height)
+    };
+    let mut t = Tokens::dark();
+    assert_eq!(measure(t), (10.0, 34.0));
+    t.studio.history.mark = 28.0;
+    t.studio.history.row_one_line = 40.0;
+    assert_eq!(measure(t), (14.0, 40.0));
+}

@@ -1174,3 +1174,30 @@ fn a_vertical_button_group_lines_up_at_the_start_edge() {
         }
     });
 }
+
+#[test]
+fn a_link_that_is_not_focusable_never_takes_tab_but_still_clicks() {
+    let t = Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size(egui::vec2(240.0, 60.0))
+        .build_ui_state(
+            move |ui, clicks: &mut u32| {
+                let _ = Link::new("After").show(ui, &t);
+                let r = Link::new("Aside").focusable(false).show(ui, &t);
+                *clicks += u32::from(r.clicked());
+            },
+            0u32,
+        );
+    h.run_steps(3);
+    for _ in 0..3 {
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        assert!(
+            !h.get_by_label("Aside").is_focused(),
+            "Tab never lands on it"
+        );
+    }
+    h.get_by_label("Aside").click();
+    h.run_steps(3);
+    assert_eq!(*h.state(), 1, "a click still reports clicked");
+}

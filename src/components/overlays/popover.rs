@@ -86,6 +86,7 @@ pub struct Popover<'a> {
     default_open: bool,
     name: Option<String>,
     frame: Option<Frame>,
+    owns_keys: bool,
 }
 
 /// What a [`Popover`] did this pass.
@@ -134,6 +135,7 @@ impl<'a> Popover<'a> {
             default_open: false,
             name: None,
             frame: None,
+            owns_keys: true,
         }
     }
 
@@ -203,6 +205,12 @@ impl<'a> Popover<'a> {
         self
     }
 
+    /// Whether the open popover owns the keyboard, so `any_open` reports it and hosts leave keys to it. Default `true`; set `false` for passive cards that only read a press, like the canvas hint.
+    pub fn owns_keys(mut self, yes: bool) -> Self {
+        self.owns_keys = yes;
+        self
+    }
+
     pub(crate) fn frame(mut self, frame: Frame) -> Self {
         self.frame = Some(frame);
         self
@@ -220,7 +228,8 @@ impl<'a> Popover<'a> {
         let labelled = self.name.is_none();
         let modal = self.modal;
         let (placement, frame) = self.look(&ctx, t);
-        let floating = Floating::from_trigger(id, trigger, placement, frame);
+        let floating =
+            Floating::from_trigger(id, trigger, placement, frame).owns_keys(self.owns_keys);
         let out = self.run(&ctx, t, floating, Some(trigger.id), add);
         wire_trigger(trigger, id, egui::accesskit::HasPopup::Dialog, out.open);
         if out.open && labelled {
@@ -252,7 +261,8 @@ impl<'a> Popover<'a> {
             egui::LayerId::background(),
             placement,
             frame,
-        );
+        )
+        .owns_keys(self.owns_keys);
         let out = self.run(ctx, t, floating, None, add);
         if out.open && modal {
             crate::a11y::set_modal(ctx, id, true);

@@ -145,14 +145,28 @@ fn integer_editor(
     let buf_id = id.with("number_input_buf");
     let last_edit_id = id.with("number_input_last_edit");
     let last_committed_id = id.with("number_input_committed_buf");
+    // Dirty: the user changed the text since focus or since the last commit.
+    let dirty_id = id.with("number_input_dirty");
     let (rect, frame_resp) =
         ui.allocate_exact_size(crate::focus::target(t, vec2(width, height)), Sense::hover());
     let focused = ui.memory(|m| m.has_focus(id));
     let hv = crate::motion::hover(ui, id.with("hover"), frame_resp.hovered() || focused);
 
+    // A focused field keeps its private buffer only while the user has an
+    // uncommitted edit in it; otherwise it follows `value`.
+    let dirty = ui.data(|d| d.get_temp::<bool>(dirty_id)).unwrap_or(false);
     let mut buf: String = if !readonly && (focused || ui.memory(|m| m.had_focus_last_frame(id))) {
-        ui.data(|d| d.get_temp::<String>(buf_id))
-            .unwrap_or_else(|| value.to_string())
+        if dirty {
+            ui.data(|d| d.get_temp::<String>(buf_id))
+                .unwrap_or_else(|| value.to_string())
+        } else {
+            let current = value.to_string();
+            ui.data_mut(|d| {
+                d.insert_temp(buf_id, current.clone());
+                d.insert_temp(last_committed_id, current.clone());
+            });
+            current
+        }
     } else {
         value.to_string()
     };
@@ -213,6 +227,7 @@ fn integer_editor(
             d.remove::<String>(buf_id);
             d.remove::<f64>(last_edit_id);
             d.remove::<String>(last_committed_id);
+            d.remove::<bool>(dirty_id);
         });
         return NumberInputResponse {
             response,
@@ -261,6 +276,7 @@ fn integer_editor(
                     d.remove::<String>(last_committed_id);
                 }
                 d.remove::<f64>(last_edit_id);
+                d.remove::<bool>(dirty_id);
             });
             return NumberInputResponse {
                 response,
@@ -269,6 +285,12 @@ fn integer_editor(
         }
     }
     let mut committed = None;
+    if response.gained_focus() {
+        ui.data_mut(|d| d.remove::<bool>(dirty_id));
+    }
+    if response.changed() {
+        ui.data_mut(|d| d.insert_temp(dirty_id, true));
+    }
     if response.lost_focus() {
         let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
         if !escaped {
@@ -283,6 +305,7 @@ fn integer_editor(
             d.remove::<String>(buf_id);
             d.remove::<f64>(last_edit_id);
             d.remove::<String>(last_committed_id);
+            d.remove::<bool>(dirty_id);
         });
     } else if response.has_focus() {
         let now = ui.input(|i| i.time);
@@ -298,13 +321,24 @@ fn integer_editor(
         let elapsed = (now - last_edit).max(0.0);
         let debounce = t.motion.number_input_debounce.as_secs_f64();
         if elapsed >= debounce && buf != already_committed {
-            if let Ok(parsed) = buf.parse::<u64>() {
+            // Text that is no number yet (cleared, about to be retyped) stays
+            // an edit in progress: the field keeps it rather than following
+            // `value`.
+            let parses = if let Ok(parsed) = buf.parse::<u64>() {
                 let parsed = parsed.clamp(min, max);
                 if parsed != value {
                     committed = Some(parsed);
                 }
-            }
-            ui.data_mut(|d| d.insert_temp(last_committed_id, buf));
+                true
+            } else {
+                false
+            };
+            ui.data_mut(|d| {
+                d.insert_temp(last_committed_id, buf);
+                if parses {
+                    d.remove::<bool>(dirty_id);
+                }
+            });
         } else if elapsed < debounce && buf != already_committed {
             // A focused `TextEdit` already repaints for cursor blink, but
             // don't depend on that happening to land this check: ask

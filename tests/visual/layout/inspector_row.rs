@@ -1,6 +1,39 @@
 use tokito_ui::{components::*, testing};
 
 #[test]
+fn a_wrapping_label_is_never_justified() {
+    for tokens in [tokito_ui::Tokens::dark(), tokito_ui::Tokens::light()] {
+        for direction in [
+            tokito_ui::theme::Direction::Ltr,
+            tokito_ui::theme::Direction::Rtl,
+        ] {
+            for width in [100.0, 120.0] {
+                let ctx = egui::Context::default();
+                tokito_ui::theme::set_direction(&ctx, direction);
+                let output = testing::measure(&ctx, Default::default(), |ui| {
+                    ui.set_width(width);
+                    inspector_row(ui, &tokens, "Blocking findings", "3");
+                });
+                let text = output
+                    .shapes
+                    .iter()
+                    .find_map(|clipped| match &clipped.shape {
+                        egui::epaint::Shape::Text(text)
+                            if text.galley.job.text == "Blocking findings" =>
+                        {
+                            Some(text.clone())
+                        }
+                        _ => None,
+                    })
+                    .expect("label retains the complete text");
+                assert!(!text.galley.job.justify, "label justified at {width}");
+                assert!(text.galley.rows.len() >= 2, "label should wrap at {width}");
+            }
+        }
+    }
+}
+
+#[test]
 fn long_values_wrap_without_overlapping_labels() {
     testing::steps(|case| {
         let label = "Catalog part";

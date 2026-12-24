@@ -105,6 +105,30 @@ pub(super) fn show(ui: &mut egui::Ui, t: &Tokens) {
     last_choice(ui, "account_slot", None);
     ui.add_space(t.spacing.s2);
 
+    ui.label(
+        "Presence rows in the menu: Hide my cursor toggles, Ask to follow is greyed while hidden",
+    );
+    with_state(ui, "account_presence", |ui, hide: &mut bool| {
+        let mut extras = AccountExtras::default();
+        extras.presence = Some(AccountPresence::new(*hide, !*hide));
+        let out = account_slot_with(
+            ui,
+            t,
+            "gallery_slot_presence",
+            &AccountSlot::SignedIn(info),
+            f32::INFINITY,
+            &extras,
+        );
+        if let Some(action) = out.action {
+            if let AccountAction::HideMyCursor(hidden) = action {
+                *hide = hidden;
+            }
+            last_choice(ui, "account_presence", Some(format!("{action:?}")));
+        }
+    });
+    last_choice(ui, "account_presence", None);
+    ui.add_space(t.spacing.s2);
+
     ui.label("Settings sidebar entry: signed in, selected, signed out");
     ui.scope(|ui| {
         ui.set_max_width(t.spacing.s8 * 6.0);

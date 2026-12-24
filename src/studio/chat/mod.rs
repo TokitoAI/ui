@@ -8,7 +8,7 @@
 //!   [`chat_user_message`]. [`bubble_group`] and [`message_group`] join
 //!   consecutive turns.
 //! - **Between messages.** [`marker`] for status lines and separators,
-//!   [`chat_event`] and [`chat_live_event`] for one-line tool notes,
+//!   [`chat_event`], [`chat_event_action`] and [`chat_live_event`] for one-line tool notes,
 //!   [`trace`] for expandable steps, [`chat_activity`] while the assistant is
 //!   working, and [`Questionnaire`] when it needs answers.
 //! - **Input.** [`chat_composer`] with [`attachment`] cards for the draft.
