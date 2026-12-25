@@ -298,13 +298,27 @@ pub fn suggestion_card_with(
                         n.set_busy();
                     }
                 });
-                // Header row: title + status badge on the right.
+                // Header row: the status badge at the end, then the title in
+                // what is left, cut with "…" on a narrow card so the badge
+                // never draws over it.
                 crate::theme::row(ui, |ui| {
-                    ui.label(RichText::new(header).strong().color(t.colors.foreground));
                     ui.with_layout(
                         crate::theme::horizontal_end(ui.ctx(), Align::Center),
                         |ui| {
                             suggestion_status_badge(ui, t, &status, &labels);
+                            ui.with_layout(
+                                crate::theme::horizontal(ui.ctx(), Align::Center),
+                                |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(header)
+                                                .strong()
+                                                .color(t.colors.foreground),
+                                        )
+                                        .truncate(),
+                                    );
+                                },
+                            );
                         },
                     );
                 });
