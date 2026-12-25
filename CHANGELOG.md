@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- `suggestion_card` cuts a long title with "…" before the status badge on a narrow card, instead of drawing the badge over it. Hovering the title shows all of it.
 - The splash keeps its wordmark when the host calls `set_fonts` after it started: it registers Kode Mono again whenever the font is missing.
 - Merged ui master 66f4c7a0 into the cloud-sync line: account plan line removed, presence rows kept.
 - `list_row` wraps its text to the row's width, as `list_row_static` does.
