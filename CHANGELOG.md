@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- Presence stack: `PresenceMember::followed` marks the person you follow. Their menu row and people-list eye read "Stop following" and send `PresenceAction::StopFollowing`, still enabled when their view is private, and a double-click on them only jumps. `StudioLabels` gains `presence_stop_following_name`.
 - Merged ui master 66f4c7a0 into the cloud-sync line: account plan line removed, presence rows kept.
 - `list_row` wraps its text to the row's width, as `list_row_static` does.
 - `list_row_detail`: the explanation under a list row, aligned with the row's text.
