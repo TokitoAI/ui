@@ -49,6 +49,37 @@ fn frame_cost_2d_phase() {
     }
 }
 
+/// A host's `set_fonts` after the splash started must not lose the wordmark's
+/// font (the desktop app swaps in system fonts from a thread at startup).
+#[test]
+fn font_survives_a_host_font_reset() {
+    let ctx = Context::default();
+    let mut intro = SplashIntro::new(&ctx);
+    let fam = FontFamily::Name(paint2d::FONT_NAME.into());
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 450.0),
+        )),
+        ..Default::default()
+    };
+    let frame = |intro: &mut SplashIntro| {
+        let mut has = false;
+        let mut out = ctx.run_ui(raw.clone(), |ui| {
+            intro.ui(ui, false);
+            has = ui.ctx().fonts(|f| f.families().contains(&fam));
+        });
+        out.textures_delta.clear();
+        has
+    };
+    frame(&mut intro);
+    assert!(frame(&mut intro), "font registered at start");
+    ctx.set_fonts(egui::FontDefinitions::default());
+    frame(&mut intro);
+    frame(&mut intro);
+    assert!(frame(&mut intro), "font back after the host's set_fonts");
+}
+
 #[test]
 fn hold_then_dock_when_ready() {
     let ctx = Context::default();
