@@ -713,6 +713,30 @@ fn no_english_label_is_left_when_the_labels_are_replaced() {
         },
         &mut shown,
     );
+    // The avatar menu while you follow someone: Stop following.
+    scene(
+        Tokens::light(),
+        [460.0, 300.0],
+        (),
+        |ui, t, _| {
+            let mut members: Vec<_> = crate::presence::fixture_7(t).into_iter().collect();
+            members[1] = members[1].where_text(Some("on sheet two")).followed(true);
+            let mut t = *t;
+            t.studio.presence.max_visible = 6;
+            let _ = presence_stack(
+                ui,
+                &t,
+                "labels_menu_followed",
+                &PresenceStack::new(&members),
+            );
+        },
+        |h| {
+            h.get_by_label_contains("Afnan Khan").focus();
+            h.run_steps(2);
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        },
+        &mut shown,
+    );
 
     // The follow pill in each of its four variants.
     for variant in [

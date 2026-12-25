@@ -308,6 +308,8 @@ labels! {
     presence_jump_to: "Jump to {name}",
     /// Menu item and eye button that follow a person. `{name}` is filled by the widget.
     presence_follow_name: "Follow {name}",
+    /// Menu item and eye button while you follow a person. `{name}` is filled by the widget.
+    presence_stop_following_name: "Stop following {name}",
     /// Note and tooltip for a person whose view is private. `{name}` is filled by the widget.
     presence_view_private: "{name}'s view is private",
     /// The people-list row for another device of yours. `{where}` is filled by the widget.

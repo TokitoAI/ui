@@ -52,6 +52,9 @@ pub struct PresenceMember<'a> {
     pub picture: Option<AvatarPicture>,
     /// They are following you: an eye badge.
     pub follows_you: bool,
+    /// You are following them: their menu row and eye offer Stop following,
+    /// and a double-click no longer starts following.
+    pub followed: bool,
     /// They are mid-edit (dragging, rotating, typing): a dot in their colour.
     pub editing: bool,
     /// They hid their cursor: Follow is offered disabled.
@@ -76,6 +79,7 @@ impl<'a> PresenceMember<'a> {
             where_text: None,
             picture: None,
             follows_you: false,
+            followed: false,
             editing: false,
             view_private: false,
             own_device: false,
@@ -112,6 +116,12 @@ impl<'a> PresenceMember<'a> {
     /// Set whether the member is following you.
     pub fn follows_you(mut self, follows_you: bool) -> Self {
         self.follows_you = follows_you;
+        self
+    }
+
+    /// Set whether you are following the member.
+    pub fn followed(mut self, followed: bool) -> Self {
+        self.followed = followed;
         self
     }
 

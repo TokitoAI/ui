@@ -50,6 +50,8 @@ pub enum PresenceAction {
     Jump(u64),
     /// Start following this member.
     Follow(u64),
+    /// Stop following this member (the one you follow now).
+    StopFollowing(u64),
     /// Show teammates' cursors again (the eye-slash button).
     ShowCursors,
 }
@@ -77,7 +79,7 @@ pub struct PresenceStackResponse {
 /// ([`PresenceAction::Follow`], not when their view is private; the first
 /// click's Jump was already reported, so a host gets Jump and then Follow); a
 /// right-click, a long press, the Menu key or Shift+F10 on the focused avatar
-/// opens a menu with Jump and Follow; hovering names where they are. The "+N" disc opens the people list: one row per
+/// opens a menu with Jump and Follow; hovering names where they are. While you follow someone, their menu row and eye read Stop following ([`PresenceAction::StopFollowing`]) and a double-click on them only jumps. The "+N" disc opens the people list: one row per
 /// person, the whole row jumps and the eye button at its end follows. Escape
 /// or a press outside closes the list and the menu. Tab goes from the first
 /// avatar to the last, then the "+N" disc, then the eye-slash button.
@@ -271,24 +273,32 @@ pub(crate) fn presence_stack_limited(
         if r.clicked() {
             action = Some(PresenceAction::Jump(m.key));
         }
-        if r.double_clicked() && !m.view_private {
+        if r.double_clicked() && !m.view_private && !m.followed {
             action = Some(PresenceAction::Follow(m.key));
         }
         let _ = Tooltip::new(presence_tooltip(&labels, m)).show(&r, t);
         let jump_to = fill(&labels.presence_jump_to, &[("name", m.name)]);
-        let follow_name = fill(&labels.presence_follow_name, &[("name", m.name)]);
+        let follow_name = if m.followed {
+            fill(&labels.presence_stop_following_name, &[("name", m.name)])
+        } else {
+            fill(&labels.presence_follow_name, &[("name", m.name)])
+        };
         let private = fill(&labels.presence_view_private, &[("name", m.name)]);
         let _ = ContextMenu::new(id.with(("menu", m.key))).show(&r, t, |menu| {
             if menu.item(MenuItem::new(&jump_to)).clicked() {
                 action = Some(PresenceAction::Jump(m.key));
             }
             if menu
-                .item(MenuItem::new(&follow_name).disabled(m.view_private))
+                .item(MenuItem::new(&follow_name).disabled(m.view_private && !m.followed))
                 .clicked()
             {
-                action = Some(PresenceAction::Follow(m.key));
+                action = Some(if m.followed {
+                    PresenceAction::StopFollowing(m.key)
+                } else {
+                    PresenceAction::Follow(m.key)
+                });
             }
-            if m.view_private {
+            if m.view_private && !m.followed {
                 menu.note(&private);
             }
         });
@@ -466,7 +476,7 @@ fn own_device_row(ui: &mut Ui, t: &Tokens, labels: &StudioLabels, m: &PresenceMe
 }
 
 /// The row for another person: Jump on the whole row, Follow on the eye at
-/// its end. A person who is leaving has neither.
+/// its end (Stop following while you follow them). A person who is leaving has neither.
 fn person_row(
     ui: &mut Ui,
     t: &Tokens,
@@ -495,7 +505,7 @@ fn person_row(
             row.right() - offset - w
         }
     };
-    let enabled = !m.view_private;
+    let enabled = !m.view_private || m.followed;
 
     // The whole row is one target: Jump. It is added first, so the eye added
     // after it sits on top and takes its own clicks.
@@ -578,8 +588,14 @@ fn person_row(
         ),
         Vec2::splat(eye_w),
     );
-    let follow_name = fill(&labels.presence_follow_name, &[("name", m.name)]);
-    let ink: Color32 = if enabled {
+    let follow_name = if m.followed {
+        fill(&labels.presence_stop_following_name, &[("name", m.name)])
+    } else {
+        fill(&labels.presence_follow_name, &[("name", m.name)])
+    };
+    let ink: Color32 = if m.followed {
+        t.colors.foreground
+    } else if enabled {
         t.colors.muted_foreground
     } else {
         t.colors.disabled_foreground
@@ -618,7 +634,11 @@ fn person_row(
     // A greyed button reports no hover of its own; the swallow does.
     let _ = Tooltip::new(tip).show(swallow.as_ref().unwrap_or(&eye), t);
     if eye.clicked() {
-        *action = Some(PresenceAction::Follow(m.key));
+        *action = Some(if m.followed {
+            PresenceAction::StopFollowing(m.key)
+        } else {
+            PresenceAction::Follow(m.key)
+        });
         set_open(ui.ctx(), list_id, false);
     }
 }

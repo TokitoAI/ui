@@ -357,3 +357,36 @@ fn only_a_partial_apply_dims_rows() {
         }
     }
 }
+
+/// On a narrow card the title is cut before the status badge, never under it.
+#[test]
+fn a_narrow_card_cuts_the_title_before_the_badge() {
+    let t = Tokens::dark();
+    let mut h = testing::builder(t)
+        .with_size([240.0, 300.0])
+        .build_ui_state(
+            card(t, SuggestionCardStatus::StaleRejected, false, false),
+            (SuggestionCardState::all_selected(2), Vec::new()),
+        );
+    h.run_steps(3);
+    // `galley.text()` is the whole title even when it is cut, so measure it.
+    let (_, cut_end) = testing::text_span(&h, "Add a buck regulator");
+    let badge = h.get_by_label("Stale: schematic changed").rect();
+    assert!(
+        cut_end <= badge.left() + 0.5,
+        "the title ends before the badge: {cut_end} > {}",
+        badge.left()
+    );
+
+    // A wide card shows the whole title, wider than the cut one.
+    let mut wide = open(t, SuggestionCardStatus::StaleRejected, false, false, 2);
+    wide.run_steps(3);
+    let (left, right) = testing::text_span(&wide, "Add a buck regulator");
+    let (cut_left, _) = testing::text_span(&h, "Add a buck regulator");
+    assert!(
+        cut_end - cut_left < right - left - 1.0,
+        "the narrow title is cut: {} vs {}",
+        cut_end - cut_left,
+        right - left
+    );
+}

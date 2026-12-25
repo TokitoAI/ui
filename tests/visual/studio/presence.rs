@@ -535,6 +535,65 @@ fn a_right_click_opens_the_menu_with_follow_enabled() {
     assert_eq!(take(&mut h), Some(PresenceAction::Follow(2)));
 }
 
+/// Rig bug #11: while you follow someone, their menu offers Stop following.
+#[test]
+fn a_followed_person_menu_offers_stop_following() {
+    let t = Tokens::dark();
+    let mut members = others(&t);
+    members[1] = members[1].followed(true);
+    let mut h = stack(t, [420.0, 260.0], members, 4, false);
+    h.get_by_label(AFNAN).click_secondary();
+    h.run_steps(6);
+    assert!(h.query_by_label("Follow Afnan Khan").is_none());
+    assert!(!h
+        .get_by_label("Stop following Afnan Khan")
+        .accesskit_node()
+        .is_disabled());
+    h.get_by_label("Stop following Afnan Khan").click();
+    h.run_steps(4);
+    assert_eq!(take(&mut h), Some(PresenceAction::StopFollowing(2)));
+}
+
+#[test]
+fn a_double_click_on_a_followed_person_only_jumps() {
+    let t = Tokens::dark();
+    let mut members = others(&t);
+    members[1] = members[1].followed(true);
+    let mut h = stack(t, [260.0, 60.0], members, 6, false);
+    let afnan = h.get_by_label(AFNAN).rect().center();
+    double_click_at(&mut h, afnan);
+    h.run_steps(3);
+    assert_eq!(take(&mut h), Some(PresenceAction::Jump(2)));
+}
+
+/// A followed person whose view turned private can still be stopped.
+#[test]
+fn a_followed_private_view_can_still_be_stopped() {
+    let t = Tokens::dark();
+    let mut members = others(&t);
+    members[5] = members[5].followed(true);
+    let mut h = stack(t, [420.0, 260.0], members.clone(), 6, false);
+    h.get_by_label(EDSGER).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::F10);
+    h.run_steps(8);
+    assert!(!h
+        .get_by_label("Stop following Edsger Dijkstra")
+        .accesskit_node()
+        .is_disabled());
+    assert!(!painted(&h).contains(&"Edsger Dijkstra's view is private".to_owned()));
+    h.get_by_label("Stop following Edsger Dijkstra").click();
+    h.run_steps(4);
+    assert_eq!(take(&mut h), Some(PresenceAction::StopFollowing(6)));
+
+    let mut h = stack(t, [420.0, 420.0], members, 4, false);
+    open_list(&mut h, "3 more");
+    h.get_by_label("Stop following Edsger Dijkstra").click();
+    h.run_steps(8);
+    assert_eq!(take(&mut h), Some(PresenceAction::StopFollowing(6)));
+    assert!(!list_is_open(&h), "the list closes after Stop following");
+}
+
 #[test]
 fn plus_n_opens_the_people_list() {
     testing::steps(|case| {
