@@ -121,20 +121,28 @@ pub struct SplashIntro {
     gl_cleaned: bool,
 }
 
+/// Registers Kode Mono for the wordmark. A host's `ctx.set_fonts` replaces the
+/// whole font set (the desktop app swaps in system fonts from a thread while
+/// the splash runs), so `ui` calls this every frame; `add_font` does nothing
+/// while the font is installed.
+fn install_font(ctx: &Context) {
+    ctx.add_font(egui::epaint::text::FontInsert::new(
+        paint2d::FONT_NAME,
+        FontData::from_static(KODE_MONO),
+        vec![egui::epaint::text::InsertFontFamily {
+            family: FontFamily::Name(paint2d::FONT_NAME.into()),
+            priority: egui::epaint::text::FontPriority::Highest,
+        }],
+    ));
+}
+
 impl SplashIntro {
     /// Builds circuits (seed 12345), registers the font, and makes the fill
     /// textures.
     pub fn new(ctx: &Context) -> Self {
         let parts = geom::parts();
         let circuits = circuits::build(&parts, circuits::DEFAULT_SEED);
-        ctx.add_font(egui::epaint::text::FontInsert::new(
-            paint2d::FONT_NAME,
-            FontData::from_static(KODE_MONO),
-            vec![egui::epaint::text::InsertFontFamily {
-                family: FontFamily::Name(paint2d::FONT_NAME.into()),
-                priority: egui::epaint::text::FontPriority::Highest,
-            }],
-        ));
+        install_font(ctx);
         let paint = Paint2d::new(ctx, &parts, circuits.ilinks.len());
         let (tx, rx) = channel();
         // wasm32 has no threads: the prep runs synchronously on the first frame.
@@ -194,6 +202,7 @@ impl SplashIntro {
     /// must draw the app first.
     pub fn ui(&mut self, ui: &mut Ui, ready: bool) -> SplashStatus {
         let ctx = ui.ctx().clone();
+        install_font(&ctx);
         let rect = ui.max_rect();
         let now = ctx.input(|i| i.time);
         #[cfg(target_arch = "wasm32")]
