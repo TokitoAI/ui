@@ -536,6 +536,8 @@ def walk(root):
         name = rel.rsplit("/", 1)[-1]
         if name.endswith(".md"):
             markdown.append(rel)
+        elif rel.startswith(".github/workflows/"):
+            leak_only.append(rel)
         elif rel.startswith(".github/") and name.endswith((".yml", ".yaml")):
             templates.append(rel)
         elif rel == "justfile" or rel.startswith(".buildkite/") or rel in ("Cargo.toml", "rust-toolchain.toml"):

@@ -1,0 +1,48 @@
+name: Publish TokitoUI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact library version on master, without a v prefix
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/master' && github.repository == 'TokitoAI/ui'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the requested library version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cargo metadata --locked --no-deps --format-version 1 |
+            jq -e --arg version "$VERSION" 'any(.packages[]; .name == "tokito_ui" and .version == $version)'
+      - run: cargo package --locked -p tokito_ui
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        id: auth
+      - run: cargo publish --locked -p tokito_ui
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

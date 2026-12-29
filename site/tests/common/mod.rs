@@ -18,17 +18,19 @@ fn updating() -> bool {
     )
 }
 
-fn write(path: &Path, rgb: &RgbImage) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    PngEncoder::new_with_quality(file, CompressionType::Best, FilterType::Adaptive)
+fn write(path: &Path, rgb: &RgbImage) -> image::ImageResult<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    PngEncoder::new_with_quality(&mut file, CompressionType::Best, FilterType::Adaptive)
         .write_image(
             rgb.as_raw(),
             rgb.width(),
             rgb.height(),
             image::ExtendedColorType::Rgb8,
-        )
-        .unwrap();
+        )?;
+    file.flush()?;
+    Ok(())
 }
 
 /// Fails when the committed image differs by one pixel. With `UPDATE_SNAPSHOTS` it rewrites the image.
@@ -50,11 +52,13 @@ pub fn check(path: &Path, rgba: &RgbaImage) {
         return;
     }
     if updating() {
-        write(path, &rgb);
+        write(path, &rgb).unwrap_or_else(|err| panic!("Cannot update {}: {err}", path.display()));
         println!("Updated {}", path.display());
         return;
     }
-    write(&new_path, &rgb);
+    if let Err(err) = write(&new_path, &rgb) {
+        eprintln!("Cannot save comparison {}: {err}", new_path.display());
+    }
     panic!("{} is out of date or missing. Run `just site-snapshots`, look at the image, and commit it.", path.display());
 }
 

@@ -31,7 +31,7 @@ Run `cargo add tokito_ui` to install [TokitoUI from crates.io](https://crates.io
 
 ```toml
 [dependencies]
-tokito_ui = "1.0.0"
+tokito_ui = "2.0.0"
 ```
 
 It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. Upgrade egui, eframe and TokitoUI together.
@@ -41,6 +41,7 @@ It depends on egui-phosphor 0.15. If your app runs on eframe, use eframe 0.38. U
 | `serde` | Saving and loading a theme as JSON |
 | `testing` | The screenshot test harness, with the Inter font bundled |
 | `studio` | Tokito's own controls, in the `studio` module |
+| `splash` | Animated startup screen with OpenGL. Enables `studio`. |
 | `chrono`, `jiff` | Conversions between the date pickers' `CivilDate` and those crates' dates |
 
 None of them is on by default.

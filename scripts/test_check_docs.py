@@ -146,6 +146,11 @@ class Leaks(unittest.TestCase):
         self.assertEqual(len(run({"justfile": "# see tokito-infra\n"})), 1)
         self.assertEqual(run({".buildkite/steps/run.sh": "HOME=/home/build\n"}), [])
 
+    def test_workflows_are_build_scripts_not_issue_forms(self):
+        path = ".github/workflows/publish.yml"
+        self.assertEqual(run({path: "run: cargo publish -p tokito_ui\n"}), [])
+        self.assertEqual(len(run({path: "# see tokito-infra\n"})), 1)
+
     def test_a_home_directory_is_reported_in_markdown(self):
         self.assertEqual(len(run({"README.md": doc("Open /home/someone/x.")})), 1)
 
