@@ -4,6 +4,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- A pressed `ToggleButton` is a soft accent wash with accent ink, not the solid accent fill. (#150)
 - Presence stack: `PresenceMember::followed` marks the person you follow. Their menu row and people-list eye read "Stop following" and send `PresenceAction::StopFollowing`, still enabled when their view is private, and a double-click on them only jumps. `StudioLabels` gains `presence_stop_following_name`.
 - `suggestion_card` cuts a long title with "…" before the status badge on a narrow card, instead of drawing the badge over it. Hovering the title shows all of it.
 - The splash keeps its wordmark when the host calls `set_fonts` after it started: it registers Kode Mono again whenever the font is missing.

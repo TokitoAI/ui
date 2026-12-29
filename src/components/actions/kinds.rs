@@ -76,7 +76,8 @@ impl ActionSize {
 }
 
 /// Resting chrome for a [`ToggleButton`](super::ToggleButton) or the items of
-/// a [`ToggleGroup`](super::ToggleGroup). A pressed item is always an accent fill.
+/// a [`ToggleGroup`](super::ToggleGroup). A pressed button is the soft accent
+/// wash; a pressed group item is the accent fill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ToggleVariant {

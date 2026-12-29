@@ -8,8 +8,8 @@ use egui::{vec2, Color32, Response, Sense, Stroke, Ui};
 ///
 /// The caller owns the pressed state. Pass it in with [`ToggleButton::pressed`]
 /// and flip it when the [`Response`] reports a click. A pressed button has the
-/// accent fill. An unpressed one has no fill until hover, and an outline
-/// variant adds a border. Inside a [`ButtonGroup`](super::ButtonGroup) it joins its
+/// soft accent wash (`primary_soft`) with accent ink. An unpressed one has no
+/// fill until hover, and an outline variant adds a border. Inside a [`ButtonGroup`](super::ButtonGroup) it joins its
 /// neighbours like a [`Button`](super::Button).
 ///
 /// # Keyboard
@@ -133,8 +133,8 @@ impl<'a> ToggleButton<'a> {
             )
         } else if self.pressed {
             (
-                lerp_color(t.colors.primary, t.colors.primary_hover, hv),
-                t.colors.primary_foreground,
+                lerp_color(t.colors.primary_soft, t.colors.row_selected, hv),
+                t.colors.primary,
                 None,
             )
         } else if self.variant == ToggleVariant::Outline {
