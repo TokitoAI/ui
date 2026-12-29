@@ -1201,3 +1201,32 @@ fn a_link_that_is_not_focusable_never_takes_tab_but_still_clicks() {
     h.run_steps(3);
     assert_eq!(*h.state(), 1, "a click still reports clicked");
 }
+
+/// A pressed toggle button is the soft accent wash, not the solid accent fill (#150).
+#[test]
+fn a_pressed_toggle_button_is_a_soft_wash() {
+    for mut t in [Tokens::dark(), Tokens::light()] {
+        t.motion.reduced = true;
+        let mut h = testing::builder(t)
+            .with_size(egui::vec2(200.0, 80.0))
+            .build_ui(|ui| {
+                let _ = ToggleButton::new("Bold").pressed(true).show(ui, &t);
+            });
+        h.run_steps(3);
+        let label = h.get_by_label("Bold").rect();
+        let mut fills = Vec::new();
+        testing::visit_shapes(h.output(), |shape| {
+            if let egui::Shape::Rect(r) = shape {
+                if r.rect.contains_rect(label) {
+                    fills.push(r.fill);
+                }
+            }
+        });
+        let wash = tokito_ui::lerp_color(t.colors.primary_soft, t.colors.row_selected, 0.0);
+        assert!(fills.contains(&wash), "soft wash: {fills:?}");
+        assert!(
+            !fills.contains(&t.colors.primary),
+            "no solid fill: {fills:?}"
+        );
+    }
+}
