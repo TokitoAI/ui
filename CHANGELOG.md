@@ -8,7 +8,7 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ### Upgrading from 1.0
 
-Replace `account_menu_with` with `account_menu`. Remove the plan line and billing callbacks from Studio account menus. Update exhaustive matches for `ButtonKind::Ghost` and the `AccountAction` variants `CreateOrg`, `HideMyCursor(bool)` and `AskToFollow`. Update struct literals for the new fields listed below. The default feature set remains empty.
+Replace `account_menu_with` with `account_menu`. Remove the plan line and billing callbacks from Studio account menus. Keep the wildcard arm for non-exhaustive enums. To customize the new behavior, handle `ButtonKind::Ghost` and the `AccountAction` variants `CreateOrg`, `HideMyCursor(bool)` and `AskToFollow`. Update struct literals for the new fields listed below. The default feature set remains empty.
 
 ### Changes
 
