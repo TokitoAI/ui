@@ -4,11 +4,18 @@ All notable changes to TokitoUI are listed here. The format follows [Keep a Chan
 
 ## Unreleased
 
+## [2.0.0] - 2026-12-29
+
+### Upgrading from 1.0
+
+Replace `account_menu_with` with `account_menu`. Remove the plan line and billing callbacks from Studio account menus. Update exhaustive matches for `ButtonKind::Ghost` and the `AccountAction` variants `CreateOrg`, `HideMyCursor(bool)` and `AskToFollow`. Update struct literals for the new fields listed below. The default feature set remains empty.
+
+### Changes
+
 - A pressed `ToggleButton` is a soft accent wash with accent ink, not the solid accent fill. (#150)
 - Presence stack: `PresenceMember::followed` marks the person you follow. Their menu row and people-list eye read "Stop following" and send `PresenceAction::StopFollowing`, still enabled when their view is private, and a double-click on them only jumps. `StudioLabels` gains `presence_stop_following_name`.
 - `suggestion_card` cuts a long title with "…" before the status badge on a narrow card, instead of drawing the badge over it. Hovering the title shows all of it.
 - The splash keeps its wordmark when the host calls `set_fonts` after it started: it registers Kode Mono again whenever the font is missing.
-- Merged ui master 66f4c7a0 into the cloud-sync line: account plan line removed, presence rows kept.
 - `list_row` wraps its text to the row's width, as `list_row_static` does.
 - `list_row_detail`: the explanation under a list row, aligned with the row's text.
 - `list_row_detail_indent(t)`: the indent of a row's detail text, for anything else placed under it.
@@ -189,4 +196,5 @@ The first public release. It has buttons, forms, overlays, layout, data views an
 - `ai_helper_rail` is `kit.rail_collapsed_width` or `kit.rail_expanded_width` wide, or the room the host leaves if that is less. In a wide host both states used to fill it.
 - `drag_source` draws the lifted body at `kit.drag_grab_alpha` (0.5 by default). It was fully opaque.
 
+[2.0.0]: https://crates.io/crates/tokito_ui/2.0.0
 [1.0.0]: https://crates.io/crates/tokito_ui/1.0.0

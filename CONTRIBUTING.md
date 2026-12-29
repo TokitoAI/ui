@@ -101,3 +101,9 @@ On macOS, on Windows, or with another Mesa version, a few pixels can differ from
 ## Licence
 
 TokitoUI is MIT licensed. By opening a pull request, you agree that your contribution is released under the same licence.
+
+## Publishing the library
+
+Update the root package version, lockfile, README install example and changelog together. Check the migration notes against the last registry release. After the release change passes CI and lands on `master`, run **Publish TokitoUI** in GitHub Actions on that branch. Enter the exact library version without a leading `v`.
+
+The workflow checks the version and builds the packaged library before requesting a short-lived crates.io credential. The registered GitHub publisher uses repository `TokitoAI/ui`, workflow `publish.yml` and environment `crates-io`, restricted to `master`. Verify the published version in a fresh Cargo project. The [website](site/README.md) has a separate release process.

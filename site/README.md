@@ -110,7 +110,7 @@ Agents do not touch production, so these are yours.
 3. **Cloudflare:** in Zero Trust, open the tunnel that serves `tokito.dev` and add the public hostname
    `ui.tokito.dev`, pointing at the `tokito-ui-site-proxy` container the same way the `tokito.dev` route points at its
    nginx container (straight to the container, with no Caddy in between).
-4. **First release:** after the pull request merges, push `site-v1.0.0` on `master`, then follow
+4. **Release:** after the library is available on crates.io, push the matching new site tag from `master`, then follow
    `journalctl -u tokito-ui-site-release-watch -f` on the host.
 5. **Verify:**
    - `curl -sI -H 'Accept-Encoding: br, gzip' https://ui.tokito.dev/assets/<the .wasm file>` shows
